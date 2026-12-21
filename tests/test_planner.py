@@ -1,4 +1,5 @@
 from datetime import date
+from itertools import pairwise
 
 import pytest
 
@@ -7,7 +8,7 @@ from madplan.demo import DemoGateway
 from madplan.gluten import GlutenStatus
 from madplan.offers import parse_offers
 from madplan.profile import Member, PlanRules, Profile
-from madplan.recipes import find
+from madplan.recipes import DINNERS, find
 
 MONDAY = date(2026, 12, 28)
 
@@ -99,14 +100,13 @@ async def test_swap_dinner_keeps_kind():
 
 
 def test_new_plan_keeps_chosen_days_and_avoids_the_rest():
-    from madplan.planner import make_plan
     from madplan.profile import Profile
 
     profile = Profile()
-    first = make_plan(profile, [], seed=3)
+    first = planner.make_plan(profile, [], seed=3)
     keep = {0: first.dinners[0].recipe_id, 4: first.dinners[4].recipe_id}
     avoid = [d.recipe_id for d in first.dinners]
-    second = make_plan(profile, [], seed=4, keep=keep, avoid=avoid)
+    second = planner.make_plan(profile, [], seed=4, keep=keep, avoid=avoid)
     assert second.dinners[0].recipe_id == keep[0]
     assert second.dinners[4].recipe_id == keep[4]
     assert second.dinners[0].reason == "I beholdt den fra sidste plan."
@@ -116,18 +116,17 @@ def test_new_plan_keeps_chosen_days_and_avoids_the_rest():
 
 def test_plan_length_and_leftovers():
     from madplan.leftovers import Stock
-    from madplan.planner import make_plan
     from madplan.profile import Profile
     from madplan.recipes import DINNERS
 
     for days in (3, 7, 10, 14):
-        plan = make_plan(Profile(), [], seed=5, days=days)
+        plan = planner.make_plan(Profile(), [], seed=5, days=days)
         assert plan.days == days == len(plan.dinners)
         assert len({d.recipe_id for d in plan.dinners}) == days  # no repeats
         assert [d.date for d in plan.dinners] == sorted({d.date for d in plan.dinners})
 
     # Leftovers from an opened pack are reused, and fresh fish late in the period is frozen.
-    long = make_plan(Profile(), [], seed=5, days=10)
+    long = planner.make_plan(Profile(), [], seed=5, days=10)
     assert any(d.uses_leftovers for d in long.dinners)
     for n, d in enumerate(long.dinners):
         if d.protein == "fisk" and n > 2:
@@ -154,12 +153,11 @@ def test_spinach_dish_goes_early():
 
 
 def _leftover_plan(n=2, days=7, seed=3):
-    from madplan.planner import make_plan
     from madplan.profile import Profile
 
     profile = Profile()
     profile.rules.offers_only = False
-    return profile, make_plan(profile, [], seed=seed, days=days, leftover_dinners=n, madpakke=False)
+    return profile, planner.make_plan(profile, [], seed=seed, days=days, leftover_dinners=n, madpakke=False)
 
 
 def test_leftover_days_follow_a_dish_that_keeps():
@@ -216,17 +214,17 @@ def test_every_recipe_has_a_reheat_guide():
 
 def test_carried_leftovers_are_not_bought_again():
     from madplan import shopping
-    from madplan.planner import CarryItem, make_plan
+    from madplan.planner import CarryItem
     from madplan.profile import Profile
 
     profile = Profile()
     profile.rules.offers_only = False
-    plan = make_plan(profile, [], seed=4, madpakke=False)
+    plan = planner.make_plan(profile, [], seed=4, madpakke=False)
     items = shopping.build(plan, profile, [])
     first = items.items[0] if hasattr(items, "items") else None
     assert first is not None
     carried = [CarryItem(name=first.name, unit=first.unit, amount=first.amount * 10, good_until=6)]
-    again = make_plan(profile, [], seed=4, madpakke=False, carried=carried)
+    again = planner.make_plan(profile, [], seed=4, madpakke=False, carried=carried)
     names = [i.name for i in shopping.build(again, profile, []).items]
     assert first.name not in names
 
@@ -234,12 +232,12 @@ def test_carried_leftovers_are_not_bought_again():
 def test_carry_over_drops_what_has_spoiled():
     from datetime import date, datetime
 
-    from madplan.planner import CarryItem, Purchase, carry_over, make_plan
+    from madplan.planner import CarryItem, Purchase, carry_over
     from madplan.profile import Profile
 
     profile = Profile()
     profile.rules.offers_only = False
-    prev = make_plan(profile, [], seed=1, week_start=date(2026, 12, 28), madpakke=False)
+    prev = planner.make_plan(profile, [], seed=1, week_start=date(2026, 12, 28), madpakke=False)
     prev.left_after = [
         CarryItem(name="spinat", unit="g", amount=100, good_until=3),
         CarryItem(name="kartofler", unit="g", amount=700, good_until=21),
@@ -265,3 +263,65 @@ def test_pantry_items_that_need_a_gluten_check_are_listed():
     assert any(n in result.pantry_gluten_check for n in ("spidskommen", "karry", "paprika",
                                                           "garam masala", "kartoffelmel",
                                                           "gurkemeje", "røget paprika"))  # fmt: skip
+
+
+def _clashes(plan, before=None):
+    """Neighbours from the same cuisine that are not planned leftovers."""
+    kitchens = [find(before).kitchen if before else None]
+    for d in plan.dinners:
+        if not d.leftover:
+            kitchens.append(find(d.recipe_id).kitchen)
+    return [a for a, b in pairwise(kitchens) if a and a == b]
+
+
+@pytest.mark.parametrize("days", [5, 7, 14])
+async def test_never_the_same_cuisine_two_days_in_a_row(days):
+    offers = await demo_offers(Profile())
+    for seed in range(40):
+        for leftovers in (0, 2):
+            plan = planner.make_plan(Profile(likes=["mexicansk"]), offers, seed=seed, days=days,
+                             leftover_dinners=leftovers,
+                             eaten_before={-1: "tacos-okse-boenner"})  # fmt: skip
+            assert not _clashes(plan, "tacos-okse-boenner"), [d.name for d in plan.dinners]
+
+
+def test_swap_keeps_the_cuisines_apart():
+    for seed in range(20):
+        plan = planner.make_plan(Profile(), seed=seed)
+        for day in range(7):
+            assert not _clashes(planner.swap_dinner(plan, day, Profile(), seed=seed))
+
+
+def test_last_dinners_come_from_the_week_before():
+    old = planner.make_plan(Profile(), week_start=date(2026, 12, 21), seed=1)
+    seen = planner.last_dinners(old, date(2026, 12, 28))
+    assert seen == {n: old.dinners[7 + n].recipe_id for n in range(-7, 0)}
+    assert planner.last_dinners(old, date(2027, 1, 11)) == {}
+
+
+def test_wishes_without_a_weekday_count():
+    for seed in range(10):
+        plan = planner.make_plan(Profile(wishes=["noget med laks", "suppe"]), seed=seed)
+        ids = [d.recipe_id for d in plan.dinners]
+        assert "ovnlaks-kartofler-broccoli" in ids
+        assert "kyllingesuppe-ris" in ids
+        assert not plan.warnings or "Tilbud" in plan.warnings[0]
+
+
+def test_wishes_the_app_cannot_use_are_said():
+    plan = planner.make_plan(Profile(wishes=["pizza fredag", "ikke fisk"]), seed=1)
+    assert any("pizza fredag" in w for w in plan.warnings)
+    assert any("ikke fisk" in w for w in plan.warnings)
+
+
+def test_every_dinner_has_a_dish_and_a_base():
+    assert all(r.dish and r.base for r in DINNERS)
+
+
+def test_last_weeks_dishes_are_not_repeated():
+    old = planner.make_plan(Profile(), week_start=date(2026, 12, 21), seed=1)
+    seen = planner.last_dinners(old, date(2026, 12, 28))
+    for seed in range(10):
+        new = planner.make_plan(Profile(), week_start=date(2026, 12, 28), seed=seed,
+                                eaten_before=seen)  # fmt: skip
+        assert len({d.recipe_id for d in new.dinners} & set(seen.values())) <= 1

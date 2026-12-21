@@ -27,6 +27,12 @@ Protein = Literal["fisk", "bælgfrugter", "fjerkræ", "rødt kød", "æg og meje
 Unit = Literal["g", "ml", "stk"]
 
 
+CUISINES = {
+    "asiatisk", "dansk", "fransk", "græsk", "indisk", "italiensk", "japansk", "kinesisk",
+    "mellemøstlig", "mexicansk", "middelhav", "spansk", "thai",
+}  # fmt: skip
+
+
 class Ingredient(BaseModel):
     name: str
     amount: float
@@ -58,6 +64,15 @@ class Recipe(BaseModel):
         None, description="Sådan gemmes og varmes resterne, når der laves dobbelt."
     )
     kind: Literal["aftensmad", "madpakke"] = "aftensmad"
+    cuisine: str | None = Field(
+        None, description="Madområde, fx mexicansk. Uden: det første madområde i tags."
+    )
+    dish: str | None = Field(None, description="Type, fx gryderet eller wok.")
+    base: str | None = Field(None, description="Det mættende til, fx ris eller kartofler.")
+
+    @property
+    def kitchen(self) -> str | None:
+        return self.cuisine or next((t.lower() for t in self.tags if t.lower() in CUISINES), None)
 
     @property
     def vegetarian(self) -> bool:
@@ -651,3 +666,31 @@ def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
 
 def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
     return next((r for r in all_recipes(extra) if r.id == recipe_id), None)
+
+# What makes two dinners feel alike, so the planner can spread them: (cuisine, dish, base).
+_KINDS: dict[str, tuple[str | None, str, str]] = {
+    "ovnlaks-kartofler-broccoli": ("dansk", "ovnret", "kartofler"),
+    "torsk-tomat-oliven-ris": ("middelhav", "ovnret", "ris"),
+    "rejewok-risnudler": ("asiatisk", "wok", "nudler"),
+    "fisketacos-majstortilla": ("mexicansk", "tacos", "tortilla"),
+    "sej-rodfrugter": ("dansk", "ovnret", "kartofler"),
+    "chili-sin-carne": ("mexicansk", "gryderet", "ris"),
+    "dal-roede-linser": ("indisk", "gryderet", "ris"),
+    "kikaertecurry-spinat": ("indisk", "gryderet", "ris"),
+    "tortilla-espanola": ("spansk", "æggeret", "kartofler"),
+    "shakshuka": ("mellemøstlig", "æggeret", "brød"),
+    "groentsagslasagne-linser": ("italiensk", "ovnret", "pasta"),
+    "kyllingelaar-soede-kartofler": (None, "ovnret", "kartofler"),
+    "kylling-karry-ris": ("indisk", "gryderet", "ris"),  # a curry, also when it is a Danish one
+    "kyllingewok-ris": ("asiatisk", "wok", "ris"),
+    "kyllingesuppe-ris": (None, "suppe", "ris"),
+    "pasta-koedsovs": ("italiensk", "pastaret", "pasta"),
+    "hakkeboef-bloede-loeg": ("dansk", "panderet", "kartofler"),
+    "tacos-okse-boenner": ("mexicansk", "tacos", "tortilla"),
+    "moerbrad-ovngroent": ("dansk", "ovnret", "kartofler"),
+    "risotto-svampe-aerter": ("italiensk", "risotto", "ris"),
+    "bagt-kartoffel-hytteost": (None, "ovnret", "kartofler"),
+    "frikadeller-kartoffelmel": ("dansk", "panderet", "kartofler"),
+}
+for _r in DINNERS:
+    _r.cuisine, _r.dish, _r.base = _KINDS[_r.id]
