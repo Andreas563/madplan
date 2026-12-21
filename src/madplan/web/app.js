@@ -497,7 +497,7 @@ function leftoverCard(plan) {
       ${reused} ingredienser genbruges fra tidligere dage</span></span></summary>
     <p class="muted small" style="margin-top:0">Alt kommer i én levering. Planen bruger resten af en pakke i en senere ret,
       og retter med frisk grønt kommer først i perioden.</p>
-    ${freeze.length ? `<p><b>❄️ Frys ved levering</b>, og tø op i køleskabet dagen før:</p>
+    ${freeze.length ? `<p><b>❄️ Frys ved levering</b>, og tø op i køleskabet dagen før. Skal en pakke bruges til flere retter, så del den, før du fryser:</p>
       ${freeze.map((d) => `<div class="line"><div>${esc(d.freeze.join(", "))}<div class="p">til ${esc(d.weekday)} ${esc(fmtDate(d.date))}</div></div></div>`).join("")}` : ""}
     ${(plan.leftovers || []).length ? `<p><b>Til overs bagefter</b> (ca.)</p>
       <p class="muted small" style="margin-top:0">${esc(plan.leftovers.join(", "))}</p>` : ""}
@@ -610,7 +610,7 @@ async function openDinner(day) {
     ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
     ${d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er madpakke${mp ? " " + esc(mp.weekday) : ""}.</div>` : ""}
     ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
-    ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys ved levering, og tø op i køleskabet dagen før.</div>` : ""}
+    ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før.</div>` : ""}
     ${recipe ? `
       <h3>Ingredienser · ${portionsText(d.cook_portions)}</h3>
       <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}

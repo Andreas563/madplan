@@ -159,7 +159,7 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 
 .chip {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px;
-  font-size: 12px; font-weight: 650; background: var(--line); color: var(--text); white-space: nowrap;
+  font-size: 13px; font-weight: 650; background: var(--line); color: var(--text); white-space: nowrap;
 }
 .chip.green { background: var(--green-soft); color: var(--green); }
 .chip.yellow { background: var(--yellow-soft); color: var(--yellow); }
@@ -220,7 +220,7 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 .check:last-child { border-bottom: 0; }
 .check .btns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
 
-details.card summary { cursor: pointer; font-weight: 650; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+details.card summary { min-height: 44px; cursor: pointer; font-weight: 650; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 details.card summary::-webkit-details-marker { display: none; }
 details.card summary::after { content: "›"; transform: rotate(90deg); transition: transform .2s; color: var(--muted); font-size: 20px; }
 details.card[open] summary::after { transform: rotate(-90deg); }
@@ -256,7 +256,7 @@ input:focus, select:focus { border-color: var(--green); box-shadow: 0 0 0 3px va
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .chips .tag { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 99px; background: var(--green-soft); color: var(--green); font-size: 14px; font-weight: 550; }
 .chips.bad .tag { background: var(--red-soft); color: var(--red); }
-.chips .tag button { border: 0; background: rgba(0,0,0,.07); width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 11px; color: inherit; }
+.chips .tag button { border: 0; background: rgba(0,0,0,.07); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 14px; color: inherit; }
 .addrow { display: flex; gap: 8px; align-items: center; }
 .addrow input { flex: 1; }
 
@@ -271,14 +271,14 @@ input:focus, select:focus { border-color: var(--green); box-shadow: 0 0 0 3px va
 .sheet-bg { position: absolute; inset: 0; background: rgba(10, 15, 12, .45); animation: fade .2s; }
 @keyframes fade { from { opacity: 0; } }
 .sheet-box {
-  position: relative; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain;
+  position: relative; width: 100%; max-width: 640px; max-height: calc(92vh / var(--z, 1)); overflow-y: auto; overscroll-behavior: contain;
   background: var(--card); border-radius: 24px 24px 0 0;
   padding: 26px 20px calc(24px + env(safe-area-inset-bottom));
   animation: up .25s cubic-bezier(.2, .9, .3, 1);
 }
 .sheet-box::before { content: ""; position: absolute; top: 8px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: var(--line); }
 @keyframes up { from { transform: translateY(60px); opacity: .4; } }
-.sheet-x { position: absolute; right: 14px; top: 14px; border: 0; background: var(--bg); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; color: var(--muted); }
+.sheet-x { position: absolute; right: 14px; top: 14px; border: 0; background: var(--bg); width: 42px; height: 42px; border-radius: 50%; cursor: pointer; color: var(--muted); }
 .sheet h2 { margin-top: 0; padding-right: 44px; }
 .sheet h3 { margin-top: 20px; }
 ol.steps { padding-left: 0; list-style: none; counter-reset: s; margin: 0; }
@@ -311,7 +311,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;
   top: calc(env(safe-area-inset-top) + 14px);
-  max-width: 90vw; padding: 11px 18px; border-radius: 14px; background: var(--text); color: var(--bg);
+  max-width: calc(90vw / var(--z, 1)); padding: 11px 18px; border-radius: 14px; background: var(--text); color: var(--bg);
   font-size: 15px; font-weight: 550; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); animation: drop .25s;
 }
 @keyframes drop { from { transform: translate(-50%, -16px); opacity: 0; } }

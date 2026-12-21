@@ -440,7 +440,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         plan = get_plan(plan_id)
         profile = storage.load_profile()
         items = shopping.build(plan, profile, storage.load_recipes())
-        comparison = await store_call(basket.compare(gw, items, profile))
+        comparison = await store_call(basket.compare(gw, items, profile, len(plan.dinners)))
         storage.save_comparison(comparison)
         return comparison
 
