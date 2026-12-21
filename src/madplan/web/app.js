@@ -1148,6 +1148,7 @@ function openOffer(store, id) {
     ["Gluten", food ? o.gluten?.reason : ""],
     ["Allergi", food ? "" : !o.allergy ? "Butikken oplyser ikke parfume eller allergimærke. Tjek pakken."
       : o.allergy === "Uden parfume" ? "Uden parfume. Varen kan stadig indeholde andet, man kan være allergisk over for."
+      : o.allergy.startsWith("Mærke: ") ? `Foreslået, fordi I har valgt mærket ${o.allergy.slice(7)}. Butikken oplyser ikke parfume eller allergimærke.`
       : `Mærket med ${o.allergy}.`],
   ];
   openSheet(`<h2>${esc(o.name)}</h2>
