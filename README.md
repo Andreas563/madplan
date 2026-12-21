@@ -132,6 +132,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 ## Vigtigt
 
 - Gluten-tjekket ser kun varens navn og kategori, ikke etiketten. Det er derfor forsigtigt, men
-  tjek altid etiketten på nye forarbejdede varer, også "kan indeholde spor af gluten".
+  tjek altid etiketten på nye forarbejdede varer. Står der kun "kan indeholde spor af gluten",
+  er varen fin ifølge Sundhedsstyrelsen. Det gælder dog ikke mel, brød, bagværk og havre, som
+  skal være mærket glutenfri (`TRACE_NEEDS_LABEL` i `src/madplan/gluten.py`).
 - handle-mcp er uofficielt og bruger butikkernes egne hjemmeside-API'er, så det kan gå i stykker,
   når butikkerne ændrer noget. Det kan aldrig bestille eller betale: det gør I selv.

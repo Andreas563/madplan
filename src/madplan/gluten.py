@@ -16,6 +16,14 @@ Celiac disease means no gluten at all, so the rules are cautious:
 
 Oats count as ``contains`` unless they are sold as gluten-free, as the Danish celiac
 association advises.
+
+Trace warnings ("kan indeholde spor af gluten, hvede, byg ...") are not gluten in the product:
+Sundhedsstyrelsen says they have no practical meaning for people with celiac disease. So the
+warning is taken out before the check, and the verdict carries ``trace=True`` so the app can show
+a small note. A real gluten word elsewhere still means ``contains``, and a trace warning never
+makes an unknown or processed product safe by itself. Exception (``TRACE_NEEDS_LABEL``): flour,
+bread, bakery goods and oats are eaten often and in large amounts, so with a trace warning they
+must still be labelled gluten-free.
 """
 
 from __future__ import annotations
@@ -35,6 +43,7 @@ class GlutenStatus(StrEnum):
 class GlutenVerdict(BaseModel):
     status: GlutenStatus
     reason: str
+    trace: bool = False  # the label only says "kan indeholde spor af gluten"
 
 
 # "Glutenfri" on the label: under 20 mg/kg by EU law.
@@ -176,6 +185,41 @@ def _normalise(text: str) -> str:
     return " ".join(text.split())
 
 
+# "Kan indeholde spor af gluten, byg, rug, hvede, etc." up to the end of the sentence or field.
+# It stops at "indeholder" or "ingredienser", so a real ingredient after it is still read.
+_UNTIL_END = r"(?:(?!\bindeholder\b|ingrediens)[^./;:()\n])*"
+_TRACE = re.compile(
+    rf"(?:kan\s+)?(?:indeholde\s+)?(?:små\s+)?spor\s+af\s*:?{_UNTIL_END}"
+    rf"|(?:produceret|fremstillet|pakket)\s+(?:på|i)\s+{_UNTIL_END}"
+    rf"\b(?:som|der)\s+(?:også\s+)?(?:håndterer|bruger|anvender|forarbejder){_UNTIL_END}"
+    rf"|may\s+contain{_UNTIL_END}|traces?\s+of{_UNTIL_END}"
+)
+# The warning is about gluten (not only nuts or milk).
+_TRACE_GRAIN = re.compile(
+    r"gluten|hvede|rug|byg|havre|spelt|kamut|korn|cereal|wheat|barley|rye|oat"
+)
+
+# With only a trace warning, these must still say "glutenfri" (eaten often, in large amounts).
+# Change this list to change the rule.
+TRACE_NEEDS_LABEL = re.compile(
+    r"mel(?:$|[\s\-,])|\w+mel\b|stivelse|maizena|brød|bolle|kage|kiks|knækbrød|bagværk|wienerbrød|"
+    r"croissant|muffin|pandekage|vaffel|pizza|tortilla|wrap|havre|gryn|flager|müsli|musli|granola|"
+    r"bagemix|bageblanding|dej"
+)
+
+
+def _strip_trace(text: str) -> tuple[str, bool]:
+    """The text without trace warnings, and whether a warning about gluten was there."""
+    found = False
+
+    def cut(m: re.Match[str]) -> str:
+        nonlocal found
+        found = found or bool(_TRACE_GRAIN.search(m[0]))
+        return " "
+
+    return _TRACE.sub(cut, text), found
+
+
 # BilkaToGo writes "Letmælk 1,5% fedt" and "Hakket grisekød 8-12% fedt": a fact, not a food.
 _FAT = re.compile(r"[\d.,-]+\s*%\s*fedt\b")
 
@@ -186,10 +230,36 @@ def classify(name: str, category: str | None = None, details: str | None = None)
     ``details`` is the store's size text. nemlig puts facts there that are not in the name,
     e.g. "300 g / glutenfri / frost" or "320 g / m. nudler".
     """
-    details = (details or "").lower()
-    lowered = _FAT.sub(" ", name.lower())
+    lowered, trace_in_name = _strip_trace(_FAT.sub(" ", name.lower()))
+    details, trace_in_details = _strip_trace((details or "").lower())
+    trace = trace_in_name or trace_in_details
     if _GLUTEN_FREE.search(lowered) or _GLUTEN_FREE.search(details):
-        return GlutenVerdict(status=GlutenStatus.SAFE, reason="Mærket glutenfri.")
+        return GlutenVerdict(status=GlutenStatus.SAFE, reason="Mærket glutenfri.", trace=trace)
+    if trace and TRACE_NEEDS_LABEL.search(lowered):
+        grain = _contains(_normalise(lowered))
+        if grain:
+            return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {grain}.")
+        return GlutenVerdict(
+            status=GlutenStatus.UNCERTAIN,
+            reason=(
+                "Kan indeholde spor af gluten. Mel, brød, bagværk og havre skal være mærket "
+                "glutenfri."
+            ),
+            trace=True,
+        )
+    verdict = _classify(lowered, category, details)
+    if trace and verdict.status != GlutenStatus.CONTAINS:
+        note = "Kan indeholde spor af gluten: det er i orden ifølge Sundhedsstyrelsen."
+        reason = note if verdict.status == GlutenStatus.SAFE else f"{verdict.reason} {note}"
+        return GlutenVerdict(status=verdict.status, reason=reason, trace=True)
+    return verdict
+
+
+def _contains(text: str) -> str | None:
+    return next((why for pattern, why in _CONTAINS if pattern.search(text)), None)
+
+
+def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict:
     text, extra = _normalise(lowered), _normalise(details)
     for part in (text, extra):
         for pattern, why in _CONTAINS:
@@ -204,7 +274,7 @@ def classify(name: str, category: str | None = None, details: str | None = None)
     if any(_PROCESSED.search(t) or _WITH.search(t) for t in (text, extra)):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,
-            reason="Forarbejdet vare: tjek etiketten for gluten og 'kan indeholde spor'.",
+            reason="Forarbejdet vare: tjek etiketten for gluten.",
         )
     if _only_plain_food(" ".join(lowered.split())):
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Naturligt glutenfri råvare.")
