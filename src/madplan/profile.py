@@ -1,0 +1,178 @@
+"""The household: who eats, what they like, what they never eat, and where they shop."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+STORES = ("nemlig", "bilkatogo", "rema1000")
+StoreName = Literal["nemlig", "bilkatogo", "rema1000"]
+
+AgeGroup = Literal["voksen", "teenager", "barn", "småbarn", "baby"]
+
+# How much a member eats compared with an adult (used to scale recipes).
+PORTIONS: dict[str, float] = {"voksen": 1.0, "teenager": 1.0, "barn": 0.6, "småbarn": 0.4}
+
+
+def months_between(born: date, today: date) -> int:
+    months = (today.year - born.year) * 12 + today.month - born.month
+    return months - 1 if today.day < born.day else months
+
+
+def baby_portion(born: date | None, today: date) -> float:
+    """A baby eats nothing from the family dinner until 6 months, then a little more each month.
+
+    0-5 months: 0 (milk only). 6-8 months: 0.1 (smagsprøver, moset). 9-11 months: 0.25.
+    From 12 months the child counts as "småbarn" (0.4).
+    """
+    if born is None:
+        return 0.0
+    months = months_between(born, today)
+    if months < 6:
+        return 0.0
+    if months < 9:
+        return 0.1
+    if months < 12:
+        return 0.25
+    return PORTIONS["småbarn"]
+
+
+class Member(BaseModel):
+    name: str
+    age_group: AgeGroup = "voksen"
+    birth_date: date | None = Field(
+        None, description="Bruges for baby: spiser med fra 6 måneder, portionen vokser med alderen."
+    )
+    celiac: bool = Field(False, description="Cøliaki: alt skal være glutenfrit.")
+    madpakke: bool = Field(False, description="Skal have madpakke med på hverdage.")
+    dislikes: list[str] = Field(
+        default_factory=list, description="Ting kun denne person ikke vil have."
+    )
+
+
+class ApprovedProduct(BaseModel):
+    """A product whose label the household has checked and found gluten-free."""
+
+    store: StoreName
+    product_id: str
+    name: str
+    note: str | None = None
+
+
+class PlanRules(BaseModel):
+    """Wishes the planner follows. The defaults follow the Danish kostråd."""
+
+    fish_dinners: int = Field(2, ge=0, le=7, description="Fisk mindst så mange aftener om ugen.")
+    vegetarian_dinners: int = Field(
+        2, ge=0, le=7, description="Kødfri aftener med bælgfrugter, æg eller ost."
+    )
+    max_red_meat_dinners: int = Field(2, ge=0, le=7, description="Højst så mange med rødt kød.")
+    max_cook_minutes: int | None = Field(
+        None, description="Hverdagsretter højst så mange minutter."
+    )
+    weekend_max_cook_minutes: int | None = None
+    budget_per_week: Decimal = Field(Decimal(1000), ge=0, description="Madbudget i kr. pr. uge.")
+    offers_only: bool = Field(
+        True,
+        description=(
+            "Byg ugen op om tilbud: hovedingrediensen (kød, fisk eller bælgfrugter) skal være på "
+            "tilbud. Slå fra for at vælge frit."
+        ),
+    )
+    pack_tolerance: float = Field(
+        0.15,
+        ge=0,
+        le=0.5,
+        description=(
+            "Køb ikke en ekstra pakke, hvis der kun mangler så stor en andel (0.15 = 15 %). "
+            "Så spiser vi bare lidt mindre."
+        ),
+    )
+    leftovers_for_madpakke: bool = Field(
+        True, description="Lav ekstra af aftensmaden, så resterne kan bruges i madpakken."
+    )
+
+
+class Profile(BaseModel):
+    household_name: str = "Vores husstand"
+    members: list[Member] = Field(
+        default_factory=lambda: [
+            Member(name="Voksen 1"),
+            Member(name="Voksen 2", celiac=True),
+            Member(name="Baby", age_group="baby"),
+        ]
+    )
+    strict_gluten_free: bool = Field(
+        True,
+        description=(
+            "Hele madplanen er glutenfri, ikke kun én persons tallerken. Det er det sikreste, "
+            "når én har cøliaki, fordi køkken og gryder deles."
+        ),
+    )
+    likes: list[str] = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
+    dislikes: list[str] = Field(default_factory=list, description='Fx "rosenkål", "lever".')
+    favourite_recipes: list[str] = Field(
+        default_factory=list, description="Opskrifts-id'er vi gerne vil have tit."
+    )
+    wishes: list[str] = Field(
+        default_factory=list,
+        description='Frie ønsker til ugen, fx "tacos fredag". Vises i appen og kan læses af en AI.',
+    )
+    rules: PlanRules = Field(default_factory=PlanRules)
+    stores: list[StoreName] = Field(
+        default_factory=lambda: ["nemlig", "bilkatogo"],
+        description=(
+            "Butikker vi vil sammenligne. nemlig.com og BilkaToGo leverer til os. "
+            "REMA 1000 er kun Køb & Hent (afhentning) og kan tilføjes."
+        ),
+    )
+    home_store: StoreName | None = Field(
+        "nemlig", description="Vores foretrukne butik, når priserne er næsten ens."
+    )
+    pantry: list[str] = Field(
+        default_factory=lambda: ["salt", "peber", "olivenolie", "rapsolie", "eddike", "sukker"],
+        description="Ting vi altid har hjemme: kommer ikke på indkøbslisten.",
+    )
+    approved_products: list[ApprovedProduct] = Field(
+        default_factory=list, description="Varer hvor vi har tjekket etiketten: glutenfri."
+    )
+    blocked_products: list[str] = Field(
+        default_factory=list, description='Varer vi aldrig vil have, som "butik:id".'
+    )
+
+    @property
+    def gluten_free(self) -> bool:
+        return self.strict_gluten_free or any(m.celiac for m in self.members)
+
+    def portions(self, today: date | None = None) -> float:
+        """How many adult portions the household eats at dinner."""
+        today = today or date.today()
+        total = 0.0
+        for m in self.members:
+            total += (
+                baby_portion(m.birth_date, today)
+                if m.age_group == "baby"
+                else PORTIONS[m.age_group]
+            )
+        return total or 1.0
+
+    def eaters(self, today: date | None = None) -> list[Member]:
+        today = today or date.today()
+        return [
+            m
+            for m in self.members
+            if m.age_group != "baby" or baby_portion(m.birth_date, today) > 0
+        ]
+
+    def all_dislikes(self) -> list[str]:
+        words = [*self.dislikes, *(d for m in self.members for d in m.dislikes)]
+        return sorted({w.strip().lower() for w in words if w.strip()})
+
+    def approved_keys(self) -> set[str]:
+        return {f"{p.store}:{p.product_id}" for p in self.approved_products}
+
+    def madpakke_members(self) -> list[Member]:
+        return [m for m in self.members if m.madpakke]

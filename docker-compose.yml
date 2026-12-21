@@ -1,0 +1,43 @@
+# Everything on one server: handle-mcp (the stores) + madplan (our API) + Caddy (HTTPS).
+# Guide: docs/HOSTING.md
+services:
+  handle-mcp:
+    build:
+      context: .
+      dockerfile: deploy/handle-mcp.Dockerfile
+    environment:
+      HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN:?sæt HANDLE_MCP_TOKEN i .env}
+      HANDLE_STORES: ${HANDLE_STORES:-nemlig,bilkatogo}
+    volumes:
+      - handle-logins:/root/.config/handle-mcp
+    restart: unless-stopped
+    # No ports: only reachable from madplan inside Docker's network.
+
+  madplan:
+    build: .
+    environment:
+      MADPLAN_STORE_MODE: url
+      HANDLE_MCP_URL: http://handle-mcp:8090/mcp
+      HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
+      MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
+      MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}
+    volumes:
+      - madplan-data:/data
+    depends_on: [handle-mcp]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      MADPLAN_DOMAIN: ${MADPLAN_DOMAIN:?sæt MADPLAN_DOMAIN i .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [madplan]
+    restart: unless-stopped
+
+volumes:
+  handle-logins:
+  madplan-data:
+  caddy-data:

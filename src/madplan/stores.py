@@ -1,0 +1,181 @@
+"""The connection to the stores, through handle-mcp.
+
+handle-mcp (https://github.com/NJohansen/handle-mcp, MIT) is an MCP server that knows
+nemlig.com, BilkaToGo and REMA 1000: offers, prices, stock, basket comparison and filling the
+cart. We do not scrape the stores ourselves; we call its tools.
+
+Three ways to reach it, chosen by settings (see ``config.py``):
+
+* ``url``   handle-mcp runs as a hosted server behind ``mcp-proxy`` (Streamable HTTP), e.g.
+            on the household's own VPS. Set ``HANDLE_MCP_URL`` (and ``HANDLE_MCP_TOKEN``).
+* ``stdio`` this backend starts handle-mcp itself as a subprocess (``uvx handle-mcp@latest``).
+            Simplest when everything runs on the same server.
+* ``demo``  fixed sample data, no stores and no logins. For tests and for building the app.
+
+The rest of the code only sees the ``StoreGateway`` protocol.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import shlex
+from contextlib import AsyncExitStack
+from typing import Any, Protocol
+
+log = logging.getLogger(__name__)
+
+
+class StoreError(RuntimeError):
+    """handle-mcp or a store answered with an error (message in Danish when it comes from it)."""
+
+
+class StoreGateway(Protocol):
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]: ...
+
+    async def aclose(self) -> None: ...
+
+
+def _leaf(exc: BaseException) -> BaseException:
+    """The real error inside nested ExceptionGroups (e.g. '401 Unauthorized')."""
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return exc
+
+
+def _result_to_dict(result: Any) -> dict[str, Any]:
+    if getattr(result, "is_error", False):
+        text = " ".join(getattr(c, "text", "") for c in result.content).strip()
+        raise StoreError(text or "Butikken svarede med en fejl.")
+    structured = getattr(result, "structured_content", None)
+    if isinstance(structured, dict):
+        # FastMCP wraps non-object returns as {"result": ...}; handle-mcp returns objects.
+        return structured
+    for block in result.content:
+        text = getattr(block, "text", None)
+        if text:
+            value = json.loads(text)
+            return value if isinstance(value, dict) else {"result": value}
+    return {}
+
+
+class McpStoreGateway:
+    """Calls handle-mcp over MCP. Keeps one connection open and reconnects once on failure."""
+
+    def __init__(
+        self,
+        *,
+        url: str | None = None,
+        token: str | None = None,
+        command: str = "uvx handle-mcp@latest",
+        env: dict[str, str] | None = None,
+        timeout: float = 120.0,
+    ) -> None:
+        self._url = url
+        self._token = token
+        self._command = command
+        self._env = env
+        self._timeout = timeout
+        self._stack: AsyncExitStack | None = None
+        self._client: Any = None
+        self._lock = asyncio.Lock()
+
+    def _make_client(self) -> Any:
+        from mcp import Client  # imported here so tests and demo mode need no MCP setup
+
+        if self._url:
+            auth = None
+            if self._token:
+                import httpx2
+
+                token = self._token
+
+                class _Bearer(httpx2.Auth):
+                    def auth_flow(self, request):  # type: ignore[override]
+                        request.headers["Authorization"] = f"Bearer {token}"
+                        yield request
+
+                auth = _Bearer()
+            return Client(self._url, auth=auth, read_timeout_seconds=self._timeout)
+        from mcp.client.stdio import StdioServerParameters
+
+        parts = shlex.split(self._command)
+        # Pass our whole environment on: handle-mcp reads HANDLE_* settings, HOME and proxies.
+        env = {**os.environ, **(self._env or {})}
+        params = StdioServerParameters(command=parts[0], args=parts[1:], env=env)
+        return Client(params, read_timeout_seconds=self._timeout)
+
+    async def _connect(self) -> Any:
+        if self._client is None:
+            stack = AsyncExitStack()
+            self._client = await stack.enter_async_context(self._make_client())
+            self._stack = stack
+        return self._client
+
+    async def _reset(self) -> None:
+        stack, self._stack, self._client = self._stack, None, None
+        if stack is not None:
+            try:
+                await stack.aclose()
+            except Exception:
+                log.debug("closing handle-mcp connection failed", exc_info=True)
+
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        async with self._lock:
+            for attempt in (1, 2):
+                try:
+                    client = await self._connect()
+                    result = await client.call_tool(tool, arguments)
+                    return _result_to_dict(result)
+                except StoreError:
+                    raise
+                except Exception as exc:  # connection lost, server restarted ...
+                    await self._reset()
+                    if attempt == 2:
+                        raise StoreError(f"Kunne ikke nå handle-mcp: {_leaf(exc)}") from exc
+                    log.warning("handle-mcp call %s failed, reconnecting: %s", tool, _leaf(exc))
+        raise AssertionError("unreachable")
+
+    async def aclose(self) -> None:
+        async with self._lock:
+            await self._reset()
+
+
+# High-level helpers: one per handle-mcp tool we use. Arguments follow docs/tools.md upstream.
+
+
+async def list_offers(
+    gw: StoreGateway, stores: list[str], category: str | None = None, limit: int | None = None
+) -> dict[str, Any]:
+    args: dict[str, Any] = {"stores": stores}
+    if category:
+        args["category"] = category
+    if limit:
+        args["limit"] = limit
+    return await gw.call("list_offers", args)
+
+
+async def search_products(
+    gw: StoreGateway, query: str, stores: list[str], limit: int = 10
+) -> dict[str, Any]:
+    return await gw.call("search_products", {"query": query, "stores": stores, "limit": limit})
+
+
+async def compare_basket(gw: StoreGateway, items: list[str], stores: list[str]) -> dict[str, Any]:
+    return await gw.call("compare_basket", {"items": items, "stores": stores})
+
+
+async def get_cart(gw: StoreGateway, store: str) -> dict[str, Any]:
+    return await gw.call("get_cart", {"store": store})
+
+
+async def set_cart_quantities(
+    gw: StoreGateway, store: str, items: dict[str, int]
+) -> dict[str, Any]:
+    return await gw.call("set_cart_quantities", {"store": store, "items": items})
+
+
+async def get_delivery_info(gw: StoreGateway, store: str) -> dict[str, Any]:
+    return await gw.call("get_delivery_info", {"store": store})

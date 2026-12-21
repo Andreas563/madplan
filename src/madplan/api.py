@@ -1,0 +1,294 @@
+"""The HTTP API the phone app (iPhone and Android) and web page will use.
+
+All answers are JSON. Open ``/docs`` for the interactive documentation FastAPI generates.
+Send ``Authorization: Bearer <MADPLAN_API_TOKEN>`` on every call when a token is set.
+
+Typical flow in the app:
+
+1. ``GET/PUT /profile``                      who eats, likes, dislikes, budget, stores
+2. ``POST /plans``                           make next week's plan (uses this week's offers)
+3. ``POST /plans/{id}/dinners/{day}/swap``   don't like Wednesday? swap it
+4. ``GET  /plans/{id}/shopping-list``        the list, with gluten status per line
+5. ``POST /plans/{id}/compare``              price it in every store, get a recommendation
+6. ``POST /plans/{id}/checkout``             fill the chosen store's cart, get the link to pay
+"""
+
+from __future__ import annotations
+
+import secrets
+from contextlib import asynccontextmanager
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from . import basket, planner, shopping
+from . import offers as offers_mod
+from . import stores as st
+from .config import Settings
+from .demo import DemoGateway
+from .gluten import GlutenVerdict, classify
+from .profile import ApprovedProduct, Profile
+from .recipes import Recipe, all_recipes, find
+from .storage import Storage
+
+
+def make_gateway(settings: Settings) -> st.StoreGateway:
+    if settings.store_mode == "demo":
+        return DemoGateway()
+    if settings.store_mode == "url":
+        if not settings.handle_mcp_url:
+            raise RuntimeError("HANDLE_MCP_URL mangler.")
+        return st.McpStoreGateway(url=settings.handle_mcp_url, token=settings.handle_mcp_token)
+    if settings.store_mode == "stdio":
+        return st.McpStoreGateway(command=settings.handle_mcp_command)
+    raise RuntimeError(f"Ukendt MADPLAN_STORE_MODE: {settings.store_mode}")
+
+
+class PlanRequest(BaseModel):
+    week_start: date | None = Field(None, description="Mandag i ugen. Standard: næste mandag.")
+    madpakke: bool | None = Field(
+        None, description="True: madpakker til de voksne. Standard: dem der har madpakke slået til."
+    )
+    seed: int | None = Field(None, description="Samme tal giver samme plan (til test).")
+
+
+class SwapRequest(BaseModel):
+    recipe_id: str | None = Field(None, description="Ønsket ret. Tom: vi vælger en lignende.")
+
+
+class CheckoutRequest(BaseModel):
+    store: str | None = Field(None, description="Butik. Standard: den anbefalede.")
+    confirm: bool = Field(False, description="Skal være true: lægger varer i jeres kurv.")
+    include_checked: list[str] = Field(
+        default_factory=list, description="Linjer med status 'tjek' hvor I har tjekket etiketten."
+    )
+    swaps: dict[str, str] = Field(default_factory=dict, description="{linje: alternativ vare-id}")
+
+
+class GlutenCheckRequest(BaseModel):
+    names: list[str]
+
+
+class GlutenCheckAnswer(BaseModel):
+    name: str
+    verdict: GlutenVerdict
+
+
+def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    storage = Storage(settings.data_dir)
+    gw = gateway or make_gateway(settings)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        await gw.aclose()
+
+    app = FastAPI(
+        title="Madplan API",
+        version="0.1.0",
+        description="Glutenfri madplan efter kostrådene, med tilbud og prissammenligning.",
+        lifespan=lifespan,
+    )
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
+            allow_headers=["*"],
+        )  # fmt: skip
+
+    def auth(authorization: Annotated[str | None, Header()] = None) -> None:
+        if not settings.api_token:
+            return
+        expected = f"Bearer {settings.api_token}"
+        if not authorization or not secrets.compare_digest(authorization, expected):
+            raise HTTPException(401, "Forkert eller manglende token.")
+
+    secured = [Depends(auth)]
+
+    def get_plan(plan_id: str) -> planner.WeekPlan:
+        plan = storage.load_plan(plan_id)
+        if plan is None:
+            raise HTTPException(404, "Planen findes ikke.")
+        return plan
+
+    async def store_call(coro: Any) -> Any:
+        try:
+            return await coro
+        except st.StoreError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "store_mode": settings.store_mode}
+
+    # Profile ---------------------------------------------------------------------------------
+
+    @app.get("/profile", dependencies=secured)
+    async def read_profile() -> Profile:
+        return storage.load_profile()
+
+    @app.put("/profile", dependencies=secured)
+    async def write_profile(profile: Profile) -> Profile:
+        storage.save_profile(profile)
+        return profile
+
+    @app.post("/profile/approved-products", dependencies=secured)
+    async def approve_product(product: ApprovedProduct) -> Profile:
+        """We checked the label: this product is gluten-free. It counts as safe from now on."""
+        profile = storage.load_profile()
+        key = f"{product.store}:{product.product_id}"
+        profile.approved_products = [
+            p for p in profile.approved_products if f"{p.store}:{p.product_id}" != key
+        ] + [product]
+        profile.blocked_products = [b for b in profile.blocked_products if b != key]
+        storage.save_profile(profile)
+        return profile
+
+    @app.post("/profile/blocked-products/{store}/{product_id}", dependencies=secured)
+    async def block_product(store: str, product_id: str) -> Profile:
+        """Never use this product (e.g. the label says 'kan indeholde spor af gluten')."""
+        profile = storage.load_profile()
+        key = f"{store}:{product_id}"
+        profile.blocked_products = sorted({*profile.blocked_products, key})
+        profile.approved_products = [
+            p for p in profile.approved_products if f"{p.store}:{p.product_id}" != key
+        ]
+        storage.save_profile(profile)
+        return profile
+
+    # Recipes ---------------------------------------------------------------------------------
+
+    @app.get("/recipes", dependencies=secured)
+    async def list_recipes() -> list[Recipe]:
+        return all_recipes(storage.load_recipes())
+
+    @app.get("/recipes/{recipe_id}", dependencies=secured)
+    async def read_recipe(recipe_id: str) -> Recipe:
+        recipe = find(recipe_id, storage.load_recipes())
+        if recipe is None:
+            raise HTTPException(404, "Opskriften findes ikke.")
+        return recipe
+
+    @app.post("/recipes", dependencies=secured)
+    async def add_recipe(recipe: Recipe) -> Recipe:
+        """Add our own recipe. Refused if an ingredient contains gluten."""
+        bad = [
+            i.shop_name for i in recipe.ingredients if classify(i.shop_name).status == "contains"
+        ]
+        if bad:
+            raise HTTPException(
+                422, f"Indeholder gluten: {', '.join(bad)}. Brug glutenfri varianter."
+            )
+        if find(recipe.id) is not None:
+            raise HTTPException(409, "Id'et bruges allerede af en indbygget opskrift.")
+        own = [r for r in storage.load_recipes() if r.id != recipe.id] + [recipe]
+        storage.save_recipes(own)
+        return recipe
+
+    # Offers and gluten -----------------------------------------------------------------------
+
+    @app.get("/offers", dependencies=secured)
+    async def list_offers(
+        category: str | None = None, only_gluten_free: bool = True
+    ) -> dict[str, Any]:
+        """This week's offers in our stores, each with a gluten verdict."""
+        profile = storage.load_profile()
+        cats = [category] if category else None
+        products, errors = await offers_mod.fetch_plan_offers(gw, profile, cats)
+        if only_gluten_free:
+            products = [p for p in products if p.gluten.status != "contains"]
+        return {"offers": [p.model_dump(mode="json") for p in products], "errors": errors}
+
+    @app.post("/gluten/check", dependencies=secured)
+    async def gluten_check(req: GlutenCheckRequest) -> list[GlutenCheckAnswer]:
+        return [GlutenCheckAnswer(name=n, verdict=classify(n)) for n in req.names]
+
+    # Plans -----------------------------------------------------------------------------------
+
+    @app.post("/plans", dependencies=secured)
+    async def create_plan(req: PlanRequest) -> planner.WeekPlan:
+        profile = storage.load_profile()
+        products: list[offers_mod.OfferProduct] = []
+        errors: list[str] = []
+        if profile.rules.offers_only:
+            products, errors = await offers_mod.fetch_plan_offers(gw, profile)
+        try:
+            plan = planner.make_plan(
+                profile, products, week_start=req.week_start, madpakke=req.madpakke,
+                extra_recipes=storage.load_recipes(), seed=req.seed, offer_errors=errors,
+            )  # fmt: skip
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        storage.save_plan(plan)
+        return plan
+
+    @app.get("/plans", dependencies=secured)
+    async def list_plans() -> list[planner.WeekPlan]:
+        return storage.list_plans()
+
+    @app.get("/plans/{plan_id}", dependencies=secured)
+    async def read_plan(plan_id: str) -> planner.WeekPlan:
+        return get_plan(plan_id)
+
+    @app.post("/plans/{plan_id}/dinners/{day}/swap", dependencies=secured)
+    async def swap(plan_id: str, day: int, req: SwapRequest) -> planner.WeekPlan:
+        """Swap one dinner. ``day`` is 0 (Monday) to 6 (Sunday)."""
+        plan = get_plan(plan_id)
+        if not 0 <= day < len(plan.dinners):
+            raise HTTPException(422, "day skal være 0-6.")
+        profile = storage.load_profile()
+        try:
+            plan = planner.swap_dinner(
+                plan, day, profile, extra_recipes=storage.load_recipes(), recipe_id=req.recipe_id
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        storage.save_plan(plan)
+        return plan
+
+    @app.get("/plans/{plan_id}/shopping-list", dependencies=secured)
+    async def shopping_list(plan_id: str) -> dict[str, Any]:
+        plan = get_plan(plan_id)
+        result = shopping.build(plan, storage.load_profile(), storage.load_recipes())
+        return {**result.model_dump(mode="json"), "lines": result.lines}
+
+    @app.post("/plans/{plan_id}/compare", dependencies=secured)
+    async def compare(plan_id: str) -> basket.Comparison:
+        """Price the list in every store. Respects stock and gluten. Saved for checkout."""
+        plan = get_plan(plan_id)
+        profile = storage.load_profile()
+        items = shopping.build(plan, profile, storage.load_recipes())
+        comparison = await store_call(basket.compare(gw, items, profile))
+        storage.save_comparison(comparison)
+        return comparison
+
+    @app.get("/plans/{plan_id}/compare", dependencies=secured)
+    async def last_comparison(plan_id: str) -> basket.Comparison:
+        comparison = storage.load_comparison(plan_id)
+        if comparison is None:
+            raise HTTPException(404, "Ingen sammenligning endnu: kald POST først.")
+        return comparison
+
+    @app.post("/plans/{plan_id}/checkout", dependencies=secured)
+    async def checkout(plan_id: str, req: CheckoutRequest) -> basket.CheckoutResult:
+        """Fill one store's cart and return the link. Never orders or pays: you do that."""
+        if not req.confirm:
+            raise HTTPException(422, "Sæt confirm=true for at lægge varerne i kurven.")
+        comparison = storage.load_comparison(plan_id)
+        if comparison is None:
+            raise HTTPException(409, "Sammenlign priserne først (POST /plans/{id}/compare).")
+        store = req.store or comparison.recommended
+        if not store:
+            raise HTTPException(422, "Vælg en butik.")
+        try:
+            return await store_call(basket.fill_cart(
+                gw, comparison, store, storage.load_profile(),
+                include_checked=req.include_checked, swaps=req.swaps,
+            ))  # fmt: skip
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    return app
