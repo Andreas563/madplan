@@ -27,7 +27,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from . import basket, planner, shopping
 from . import offers as offers_mod
@@ -39,6 +39,7 @@ from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Profile
 from .recipes import Recipe, all_recipes, find
 from .storage import Storage
+from .store_login import LoginRefused, StoreLogin
 
 WEB_DIR = Path(__file__).parent / "web"
 
@@ -53,6 +54,15 @@ def make_gateway(settings: Settings) -> st.StoreGateway:
     if settings.store_mode == "stdio":
         return st.McpStoreGateway(command=settings.handle_mcp_command)
     raise RuntimeError(f"Ukendt MADPLAN_STORE_MODE: {settings.store_mode}")
+
+
+class StoreLoginRequest(BaseModel):
+    email: str
+    password: SecretStr = Field(description="Bruges kun til dette ene login. Gemmes aldrig.")
+
+
+class PickupRequest(BaseModel):
+    id: int
 
 
 class PlanRequest(BaseModel):
@@ -134,11 +144,18 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     settings = settings or Settings.from_env()
     storage = Storage(settings.data_dir)
     gw = gateway or make_gateway(settings)
+    store_login = (
+        StoreLogin(settings.store_login_url, settings.handle_mcp_token, settings.handle_mcp_url)
+        if settings.store_login_url
+        else None
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
         await gw.aclose()
+        if store_login:
+            await store_login.aclose()
 
     app = FastAPI(
         title="Madplan API",
@@ -196,11 +213,41 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         try:
             return await coro
         except st.StoreError as exc:
-            raise HTTPException(502, str(exc)) from exc
+            raise HTTPException(502, st.for_the_app(str(exc))) from exc
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "store_mode": settings.store_mode}
+
+    # Store logins ----------------------------------------------------------------------------
+
+    async def login_call(work: Any) -> Any:
+        if store_login is None:
+            raise HTTPException(404, "Login til butikker er ikke slået til her.")
+        try:
+            return await work(store_login)
+        except LoginRefused as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
+    @app.get("/store-logins", dependencies=secured)
+    async def store_logins() -> dict[str, Any]:
+        """Which stores are logged in, and with which e-mail. Never a password or session."""
+        return await login_call(lambda s: s.logins())
+
+    @app.post("/store-logins/{store}", dependencies=secured)
+    async def log_in_to_store(store: str, req: StoreLoginRequest) -> dict[str, Any]:
+        """Log in to a store. Only the store's session is saved, never the password."""
+        password = req.password.get_secret_value()
+        return await login_call(lambda s: s.login(store, req.email.strip(), password))
+
+    @app.get("/rema-stores", dependencies=secured)
+    async def rema_stores(q: str) -> list[dict[str, Any]]:
+        """REMA 1000 stores with Køb & Hent, by postcode, city or name."""
+        return await login_call(lambda s: s.rema_stores(q))
+
+    @app.put("/rema-store", dependencies=secured)
+    async def choose_rema_store(req: PickupRequest) -> dict[str, Any]:
+        return await login_call(lambda s: s.choose_rema(req.id))
 
     # Passkeys --------------------------------------------------------------------------------
 

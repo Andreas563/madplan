@@ -28,6 +28,7 @@ services:
     environment:
       MADPLAN_STORE_MODE: url
       HANDLE_MCP_URL: http://handle-mcp:8090/mcp
+      STORE_LOGIN_URL: http://handle-mcp:8091 # store logins from the app
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
       MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}

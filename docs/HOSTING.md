@@ -56,20 +56,17 @@ Udfyld `.env`:
 
 ## 5. Log ind i butikkerne (én gang)
 
-Kodeordet skrives skjult, bruges kun til dette ene login og gemmes ikke. Kun den "session"
-butikken giver tilbage gemmes (i en Docker-volume):
+Det gør I i appen under **Os → Butikker → Log ind**, når den kører (trin 7). Kodeordet bruges kun til
+dette ene login og gemmes ikke. Kun den "session", butikken giver tilbage, gemmes (i en
+Docker-volume). `server/madplan-login <butik>` gør det samme fra en terminal.
 
-```sh
-ln -s $PWD/server/madplan-login $PWD/server/madplan-kode $PWD/server/docker-overblik /usr/local/bin/   # én gang
-docker compose build
-madplan-login nemlig
-madplan-login bilkatogo      # kræver en dansk IP-adresse, se "Hvis noget driller"
-```
+REMA 1000 har siden december 2026 et bot-tjek på login, som vi ikke omgår. Priser og tilbud virker
+uden login, men kurven kan ikke fyldes. BilkaToGo kræver en dansk IP-adresse, se "Hvis noget driller".
 
 På bilkatogo.dk skal I én gang have valgt **hjemmelevering** (ikke
 afhentning), så læser handle-mcp leveringsprisen derfra.
 
-nemlig-sessionen holder ca. et år. Når den udløber, kører I bare kommandoen igen.
+nemlig-sessionen holder ca. et år. Når den udløber, logger I ind igen i appen.
 
 ## 6. Start
 

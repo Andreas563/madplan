@@ -5,7 +5,9 @@ RUN uv pip install --system --no-cache mcp-proxy
 # Store logins (sessions, never passwords) are saved here by `handle-mcp login --from-env`.
 VOLUME ["/root/.config/handle-mcp"]
 ENV HANDLE_TELEMETRY=0
-EXPOSE 8090
+# Store logins from the app, on port 8091 (internal network only).
+COPY deploy/store_login.py /opt/store_login.py
+EXPOSE 8090 8091
 # The first start downloads handle-mcp, so "healthy" means the proxy really answers (any HTTP code).
 HEALTHCHECK --interval=5s --timeout=4s --start-period=90s --retries=6 CMD ["python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8090, timeout=3); c.request('GET', '/status'); c.getresponse()"]
-CMD ["sh", "-c", "exec mcp-proxy --host 0.0.0.0 --port 8090 --allowed-host handle-mcp:8090 --allowed-host 127.0.0.1:8090 --auth-bearer-token \"$HANDLE_MCP_TOKEN\" --pass-environment -- uvx handle-mcp@latest"]
+CMD ["sh", "-c", "python /opt/store_login.py & exec mcp-proxy --host 0.0.0.0 --port 8090 --allowed-host handle-mcp:8090 --allowed-host 127.0.0.1:8090 --auth-bearer-token \"$HANDLE_MCP_TOKEN\" --pass-environment -- uvx handle-mcp@latest"]

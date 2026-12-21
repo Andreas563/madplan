@@ -21,6 +21,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shlex
 from contextlib import AsyncExitStack
 from typing import Any, Protocol
@@ -36,6 +37,23 @@ class StoreGateway(Protocol):
     async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]: ...
 
     async def aclose(self) -> None: ...
+
+
+_LOGIN_HINT = re.compile(r"handle-mcp login (\w+)")
+
+
+def for_the_app(text: str) -> str:
+    """handle-mcp tells people to log in from a terminal. In the app it is a button."""
+    m = _LOGIN_HINT.search(text)
+    if not m:
+        return text
+    if m[1] == "rema1000":
+        return (
+            "REMA 1000 blokerer login fra apps lige nu, så kurven kan ikke fyldes herfra. "
+            "Priserne virker stadig."
+        )
+    name = {"nemlig": "nemlig.com", "bilkatogo": "BilkaToGo"}.get(m[1], m[1])
+    return f"Log ind på {name} under Os → Butikker, og prøv igen."
 
 
 def _leaf(exc: BaseException) -> BaseException:
