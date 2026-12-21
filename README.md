@@ -4,8 +4,31 @@ Glutenfri madplan for familien, efter de officielle kostråd, bygget på ugens t
 sammenligner prisen i nemlig.com og BilkaToGo (og REMA 1000 hvis I vil), tager højde for
 lagerstatus og lægger varerne i kurven i den butik I vælger. I betaler selv i butikken.
 
-Det her er "motoren" (backend) med et API. Appen til iPhone og Android kommer senere og
-taler med API'et.
+Der er to dele: "motoren" (backend) med et API, og en app til iPhone og Android, som
+serveren selv viser på samme adresse.
+
+## Appen
+
+Åbn serverens adresse (fx `https://madplan.duckdns.org`) i Safari på iPhone eller Chrome på
+Android, skriv jeres kode én gang, og læg den på hjemmeskærmen:
+
+- **iPhone**: tryk på Del-knappen og vælg **Føj til hjemmeskærm**.
+- **Android**: tryk på ⋮ og vælg **Installer app**.
+
+Så åbner den som en almindelig app. Fire faner:
+
+| Fane | Hvad |
+|---|---|
+| **Madplan** | Ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, eller vælg selv. |
+| **Tilbud** | Ugens glutenfri tilbud i jeres butikker. "tjek" betyder: læs etiketten. |
+| **Indkøb** | Pris i hver butik inkl. levering, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. "Læg i kurven" fylder kurven, og I åbner den og betaler. |
+| **Os** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, budget, kun tilbud, butikker. Gemmes automatisk. |
+
+Koden er `MADPLAN_API_TOKEN` fra serverens `.env`. Et link som
+`https://<adresse>/#kode=<koden>` gemmer koden af sig selv, så man ikke skal skrive den.
+Appen virker også uden net: den viser den senest hentede plan.
+
+Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`.
 
 ## Hvad den kan
 
@@ -47,7 +70,7 @@ Kræver [uv](https://docs.astral.sh/uv/).
 ```sh
 uv sync
 uv run madplan demo            # viser en eksempel-uge med opdigtede priser
-uv run madplan serve           # API på http://127.0.0.1:8000, se /docs
+uv run madplan serve           # app på http://127.0.0.1:8000, API-dokumentation på /docs
 uv run pytest                  # tests
 ```
 
@@ -85,7 +108,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/basket.py` | Prissammenligning, lager, gluten pr. vare, fyld kurv |
 | `src/madplan/stores.py` | Forbindelsen til handle-mcp (hostet URL eller lokalt) |
 | `src/madplan/demo.py` | Falske butiksdata til test og app-udvikling |
-| `src/madplan/api.py` | HTTP API'et |
+| `src/madplan/api.py` | HTTP API'et, og serverer appen |
+| `src/madplan/web/` | Appen (PWA til iPhone og Android) |
 
 ## Vigtigt
 

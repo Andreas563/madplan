@@ -18,10 +18,13 @@ from __future__ import annotations
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import basket, planner, shopping
@@ -33,6 +36,8 @@ from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Profile
 from .recipes import Recipe, all_recipes, find
 from .storage import Storage
+
+WEB_DIR = Path(__file__).parent / "web"
 
 
 def make_gateway(settings: Settings) -> st.StoreGateway:
@@ -290,5 +295,28 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             ))  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    # The app (PWA) ---------------------------------------------------------------------------
+    # Served from the same address as the API, so the phone only needs one link. The files are
+    # public; everything they show comes from the API, which needs the token.
+
+    no_cache = {"Cache-Control": "no-cache"}
+
+    @app.get("/", include_in_schema=False)
+    async def web_index() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html", headers=no_cache)
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def web_service_worker() -> FileResponse:
+        # At the root, so the service worker may control the whole app.
+        return FileResponse(WEB_DIR / "sw.js", media_type="text/javascript", headers=no_cache)
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def web_manifest() -> FileResponse:
+        return FileResponse(
+            WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json"
+        )
+
+    app.mount("/app", StaticFiles(directory=WEB_DIR), name="app")
 
     return app

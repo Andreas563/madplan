@@ -72,3 +72,19 @@ def test_approve_and_block(client):
     assert p["approved_products"]
     p = client.post("/profile/blocked-products/nemlig/1").json()
     assert p["blocked_products"] == ["nemlig:1"] and not p["approved_products"]
+
+
+def test_serves_the_app_without_token(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path, api_token="x"), DemoGateway())
+    with TestClient(app) as c:
+        page = c.get("/")
+        assert page.status_code == 200
+        assert "/app/app.js" in page.text
+        assert c.get("/app/app.js").status_code == 200
+        assert c.get("/app/app.css").status_code == 200
+        assert c.get("/sw.js").headers["content-type"].startswith("text/javascript")
+        manifest = c.get("/manifest.webmanifest").json()
+        assert manifest["display"] == "standalone"
+        for icon in manifest["icons"]:
+            assert c.get(icon["src"]).status_code == 200
+        assert c.get("/profile").status_code == 401  # the data still needs the token

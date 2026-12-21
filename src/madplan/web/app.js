@@ -1,0 +1,913 @@
+/* Madplan: the app. Plain JavaScript, no build step. Talks to the API on the same address. */
+"use strict";
+
+const STORE_NAMES = { nemlig: "nemlig.com", bilkatogo: "BilkaToGo", rema1000: "REMA 1000" };
+const STORE_NOTES = {
+  nemlig: "Levering. Virker fra serveren.",
+  bilkatogo: "Levering. Afviser lige nu serveren i Tyskland.",
+  rema1000: "Kun Køb & Hent. Afviser lige nu serveren i Tyskland.",
+};
+const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
+const AGE_GROUPS = [
+  ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn (4-12 år)"],
+  ["småbarn", "Småbarn (1-3 år)"], ["baby", "Baby (under 1 år)"],
+];
+const TOKEN_KEY = "madplan.kode";
+
+const state = {
+  tab: "uge",
+  profile: null,
+  plan: null,
+  comparison: null,
+  comparisonLoaded: false,
+  offers: null,
+  offersError: null,
+  offerStore: "alle",
+  offerSearch: "",
+  recipes: null,
+  selectedStore: null,
+  approvedNow: new Set(), // "tjek" lines approved in this session, for this checkout
+  offline: false,
+};
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const kr = (v) => {
+  const n = Number(v);
+  if (!isFinite(n)) return "";
+  return n.toLocaleString("da-DK", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " kr";
+};
+const storeName = (s) => STORE_NAMES[s] || s;
+const lineName = (item) => {
+  const parts = item.split(" ");
+  return parts.length >= 3 && ["g", "ml", "stk"].includes(parts[parts.length - 1]) ? parts.slice(0, -2).join(" ") : item;
+};
+const lineAmount = (item) => {
+  const parts = item.split(" ");
+  const unit = parts[parts.length - 1];
+  if (parts.length < 3 || !["g", "ml", "stk"].includes(unit)) return "";
+  const n = Number(parts[parts.length - 2]);
+  if (unit === "g" && n >= 1000) return `${(n / 1000).toLocaleString("da-DK")} kg`;
+  if (unit === "ml" && n >= 1000) return `${(n / 1000).toLocaleString("da-DK")} l`;
+  return `${n.toLocaleString("da-DK")} ${unit}`;
+};
+const fmtDate = (iso, opts = { day: "numeric", month: "short" }) =>
+  new Date(iso + "T12:00:00").toLocaleDateString("da-DK", opts);
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+function isoWeek(iso) {
+  const d = new Date(iso + "T12:00:00");
+  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+  const jan4 = new Date(d.getFullYear(), 0, 4);
+  return 1 + Math.round(((d - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
+}
+
+// API ---------------------------------------------------------------------------------------
+
+class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const headers = {};
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, "Ingen forbindelse til serveren. Tjek internettet.");
+  }
+  if (res.status === 401) {
+    showLogin("Koden virker ikke. Skriv den igen.");
+    throw new ApiError(401, "Forkert kode.");
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    let msg = data && data.detail ? data.detail : `Fejl ${res.status}`;
+    if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join(", ");
+    throw new ApiError(res.status, msg);
+  }
+  return data;
+}
+
+// UI helpers --------------------------------------------------------------------------------
+
+let toastTimer;
+function toast(msg, isError = false) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.className = "toast" + (isError ? " err" : "");
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), isError ? 6000 : 2500);
+}
+
+async function busy(text, fn) {
+  $("#busy-text").textContent = text;
+  $("#busy").hidden = false;
+  try {
+    return await fn();
+  } catch (err) {
+    if (err.status !== 401) toast(err.message || String(err), true);
+    throw err;
+  } finally {
+    $("#busy").hidden = true;
+  }
+}
+
+function openSheet(html) {
+  $("#sheet-body").innerHTML = html;
+  $("#sheet").hidden = false;
+  $(".sheet-box").scrollTop = 0;
+}
+function closeSheet() {
+  $("#sheet").hidden = true;
+  $("#sheet-body").innerHTML = "";
+}
+
+function setStatus() {
+  const el = $("#status");
+  el.hidden = !state.offline;
+  el.textContent = "Offline";
+}
+
+// Login -------------------------------------------------------------------------------------
+
+function showLogin(message) {
+  $("#tabs").hidden = true;
+  $("#title").textContent = "Madplan";
+  $("#main").innerHTML = `
+    <div class="hero"><div class="emo">🥗</div><h2>Velkommen</h2>
+      <p class="sub">Glutenfri madplan med ugens tilbud.</p></div>
+    ${message ? `<div class="note red">${esc(message)}</div>` : ""}
+    <form id="login" class="card">
+      <label class="field"><span>Jeres kode</span>
+        <input type="password" name="kode" autocomplete="current-password" required autofocus
+          placeholder="Indsæt koden her"></label>
+      <button class="btn primary" type="submit">Fortsæt</button>
+      <p class="muted small">Koden er <code>MADPLAN_API_TOKEN</code> fra serverens <code>.env</code>.
+        Den skal kun skrives én gang på hver telefon.</p>
+    </form>`;
+  $("#login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    localStorage.setItem(TOKEN_KEY, new FormData(e.target).get("kode").trim());
+    start();
+  });
+}
+
+// Start -------------------------------------------------------------------------------------
+
+async function start() {
+  // A link like https://madplan.example.dk/#kode=... saves the code, so nobody has to type it.
+  const m = location.hash.match(/kode=([^&]+)/);
+  if (m) {
+    localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1]));
+    history.replaceState(null, "", location.pathname);
+  }
+  try {
+    state.profile = await api("/profile");
+    const plans = await api("/plans");
+    state.plan = plans[0] || null;
+    state.offline = false;
+    if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
+  } catch (err) {
+    if (err.status === 401) return;
+    const cached = localStorage.getItem("madplan.plan");
+    if (err.status === 0 && cached) {
+      state.offline = true;
+      state.plan = JSON.parse(cached);
+    } else {
+      $("#main").innerHTML = `<div class="center"><p>${esc(err.message)}</p>
+        <button class="btn primary" data-action="retry">Prøv igen</button></div>`;
+      return;
+    }
+  }
+  setStatus();
+  $("#tabs").hidden = false;
+  const tab = location.hash.replace("#", "");
+  show(["uge", "tilbud", "indkob", "os"].includes(tab) ? tab : "uge");
+}
+
+function show(tab) {
+  state.tab = tab;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  window.scrollTo(0, 0);
+  render();
+}
+
+function render() {
+  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, os: renderSettings };
+  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", os: "Os" };
+  $("#title").textContent = titles[state.tab];
+  views[state.tab]();
+}
+
+// Madplan -----------------------------------------------------------------------------------
+
+function renderWeek() {
+  const plan = state.plan;
+  if (!plan) {
+    $("#main").innerHTML = `
+      <div class="hero"><div class="emo">🍽️</div><h2>Ingen madplan endnu</h2>
+        <p class="sub">Vi finder ugens tilbud og laver 7 glutenfri aftensmåltider efter kostrådene.</p></div>
+      ${installHint()}
+      <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
+      <div class="spacer"></div>
+      <p class="muted small center" style="padding:0">Tjek først <a href="#os" data-tab-link="os">Os</a>,
+        så planen passer til jer.</p>`;
+    return;
+  }
+  const end = new Date(plan.week_start + "T12:00:00");
+  end.setDate(end.getDate() + 6);
+  const endIso = end.toISOString().slice(0, 10);
+  const today = todayIso();
+  const mpByDate = {};
+  for (const mp of plan.madpakker || []) mpByDate[mp.date] = mp;
+  const checks = plan.kostraad?.checks || [];
+  const okCount = checks.filter((c) => c.status === "ok").length;
+
+  const days = plan.dinners.map((d, i) => {
+    const mp = mpByDate[d.date];
+    return `
+      <div class="card tap day-card ${d.date === today ? "day today" : "day"}" data-action="open-dinner" data-day="${i}">
+        <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(fmtDate(d.date, { day: "numeric" }))}</span></div>
+        <div>
+          <div class="name">${esc(d.name)}</div>
+          <div class="meta"><span>⏱ ${d.minutes} min</span>
+            ${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
+            ${d.cook_portions > d.portions ? `<span class="chip">Lav ekstra til madpakke</span>` : ""}</div>
+        </div>
+        <div class="emo">${PROTEIN_EMOJI[d.protein] || "🍽️"}</div>
+      </div>
+      ${mp ? `<div class="mp" style="margin:-6px 4px 12px 66px">🥪 Madpakke: <b>${esc(mp.name)}</b></div>` : ""}`;
+  });
+
+  $("#main").innerHTML = `
+    <h2>Uge ${isoWeek(plan.week_start)}</h2>
+    <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(endIso))} · ${portionsText(plan.portions)} · glutenfrit</p>
+    ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
+    ${installHint()}
+    ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
+    ${days.join("")}
+    <details class="card">
+      <summary>Kostrådene: ${okCount} af ${checks.length} opfyldt</summary>
+      ${checks.map((c) => `<div class="line"><div><b>${esc(c.raad)}</b><div class="p">${esc(c.detail)}</div></div>
+        <div>${c.status === "ok" ? `<span class="chip green">✓</span>` : c.status === "obs" ? `<span class="chip yellow">OBS</span>` : `<span class="chip">i</span>`}</div></div>`).join("")}
+    </details>
+    <div class="stack">
+      <button class="btn primary" data-tab-link="indkob">🛒 Videre til indkøb</button>
+      <button class="btn" data-action="new-plan">Lav en ny uge</button>
+    </div>`;
+}
+
+function portionsText(p) {
+  const n = Math.round(p * 10) / 10;
+  return `${n.toLocaleString("da-DK")} ${n === 1 ? "portion" : "portioner"}`;
+}
+
+function newPlanSheet() {
+  const anyMadpakke = (state.profile?.members || []).some((m) => m.madpakke);
+  const r = state.profile?.rules || {};
+  openSheet(`
+    <h2>Lav en ny uge</h2>
+    <p class="muted">Vi henter ugens tilbud og laver 7 glutenfri aftensmåltider.</p>
+    <label class="toggle"><span>Madpakker til hverdage<small>Rester fra aftensmaden eller glutenfrit rugbrød.</small></span>
+      <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
+    <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
+      <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
+    <div class="spacer"></div>
+    <button class="btn primary" data-action="make-plan">Lav madplanen</button>`);
+}
+
+async function makePlan() {
+  const madpakke = $("#np-madpakke").checked;
+  const offersOnly = $("#np-offers").checked;
+  closeSheet();
+  await busy("Finder ugens tilbud og laver planen. Det kan tage et halvt minut…", async () => {
+    if (state.profile && state.profile.rules.offers_only !== offersOnly) {
+      state.profile.rules.offers_only = offersOnly;
+      state.profile = await api("/profile", { method: "PUT", body: state.profile });
+    }
+    state.plan = await api("/plans", { method: "POST", body: { madpakke } });
+    localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
+    state.comparison = null;
+    state.comparisonLoaded = false;
+    state.approvedNow.clear();
+  });
+  toast("Ny madplan klar");
+  show("uge");
+}
+
+async function loadRecipes() {
+  if (!state.recipes) state.recipes = await api("/recipes");
+  return state.recipes;
+}
+
+async function openDinner(day) {
+  const d = state.plan.dinners[day];
+  let recipe = null;
+  try { recipe = await api(`/recipes/${encodeURIComponent(d.recipe_id)}`); } catch { /* offline */ }
+  const scale = recipe ? d.cook_portions / recipe.servings : 1;
+  const amount = (i) => {
+    if (i.unit === "stk") return `${Math.max(0.5, Math.round(i.amount * scale * 2) / 2).toLocaleString("da-DK")} stk`;
+    const v = Math.round((i.amount * scale) / 5) * 5 || Math.round(i.amount * scale);
+    return `${v.toLocaleString("da-DK")} ${i.unit}`;
+  };
+  const offerNames = new Set((d.offers || []).map((o) => o.ingredient));
+  openSheet(`
+    <h2>${esc(d.name)}</h2>
+    <p class="muted">${esc(d.weekday)} ${esc(fmtDate(d.date))} · ⏱ ${d.minutes} min · ${PROTEIN_EMOJI[d.protein] || ""} ${esc(d.protein)}</p>
+    ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
+    ${d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er til madpakken i morgen.</div>` : ""}
+    ${recipe ? `
+      <h3>Ingredienser <span class="muted small">(${portionsText(d.cook_portions)})</span></h3>
+      <ul class="ing">${recipe.ingredients.map((i) => `<li><span>${esc(i.name)}
+        ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
+        ${i.pantry ? ` <span class="muted small">(har I)</span>` : ""}</span>
+        <span class="muted">${i.group === "smag" ? "efter smag" : esc(amount(i))}</span></li>`).join("")}</ul>
+      ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+    ` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
+    ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${esc(o.product)}
+      <div class="p">${esc(storeName(o.store))}${o.offer_text ? " · " + esc(o.offer_text) : ""}</div></div>
+      <div class="price">${kr(o.price)}</div></div>`).join("")}` : ""}
+    <div class="spacer"></div>
+    ${state.offline ? "" : `<div class="stack">
+      <button class="btn" data-action="swap" data-day="${day}">🔀 Byt til en anden ret</button>
+      <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv en ret</button>
+    </div>`}`);
+}
+
+async function swapDinner(day, recipeId) {
+  closeSheet();
+  await busy("Finder en anden ret…", async () => {
+    state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/swap`, {
+      method: "POST", body: recipeId ? { recipe_id: recipeId } : {},
+    });
+    localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
+    state.comparison = null;
+    state.comparisonLoaded = false;
+  });
+  toast(`${state.plan.dinners[day].weekday}: ${state.plan.dinners[day].name}`);
+  render();
+}
+
+async function chooseDinner(day) {
+  const recipes = await busy("Henter opskrifter…", loadRecipes);
+  const inPlan = new Set(state.plan.dinners.map((d) => d.recipe_id));
+  const dislikes = (state.profile?.dislikes || []).map((w) => w.toLowerCase());
+  const list = recipes
+    .filter((r) => r.kind === "aftensmad" && !inPlan.has(r.id))
+    .filter((r) => !dislikes.some((w) => (r.name + " " + r.tags.join(" ")).toLowerCase().includes(w)))
+    .sort((a, b) => a.name.localeCompare(b.name, "da"));
+  openSheet(`
+    <h2>Vælg en ret til ${esc(state.plan.dinners[day].weekday)}</h2>
+    <p class="muted">Alle retter er glutenfri.</p>
+    ${list.map((r) => `<button class="pick" data-action="swap" data-day="${day}" data-recipe="${esc(r.id)}">
+      ${PROTEIN_EMOJI[r.protein] || ""} <b>${esc(r.name)}</b><br><small>⏱ ${r.minutes} min · ${esc(r.tags.join(", "))}</small></button>`).join("")}`);
+}
+
+// Tilbud ------------------------------------------------------------------------------------
+
+async function renderOffers() {
+  if (!state.offers && !state.offersError) {
+    $("#main").innerHTML = `<div class="center"><div class="spinner"></div><p class="muted">Henter ugens tilbud fra butikkerne…</p></div>`;
+    try {
+      const res = await api("/offers");
+      state.offers = res.offers;
+      state.offersError = res.errors?.length ? res.errors : null;
+    } catch (err) {
+      if (err.status === 401) return;
+      state.offersError = [err.message];
+      state.offers = [];
+    }
+    if (state.tab !== "tilbud") return;
+  }
+  const stores = [...new Set(state.offers.map((o) => o.store))];
+  const q = state.offerSearch.trim().toLowerCase();
+  const list = state.offers
+    .filter((o) => state.offerStore === "alle" || o.store === state.offerStore)
+    .filter((o) => !q || o.name.toLowerCase().includes(q));
+  const groups = {};
+  for (const o of list) (groups[o.category || "Andet"] ||= []).push(o);
+
+  $("#main").innerHTML = `
+    <p class="sub">Kun varer, der ikke indeholder gluten. <span class="chip yellow">tjek</span> betyder: læs etiketten.</p>
+    ${(state.offersError || []).map((e) => `<div class="note">${esc(e)}</div>`).join("")}
+    <input type="search" id="offer-search" placeholder="Søg i tilbud" value="${esc(state.offerSearch)}">
+    <div class="spacer" style="height:8px"></div>
+    ${stores.length > 1 ? `<div class="filters">
+      <button data-action="offer-store" data-store="alle" class="${state.offerStore === "alle" ? "on" : ""}">Alle</button>
+      ${stores.map((s) => `<button data-action="offer-store" data-store="${esc(s)}" class="${state.offerStore === s ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}
+    </div>` : ""}
+    <div id="offer-list">${offerList(groups, stores.length > 1)}</div>
+    <button class="btn" data-action="reload-offers">Hent tilbud igen</button>`;
+  $("#offer-search").addEventListener("input", (e) => {
+    state.offerSearch = e.target.value;
+    const q2 = state.offerSearch.trim().toLowerCase();
+    const g = {};
+    for (const o of state.offers) {
+      if ((state.offerStore === "alle" || o.store === state.offerStore) && (!q2 || o.name.toLowerCase().includes(q2))) {
+        (g[o.category || "Andet"] ||= []).push(o);
+      }
+    }
+    $("#offer-list").innerHTML = offerList(g, stores.length > 1);
+  });
+}
+
+function offerList(groups, showStore) {
+  const names = Object.keys(groups).sort((a, b) => a.localeCompare(b, "da"));
+  if (!names.length) return `<p class="center muted">Ingen tilbud fundet.</p>`;
+  return names.map((cat) => `
+    <h3>${esc(cat.charAt(0).toUpperCase() + cat.slice(1))}</h3>
+    <div class="card">${groups[cat].map((o) => `
+      <div class="line"><div>${esc(o.name)}
+        ${o.gluten?.status === "uncertain" ? ` <span class="chip yellow" title="${esc(o.gluten.reason)}">tjek</span>` : ""}
+        ${!o.available ? ` <span class="chip red">udsolgt</span>` : ""}
+        <div class="p">${[o.size, showStore ? storeName(o.store) : "", o.offer_text].filter(Boolean).map(esc).join(" · ")}</div></div>
+        <div class="price"><b>${kr(o.price)}</b>${o.before_price ? `<div class="before">${kr(o.before_price)}</div>` : ""}</div>
+      </div>`).join("")}</div>`).join("");
+}
+
+// Indkøb ------------------------------------------------------------------------------------
+
+async function renderShop() {
+  const plan = state.plan;
+  if (!plan) {
+    $("#main").innerHTML = `<div class="hero"><div class="emo">🛒</div><h2>Lav en madplan først</h2>
+      <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
+      <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>`;
+    return;
+  }
+  if (!state.comparisonLoaded) {
+    $("#main").innerHTML = `<div class="center"><div class="spinner"></div></div>`;
+    try {
+      state.comparison = await api(`/plans/${plan.id}/compare`);
+    } catch (err) {
+      if (err.status === 401) return;
+      state.comparison = null;
+    }
+    state.comparisonLoaded = true;
+    if (state.tab !== "indkob") return;
+  }
+  const c = state.comparison;
+  if (!c) {
+    $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>Find den billigste butik</h2>
+      <p class="sub">Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt.</p></div>
+      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : `<button class="btn primary" data-action="compare">Sammenlign priser</button>`}`;
+    return;
+  }
+  const quotes = [...c.stores].sort((a, b) => (b.ok - a.ok) || Number(a.estimated_total) - Number(b.estimated_total));
+  if (!state.selectedStore || !quotes.some((q) => q.store === state.selectedStore && q.ok)) {
+    state.selectedStore = c.recommended || quotes.find((q) => q.ok)?.store || null;
+  }
+  const sel = quotes.find((q) => q.store === state.selectedStore);
+  const budget = Number(c.budget_per_week);
+
+  const storeCards = quotes.map((q) => {
+    if (!q.ok) {
+      return `<div class="card store bad"><div class="radio"></div><div><b>${esc(storeName(q.store))}</b>
+        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div><div></div></div>`;
+    }
+    const fees = Object.entries(q.fees || {}).map(([k, v]) => `${k} ${kr(v)}`).join(", ");
+    return `<div class="card store ${q.store === state.selectedStore ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
+      <div class="radio"></div>
+      <div><b>${esc(storeName(q.store))}</b> ${q.store === c.recommended ? `<span class="chip green">Anbefalet</span>` : ""}
+        <div class="facts"><span>${fees ? "inkl. " + esc(fees) : "ingen gebyrer"}</span>
+          ${q.on_offer ? `<span>${q.on_offer} på tilbud</span>` : ""}
+          ${q.missing.length ? `<span style="color:var(--red)">${q.missing.length} mangler/udsolgt</span>` : `<span>alt på lager</span>`}
+          ${q.needs_check.length ? `<span style="color:var(--yellow)">${q.needs_check.length} tjek</span>` : ""}
+          ${q.minimum_met === false ? `<span style="color:var(--red)">under minimumskøb ${kr(q.minimum_order)}</span>` : ""}
+          ${q.unknown_fee ? `<span>${esc(q.unknown_fee)}</span>` : ""}</div></div>
+      <div class="total">${kr(q.total)}${q.missing.length && Number(q.estimated_total) > Number(q.total) ? `<div class="muted small">ca. ${kr(q.estimated_total)} med alt</div>` : ""}</div>
+    </div>`;
+  });
+
+  let detail = "";
+  if (sel) {
+    const tjek = sel.lines.filter((l) => l.status === "tjek");
+    const missing = sel.lines.filter((l) => l.status === "mangler");
+    const notGf = sel.lines.filter((l) => l.status === "ikke_glutenfri");
+    const ok = sel.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && state.approvedNow.has(l.item)));
+    const pending = tjek.filter((l) => !state.approvedNow.has(l.item));
+    detail = `
+      ${tjek.length ? `<h3>Tjek etiketten (${pending.length})</h3>
+        <div class="card"><p class="muted small" style="margin-top:0">Vi er ikke sikre på, at disse er glutenfri. Læs etiketten
+          (også "kan indeholde spor af gluten"). Godkender I en vare, husker appen det.</p>
+          ${tjek.map((l) => checkLine(sel.store, l)).join("")}</div>` : ""}
+      ${missing.length ? `<h3>Mangler eller udsolgt (${missing.length})</h3>
+        <div class="card">${missing.map((l) => `<div class="line"><div>${esc(lineName(l.item))}
+          <div class="p">${esc(l.note || "Ikke på lager lige nu")}</div></div><div class="muted small">${esc(lineAmount(l.item))}</div></div>`).join("")}
+          <p class="muted small">Købes et andet sted, eller byt retten ud.</p></div>` : ""}
+      ${notGf.length ? `<h3>Ikke glutenfri (${notGf.length})</h3>
+        <div class="card">${notGf.map((l) => `<div class="line"><div>${esc(lineName(l.item))}
+          <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">gluten</span></div>`).join("")}</div>` : ""}
+      <details class="card"><summary>Kurven: ${ok.length} varer</summary>
+        ${ok.map((l) => `<div class="line"><div>${esc(l.product?.name || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+          ${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
+          <div class="p">${esc([l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div></div>
+          <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}
+      </details>
+      <div class="spacer"></div>
+      <button class="btn primary" data-action="checkout" ${sel.minimum_met === false ? "disabled" : ""}>
+        Læg i kurven hos ${esc(storeName(sel.store))}</button>
+      <p class="muted small center" style="padding:8px 0 0">Der bestilles ikke noget. I vælger leveringstid og betaler selv.</p>`;
+  }
+
+  $("#main").innerHTML = `
+    <div class="card">
+      <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
+      <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
+      ${sel && budget ? (Number(sel.total) <= budget
+        ? `<div class="chip green">Inden for budget på ${kr(budget)}</div>`
+        : `<div class="chip yellow">${kr(Number(sel.total) - budget)} over budget på ${kr(budget)}</div>`) : ""}
+    </div>
+    <h3>Vælg butik</h3>
+    ${storeCards.join("")}
+    ${detail}
+    <div class="spacer"></div>
+    <button class="btn" data-action="compare">Opdater priser og lager</button>`;
+}
+
+function friendlyStoreError(err) {
+  if (!err) return "Kunne ikke hentes.";
+  if (/403|region|forbidden/i.test(err)) return "Butikken afviser vores server lige nu.";
+  if (/login|log ind|auth/i.test(err)) return "Login udløbet. Log ind igen på serveren.";
+  return err;
+}
+
+function checkLine(store, l) {
+  const approved = state.approvedNow.has(l.item);
+  const p = l.product;
+  return `<div class="check">
+    <div><b>${esc(p?.name || lineName(l.item))}</b> ${p ? `<span class="muted small">${esc(p.size || "")} · ${kr(p.line_total)}</span>` : ""}</div>
+    <div class="muted small">Til: ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>
+    <div class="btns">${approved
+      ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
+      : p ? `<button class="btn small" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}">✓ Glutenfri, husk den</button>
+             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}">Aldrig denne vare</button>
+             <span class="muted small" style="align-self:center">Ellers springes den over.</span>` : ""}</div>
+  </div>`;
+}
+
+async function compare() {
+  await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
+    state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST" });
+    state.comparisonLoaded = true;
+    state.approvedNow.clear();
+  });
+  render();
+}
+
+function findLine(store, item) {
+  return state.comparison.stores.find((s) => s.store === store)?.lines.find((l) => l.item === item);
+}
+
+async function approve(store, item) {
+  const l = findLine(store, item);
+  if (!l?.product) return;
+  await busy("Gemmer…", async () => {
+    state.profile = await api("/profile/approved-products", {
+      method: "POST", body: { store, product_id: l.product.id, name: l.product.name },
+    });
+  });
+  state.approvedNow.add(item);
+  toast("Godkendt. Appen husker varen.");
+  render();
+}
+
+async function block(store, item) {
+  const l = findLine(store, item);
+  if (!l?.product) return;
+  if (!confirm(`Aldrig "${l.product.name}" igen?`)) return;
+  await busy("Gemmer…", async () => {
+    state.profile = await api(`/profile/blocked-products/${encodeURIComponent(store)}/${encodeURIComponent(l.product.id)}`, { method: "POST" });
+  });
+  toast("Varen bruges aldrig igen. Opdater priserne for at finde en anden.");
+  render();
+}
+
+function checkoutSheet() {
+  const q = state.comparison.stores.find((s) => s.store === state.selectedStore);
+  const count = q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && state.approvedNow.has(l.item))).length;
+  const skipped = q.lines.filter((l) => l.status === "tjek" && !state.approvedNow.has(l.item)).length;
+  openSheet(`
+    <h2>Læg i kurven</h2>
+    <p>Vi lægger <b>${count} varer</b> i jeres kurv hos <b>${esc(storeName(q.store))}</b> for ca. <b>${kr(q.products_total)}</b>.</p>
+    ${skipped ? `<div class="note">${skipped} ${skipped === 1 ? "vare" : "varer"} med "tjek" kommer ikke med.</div>` : ""}
+    <div class="note green">Der bestilles og betales ikke noget. Bagefter åbner I butikken, vælger leveringstid og betaler.</div>
+    <button class="btn primary" data-action="do-checkout">Ja, fyld kurven</button>`);
+}
+
+async function doCheckout() {
+  closeSheet();
+  const store = state.selectedStore;
+  const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
+    api(`/plans/${state.plan.id}/checkout`, {
+      method: "POST", body: { store, confirm: true, include_checked: [...state.approvedNow] },
+    }));
+  const n = Object.keys(res.added || {}).length;
+  openSheet(`
+    <div class="hero" style="padding:10px"><div class="emo">✅</div><h2 style="padding:0">Kurven er klar</h2></div>
+    <p>${n} varer er lagt i kurven hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? `. Kurven viser <b>${kr(res.cart_total)}</b>` : ""}.</p>
+    ${res.skipped?.length ? `<div class="note">Ikke lagt i kurven: ${esc(res.skipped.map(lineName).join(", "))}</div>` : ""}
+    ${res.url ? `<a class="btn primary" href="${esc(res.url)}" target="_blank" rel="noopener">Åbn kurven og betal</a>
+      <p class="muted small">Log ind med den samme ${esc(storeName(res.store))}-konto, som serveren bruger.
+        Vælg leveringstid og betal dér.</p>` : `<p>${esc(res.message)}</p>`}`);
+}
+
+// Os (indstillinger) ------------------------------------------------------------------------
+
+let saveTimer;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveProfile, 700);
+}
+async function saveProfile() {
+  clearTimeout(saveTimer);
+  try {
+    state.profile = await api("/profile", { method: "PUT", body: state.profile });
+    toast("Gemt ✓");
+  } catch (err) {
+    if (err.status !== 401) toast("Kunne ikke gemme: " + err.message, true);
+  }
+}
+
+function chipEditor(key, label, placeholder, bad = false) {
+  const items = state.profile[key] || [];
+  return `<div class="card"><b>${label}</b>
+    <div class="chips ${bad ? "bad" : ""}" style="margin-top:8px">${items.map((w, i) => `<span class="tag">${esc(w)}
+      <button data-action="chip-del" data-key="${key}" data-i="${i}" aria-label="Fjern ${esc(w)}">✕</button></span>`).join("")
+      || `<span class="muted small">Ingen endnu</span>`}</div>
+    <form class="addrow" data-chip-add="${key}"><input type="text" placeholder="${esc(placeholder)}" enterkeyhint="done">
+      <button class="btn small" type="submit">Tilføj</button></form></div>`;
+}
+
+function stepper(key, label, max = 7) {
+  const v = state.profile.rules[key];
+  return `<div class="stepper"><span>${label}</span><div class="ctl">
+    <button data-action="step" data-key="${key}" data-d="-1" aria-label="Færre">−</button><b>${v}</b>
+    <button data-action="step" data-key="${key}" data-d="1" data-max="${max}" aria-label="Flere">+</button></div></div>`;
+}
+
+function babyText(m) {
+  if (!m.birth_date) return "Sæt fødselsdato, så spiser babyen med fra 6 måneder.";
+  const b = new Date(m.birth_date + "T12:00:00");
+  const now = new Date();
+  let months = (now.getFullYear() - b.getFullYear()) * 12 + now.getMonth() - b.getMonth();
+  if (now.getDate() < b.getDate()) months--;
+  if (months < 6) {
+    const from = new Date(b); from.setMonth(from.getMonth() + 6);
+    return `${Math.max(0, months)} mdr. Spiser med fra ${from.toLocaleDateString("da-DK", { day: "numeric", month: "long" })}.`;
+  }
+  return `${months} mdr. Spiser med (lille portion, vokser med alderen).`;
+}
+
+function renderSettings() {
+  const p = state.profile;
+  if (!p) {
+    $("#main").innerHTML = `<div class="center muted">Ingen forbindelse til serveren.</div>`;
+    return;
+  }
+  const r = p.rules;
+  const anyCeliac = p.members.some((m) => m.celiac);
+  const timeOpts = [[null, "Ingen grænse"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "1 time"]];
+
+  $("#main").innerHTML = `
+    <h3 style="margin-top:6px">Familien</h3>
+    <div class="card">
+      ${p.members.map((m, i) => `<div class="member">
+        <div class="row"><input type="text" value="${esc(m.name)}" data-member="${i}" data-field="name" aria-label="Navn">
+          <button class="btn small danger" style="flex:none" data-action="member-del" data-i="${i}" aria-label="Fjern ${esc(m.name)}">✕</button></div>
+        <select data-member="${i}" data-field="age_group" aria-label="Alder">${AGE_GROUPS.map(([v, t]) =>
+          `<option value="${v}" ${m.age_group === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+        ${m.age_group === "baby" ? `<label class="field" style="margin:8px 0 0"><span>Født</span>
+          <input type="date" value="${esc(m.birth_date || "")}" data-member="${i}" data-field="birth_date"></label>
+          <p class="muted small" style="margin:6px 0 0">${esc(babyText(m))}</p>` : ""}
+        <label class="toggle"><span>Cøliaki</span><input type="checkbox" data-member="${i}" data-field="celiac" ${m.celiac ? "checked" : ""}></label>
+        ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}
+      </div>`).join("")}
+      <button class="btn" data-action="member-add">+ Tilføj person</button>
+    </div>
+
+    <h3>Glutenfrit</h3>
+    <div class="card">
+      <label class="toggle"><span>Hele madplanen er glutenfri<small>${anyCeliac
+        ? "Altid slået til, fordi én i familien har cøliaki. Køkken og gryder deles."
+        : "Alle retter og varer er glutenfri."}</small></span>
+        <input type="checkbox" data-rule-root="strict_gluten_free" ${p.strict_gluten_free || anyCeliac ? "checked" : ""} ${anyCeliac ? "disabled" : ""}></label>
+    </div>
+
+    <h3>Smag og ønsker</h3>
+    ${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
+    ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", true)}
+    ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag")}
+
+    <h3>Ugen</h3>
+    <div class="card">
+      <label class="field"><span>Budget pr. uge (kr.)</span>
+        <input type="number" inputmode="numeric" min="0" step="50" value="${Number(r.budget_per_week)}" data-rule="budget_per_week"></label>
+      <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
+        <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
+      <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>
+        <input type="checkbox" data-rule="leftovers_for_madpakke" ${r.leftovers_for_madpakke ? "checked" : ""}></label>
+      ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
+      ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
+      ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
+      <label class="field" style="margin-top:12px"><span>Madlavning på hverdage, højst</span>
+        <select data-rule="max_cook_minutes">${timeOpts.map(([v, t]) =>
+          `<option value="${v ?? ""}" ${r.max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="field"><span>Madlavning i weekenden, højst</span>
+        <select data-rule="weekend_max_cook_minutes">${timeOpts.map(([v, t]) =>
+          `<option value="${v ?? ""}" ${r.weekend_max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    </div>
+
+    <h3>Butikker</h3>
+    <div class="card">
+      ${Object.keys(STORE_NAMES).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
+        <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>`).join("")}
+      <label class="field" style="margin-top:12px"><span>Foretrukken butik, når priserne er næsten ens</span>
+        <select data-root="home_store">${p.stores.map((s) =>
+          `<option value="${s}" ${p.home_store === s ? "selected" : ""}>${STORE_NAMES[s]}</option>`).join("")}</select></label>
+    </div>
+
+    <h3>Basisvarer I altid har</h3>
+    ${chipEditor("pantry", "Kommer ikke på indkøbslisten", "fx mel, bouillon")}
+
+    <h3>Tjekkede varer</h3>
+    <div class="card">
+      <b>Godkendt som glutenfri</b>
+      ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${esc(a.name)}
+        <div class="p">${esc(storeName(a.store))}</div></div>
+        <button class="btn small" data-action="approved-del" data-i="${i}">Fjern</button></div>`).join("")
+        : `<p class="muted small">Ingen endnu. Varer med "tjek" godkender I under Indkøb.</p>`}
+      ${p.blocked_products.length ? `<div class="spacer"></div><b>Bruges aldrig</b>
+        ${p.blocked_products.map((b, i) => `<div class="line"><div>${esc(b.split(":").slice(1).join(":"))}
+          <div class="p">${esc(storeName(b.split(":")[0]))}</div></div>
+          <button class="btn small" data-action="blocked-del" data-i="${i}">Fjern</button></div>`).join("")}` : ""}
+    </div>
+
+    <div class="spacer"></div>
+    ${installHint(true)}
+    <button class="btn" data-action="logout">Log ud på denne telefon</button>
+    <p class="muted small center">Ændringer gemmes automatisk.</p>`;
+
+  bindSettingsInputs();
+}
+
+function bindSettingsInputs() {
+  const p = state.profile;
+  const main = $("#main");
+  main.querySelectorAll("[data-member]").forEach((el) => {
+    const ev = el.type === "text" ? "input" : "change";
+    el.addEventListener(ev, () => {
+      const m = p.members[Number(el.dataset.member)];
+      const f = el.dataset.field;
+      m[f] = el.type === "checkbox" ? el.checked : el.value || null;
+      if (f === "name") m.name = el.value;
+      if (f === "age_group" && m.age_group === "baby") m.madpakke = false;
+      saveSoon();
+      if (["age_group", "celiac", "birth_date"].includes(f)) renderSettings();
+    });
+  });
+  main.querySelectorAll("[data-rule]").forEach((el) => {
+    el.addEventListener(el.type === "number" ? "input" : "change", () => {
+      const k = el.dataset.rule;
+      if (el.type === "checkbox") p.rules[k] = el.checked;
+      else if (el.tagName === "SELECT") p.rules[k] = el.value === "" ? null : Number(el.value);
+      else p.rules[k] = String(Math.max(0, Number(el.value) || 0));
+      saveSoon();
+    });
+  });
+  main.querySelectorAll("[data-rule-root]").forEach((el) => {
+    el.addEventListener("change", () => { p[el.dataset.ruleRoot] = el.checked; saveSoon(); });
+  });
+  main.querySelectorAll("[data-root]").forEach((el) => {
+    el.addEventListener("change", () => { p[el.dataset.root] = el.value; saveSoon(); });
+  });
+  main.querySelectorAll("[data-store-toggle]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const s = el.dataset.storeToggle;
+      const set = new Set(p.stores);
+      el.checked ? set.add(s) : set.delete(s);
+      if (!set.size) { el.checked = true; toast("Vælg mindst én butik", true); return; }
+      p.stores = Object.keys(STORE_NAMES).filter((x) => set.has(x));
+      if (!p.stores.includes(p.home_store)) p.home_store = p.stores[0];
+      state.offers = null; state.offersError = null;
+      saveSoon();
+      renderSettings();
+    });
+  });
+  main.querySelectorAll("[data-chip-add]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = form.querySelector("input");
+      const words = input.value.split(",").map((w) => w.trim()).filter(Boolean);
+      if (!words.length) return;
+      const key = form.dataset.chipAdd;
+      p[key] = [...new Set([...(p[key] || []), ...words])];
+      saveProfile();
+      renderSettings();
+      main.querySelector(`[data-chip-add="${key}"] input`)?.focus();
+    });
+  });
+}
+
+// Install hint ------------------------------------------------------------------------------
+
+let installEvent = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e;
+  if (state.tab === "uge" || state.tab === "os") render();
+});
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+
+function installHint(always = false) {
+  if (standalone()) return "";
+  if (!always && localStorage.getItem("madplan.hideInstall")) return "";
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const body = installEvent
+    ? `<button class="btn small" data-action="install">Installer appen</button>`
+    : ios
+      ? `I Safari: tryk på <b>Del</b> <span aria-hidden="true">⬆️</span> og vælg <b>Føj til hjemmeskærm</b>.`
+      : `I Chrome: tryk på <b>⋮</b> og vælg <b>Installer app</b> eller <b>Føj til startskærm</b>.`;
+  return `<div class="note green">📱 Læg appen på hjemmeskærmen. ${body}
+    ${always ? "" : `<button class="btn small" style="margin-top:8px" data-action="hide-install">Skjul</button>`}</div>`;
+}
+
+// Events ------------------------------------------------------------------------------------
+
+document.addEventListener("click", async (e) => {
+  const tabBtn = e.target.closest("[data-tab]");
+  if (tabBtn) return show(tabBtn.dataset.tab);
+  const link = e.target.closest("[data-tab-link]");
+  if (link) { e.preventDefault(); closeSheet(); return show(link.dataset.tabLink); }
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action;
+  const p = state.profile;
+  try {
+    switch (a) {
+      case "close-sheet": return closeSheet();
+      case "retry": return start();
+      case "new-plan": return newPlanSheet();
+      case "make-plan": return await makePlan();
+      case "open-dinner": return await openDinner(Number(el.dataset.day));
+      case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe);
+      case "choose": return await chooseDinner(Number(el.dataset.day));
+      case "offer-store": state.offerStore = el.dataset.store; return render();
+      case "reload-offers": state.offers = null; state.offersError = null; return render();
+      case "compare": return await compare();
+      case "pick-store": state.selectedStore = el.dataset.store; return render();
+      case "approve": return await approve(el.dataset.store, el.dataset.item);
+      case "block": return await block(el.dataset.store, el.dataset.item);
+      case "checkout": return checkoutSheet();
+      case "do-checkout": return await doCheckout();
+      case "chip-del": p[el.dataset.key].splice(Number(el.dataset.i), 1); saveProfile(); return renderSettings();
+      case "step": {
+        const r = p.rules, k = el.dataset.key;
+        r[k] = Math.min(7, Math.max(0, r[k] + Number(el.dataset.d)));
+        saveSoon();
+        return renderSettings();
+      }
+      case "member-add":
+        p.members.push({ name: `Person ${p.members.length + 1}`, age_group: "voksen", birth_date: null, celiac: false, madpakke: false, dislikes: [] });
+        saveProfile();
+        return renderSettings();
+      case "member-del":
+        if (p.members.length <= 1) return toast("Der skal være mindst én person", true);
+        if (!confirm(`Fjern ${p.members[Number(el.dataset.i)].name}?`)) return;
+        p.members.splice(Number(el.dataset.i), 1); saveProfile();
+        return renderSettings();
+      case "approved-del": p.approved_products.splice(Number(el.dataset.i), 1); saveProfile(); return renderSettings();
+      case "blocked-del": p.blocked_products.splice(Number(el.dataset.i), 1); saveProfile(); return renderSettings();
+      case "install":
+        if (installEvent) { installEvent.prompt(); installEvent = null; }
+        return;
+      case "hide-install": localStorage.setItem("madplan.hideInstall", "1"); return render();
+      case "logout":
+        if (!confirm("Log ud på denne telefon? I skal skrive koden igen.")) return;
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem("madplan.plan");
+        return showLogin();
+    }
+  } catch (err) {
+    if (err && err.status === undefined) toast(String(err.message || err), true);
+  }
+});
+
+window.addEventListener("online", () => { if (state.offline) start(); });
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+start();

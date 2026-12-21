@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Madplan</title>
+  <meta name="description" content="Glutenfri madplan efter kostrådene, bygget på ugens tilbud.">
+  <meta name="theme-color" content="#2f7d4f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Madplan">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+  <header class="top">
+    <h1 id="title">Madplan</h1>
+    <span id="status" class="status" hidden></span>
+  </header>
+
+  <main id="main" aria-live="polite">
+    <div class="center muted">Henter…</div>
+  </main>
+
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="uge" aria-label="Madplan"><span class="ic">📅</span><span>Madplan</span></button>
+    <button data-tab="tilbud" aria-label="Tilbud"><span class="ic">🏷️</span><span>Tilbud</span></button>
+    <button data-tab="indkob" aria-label="Indkøb"><span class="ic">🛒</span><span>Indkøb</span></button>
+    <button data-tab="os" aria-label="Os"><span class="ic">👪</span><span>Os</span></button>
+  </nav>
+
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-bg" data-action="close-sheet"></div>
+    <div class="sheet-box" role="dialog" aria-modal="true">
+      <button class="sheet-x" data-action="close-sheet" aria-label="Luk">✕</button>
+      <div id="sheet-body"></div>
+    </div>
+  </div>
+
+  <div id="busy" class="busy" hidden>
+    <div class="busy-box"><div class="spinner"></div><p id="busy-text">Arbejder…</p></div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/app/app.js"></script>
+</body>
+</html>
