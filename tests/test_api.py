@@ -231,3 +231,29 @@ def test_no_carry_over_or_warning_across_a_week_without_a_plan(client):
     later = client.post("/plans", json={"seed": 2, "week_start": "2027-01-11"}).json()
     assert later["carried"] == []
     assert not any("ikke markeret som købt" in w for w in later["warnings"])
+
+
+def test_two_phones_can_change_settings_at_once(client):
+    seen = client.get("/profile").json()  # both phones have this one open
+    a = {**seen, "likes": ["laks"], "rules": {**seen["rules"], "fish_dinners": 3}}
+    b = {**seen, "likes": ["tacos"], "dislikes": ["lever"], "home_store": "bilkatogo"}
+    client.patch("/profile", json={"before": seen, "after": a})
+    saved = client.patch("/profile", json={"before": seen, "after": b}).json()
+    assert saved["likes"] == ["laks", "tacos"]
+    assert saved["dislikes"] == ["lever"]
+    assert saved["rules"]["fish_dinners"] == 3
+    assert saved["home_store"] == "bilkatogo"
+
+    gone = {**b, "likes": []}  # the second phone never saw "laks": it only removes its own
+    assert client.patch("/profile", json={"before": b, "after": gone}).json()["likes"] == ["laks"]
+    assert client.get("/profile").json()["likes"] == ["laks"]
+
+
+def test_home_store_is_always_one_of_the_stores(client):
+    seen = client.get("/profile").json()
+    only_bilka = {**seen, "stores": ["bilkatogo"], "home_store": "bilkatogo"}
+    client.patch("/profile", json={"before": seen, "after": only_bilka})
+    only_nemlig = {**seen, "stores": ["nemlig"]}  # the other phone, at the same time
+    saved = client.patch("/profile", json={"before": seen, "after": only_nemlig}).json()
+    assert saved["stores"]
+    assert saved["home_store"] in saved["stores"]
