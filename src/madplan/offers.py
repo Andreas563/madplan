@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 # The offer categories a dinner plan needs (handle-mcp's names).
 PLAN_CATEGORIES = ["kød og fisk", "frugt og grønt", "mejeri og æg", "kolonial", "frost"]
+# Everyday goods that are not food, for the offers tab. Never part of a plan.
+HOME_CATEGORIES = ["husholdning", "pleje"]
 
 
 # handle-mcp's page size and highest offset for list_offers.
@@ -38,6 +40,9 @@ class OfferProduct(BaseModel):
     offer_until: str | None = None
     size: str | None = None
     category: str | None = None
+    aisle: str | None = None  # the handle-mcp category we asked for; nemlig gives no category
+    brand: str | None = None
+    max_per_order: int | None = None
     available: bool = True
     gluten: GlutenVerdict
 
@@ -71,6 +76,9 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
                     offer_until=p.get("offer_until"),
                     size=p.get("size"),
                     category=p.get("category"),
+                    aisle=p.get("aisle"),
+                    brand=p.get("brand"),
+                    max_per_order=p.get("max_per_order"),
                     available=p.get("available", True),
                     gluten=verdict,
                 )
@@ -92,7 +100,12 @@ async def fetch_raw_offers(
                 raw = await st.list_offers(gw, left, category=cat, limit=PAGE, offset=offset)
             except st.StoreError as exc:
                 return [*pages, {"_": {"error": f"{cat}: {exc}"}}]
-            pages.append(raw)
+            pages.append(
+                {
+                    s: [{**p, "aisle": cat} for p in v] if isinstance(v, list) else v
+                    for s, v in raw.items()
+                }
+            )
             left = [s for s in left if isinstance(raw.get(s), list) and len(raw[s]) >= PAGE]
             if not left:
                 break
@@ -156,11 +169,22 @@ class OfferCache:
         return parse_answers(await asyncio.shield(self._fetch(key)), profile)
 
     def warm(self, profile: Profile) -> None:
-        """Fetch in the background if needed, so the offers are ready when someone asks."""
-        key = (tuple(sorted(profile.stores)), tuple(PLAN_CATEGORIES))
-        kept = self._kept.get(key)
-        if kept is None or time.monotonic() - kept[0] >= self.FRESH:
-            self._fetch(key)
+        """Fetch in the background if needed, so the offers are ready when someone asks.
+        Food first: the household goods wait for it, so they never slow down a plan."""
+        stores = tuple(sorted(profile.stores))
+        stale = []
+        for cats in (PLAN_CATEGORIES, HOME_CATEGORIES):
+            kept = self._kept.get((stores, tuple(cats)))
+            if kept is None or time.monotonic() - kept[0] >= self.FRESH:
+                stale.append((stores, tuple(cats)))
+        key = ("warm", stores)
+        if stale and key not in self._running:
+            task = self._running[key] = asyncio.create_task(self._fetch_in_turn(stale))
+            task.add_done_callback(lambda t: self._done(key, t))
+
+    async def _fetch_in_turn(self, keys: list[tuple]) -> None:
+        for key in keys:
+            await asyncio.shield(self._fetch(key))
 
     async def aclose(self) -> None:
         tasks = list(self._running.values())
@@ -203,17 +227,22 @@ def price_per_unit(offer: OfferProduct) -> Decimal:
 
 
 def offers_for(ingredient: Ingredient, offers: list[OfferProduct]) -> list[OfferProduct]:
-    """Offers that fit an ingredient: the same food, in stock and not known to contain gluten.
+    """Offers that fit an ingredient (see ``matching_offers``)."""
+    return matching_offers(ingredient.shop_name, offers)
+
+
+def matching_offers(name: str, offers: list[OfferProduct]) -> list[OfferProduct]:
+    """Offers that fit a line on the shopping list: the same food, in stock and not known to contain gluten.
 
     When the ingredient is a plain food, the offer must be one too: "Butter Chicken m. jasmin
     ris" is not an offer on rice.
     """
-    plain = classify(ingredient.shop_name).status == "safe"
+    plain = classify(name).status == "safe"
     return [
         o
         for o in offers
         if o.available
         and o.gluten.status != "contains"
         and (o.gluten.status == "safe" or not plain)
-        and same_food(ingredient.shop_name, o.name)
+        and same_food(name, o.name)
     ]

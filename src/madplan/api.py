@@ -32,7 +32,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import basket, planner, shopping
+from . import basket, offers_tab, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
@@ -706,6 +706,33 @@ def create_app(
         if only_gluten_free:
             products = [p for p in products if p.gluten.status != "contains"]
         return {"offers": [p.model_dump(mode="json") for p in products], "errors": errors}
+
+    @app.get("/offers/tab")
+    async def offers_for_tab(
+        home: InHome, plan_id: str | None = None, refresh: bool = False
+    ) -> dict[str, Any]:
+        """The food offers in the order the app shows them: what the plan needs first, then the
+        largest saving. Products with gluten are left out."""
+        profile = home.offer_profile()
+        products, errors = await home.offers.get(profile, refresh=refresh)
+        products = [p for p in products if p.gluten.status != "contains"]
+        plan = home.storage.load_plan(plan_id) if plan_id else None
+        items = (
+            shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
+            if plan
+            else []
+        )
+        shown = offers_tab.food(products, items)
+        return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
+
+    @app.get("/offers/household")
+    async def household_offers(home: InHome, refresh: bool = False) -> dict[str, Any]:
+        """Soap, toilet paper and the like. On its own, so the food never waits for it."""
+        products, errors = await home.offers.get(
+            home.offer_profile(), offers_mod.HOME_CATEGORIES, refresh
+        )
+        shown = offers_tab.household([p for p in products if p.gluten.status != "contains"])
+        return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
 
     @app.post("/gluten/check", dependencies=[Depends(auth)])
     async def gluten_check(req: GlutenCheckRequest) -> list[GlutenCheckAnswer]:

@@ -35,6 +35,26 @@ OFFERS = [
     ("Røde linser", "500 g", "15.00", "kolonial"),
     ("Kartofler", "2 kg", "15.00", "frugt og grønt"),
 ]
+# The normal price or the offer's own text, for some of them.
+OFFERS += [
+    ("ØKOLOGISKE GULE LØG 1 KG", "1 kg", "10.00", "frugt og grønt"),
+    ("Ekstra jomfru olivenolie", "0,50 l / Glasflaske", "39.00", "kolonial"),
+    ("Græsk yoghurt 10% med honning, valnødder og et drys kanel", "1 kg", "24.00", "mejeri og æg"),
+    ("Skyr naturel", "1 kg", "20.00", "mejeri og æg"),
+    ("Toiletpapir 3-lags uden parfume", "8 ruller", "25.00", "husholdning"),
+    ("Køkkenrulle", "4 ruller", "20.00", "husholdning"),
+    ("Opvasketabs all in one parfumefri", "40 stk", "35.00", "husholdning"),
+    ("Stearinlys hvide", "10 stk", "20.00", "husholdning"),
+    ("Flydende håndsæbe Den Blå Krans", "500 ml", "15.00", "pleje"),
+    ("Shampoo sensitive", "250 ml", "20.00", "pleje"),
+]
+BEFORE = {
+    "laksefilet 4 stk": "89.00", "Kyllingebryst": "79.00", "Broccoli": "14.00",
+    "Ekstra jomfru olivenolie": "65.00", "Toiletpapir 3-lags uden parfume": "40.00",
+    "Opvasketabs all in one parfumefri": "60.00", "Shampoo sensitive": "30.00",
+    "Græsk yoghurt 10% med honning, valnødder og et drys kanel": "36.00",
+}  # fmt: skip
+OFFER_TEXT = {"Skyr naturel": "2 for 30", "Flydende håndsæbe Den Blå Krans": "Mix 3 for 30"}
 
 # Sizes we sell an item in, by its first word.
 SIZES = {
@@ -91,7 +111,9 @@ class DemoGateway:
             out[s] = [
                 {"store": s, "id": f"{s}-offer-{n}", "name": name, "size": size,
                  "price": str((Decimal(price) * STORE_FACTOR[s]).quantize(Decimal("0.01"))),
-                 "offer_text": "Tilbud", "category": cat, "available": True}
+                 "before_price": str((Decimal(BEFORE[name]) * STORE_FACTOR[s]).quantize(
+                     Decimal("0.01"))) if name in BEFORE else None,
+                 "offer_text": OFFER_TEXT.get(name, "Tilbud"), "category": cat, "available": True}
                 for n, (name, size, price, cat) in enumerate(OFFERS)
                 if category is None or cat == category
             ]  # fmt: skip

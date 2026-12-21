@@ -231,3 +231,13 @@ def test_no_carry_over_or_warning_across_a_week_without_a_plan(client):
     later = client.post("/plans", json={"seed": 2, "week_start": "2027-01-11"}).json()
     assert later["carried"] == []
     assert not any("ikke markeret som købt" in w for w in later["warnings"])
+
+
+def test_offers_tab(client):
+    plan = client.post("/plans", json={"seed": 1, "week_start": "2026-12-28"}).json()
+    offers = client.get("/offers/tab", params={"plan_id": plan["id"]}).json()["offers"]
+    assert offers[0]["section"] == "plan" and offers[0]["dishes"]
+    assert not any("Hvedebrød" in o["name"] for o in offers)
+    assert not any(o["section"] == "plan" for o in client.get("/offers/tab").json()["offers"])
+    home = client.get("/offers/household").json()["offers"]
+    assert home[0]["allergy"] and home[-1]["allergy"] is None
