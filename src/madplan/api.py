@@ -985,6 +985,8 @@ def create_app(
                 ))  # fmt: skip
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
+            if result.before is not None:
+                home.storage.trim_orders(store, result.before, week)
             home.storage.save_order(basket.CartOrder(
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
@@ -1033,6 +1035,24 @@ def create_app(
         if not orders:
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
         return max(orders, key=lambda o: o.filled_at)
+
+    @app.post("/plans/{plan_id}/checkout/check")
+    async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:
+        """Look in the store's real cart and order history (read only): is what we filled still
+        there, is it paid, or is it gone? "unknown" when the store cannot be read."""
+        order = await checkout_status(home, plan_id)
+        plan = get_plan(home, plan_id)
+        unknown = basket.CartCheck(store=order.store, status="unknown", expected=len(order.added))
+        if plan.purchase is None and home.is_main:  # an empty cart may be an order that is placed
+            await note_purchase(home, plan, order)
+        if plan.purchase is not None:
+            return unknown.model_copy(update={"status": "bought"})
+        try:
+            async with cart_locks[home.id], stores_for(home, key, need=order.store) as gw:
+                cart = await basket.read_cart(gw, order.store)
+        except (st.StoreError, HTTPException):
+            return unknown
+        return basket.check_cart(order, cart, home.storage.load_comparison(plan_id))
 
     # The app (PWA) ---------------------------------------------------------------------------
     # Served from the same address as the API, so the phone only needs one link. The files are

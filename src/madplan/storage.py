@@ -111,6 +111,17 @@ class Storage:
             _orders.dump_json(orders, indent=2).decode(),
         )
 
+    def trim_orders(self, store: str, cart: dict[str, int], but_week: str) -> None:
+        """Other weeks' products that are no longer in the store's cart are not ours to take out
+        later. Else filling week 2 again would remove the same product bought for week 1."""
+        for path in (self.root / "orders").glob("*.json"):
+            order = self.load_orders(path.stem).get(store) if path.stem != but_week else None
+            if order is None:
+                continue
+            kept = {p: min(n, cart[p]) for p, n in order.added.items() if cart.get(p)}
+            if kept != order.added:
+                self.save_order(order.model_copy(update={"added": kept}))
+
     def forget_orders(self, store: str) -> None:
         """The store's cart was emptied: no week has it filled any more."""
         for path in (self.root / "orders").glob("*.json"):

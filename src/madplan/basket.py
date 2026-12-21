@@ -367,6 +367,9 @@ class CheckoutResult(BaseModel):
     skipped: list[str]
     cart_total: Decimal | None = None
     message: str
+    before: dict[str, int] | None = Field(
+        None, exclude=True, description="Kurven før vi fyldte den. None: den kunne ikke læses."
+    )
 
 
 class CartOrder(BaseModel):
@@ -400,6 +403,40 @@ class StoreCart(BaseModel):
     lines: list[CartLine] = Field(default_factory=list)
     total: Decimal | None = None
     url: str | None = None
+
+
+class CartCheck(BaseModel):
+    """What really is in the store's cart now, of what the app put there for one plan."""
+
+    store: str
+    status: Literal["filled", "partial", "empty", "bought", "unknown"] = Field(
+        description="unknown: butikken kunne ikke læses, så vi gætter ikke."
+    )
+    missing: list[str] = Field(default_factory=list, description="Navne på varer, der er væk.")
+    expected: int = 0
+    total: Decimal | None = None
+
+
+def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None) -> CartCheck:
+    """Compare the cart with what we put in it. Only products that are gone count as missing:
+    a store may lower a quantity, and so may the household."""
+    here = {ln.product_id for ln in cart.lines}
+    gone = [pid for pid in order.added if pid not in here]
+    names: dict[str, str] = {}
+    quote = (
+        next((q for q in comparison.stores if q.store == order.store), None) if comparison else None
+    )
+    for ln in quote.lines if quote else []:
+        for p in [ln.product, *ln.alternatives]:
+            if p:
+                names.setdefault(p.id, p.name)
+    status = (
+        "empty" if not here or len(gone) == len(order.added) else "partial" if gone else "filled"
+    )
+    return CartCheck(
+        store=order.store, status=status, expected=len(order.added), total=cart.total,
+        missing=[names.get(pid, "en vare") for pid in gone] if status == "partial" else [],
+    )  # fmt: skip
 
 
 async def read_cart(gw: st.StoreGateway, store: str) -> StoreCart:
@@ -471,11 +508,13 @@ async def fill_cart(
     if not wanted:
         raise ValueError("Ingen varer at lægge i kurven.")
     current: dict[str, int] = {}
+    before: dict[str, int] | None = None
     try:
         cart = await st.get_cart(gw, store)
         current = {
             str(x.get("product_id")): int(x.get("quantity", 0)) for x in cart.get("lines", [])
         }
+        before = current
     except st.StoreError:
         pass
     previous = previous or {}
@@ -494,5 +533,5 @@ async def fill_cart(
         message += f" Ikke lagt i kurven: {', '.join(skipped)}."
     return CheckoutResult(
         store=store, url=cart.get("url"), added=wanted, skipped=skipped,
-        cart_total=_dec(cart.get("total")), message=message,
+        cart_total=_dec(cart.get("total")), message=message, before=before,
     )  # fmt: skip

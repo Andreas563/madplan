@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.stores import StoreError
 
 
 @pytest.fixture
@@ -76,3 +77,74 @@ def test_a_paid_order_is_noted_first(world):
 
 def test_unknown_store(world):
     assert world.post("/carts/netto/empty", json={"confirm": True}).status_code == 422
+
+
+# What is really in the cart ----------------------------------------------------------------
+
+
+def look(c, plan):
+    return c.post(f"/plans/{plan}/checkout/check").json()
+
+
+def test_the_check_tells_filled_partial_and_empty_apart(world):
+    plan = fill(world)
+    cart = world.gw.carts["nemlig"]
+    seen = look(world, plan)
+    assert (seen["status"], seen["missing"], seen["expected"]) == ("filled", [], len(cart))
+
+    cart["egen-vare"] = 1  # their own products and a changed quantity do not matter
+    first = next(iter(cart))
+    cart[first] += 3
+    assert look(world, plan)["status"] == "filled"
+
+    del cart[first]
+    seen = look(world, plan)
+    assert seen["status"] == "partial" and len(seen["missing"]) == 1
+    assert seen["missing"][0] not in ("", "en vare", first)  # the product's name
+
+    before = {"egen-vare": 1}
+    world.gw.carts["nemlig"] = dict(before)  # only their own left
+    assert look(world, plan)["status"] == "empty"
+    world.gw.carts["nemlig"] = {}
+    assert look(world, plan)["status"] == "empty"
+    assert world.get(f"/plans/{plan}/checkout").status_code == 200  # looking changes nothing
+
+
+def test_an_empty_cart_after_an_order_is_a_purchase(world):
+    plan = fill(world)
+    world.gw.carts["nemlig"] = {}
+    world.gw.orders["nemlig"] = [
+        {"id": "9", "status": "Bestilt", "total": "500", "delivery_start": "2099-01-01T10:00:00"}
+    ]
+    assert look(world, plan)["status"] == "bought"
+    assert world.get(f"/plans/{plan}").json()["purchase"]["order_id"] == "9"
+    assert look(world, plan)["status"] == "bought"
+
+
+def test_no_guess_when_the_store_cannot_be_read(world):
+    plan = fill(world)
+
+    def down(store=None):
+        raise StoreError("nemlig svarer ikke")
+
+    world.gw._get_cart = down
+    assert look(world, plan)["status"] == "unknown"
+    assert world.post("/plans/findes-ikke/checkout/check").status_code == 404
+
+
+def test_filling_after_the_cart_was_emptied_at_the_store(world):
+    """Week 2's products are gone. Filling week 1 and then week 2 again must give both."""
+    body = {"store": "nemlig", "confirm": True}
+    plans = []
+    for start in ("2026-12-21", "2026-12-28"):
+        plan = world.post("/plans", json={"seed": 1, "week_start": start}).json()["id"]
+        world.post(f"/plans/{plan}/compare")
+        plans.append(plan)
+    one, two = plans
+    world.post(f"/plans/{two}/checkout", json=body)
+    world.gw.carts["nemlig"] = {}
+    a = world.post(f"/plans/{one}/checkout", json=body).json()["added"]
+    assert world.gw.carts["nemlig"] == a
+    b = world.post(f"/plans/{two}/checkout", json=body).json()["added"]
+    assert set(a) & set(b)
+    assert world.gw.carts["nemlig"] == {p: a.get(p, 0) + b.get(p, 0) for p in {*a, *b}}

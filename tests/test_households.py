@@ -57,6 +57,7 @@ def test_every_store_login_endpoint_is_closed_to_other_households(world):
     world.post(f"/plans/{plan}/compare", headers=world.guest)
     res = world.post(f"/plans/{plan}/checkout", json={"confirm": True}, headers=world.guest)
     assert res.status_code == 409
+    assert world.post(f"/plans/{plan}/checkout/check", headers=world.guest).status_code == 404
     assert world.ours.calls == []
 
 
