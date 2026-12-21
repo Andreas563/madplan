@@ -617,10 +617,15 @@ async function openDinner(day) {
         ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
         ${i.pantry ? ` <span class="muted small">(har I)</span>` : ""}</span>
         <span class="muted">${i.group === "smag" ? "efter smag" : esc(amount(i))}</span></li>`).join("")}</ul>
-      ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s) => `<li data-action="tick">${esc(s)}</li>`).join("")}</ol>
+      ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s, n) => {
+        const g = recipe.guides?.[n];
+        return `<li data-action="tick">${esc(s)}${g ? `
+          <button type="button" class="more" data-action="more" aria-expanded="false">Mere vejledning ▾</button>
+          <div class="guide" data-action="more" hidden>${esc(g)}</div>` : ""}</li>`;
+      }).join("")}</ol>
         <div class="spacer"></div>
         <button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>
-        <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort.</p>` : ""}
+        <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort, og på "Mere vejledning" for hjælp.</p>` : ""}
     ` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${esc(o.product)}
       <div class="p">${esc(storeName(o.store))}${o.offer_text ? " · " + esc(o.offer_text) : ""}</div></div>
@@ -1388,6 +1393,15 @@ document.addEventListener("click", async (e) => {
       }
       case "hide-share": localStorage.setItem("madplan.hideShare", "1"); return render();
       case "tick": return el.classList.toggle("done");
+      case "more": {
+        const li = el.closest("li");
+        const guide = li.querySelector(".guide");
+        const btn = li.querySelector(".more");
+        guide.hidden = !guide.hidden;
+        btn.textContent = guide.hidden ? "Mere vejledning ▾" : "Mindre ▴";
+        btn.setAttribute("aria-expanded", String(!guide.hidden));
+        return;
+      }
       case "cook":
         $("#sheet-body").classList.toggle("cooking");
         if ($("#sheet-body").classList.contains("cooking")) {
