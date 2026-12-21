@@ -84,7 +84,12 @@ async function api(path, { method = "GET", body } = {}) {
     throw new ApiError(0, "Ingen forbindelse til serveren. Tjek internettet.");
   }
   if (res.status === 401) {
-    showLogin("Koden virker ikke. Skriv den igen.");
+    // Without a code this is just the first visit (or a logged-out tab), not a wrong code.
+    if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY);
+    closeSheet();
+    showLogin(!token ? "" : token.startsWith("s_")
+      ? "Du er blevet logget ud. Log ind igen."
+      : "Koden passer ikke. Hent den igen på serveren, og kopiér hele koden.");
     throw new ApiError(401, "Forkert kode.");
   }
   const text = await res.text();
@@ -245,7 +250,8 @@ async function showLogin(message) {
       <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : ""}
     ${pk ? `<details class="card"><summary>Første gang på denne telefon?</summary>` : `<div class="card">`}
       <p class="muted small" style="margin-top:0">Bed den anden om at lave et link under <b>Os → Tilføj en telefon</b>.
-        Eller brug koden fra serveren én gang:</p>
+        Eller brug koden fra serveren én gang. Du får den ved at skrive
+        <b>madplan-kode</b> på serveren.</p>
       <form id="login">
         <label class="field"><span>Kode fra serveren</span>
           <input type="password" name="kode" autocomplete="current-password" required
@@ -1266,6 +1272,8 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+// A login link pasted into an open tab only changes the part after #, so the page does not reload.
+window.addEventListener("hashchange", () => { if (/kode=|tilmeld=/.test(location.hash)) start(); });
 window.addEventListener("online", () => { if (state.offline) start(); });
 
 if ("serviceWorker" in navigator) {
