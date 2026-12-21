@@ -59,6 +59,12 @@ class PlanRequest(BaseModel):
         None, description="True: madpakker til de voksne. Standard: dem der har madpakke slået til."
     )
     seed: int | None = Field(None, description="Samme tal giver samme plan (til test).")
+    keep: dict[int, str] = Field(
+        default_factory=dict, description="Retter der skal blive: {dag (0 = mandag): opskrift-id}."
+    )
+    avoid: list[str] = Field(
+        default_factory=list, description="Opskrift-id'er der helst ikke skal med (fx sidste plan)."
+    )
 
 
 class SwapRequest(BaseModel):
@@ -345,6 +351,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             plan = planner.make_plan(
                 profile, products, week_start=req.week_start, madpakke=req.madpakke,
                 extra_recipes=storage.load_recipes(), seed=req.seed, offer_errors=errors,
+                keep=req.keep, avoid=req.avoid,
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
