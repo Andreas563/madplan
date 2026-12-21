@@ -118,7 +118,8 @@ class Storage:
             order = self.load_orders(path.stem).get(store) if path.stem != but_week else None
             if order is None:
                 continue
-            kept = {p: min(n, cart[p]) for p, n in order.added.items() if cart.get(p)}
+            # Kept with 0, so the check of that week still knows they are missing.
+            kept = {p: min(n, cart.get(p, 0)) for p, n in order.added.items()}
             if kept != order.added:
                 self.save_order(order.model_copy(update={"added": kept}))
 

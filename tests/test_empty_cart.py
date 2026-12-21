@@ -148,3 +148,77 @@ def test_filling_after_the_cart_was_emptied_at_the_store(world):
     b = world.post(f"/plans/{two}/checkout", json=body).json()["added"]
     assert set(a) & set(b)
     assert world.gw.carts["nemlig"] == {p: a.get(p, 0) + b.get(p, 0) for p in {*a, *b}}
+
+
+def two_weeks(c):
+    plans = []
+    for start in ("2026-12-21", "2026-12-28"):
+        plan = c.post("/plans", json={"seed": 1, "week_start": start}).json()["id"]
+        c.post(f"/plans/{plan}/compare")
+        plans.append(plan)
+    return plans
+
+
+NEW_ORDER = {
+    "id": "9", "status": "Bestilt", "total": "500", "delivery_start": "2099-01-01T10:00:00"
+}  # fmt: skip
+
+
+def test_filling_another_week_does_not_hide_what_is_missing(world):
+    body = {"store": "nemlig", "confirm": True}
+    one, two = two_weeks(world)
+    added = world.post(f"/plans/{two}/checkout", json=body).json()["added"]
+    del world.gw.carts["nemlig"][next(iter(added))]
+    world.post(f"/plans/{one}/checkout", json=body)
+    seen = look(world, two)
+    assert (seen["status"], len(seen["missing"]), seen["expected"]) == ("partial", 1, len(added))
+
+
+def test_a_later_order_does_not_buy_a_week_whose_products_were_removed(world):
+    body = {"store": "nemlig", "confirm": True}
+    one, two = two_weeks(world)
+    world.post(f"/plans/{one}/checkout", json=body)
+    world.gw.carts["nemlig"] = {}  # emptied at the store
+    world.post(f"/plans/{two}/checkout", json=body)
+    world.gw.carts["nemlig"] = {}
+    world.gw.orders["nemlig"] = [NEW_ORDER]
+    assert look(world, two)["status"] == "bought"
+    assert look(world, one)["status"] == "empty"
+
+
+def test_a_paid_week_is_noted_before_the_next_is_filled(world):
+    body = {"store": "nemlig", "confirm": True}
+    one, two = two_weeks(world)
+    world.post(f"/plans/{one}/checkout", json=body)
+    world.gw.carts["nemlig"] = {}
+    world.gw.orders["nemlig"] = [NEW_ORDER]
+    world.post(f"/plans/{two}/checkout", json=body)
+    assert look(world, one)["status"] == "bought"
+    assert look(world, two)["status"] == "filled"
+
+
+def test_undoing_a_found_purchase_sticks(world):
+    plan = fill(world)
+    world.gw.orders["nemlig"] = [NEW_ORDER]
+    assert look(world, plan)["status"] == "bought"
+    world.delete(f"/plans/{plan}/purchase")
+    assert look(world, plan)["status"] == "filled"
+
+
+def test_reset_never_removes_products(world):
+    plan = fill(world)
+    body = {"confirm": True, "only_if_empty": True}
+    before = dict(world.gw.carts["nemlig"])
+    assert world.post("/carts/nemlig/empty", json=body).status_code == 409
+    assert world.gw.carts["nemlig"] == before
+    world.gw.carts["nemlig"] = {}
+    assert world.post("/carts/nemlig/empty", json=body).status_code == 200
+    assert world.get(f"/plans/{plan}/checkout").status_code == 404
+
+
+def test_a_strange_answer_is_not_an_empty_cart(world):
+    plan = fill(world)
+    world.gw._get_cart = lambda store=None: {}
+    assert look(world, plan)["status"] == "unknown"
+    assert world.post("/carts/nemlig/empty", json={"confirm": True}).status_code == 502
+    assert world.get(f"/plans/{plan}/checkout").status_code == 200

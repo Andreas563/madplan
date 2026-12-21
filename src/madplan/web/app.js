@@ -426,12 +426,12 @@ async function start() {
     setPlans(await api("/plans"));
     state.plan = defaultPlan();
     state.viewWeek = mondayOf(todayIso());
+    state.offline = false;
     await loadStoreLogins();
     await loadOrder();
     await loadComparison();
     checkCart();
     try { state.passkeyCount = (await api("/auth/passkeys")).length; } catch { state.passkeyCount = null; }
-    state.offline = false;
     if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
   } catch (err) {
     if (err.status === 401) return;
@@ -459,7 +459,7 @@ async function start() {
 
 function show(tab) {
   state.tab = tab;
-  if (["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(renderCta).catch(() => {});
+  if (["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
@@ -650,7 +650,7 @@ function goToPlan(id, monday = null) {
   state.order = null;
   resetShop();
   localStorage.setItem("madplan.plan", JSON.stringify(plan));
-  loadOrder().then(() => { renderCta(); return checkCart(); }).catch(() => {});
+  loadOrder().then(() => { renderCta(); return cartIsFresh() ? null : checkCart(); }).catch(() => {});
   render();
   window.scrollTo(0, 0);
 }
@@ -768,6 +768,7 @@ async function markBought(id, on, store = null) {
   const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: store ? { store } : {} } : { method: "DELETE" });
   replacePlan(fresh);
   if (state.plan?.id === id) state.plan = fresh;
+  if (!on) { state.cart = null; checkCart(); }
   closeSheet();
   toast(on ? "✓ Markeret som købt" : "Ikke længere markeret som købt");
   render();
@@ -1304,7 +1305,7 @@ function renderCta() {
       return;
     }
     const total = c?.total ?? done.cart_total;
-    const text = !c ? "Ser i kurven…" : c.status === "unknown" ? "Kurven kunne ikke tjekkes"
+    const text = !c ? "Tjekker kurven" : c.status === "unknown" ? "Kurven kunne ikke tjekkes"
       : (c.status === "partial" ? `${c.missing.length} af ${c.expected} varer mangler` : "Kurven er fyldt") + (total ? " · " + kr(total) : "");
     el.innerHTML = `<a class="btn primary" data-action="pay" href="${esc(done.url)}" target="_blank" rel="noopener">
       Gå til betaling hos ${esc(storeName(done.store))}<small>${esc(text)}. Vælg levering og betal.</small></a>`;
@@ -1355,8 +1356,10 @@ async function order(again = false) {
     await loadOrder(); // the other phone may have filled it already
     if (savedCheckout() && savedCheckout().store === selectedStore()) {
       await busy("Ser i kurven…", checkCart);
-      if (seenCart()?.status === "empty") return order(true);
       if (state.plan.purchase) return;
+      if (seenCart()?.status === "empty") { // filled by the other phone and gone again: paid?
+        return confirm("Kurven har været fyldt, men er tom nu. Har I ikke betalt, så fyld den igen?") ? order(true) : renderCta();
+      }
       renderCta();
       if (state.tab === "indkob") renderShop();
       return toast("Kurven er allerede fyldt. Tryk på Gå til betaling.");
@@ -1441,17 +1444,17 @@ async function emptyShowSheet(store) {
     <div class="card" style="box-shadow:none;background:var(--bg)">${cart.lines.map((l) => `<div class="line"><div>${esc(l.name)}${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}</div>
       <div class="price">${l.line_total ? kr(l.line_total) : ""}</div></div>`).join("")}</div>`
       : `<p class="muted">Der er intet at fjerne. Nulstil, så appen glemmer, at den har fyldt kurven. Har I betalt, så tryk "Jeg har købt" i stedet.</p>`}
-    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}">${n ? `Ja, tøm kurven hos ${name}` : "Nulstil"}</button>
+    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}" ${n ? "" : `data-reset="1"`}>${n ? `Ja, tøm kurven hos ${name}` : "Nulstil"}</button>
       <button class="btn" data-action="close-sheet">Behold kurven</button></div>`
     : `<h2>Kurven er tom</h2><p class="muted">Der ligger ingen varer hos ${name}.</p>
       <button class="btn" data-action="close-sheet">Luk</button>`);
 }
 
-async function emptyCart(store) {
+async function emptyCart(store, onlyIfEmpty = false) {
   if (!(await unlockStores())) return;
   closeSheet();
   try {
-    await busy(`Tømmer kurven hos ${storeName(store)}…`, () => api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true } }));
+    await busy(`Tømmer kurven hos ${storeName(store)}…`, () => api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true, only_if_empty: onlyIfEmpty } }));
   } catch { return; } // busy showed the error
   await loadOrder();
   toast(`Kurven hos ${storeName(store)} er tom ✓`);
@@ -2204,7 +2207,7 @@ document.addEventListener("click", async (e) => {
         if (cartIsFresh() && seenCart().status === "filled") return; // the link opens by itself
         e.preventDefault();
         return await payCheck();
-      case "empty-yes": return await emptyCart(el.dataset.store);
+      case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
       case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item);
       case "block": return await block(el.dataset.store, el.dataset.item);

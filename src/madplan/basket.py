@@ -421,7 +421,7 @@ def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None)
     """Compare the cart with what we put in it. Only products that are gone count as missing:
     a store may lower a quantity, and so may the household."""
     here = {ln.product_id for ln in cart.lines}
-    gone = [pid for pid in order.added if pid not in here]
+    gone = [pid for pid, n in order.added.items() if not n or pid not in here]
     names: dict[str, str] = {}
     quote = (
         next((q for q in comparison.stores if q.store == order.store), None) if comparison else None
@@ -441,10 +441,12 @@ def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None)
 
 async def read_cart(gw: st.StoreGateway, store: str) -> StoreCart:
     raw = await st.get_cart(gw, store)
+    if not isinstance(raw.get("lines"), list):  # never take a strange answer for an empty cart
+        raise st.StoreError("Butikkens kurv kunne ikke læses.")
     lines = [
         CartLine(product_id=str(x["product_id"]), name=str(x.get("name") or ""),
                  quantity=int(x.get("quantity") or 0), line_total=_dec(x.get("line_total")))
-        for x in raw.get("lines") or [] if x.get("product_id") is not None
+        for x in raw["lines"] if x.get("product_id") is not None
     ]  # fmt: skip
     return StoreCart(store=store, lines=[ln for ln in lines if ln.quantity > 0],
                      total=_dec(raw.get("total")), url=raw.get("url"))  # fmt: skip
