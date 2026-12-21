@@ -261,7 +261,7 @@ async function showLogin(message) {
   let status = { passkeys: true, setup: false };
   try { status = await api("/auth/status"); } catch { /* offline */ }
   const supported = passkeySupported();
-  const nameField = (id, ph) => `<label class="field"><span>Navn på denne telefon</span>
+  const nameField = (id, ph) => `<label class="field"><span>Navn på denne passkey</span>
     <input type="text" id="${id}" required value="${esc(defaultDeviceName())}" placeholder="${ph}"></label>`;
   const noPasskeys = `<div class="note red">Denne browser kan ikke bruge passkeys. Brug Safari på iPhone eller Chrome på Android.</div>`;
 
@@ -318,7 +318,7 @@ function showInvite(code) {
     <div class="hero"><div class="emo">🔑</div><h2>Opret en passkey</h2>
       <p class="sub">Så logger du ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
     ${passkeySupported() ? `<form id="invite" class="card">
-      <label class="field"><span>Navn på denne telefon</span>
+      <label class="field"><span>Navn på denne passkey</span>
         <input type="text" name="name" required value="${esc(defaultDeviceName())}" placeholder="fx Maries iPhone"></label>
       <button class="btn primary" type="submit">Opret passkey</button>
     </form>` : `<div class="note red">Denne browser kan ikke bruge passkeys. Åbn linket i Safari (iPhone) eller Chrome (Android).</div>`}`;
@@ -338,7 +338,7 @@ function offerPasskeySheet() {
     <h2>Log ind med passkey fremover?</h2>
     <p>Så skal du aldrig bruge koden igen på denne telefon. Du logger ind med Face ID, fingeraftryk
       eller telefonens kode.</p>
-    <label class="field"><span>Navn på denne telefon</span>
+    <label class="field"><span>Navn på denne passkey</span>
       <input type="text" id="pk-name" value="${esc(defaultDeviceName())}" placeholder="fx Andreas' iPhone"></label>
     <button class="btn primary" data-action="passkey-create">🔑 Opret passkey</button>
     <div class="spacer" style="height:8px"></div>
