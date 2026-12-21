@@ -97,6 +97,15 @@ class PlanRules(BaseModel):
     leftovers_for_madpakke: bool = Field(
         True, description="Lav ekstra af aftensmaden, så resterne kan bruges i madpakken."
     )
+    leftover_dinners: int = Field(
+        0,
+        ge=0,
+        le=7,
+        description=(
+            "Så mange gange i planen laves der dobbelt, så næste dags aftensmad er rester. "
+            "Kun retter der kan holde sig."
+        ),
+    )
 
 
 class Profile(BaseModel):

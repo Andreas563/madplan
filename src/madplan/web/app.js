@@ -452,10 +452,12 @@ function renderWeek() {
     const cls = d.date === today ? "today" : d.date < today ? "past" : "";
     return `<div class="dayrow ${cls}" data-action="open-dinner" data-day="${i}">
       <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
-      <div><div class="name">${favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
-        <div class="meta"><span>${d.minutes} min</span>${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
+      <div><div class="name">${d.leftover ? "🍲 Rester: " : favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
+        <div class="meta">${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${d.minutes} min</span>`}
+          ${plan.dinners[i + 1]?.leftover ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
+          ${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
           ${d.reason === "I beholdt den fra sidste plan." ? `<span class="chip">Beholdt</span>` : ""}
-          ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Rester</span>` : ""}
+          ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbruger</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}</div>
       ${pill(d.protein)}
@@ -470,10 +472,11 @@ function renderWeek() {
     ${shareHint()}
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
-      <div class="label">I aften</div><div class="name">${esc(tonight.name)}</div>
-      <div class="meta">${tonight.minutes} min · ${portionsText(tonight.cook_portions)}</div>
+      <div class="label">I aften</div><div class="name">${tonight.leftover ? "Rester: " : ""}${esc(tonight.name)}</div>
+      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${tonight.minutes} min · ${portionsText(tonight.cook_portions)}`}</div>
       <div class="big-emo">${PROTEIN_EMOJI[tonight.protein] || "🍽️"}</div>
-      ${tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
+      ${plan.dinners[todayIdx + 1]?.leftover ? `<div class="mp-note">Lav dobbelt: i morgen er der rester til aftensmaden.</div>`
+        : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
     </div>` : ""}
     <div class="card days" style="padding:0">${rows.join("")}</div>
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
@@ -530,6 +533,9 @@ function newPlanSheet() {
     <div class="stepper"><span>Antal dage<small class="muted" style="display:block;font-size:13px">Flere dage: mere af pakkerne bliver brugt.</small></span>
       <div class="ctl"><button data-action="np-days" data-d="-1" aria-label="Færre">−</button><b id="np-days">${r.plan_days || 7}</b>
       <button data-action="np-days" data-d="1" aria-label="Flere">+</button></div></div>
+    <div class="stepper"><span>Rester til dagen efter<small class="muted" style="display:block;font-size:13px">Så mange gange laves der dobbelt, så næste aften er rester.</small></span>
+      <div class="ctl"><button data-action="np-step" data-target="np-leftovers" data-d="-1" data-max="7" aria-label="Færre">−</button><b id="np-leftovers">${r.leftover_dinners || 0}</b>
+      <button data-action="np-step" data-target="np-leftovers" data-d="1" data-max="7" aria-label="Flere">+</button></div></div>
     <div class="spacer"></div>
     <button class="btn primary" data-action="make-plan">Lav ny madplan</button>`);
 }
@@ -538,18 +544,21 @@ async function makePlan() {
   const madpakke = $("#np-madpakke").checked;
   const offersOnly = $("#np-offers").checked;
   const days = Number($("#np-days").textContent) || 7;
+  const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
   const keep = {};
   document.querySelectorAll("[data-keep]:checked").forEach((el) => (keep[el.dataset.keep] = el.value));
   const old = state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id).filter((id) => !Object.values(keep).includes(id)) : [];
   closeSheet();
   await busy("Finder ugens tilbud og laver planen. Det kan tage et halvt minut…", async () => {
-    if (state.profile && (state.profile.rules.offers_only !== offersOnly || state.profile.rules.plan_days !== days)) {
-      state.profile.rules.offers_only = offersOnly;
-      state.profile.rules.plan_days = days;
+    const r = state.profile?.rules;
+    if (r && (r.offers_only !== offersOnly || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners)) {
+      r.offers_only = offersOnly;
+      r.plan_days = days;
+      r.leftover_dinners = leftoverDinners;
       state.profile = await api("/profile", { method: "PUT", body: state.profile });
     }
-    const body = { madpakke, keep, avoid, days };
+    const body = { madpakke, keep, avoid, days, leftover_dinners: leftoverDinners };
     if (old) body.week_start = old.week_start;
     state.plan = await api("/plans", { method: "POST", body });
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
@@ -591,6 +600,18 @@ async function openDinner(day) {
   const offerNames = new Set((d.offers || []).map((o) => o.ingredient));
   const fav = (state.profile?.favourite_recipes || []).includes(d.recipe_id);
   const mp = (state.plan.madpakker || []).find((m) => m.leftovers_from === d.recipe_id);
+  const next = state.plan.dinners[day + 1];
+  const doubled = next?.leftover;
+  const reheat = recipe?.leftovers_guide ? `<h3>Gem og varm resterne</h3><div class="guide plain">${guideHtml(recipe.leftovers_guide)}</div>` : "";
+  if (d.leftover) {
+    return openSheet(`
+      <h2>Rester: ${esc(d.name)}</h2>
+      <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · ingen madlavning</p>
+      <div class="note green">🍲 Der blev lavet dobbelt i går, så i aften skal resterne bare varmes. Der købes ikke ind til i dag.</div>
+      ${reheat}
+      ${state.offline ? "" : `<div class="spacer"></div>
+        <button class="btn" data-action="leftovers" data-day="${day - 1}" data-on="0">🔀 Lav en ny ret i stedet</button>`}`);
+  }
   openSheet(`
     <h2>${esc(d.name)}</h2>
     <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · ${d.minutes} min · ${PROTEIN_EMOJI[d.protein] || ""} ${esc(d.protein)}</p>
@@ -600,7 +621,10 @@ async function openDinner(day) {
       <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
     </div>`}
     ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
-    ${d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er madpakke${mp ? " " + esc(mp.weekday) : ""}.</div>` : ""}
+    ${doubled ? `<div class="note green">🍲 Lav ${portionsText(d.cook_portions)}: i morgen er der rester til aftensmaden${mp ? `, og madpakke ${esc(mp.weekday)}` : ""}.</div>`
+      : d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er madpakke${mp ? " " + esc(mp.weekday) : ""}.</div>` : ""}
+    ${next && !state.offline ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen<small>${doubled ? "I morgen spiser I rester. Indkøbet er tilpasset." : recipeKeeps(recipe) ? "Så er aftensmaden klar i morgen. Den holder sig fint." : "Kan godt, men retten er bedst frisk."}</small></span>
+      <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}
     ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
     ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før.</div>` : ""}
     ${recipe ? `
@@ -618,10 +642,27 @@ async function openDinner(day) {
         <div class="spacer"></div>
         <button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>
         <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort, og på "Mere vejledning" for hjælp.</p>` : ""}
+      ${doubled ? reheat : ""}
     ` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${esc(o.product)}
       <div class="p">${esc(storeName(o.store))}${o.offer_text ? " · " + esc(o.offer_text) : ""}</div></div>
       <div class="price">${kr(o.price)}</div></div>`).join("")}` : ""}`);
+}
+
+function recipeKeeps(recipe) {
+  return Boolean(recipe?.leftovers_ok);
+}
+
+async function setLeftovers(day, on) {
+  closeSheet();
+  await busy(on ? "Laver dobbelt, så der er rester i morgen…" : "Finder en ny ret til dagen efter…", async () => {
+    state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/leftovers`, { method: "PUT", body: { on } });
+    localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
+    resetShop();
+  });
+  toast(on ? "🍲 I morgen er der rester" : "Ny ret i morgen");
+  renderWeek();
+  openDinner(on ? day : day + 1);
 }
 
 async function toggleFavourite(day) {
@@ -942,8 +983,8 @@ function friendlyStoreError(err) {
 }
 
 // A step's guide: one part per line, each starting with an icon (see src/madplan/guides.py).
-const GUIDE_ICONS = { "🔪": "Sådan gør du", "👀": "Se efter", "💡": "Tip", "🧊": "Opbevaring", "🌾": "Gluten" };
-const GUIDE_CLASS = { "🔪": "how", "👀": "done", "💡": "tip", "🧊": "keep", "🌾": "gluten" };
+const GUIDE_ICONS = { "🔪": "Sådan gør du", "👀": "Se efter", "💡": "Tip", "🧊": "Opbevaring", "🌾": "Gluten", "🔥": "Opvarmning" };
+const GUIDE_CLASS = { "🔪": "how", "👀": "done", "💡": "tip", "🧊": "keep", "🌾": "gluten", "🔥": "heat" };
 
 function guideHtml(text) {
   const mark = (t) => esc(t)
@@ -1405,6 +1446,12 @@ document.addEventListener("click", async (e) => {
         if (!confirm("Fylde kurven igen? Varerne fra appen erstattes, så intet kommer med to gange.")) return;
         return await order(true);
       case "fav": return await toggleFavourite(Number(el.dataset.day));
+      case "np-step": {
+        const b = $("#" + el.dataset.target);
+        b.textContent = Math.min(Number(el.dataset.max), Math.max(0, Number(b.textContent) + Number(el.dataset.d)));
+        return;
+      }
+      case "leftovers": return await setLeftovers(Number(el.dataset.day), el.dataset.on === "1");
       case "np-days": {
         const b = $("#np-days");
         b.textContent = Math.min(14, Math.max(1, Number(b.textContent) + Number(el.dataset.d)));

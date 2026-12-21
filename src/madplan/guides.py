@@ -4,7 +4,9 @@ One guide per step, in the same order as ``Recipe.steps``. The short step stays 
 the recipe is easy to scan. A guide has one part per line, and each line starts with an icon that
 says what the part is (the app shows the icon and a heading):
 
-    🔪 how to do it    👀 what to look for    💡 tip    🧊 storing    🌾 gluten
+    🔪 how to do it    👀 what to look for    💡 tip    🧊 storing    🌾 gluten    🔥 reheating
+
+``LEFTOVERS`` says how to keep and reheat a dish that is cooked double for the next day.
 
 ``tests/test_recipes.py`` checks that every recipe with steps has exactly one guide per step.
 """
@@ -17,6 +19,7 @@ GUIDE_ICONS = {
     "💡": "Tip",
     "🧊": "Opbevaring",
     "🌾": "Gluten",
+    "🔥": "Opvarmning",
 }
 
 GUIDES: dict[str, list[str]] = {
@@ -323,4 +326,69 @@ GUIDES: dict[str, list[str]] = {
             "🧊 Kolde frikadeller holder 2-3 dage i køleskabet."
         ),
     ],
+}
+
+
+# How to keep and reheat a dish cooked double, so the next day's dinner is leftovers.
+_COOL = (
+    "🧊 Lad resten køle af uden låg i højst en time, og sæt den så i køleskabet i en lukket boks."
+)
+LEFTOVERS_DEFAULT = (
+    f"{_COOL} Den holder til i morgen.\n"
+    "🔥 Varm resten helt igennem, til den damper (75 °C i midten), og varm den kun én gang.\n"
+    "🌾 Brug en ren boks og rene skeer, så der ikke kommer krummer fra almindeligt brød i."
+)
+LEFTOVERS: dict[str, str] = {
+    "ovnlaks-kartofler-broccoli": (
+        f"{_COOL} Laks og kartofler holder 1-2 dage.\n"
+        "🔥 Varm laks og kartofler i ovnen ved 150 °C i 10-15 min under stanniol, så laksen ikke "
+        "tørrer ud. Laksen er også god kold i en salat.\n"
+        "💡 Lav broccolien frisk, eller spis den kold: genopvarmet bliver den grå."
+    ),
+    "chili-sin-carne": (
+        f"{_COOL} Chilien holder 3 dage og kan fryses.\n"
+        "🔥 Varm den i en gryde ved middel varme under omrøring, til den bobler. Kom lidt vand i, "
+        "hvis den er blevet tyk.\n"
+        "💡 Kog nye ris, eller varm risene med et skvæt vand under låg."
+    ),
+    "dal-roede-linser": (
+        f"{_COOL} Dalen holder 3 dage og kan fryses.\n"
+        "🔥 Varm den i en gryde med et skvæt vand, og rør, til den bobler. Den tykner i "
+        "køleskabet.\n"
+        "💡 Ris skal køles hurtigt ned og varmes helt igennem, til de damper."
+    ),
+    "tortilla-espanola": (
+        f"{_COOL} Omeletten holder 2 dage.\n"
+        "🔥 Den er bedst kold eller lun: 10 min ved 150 °C i ovnen. Mikroovnen gør den gummiagtig.\n"
+        "💡 Lav en ny frisk salat til."
+    ),
+    "groentsagslasagne-linser": (
+        f"{_COOL} Lasagnen holder 3 dage og kan fryses i stykker.\n"
+        "🔥 Varm den i ovnen ved 180 °C i 20-25 min under stanniol, og tag stanniolen af de "
+        "sidste 5 min. Den skal være varm hele vejen igennem.\n"
+        "💡 Skær stykkerne ud, mens lasagnen er kold, så holder de formen."
+    ),
+    "kylling-karry-ris": (
+        f"{_COOL} Karryretten holder 2 dage.\n"
+        "🔥 Varm sovsen i en gryde, til den bobler, og kyllingen er varm hele vejen igennem "
+        "(75 °C). Kom et skvæt vand eller fløde i, hvis den er tyk.\n"
+        "💡 Ris skal køles hurtigt ned og varmes helt igennem, til de damper."
+    ),
+    "kyllingesuppe-ris": (
+        f"{_COOL} Suppen holder 2 dage og kan fryses uden ris.\n"
+        "🔥 Varm suppen op, til den koger. Risene suger suppe natten over, så kom vand i.\n"
+        "💡 Tilsæt frisk persille lige før servering."
+    ),
+    "pasta-koedsovs": (
+        f"{_COOL} Kødsovsen holder 3 dage og kan fryses.\n"
+        "🔥 Varm sovsen i en gryde, til den bobler. Kog ny glutenfri pasta: kogt glutenfri pasta "
+        "bliver tør og smuldrer i køleskabet.\n"
+        "🌾 Brug en ren gryde og et rent dørslag til den glutenfri pasta."
+    ),
+    "frikadeller-kartoffelmel": (
+        f"{_COOL} Frikadellerne holder 3 dage.\n"
+        "🔥 Varm dem på panden ved middel varme 3-4 min på hver side, eller i ovnen ved 180 °C i "
+        "10 min. De er også gode kolde.\n"
+        "💡 Lav en ny rødkålssalat eller kog nye kartofler, så smager det som en ny ret."
+    ),
 }
