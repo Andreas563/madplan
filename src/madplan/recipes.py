@@ -138,7 +138,7 @@ DINNERS: list[Recipe] = [
         steps=[
             "Læg risnudlerne i blød. Skær grøntsagerne i strimler.",
             "Wok grøntsager og ingefær 3-4 min, tilsæt rejer, nudler og tamari.",
-            "Server med limebåde. Brug kun tamari mærket glutenfri: almindelig soja har hvede.",
+            "Server med limebåde.",
         ],
     ),
     Recipe(
@@ -405,7 +405,7 @@ DINNERS: list[Recipe] = [
         steps=[
             "Kog grøntsager og kylling i 1,5 l vand med bouillon i 20 min.",
             "Tag kyllingen op, riv den og kom den tilbage med risene. Kog 15 min.",
-            "Almindelig bouillon kan have hvede: brug en mærket glutenfri.",
+            "Drys med persille, og smag til med salt og peber.",
         ],
     ),
     Recipe(
@@ -471,7 +471,7 @@ DINNERS: list[Recipe] = [
         ],
         steps=[
             "Brun kødet med spidskommen og paprika, vend bønnerne i.",
-            "Køb ikke færdig tacokrydderi uden at tjekke etiketten: mange har hvedemel.",
+            "Krydr selv med spidskommen og paprika i stedet for færdig tacokrydderi.",
             "Server med grønt, avocado og ost i varme majstortillas.",
         ],
     ),

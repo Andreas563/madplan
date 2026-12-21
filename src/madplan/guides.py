@@ -62,22 +62,21 @@ GUIDES: dict[str, list[str]] = {
             "👀 Grøntsagerne skal være sprøde. Rejerne skal kun varmes igennem i 1-2 min, ellers bliver de seje."
         ),
         (
-            "🌾 Ikke al tamari er glutenfri: der skal stå glutenfri på flasken. Brug en ren wok og rene skeer, hvis der har været almindelig soja eller nudler i dem."
+            "🌾 Brug en ren wok og rene skeer, hvis der har været almindelig soja eller nudler i dem."
         ),
     ],
     "fisketacos-majstortilla": [
         (
             "🔪 Dup fisken tør med køkkenrulle, så den får en flot stegeskorpe. Steg den i lidt olie ved middelhøj varme 2-3 min på hver side, og vend den kun én gang.\n"
             "👀 Fisken er færdig, når den er hvid hele vejen igennem og skiller i flager.\n"
-            "🌾 Tjek at den røgede paprika er ren paprika uden tilsætning."
+            "🌾 Røget paprika har I selv: den skal være ren paprika uden tilsætning."
         ),
         (
             "🔪 Snit kålen så fint som muligt, og vend den med limesaft og et nip salt 10 min før servering, så den bliver blød. Mos avocadoen med lidt lime og salt.\n"
             "💡 Et mandolinjern gør kålen tynd og sprød. Limen holder avocadoen grøn."
         ),
         (
-            "🔪 Varm majstortillas 20-30 sek på hver side på en tør pande, og hold dem varme i et rent viskestykke. Kolde tortillas knækker.\n"
-            "🌾 Der skal stå 100 % majs eller glutenfri på posen: nogle majstortillas har også hvedemel."
+            "🔪 Varm majstortillas 20-30 sek på hver side på en tør pande, og hold dem varme i et rent viskestykke. Kolde tortillas knækker."
         ),
     ],
     "sej-rodfrugter": [
@@ -127,7 +126,7 @@ GUIDES: dict[str, list[str]] = {
         (
             "🔪 Skær blomkålen i små buketter, og skyl kikærterne. Svits løget 5 min, og rør garam masala i det sidste minut.\n"
             "👀 Curryen er klar, når blomkålen er mør, men stadig har lidt bid.\n"
-            "🌾 Garam masala er normalt ren krydderiblanding, men tjek etiketten for hvede."
+            "🌾 Garam masala har I selv: tjek etiketten for hvede."
         ),
         (
             "🔪 Brune ris tager 25-30 min, så sæt dem over først. Spinaten skal kun lige falde sammen.\n"
@@ -187,7 +186,7 @@ GUIDES: dict[str, list[str]] = {
         ),
         (
             "🔪 Skær agurk og æble i tern lige før servering, så æblet ikke bliver brunt. Dryp med lidt citron.\n"
-            "🌾 Brug en dressing, I selv har rørt, eller en mærket glutenfri."
+            "🌾 Rør dressingen selv af olie, citron og salt: færdige dressinger kan have gluten."
         ),
     ],
     "kylling-karry-ris": [
@@ -203,7 +202,7 @@ GUIDES: dict[str, list[str]] = {
         ),
         (
             "🔪 Kog ærterne 2-3 min.\n"
-            "🌾 Nogle karryblandinger har hvedemel som fyldstof. Køb en, hvor der står glutenfri, eller hvor der kun er krydderier på listen."
+            "🌾 Karry har I selv: nogle blandinger har hvedemel som fyldstof, så den skal være mærket glutenfri eller kun have krydderier på listen."
         ),
     ],
     "kyllingewok-ris": [
@@ -214,7 +213,7 @@ GUIDES: dict[str, list[str]] = {
         (
             "💡 Rist cashewnødderne på en tør pande, til de er gyldne, før du starter.\n"
             "👀 Grøntsagerne skal have 3-4 min ved høj varme og stadig være sprøde.\n"
-            "🌾 Brug kun tamari mærket glutenfri, og en ren wok, hvis der har været almindelig soja i den."
+            "🌾 Brug en ren wok, hvis der har været almindelig soja i den."
         ),
     ],
     "kyllingesuppe-ris": [
@@ -229,7 +228,7 @@ GUIDES: dict[str, list[str]] = {
         ),
         (
             "🔪 Drys med hakket persille, og smag til med salt og peber.\n"
-            "🌾 Mange bouillonterninger har hvede eller byg (maltekstrakt). Køb en, hvor der står glutenfri."
+            "🧊 Suppen holder 2 dage i køleskabet og kan fryses uden ris."
         ),
     ],
     "pasta-koedsovs": [
@@ -259,7 +258,7 @@ GUIDES: dict[str, list[str]] = {
         ),
         (
             "🔪 Kog panden af med 2-3 dl vand, og skrab stegeresterne løs. Pisk 1-2 spsk maizena rørt op i koldt vand i, og kog 1 min.\n"
-            "🌾 Maizena er majsstivelse og glutenfri, men se efter glutenfri på pakken."
+            "🌾 Maizena har I selv: den skal være mærket glutenfri."
         ),
     ],
     "tacos-okse-boenner": [
@@ -269,11 +268,10 @@ GUIDES: dict[str, list[str]] = {
             "💡 Kom lidt vand i, så fyldet bliver saftigt."
         ),
         (
-            "🌾 Færdige tacokrydderier og -sovse har ofte hvedemel som jævning. Det er nemmest at bruge spidskommen, paprika, lidt chili, hvidløg og salt. En færdig blanding skal være mærket glutenfri."
+            "🌾 Brug spidskommen, paprika, lidt chili, hvidløg og salt i stedet for færdig tacokrydderi og -sovs, som ofte har hvedemel som jævning."
         ),
         (
-            "🔪 Varm majstortillas 20-30 sek på hver side på en tør pande, så de er bløde og ikke knækker.\n"
-            "🌾 Der skal stå 100 % majs eller glutenfri på posen. Revet ost har nogle gange stivelse mod klumper: se efter, at det ikke er hvedestivelse."
+            "🔪 Varm majstortillas 20-30 sek på hver side på en tør pande, så de er bløde og ikke knækker."
         ),
     ],
     "moerbrad-ovngroent": [
@@ -290,8 +288,7 @@ GUIDES: dict[str, list[str]] = {
     "risotto-svampe-aerter": [
         (
             "🔪 Hold bouillonen varm i en gryde ved siden af. Svits løget i smør, til det er blødt, og rør risene i, til de er blanke, ca. 1 min. Kom en slev bouillon i ad gangen, og rør, til den er suget op, før næste slev.\n"
-            "👀 Risene skal være cremede med lidt bid i midten.\n"
-            "🌾 Brug glutenfri bouillon."
+            "👀 Risene skal være cremede med lidt bid i midten."
         ),
         (
             "🔪 Steg svampene på en meget varm pande uden at røre for meget, så de får farve og ikke koger. Tag risottoen af varmen, og rør parmesan og en klat smør i.\n"
