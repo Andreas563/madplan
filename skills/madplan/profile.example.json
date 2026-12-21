@@ -1,0 +1,27 @@
+{
+  "members": [
+    { "name": "Andreas", "age_group": "voksen", "celiac": false, "madpakke": true, "dislikes": [] },
+    { "name": "Mor", "age_group": "voksen", "celiac": true, "madpakke": true, "dislikes": [] },
+    { "name": "Baby", "age_group": "baby", "birth_date": "2026-10-21", "celiac": false, "madpakke": false, "dislikes": [] }
+  ],
+  "strict_gluten_free": true,
+  "likes": [],
+  "dislikes": [],
+  "favourite_recipes": [],
+  "wishes": "",
+  "rules": {
+    "fish_dinners": 2,
+    "vegetarian_dinners": 2,
+    "max_red_meat_dinners": 2,
+    "max_cook_minutes": 45,
+    "budget_per_week": 1000,
+    "offers_only": true,
+    "pack_tolerance": 0.15,
+    "leftovers_for_madpakke": true
+  },
+  "stores": ["nemlig", "bilkatogo", "rema1000"],
+  "home_store": "nemlig",
+  "pantry": [],
+  "approved_products": [],
+  "blocked_products": []
+}
