@@ -201,6 +201,9 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 .chip.red { background: var(--red-soft); color: var(--red); }
 
 .note { border-radius: 14px; padding: 11px 13px; margin-bottom: 10px; font-size: 14px; background: var(--yellow-soft); color: var(--yellow); }
+.note-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.note-links:empty { display: none; }
+.note-links a { padding: 8px 0 4px; }
 .note.green { background: var(--green-soft); color: var(--green); }
 .note.red { background: var(--red-soft); color: var(--red); }
 

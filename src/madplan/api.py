@@ -168,6 +168,9 @@ class PurchaseRequest(BaseModel):
 
 class EmptyCartRequest(BaseModel):
     confirm: bool = Field(False, description="Skal være true. Alt i kurven bliver fjernet.")
+    only_if_empty: bool = Field(
+        False, description="Glem kun, at kurven er fyldt. Fjern intet, hvis der ligger varer."
+    )
 
 
 class LeftoversRequest(BaseModel):
@@ -819,6 +822,12 @@ def create_app(
     @app.delete("/plans/{plan_id}/purchase")
     async def unmark_bought(home: InHome, plan_id: str) -> planner.WeekPlan:
         plan = get_plan(home, plan_id)
+        if plan.purchase is not None and plan.purchase.auto and plan.purchase.order_id:
+            # Not this order, they say: the next look must not find it again.
+            orders = home.storage.load_orders(plan.week_start.isoformat())
+            if order := orders.get(plan.purchase.store):
+                known = [*(order.known_orders or []), plan.purchase.order_id]
+                home.storage.save_order(order.model_copy(update={"known_orders": known}))
         plan.purchase = None
         home.storage.save_plan(plan)
         return plan
@@ -840,11 +849,26 @@ def create_app(
     ) -> planner.Purchase | None:
         if order.store not in ("nemlig", "bilkatogo"):
             return None
+        if not any(order.added.values()):  # all of it left the cart before a later order
+            return None
         found = await find_order(home, order)
         if found:
             plan.purchase = found
-            home.storage.save_plan(plan)
+            fresh = get_plan(home, plan.id)  # it may have been changed while the store answered
+            fresh.purchase = found
+            home.storage.save_plan(fresh)
         return found
+
+    async def note_purchases(home: Home, store: str, but: str | None = None) -> None:
+        """Already paid? Note it before what we know about the store's cart changes."""
+        if not home.is_main:
+            return
+        for plan in home.storage.list_plans():
+            if plan.id == but:  # they chose to fill this one again
+                continue
+            order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
+            if plan.purchase is None and order is not None and order.plan_id == plan.id:
+                await note_purchase(home, plan, order)
 
     async def order_ids(gw: st.StoreGateway, store: str) -> list[str] | None:
         """The ids of the latest orders in a store (read only). None if we cannot tell."""
@@ -985,6 +1009,9 @@ def create_app(
                 ))  # fmt: skip
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
+            if result.before is not None:
+                await note_purchases(home, store, but=plan_id)
+                home.storage.trim_orders(store, result.before, week)
             home.storage.save_order(basket.CartOrder(
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
@@ -1007,12 +1034,13 @@ def create_app(
         if not req.confirm:
             raise HTTPException(422, "Sæt confirm=true for at tømme kurven.")
         async with cart_locks[home.id], stores_for(home, key, need=store) as gw:
-            if home.is_main:  # already paid? Then note the purchase before the cart is forgotten
-                for plan in home.storage.list_plans():
-                    order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
-                    if plan.purchase is None and order is not None and order.plan_id == plan.id:
-                        await note_purchase(home, plan, order)
-            cart = await store_call(basket.empty_cart(gw, store))
+            await note_purchases(home, store)
+            if req.only_if_empty:
+                cart = await store_call(basket.read_cart(gw, store))
+                if cart.lines:
+                    raise HTTPException(409, "Der ligger varer i kurven nu. Se den igen først.")
+            else:
+                cart = await store_call(basket.empty_cart(gw, store))
             if cart.lines:
                 names = ", ".join(ln.name for ln in cart.lines[:5])
                 raise HTTPException(
@@ -1033,6 +1061,24 @@ def create_app(
         if not orders:
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
         return max(orders, key=lambda o: o.filled_at)
+
+    @app.post("/plans/{plan_id}/checkout/check")
+    async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:
+        """Look in the store's real cart and order history (read only): is what we filled still
+        there, is it paid, or is it gone? "unknown" when the store cannot be read."""
+        order = await checkout_status(home, plan_id)
+        plan = get_plan(home, plan_id)
+        unknown = basket.CartCheck(store=order.store, status="unknown", expected=len(order.added))
+        if plan.purchase is None and home.is_main:  # an empty cart may be an order that is placed
+            await note_purchase(home, plan, order)
+        if plan.purchase is not None:
+            return unknown.model_copy(update={"status": "bought"})
+        try:
+            async with cart_locks[home.id], stores_for(home, key, need=order.store) as gw:
+                cart = await basket.read_cart(gw, order.store)
+        except (st.StoreError, HTTPException):
+            return unknown
+        return basket.check_cart(order, cart, home.storage.load_comparison(plan_id))
 
     # The app (PWA) ---------------------------------------------------------------------------
     # Served from the same address as the API, so the phone only needs one link. The files are
