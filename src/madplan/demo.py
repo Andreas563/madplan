@@ -1,0 +1,166 @@
+"""A fake handle-mcp with fixed sample data. No stores, no logins, nothing leaves the machine.
+
+Used by the tests and by ``MADPLAN_STORE_MODE=demo``, so the app can be built and tried before
+the real server is hosted. Prices are made up.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from decimal import Decimal
+from typing import Any
+
+from .units import parse_size
+
+STORES = ["nemlig", "bilkatogo", "rema1000"]
+FEES = {"nemlig": {"levering": "35.00"}, "bilkatogo": {"levering": "49.00"}, "rema1000": {}}
+CART_URLS = {
+    "nemlig": "https://www.nemlig.com/basket",
+    "bilkatogo": "https://www.bilkatogo.dk/kurv",
+    "rema1000": "https://shop.rema1000.dk/",
+}
+STORE_FACTOR = {
+    "nemlig": Decimal("1.00"),
+    "bilkatogo": Decimal("1.04"),
+    "rema1000": Decimal("0.97"),
+}
+
+OFFERS = [
+    ("laksefilet 4 stk", "500 g", "59.00", "kød og fisk"),
+    ("Kyllingebryst", "900 g", "65.00", "kød og fisk"),
+    ("Hakket oksekød 8-12%", "500 g", "35.00", "kød og fisk"),
+    ("Broccoli", "1 stk", "8.00", "frugt og grønt"),
+    ("Gulerødder", "1 kg", "8.00", "frugt og grønt"),
+    ("Hvedebrød toast", "500 g", "10.00", "brød og kager"),
+    ("Røde linser", "500 g", "15.00", "kolonial"),
+    ("Kartofler", "2 kg", "15.00", "frugt og grønt"),
+]
+
+# Sizes we sell an item in, by its first word.
+SIZES = {
+    "kartofler": "2 kg", "gulerødder": "1 kg", "ris": "1 kg", "brune": "1 kg", "basmati": "1 kg",
+    "jasmin": "1 kg", "hakkede": "400 g", "kikærter": "240 g", "kidneybønner": "240 g",
+    "sorte": "240 g", "hvide": "240 g", "kokosmælk": "400 ml", "røde": "500 g", "æg": "10 stk",
+    "laksefilet": "500 g", "torskefilet": "400 g", "sejfilet": "400 g", "rejer": "200 g",
+    "hakket": "500 g", "kyllingebryst": "900 g", "kyllingeoverlår": "800 g", "glutenfri": "500 g",
+    "glutenfrit": "500 g", "hytteost": "250 g", "creme": "200 ml", "madlavningsfløde": "250 ml",
+    "yoghurt": "1000 ml", "letmælk": "1000 ml", "feta": "150 g", "parmesan": "100 g",
+    "mozzarella": "150 g", "svinemørbrad": "600 g", "søde": "1 kg", "bagekartofler": "1500 g",
+    "babyspinat": "100 g", "ærter": "450 g", "majs": "300 g", "champignon": "250 g",
+    "risnudler": "250 g", "majstortillas": "8 stk", "quinoa": "500 g", "hummus": "200 g",
+    "radiser": "150 g", "cherrytomater": "250 g", "cashewnødder": "150 g", "oliven": "200 g",
+    "tamari": "150 ml", "pastinak": "500 g", "rødbeder": "750 g", "sukkerærter": "150 g",
+    "risotto": "500 g", "makrel": "125 g", "ost": "300 g",
+}  # fmt: skip
+
+
+def _price(name: str, store: str) -> Decimal:
+    digest = int(hashlib.sha256(name.encode()).hexdigest()[:6], 16)
+    base = Decimal(8 + digest % 40)
+    return (base * STORE_FACTOR[store]).quantize(Decimal("0.01"))
+
+
+def _split(item: str) -> tuple[str, float | None, str | None]:
+    parts = item.rsplit(" ", 2)
+    if len(parts) == 3 and parts[2] in ("g", "ml", "stk"):
+        return parts[0], float(parts[1]), parts[2]
+    return item, None, None
+
+
+class DemoGateway:
+    def __init__(self) -> None:
+        self.carts: dict[str, dict[str, int]] = {s: {} for s in STORES}
+        self.products: dict[str, dict[str, Any]] = {}
+
+    async def aclose(self) -> None:
+        return None
+
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        handler = getattr(self, f"_{tool}", None)
+        if handler is None:
+            raise NotImplementedError(tool)
+        return handler(**arguments)
+
+    def _list_offers(self, stores=None, category=None, limit=None, offset=None):
+        out: dict[str, Any] = {}
+        for s in stores or STORES:
+            out[s] = [
+                {"store": s, "id": f"{s}-offer-{n}", "name": name, "size": size,
+                 "price": str((Decimal(price) * STORE_FACTOR[s]).quantize(Decimal("0.01"))),
+                 "offer_text": "Tilbud", "category": cat, "available": True}
+                for n, (name, size, price, cat) in enumerate(OFFERS)
+                if category is None or cat == category
+            ]  # fmt: skip
+        return out
+
+    def _product(self, store: str, name: str, suffix: str = "") -> dict[str, Any]:
+        key = name.split()[0].lower()
+        size = SIZES.get(key, "1 stk")
+        pid = f"{store}-{hashlib.sha1((name + suffix).encode()).hexdigest()[:8]}"
+        product = {
+            "id": pid, "name": (name + suffix).strip().capitalize(), "size": size,
+            "price": str(_price(name + suffix, store)), "category": None, "available": True,
+        }  # fmt: skip
+        self.products[pid] = product
+        return product
+
+    def _search_products(self, query, stores=None, limit=10, **_):
+        return {s: [self._product(s, query)] for s in stores or STORES}
+
+    def _compare_basket(self, items, stores=None, images=False):
+        quotes: dict[str, Any] = {}
+        for s in stores or STORES:
+            lines, missing = [], []
+            for item in items:
+                name, amount, unit = _split(item)
+                if s == "rema1000" and ("tamari" in name or "majstortillas" in name):
+                    missing.append(item)  # sold out in this demo store
+                    continue
+                p = self._product(s, name)
+                size = parse_size(p["size"])
+                qty = 1
+                if amount and size and size[1] == unit:
+                    qty = max(1, -(-int(amount) // int(size[0])))
+                total = Decimal(p["price"]) * qty
+                cand = {**p, "quantity": qty, "line_total": str(total), "suggested": True}
+                lines.append({
+                    "item": item, "quantity": qty, "product": p, "line_total": str(total),
+                    "sure": True, "candidates": [cand],
+                })  # fmt: skip
+            products_total = sum((Decimal(ln["line_total"]) for ln in lines), Decimal(0))
+            fees = FEES[s]
+            quotes[s] = {
+                "store": s, "lines": lines, "missing": missing,
+                "products_total": str(products_total), "fees": fees,
+                "total": str(products_total + sum((Decimal(v) for v in fees.values()), Decimal(0))),
+                "minimum_order": "300.00" if s != "rema1000" else None,
+                "minimum_met": None, "notes": [],
+                "delivery_mode": "pickup" if s == "rema1000" else "home",
+                "unknown_fee": "pakkegebyr" if s == "rema1000" else None,
+            }  # fmt: skip
+        return {"stores": quotes, "cheapest": None, "summary": "Demo-data."}
+
+    def _cart(self, store: str) -> dict[str, Any]:
+        lines = []
+        for pid, qty in self.carts[store].items():
+            price = Decimal(self.products.get(pid, {}).get("price", "10.00"))
+            lines.append({"product_id": pid, "name": self.products.get(pid, {}).get("name", pid),
+                          "quantity": qty, "line_total": str(price * qty)})  # fmt: skip
+        total = sum((Decimal(ln["line_total"]) for ln in lines), Decimal(0))
+        return {"store": store, "lines": lines, "total": str(total), "url": CART_URLS[store]}
+
+    def _get_cart(self, store=None):
+        return self._cart(store)
+
+    def _set_cart_quantities(self, store, items):
+        results = []
+        for pid, qty in items.items():
+            if qty == 0:
+                self.carts[store].pop(pid, None)
+            else:
+                self.carts[store][pid] = qty
+            results.append({"product_id": pid, "requested": qty, "applied": qty, "ok": True})
+        return {"results": results, "cart": self._cart(store)}
+
+    def _get_delivery_info(self, store):
+        return {"store": store, "delivery_mode": "pickup" if store == "rema1000" else "home"}

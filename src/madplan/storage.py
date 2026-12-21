@@ -1,0 +1,87 @@
+"""Simple JSON storage in a folder. One household per installation for now.
+
+Files: ``profile.json``, ``recipes.json`` (the household's own recipes), ``plans/<id>.json``
+and ``comparisons/<plan id>.json``. Easy to back up and easy to swap for a database later:
+the API only uses the methods below.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import threading
+from pathlib import Path
+
+from pydantic import TypeAdapter
+
+from .basket import Comparison
+from .planner import WeekPlan
+from .profile import Profile
+from .recipes import Recipe
+
+_recipes = TypeAdapter(list[Recipe])
+
+
+class Storage:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        (root / "plans").mkdir(parents=True, exist_ok=True)
+        (root / "comparisons").mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+
+    def _write(self, path: Path, text: str) -> None:
+        with self._lock:
+            fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, path)
+
+    def load_profile(self) -> Profile:
+        path = self.root / "profile.json"
+        if not path.exists():
+            return Profile()
+        return Profile.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def save_profile(self, profile: Profile) -> None:
+        self._write(self.root / "profile.json", profile.model_dump_json(indent=2))
+
+    def load_recipes(self) -> list[Recipe]:
+        path = self.root / "recipes.json"
+        if not path.exists():
+            return []
+        return _recipes.validate_json(path.read_text(encoding="utf-8"))
+
+    def save_recipes(self, recipes: list[Recipe]) -> None:
+        self._write(self.root / "recipes.json", _recipes.dump_json(recipes, indent=2).decode())
+
+    def save_plan(self, plan: WeekPlan) -> None:
+        self._write(self.root / "plans" / f"{plan.id}.json", plan.model_dump_json(indent=2))
+
+    def load_plan(self, plan_id: str) -> WeekPlan | None:
+        if not plan_id.isalnum():
+            return None
+        path = self.root / "plans" / f"{plan_id}.json"
+        return WeekPlan.model_validate_json(path.read_text("utf-8")) if path.exists() else None
+
+    def list_plans(self) -> list[WeekPlan]:
+        plans = [
+            WeekPlan.model_validate_json(p.read_text("utf-8"))
+            for p in (self.root / "plans").glob("*.json")
+        ]
+        return sorted(plans, key=lambda p: p.created, reverse=True)
+
+    def save_comparison(self, comparison: Comparison) -> None:
+        name = comparison.plan_id or "latest"
+        self._write(
+            self.root / "comparisons" / f"{name}.json", comparison.model_dump_json(indent=2)
+        )
+
+    def load_comparison(self, plan_id: str) -> Comparison | None:
+        if not plan_id.isalnum():
+            return None
+        path = self.root / "comparisons" / f"{plan_id}.json"
+        return Comparison.model_validate_json(path.read_text("utf-8")) if path.exists() else None
+
+    def dump(self, obj: object) -> str:
+        return json.dumps(obj, ensure_ascii=False, indent=2)

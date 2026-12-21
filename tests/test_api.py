@@ -1,0 +1,74 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from madplan.api import create_app
+from madplan.config import Settings
+from madplan.demo import DemoGateway
+
+
+@pytest.fixture
+def client(tmp_path):
+    settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="hemmelig")
+    app = create_app(settings, DemoGateway())
+    with TestClient(app, headers={"Authorization": "Bearer hemmelig"}) as c:
+        yield c
+
+
+def test_requires_token(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path, api_token="x"), DemoGateway())
+    with TestClient(app) as c:
+        assert c.get("/profile").status_code == 401
+        assert c.get("/health").status_code == 200
+
+
+def test_full_flow(client):
+    profile = client.get("/profile").json()
+    profile["likes"] = ["laks"]
+    assert client.put("/profile", json=profile).status_code == 200
+
+    plan = client.post("/plans", json={"seed": 1, "week_start": "2026-12-28"}).json()
+    assert len(plan["dinners"]) == 7
+
+    swapped = client.post(f"/plans/{plan['id']}/dinners/2/swap", json={}).json()
+    assert swapped["dinners"][2]["recipe_id"] != plan["dinners"][2]["recipe_id"]
+
+    items = client.get(f"/plans/{plan['id']}/shopping-list").json()
+    assert items["lines"]
+
+    assert client.post(f"/plans/{plan['id']}/checkout", json={"confirm": True}).status_code == 409
+    comparison = client.post(f"/plans/{plan['id']}/compare").json()
+    assert comparison["recommended"] in ("nemlig", "bilkatogo")
+
+    assert client.post(f"/plans/{plan['id']}/checkout", json={}).status_code == 422
+    result = client.post(f"/plans/{plan['id']}/checkout", json={"confirm": True}).json()
+    assert result["url"].startswith("https://")
+    assert result["added"]
+
+
+def test_own_recipe_with_gluten_is_refused(client):
+    recipe = {
+        "id": "min-ret",
+        "name": "Pasta",
+        "minutes": 20,
+        "protein": "rødt kød",
+        "ingredients": [{"name": "spaghetti", "amount": 400, "unit": "g", "group": "stivelse"}],
+    }
+    assert client.post("/recipes", json=recipe).status_code == 422
+    recipe["ingredients"][0]["name"] = "glutenfri spaghetti"
+    assert client.post("/recipes", json=recipe).status_code == 200
+    assert any(r["id"] == "min-ret" for r in client.get("/recipes").json())
+
+
+def test_offers_have_gluten_verdicts(client):
+    offers = client.get("/offers").json()["offers"]
+    assert offers and all(o["gluten"]["status"] != "contains" for o in offers)
+
+
+def test_approve_and_block(client):
+    p = client.post(
+        "/profile/approved-products",
+        json={"store": "nemlig", "product_id": "1", "name": "Leverpostej"},
+    ).json()
+    assert p["approved_products"]
+    p = client.post("/profile/blocked-products/nemlig/1").json()
+    assert p["blocked_products"] == ["nemlig:1"] and not p["approved_products"]

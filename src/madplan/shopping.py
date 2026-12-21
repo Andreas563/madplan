@@ -1,0 +1,71 @@
+"""Turn a week plan into one shopping list."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from pydantic import BaseModel, Field
+
+from .gluten import GlutenVerdict, classify
+from .planner import WeekPlan
+from .profile import Profile
+from .recipes import Recipe, find
+from .units import format_line, round_amount
+
+
+class ShoppingItem(BaseModel):
+    name: str
+    amount: float
+    unit: str
+    line: str = Field(description="Linjen sendt til butikkerne, fx 'kartofler 2000 g'.")
+    used_in: list[str]
+    gluten: GlutenVerdict
+
+
+class ShoppingList(BaseModel):
+    plan_id: str
+    items: list[ShoppingItem]
+    skipped_pantry: list[str] = Field(default_factory=list)
+
+    @property
+    def lines(self) -> list[str]:
+        return [i.line for i in self.items]
+
+
+def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -> ShoppingList:
+    pantry = {p.lower() for p in profile.pantry}
+    tolerance = profile.rules.pack_tolerance
+    sums: dict[tuple[str, str], float] = defaultdict(float)
+    used: dict[tuple[str, str], set[str]] = defaultdict(set)
+    skipped: set[str] = set()
+
+    def add(recipe: Recipe, factor: float) -> None:
+        for ing in recipe.ingredients:
+            name = ing.shop_name
+            if ing.pantry or name.lower() in pantry or ing.name.lower() in pantry:
+                skipped.add(ing.name)
+                continue
+            key = (name, ing.unit)
+            sums[key] += ing.amount * factor
+            used[key].add(recipe.name)
+
+    for dinner in plan.dinners:
+        recipe = find(dinner.recipe_id, extra)
+        if recipe:
+            add(recipe, dinner.cook_portions / recipe.servings)
+    for mp in plan.madpakker:
+        if mp.recipe_id:  # leftovers are already in the dinner's cook_portions
+            recipe = find(mp.recipe_id, extra)
+            if recipe:
+                add(recipe, len(mp.members) / recipe.servings)
+
+    items = []
+    for (name, unit), amount in sorted(sums.items()):
+        rounded = round_amount(amount, unit, tolerance)
+        if rounded <= 0:
+            continue
+        items.append(ShoppingItem(
+            name=name, amount=rounded, unit=unit, line=format_line(name, rounded, unit),
+            used_in=sorted(used[(name, unit)]), gluten=classify(name),
+        ))  # fmt: skip
+    return ShoppingList(plan_id=plan.id, items=items, skipped_pantry=sorted(skipped))
