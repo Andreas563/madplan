@@ -420,6 +420,7 @@ async function start() {
     state.profile = await api("/profile");
     setPlans(await api("/plans"));
     state.plan = defaultPlan();
+    state.viewWeek = mondayOf(todayIso());
     await loadOrder();
     checkBought();
     try { state.passkeyCount = (await api("/auth/passkeys")).length; } catch { state.passkeyCount = null; }
@@ -482,6 +483,7 @@ const weekOver = (plan) => plan && lastDay(plan) < todayIso();
 
 function renderWeek() {
   const plan = state.plan;
+  if (!plan && state.periods.length && state.viewWeek) return renderEmptyWeek(state.viewWeek);
   if (!plan) {
     $("#main").innerHTML = `
       <div class="hero"><div class="emo">🍽️</div><h2>Klar til ugens madplan?</h2>
@@ -523,10 +525,10 @@ function renderWeek() {
 
   $("#main").innerHTML = `
     <div class="week-head">
-      <button class="icon-btn nav" data-action="week-step" data-d="-1" aria-label="Ugen før" ${periodIndex(plan) > 0 ? "" : "disabled"}>‹</button>
+      <button class="icon-btn nav" data-action="week-step" data-d="-1" aria-label="Ugen før">‹</button>
       <div><h2>${weekTitle(plan)} ${periodChip(plan)}</h2>
       <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · glutenfrit</p></div>
-      <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter" ${periodIndex(plan) < state.periods.length - 1 ? "" : "disabled"}>›</button></div>
+      <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
     ${purchaseNote(plan)}
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
@@ -570,8 +572,8 @@ const currentPeriod = () => (state.periods || []).find((p) => p.week_start <= to
 // This week's plan; before it exists the next one; else the newest. So on Monday it moves on by itself.
 function defaultPlan() {
   const today = todayIso();
-  const ps = state.periods || [];
-  return currentPeriod() || ps.find((p) => p.week_start > today) || ps.at(-1) || null;
+  // This week, also when it has no plan yet: the arrows lead to the others.
+  return currentPeriod() || planForWeek(mondayOf(today));
 }
 
 function weekTitle(plan) {
@@ -586,9 +588,56 @@ function periodChip(plan) {
   return "";
 }
 
-function goToPlan(id) {
+// Any week can be shown, also one without a plan. ``monday`` is the week's Monday.
+function mondayOf(iso) {
+  const d = new Date(iso + "T12:00:00");
+  return addDays(iso, -((d.getDay() + 6) % 7));
+}
+
+// The plan that covers (part of) the week, the one starting in it first.
+function planForWeek(monday) {
+  const sunday = addDays(monday, 6);
+  return (state.periods || []).filter((p) => p.week_start <= sunday && lastDay(p) >= monday)
+    .sort((a, b) => a.week_start.localeCompare(b.week_start))[0] || null;
+}
+
+function showWeek(monday) {
+  state.viewWeek = monday;
+  const plan = planForWeek(monday);
+  if (plan) return goToPlan(plan.id, monday);
+  state.plan = null;
+  state.order = null;
+  resetShop();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function renderEmptyWeek(monday) {
+  const today = todayIso();
+  const sunday = addDays(monday, 6);
+  const past = sunday < today;
+  // The plan starts on Monday, or today when this week has begun. It never overlaps the next plan.
+  const start = monday < today ? today : monday;
+  const next = (state.periods || []).find((p) => p.week_start > start);
+  const maxDays = next ? Math.round((new Date(next.week_start) - new Date(start)) / 864e5) : 14;
+  const a = isoWeek(monday);
+  $("#main").innerHTML = `
+    <div class="week-head">
+      <button class="icon-btn nav" data-action="week-step" data-d="-1" aria-label="Ugen før">‹</button>
+      <div><h2>Uge ${a} ${monday <= today && sunday >= today ? `<span class="chip green">Nu</span>` : monday > today ? `<span class="chip">Kommende</span>` : ""}</h2>
+      <p class="sub">${esc(fmtDate(monday))} til ${esc(fmtDate(sunday))}</p></div>
+      <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
+    <div class="hero" style="padding-top:24px"><div class="emo">${past ? "🗓️" : "🍽️"}</div>
+      <h2>Ingen madplan ${past ? "for den uge" : "endnu"}</h2>
+      <p class="sub">${past ? "Der blev ikke lavet en madplan for uge " + a + "." : "Lav en madplan for uge " + a + ". Den bruger det, der er til overs fra ugen før, hvis den er købt."}</p></div>
+    ${past || state.offline ? "" : `<button class="btn primary" data-action="new-plan" data-start="${esc(start)}" data-max="${maxDays}">Lav madplan for uge ${a}</button>`}
+    ${monday <= today && sunday >= today ? "" : `<div class="spacer"></div><button class="btn ghost" data-action="week-today">Gå til denne uge</button>`}`;
+}
+
+function goToPlan(id, monday = null) {
   const plan = state.periods.find((p) => p.id === id);
   if (!plan) return;
+  state.viewWeek = monday || mondayOf(plan.week_start < todayIso() && lastDay(plan) >= todayIso() ? todayIso() : plan.week_start);
   state.plan = plan;
   state.order = null;
   resetShop();
@@ -667,8 +716,7 @@ let shownDay = todayIso();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || todayIso() === shownDay) return;
   shownDay = todayIso();
-  const plan = defaultPlan();
-  if (plan && plan !== state.plan) goToPlan(plan.id);
+  showWeek(mondayOf(shownDay));
 });
 
 function leftoverCard(plan) {
@@ -704,8 +752,12 @@ function portionsText(p) {
   return `${n.toLocaleString("da-DK")} ${n === 1 ? "portion" : "portioner"}`;
 }
 
-function newPlanSheet(start = null) {
+function newPlanSheet(start = null, maxDays = null) {
+  if (!start && !state.plan && state.viewWeek && state.periods.length) {
+    start = state.viewWeek < todayIso() ? todayIso() : state.viewWeek; // the week on screen
+  }
   state.npStart = start;
+  state.npMax = Math.max(1, Math.min(14, maxDays || 14));
   const anyMadpakke = (state.profile?.members || []).some((m) => m.madpakke) || (state.plan?.madpakker || []).length > 0;
   const r = state.profile?.rules || {};
   const plan = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
@@ -725,7 +777,7 @@ function newPlanSheet(start = null) {
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
     <div class="stepper"><span>Antal dage<small class="muted" style="display:block;font-size:13px">Flere dage: mere af pakkerne bliver brugt.</small></span>
-      <div class="ctl"><button data-action="np-days" data-d="-1" aria-label="Færre">−</button><b id="np-days">${r.plan_days || 7}</b>
+      <div class="ctl"><button data-action="np-days" data-d="-1" aria-label="Færre">−</button><b id="np-days">${Math.min(state.npMax, r.plan_days || 7)}</b>
       <button data-action="np-days" data-d="1" aria-label="Flere">+</button></div></div>
     <div class="stepper"><span>Rester til dagen efter<small class="muted" style="display:block;font-size:13px">Så mange gange laves der dobbelt, så næste aften er rester.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-leftovers" data-d="-1" data-max="7" aria-label="Færre">−</button><b id="np-leftovers">${r.leftover_dinners || 0}</b>
@@ -1753,13 +1805,11 @@ document.addEventListener("click", async (e) => {
     switch (a) {
       case "close-sheet": return closeSheet();
       case "retry": return start();
-      case "new-plan": e.preventDefault(); return newPlanSheet(el.dataset.start || null);
+      case "new-plan": e.preventDefault(); return newPlanSheet(el.dataset.start || null, Number(el.dataset.max) || null);
       case "weeks": return weeksSheet();
+      case "week-today": return showWeek(mondayOf(todayIso()));
       case "week-go": e.preventDefault(); closeSheet(); return goToPlan(el.dataset.id);
-      case "week-step": {
-        const next = state.periods[periodIndex(state.plan) + Number(el.dataset.d)];
-        return next && goToPlan(next.id);
-      }
+      case "week-step": return showWeek(addDays(state.viewWeek || mondayOf(todayIso()), 7 * Number(el.dataset.d)));
       case "bought":
         e.preventDefault();
         await markBought(el.dataset.id || state.plan.id, true);
@@ -1790,7 +1840,7 @@ document.addEventListener("click", async (e) => {
       case "leftovers": return await setLeftovers(Number(el.dataset.day), el.dataset.on === "1");
       case "np-days": {
         const b = $("#np-days");
-        b.textContent = Math.min(14, Math.max(1, Number(b.textContent) + Number(el.dataset.d)));
+        b.textContent = Math.min(state.npMax || 14, Math.max(1, Number(b.textContent) + Number(el.dataset.d)));
         return;
       }
       case "hide-share": localStorage.setItem("madplan.hideShare", "1"); return render();

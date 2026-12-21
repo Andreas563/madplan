@@ -723,7 +723,8 @@ def create_app(
         start = req.week_start or planner.next_monday()
         previous = latest_before(home, start)
         carried = planner.carry_over(previous, start)
-        if previous and previous.purchase is None and previous.left_after:
+        right_before = previous is not None and planner.follows(previous, start)
+        if right_before and previous.purchase is None and previous.left_after:
             errors = [
                 *errors,
                 (

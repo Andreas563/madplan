@@ -117,14 +117,20 @@ class WeekPlan(BaseModel):
     purchase: Purchase | None = Field(None, description="Når varerne er købt.")
 
 
+def follows(previous: WeekPlan, start: date) -> bool:
+    """Whether a plan starting on ``start`` comes right after ``previous`` (a day or two of
+    slack, e.g. a 6-day plan followed by next Monday)."""
+    return 0 <= (start - previous.week_start).days - previous.days <= 2
+
+
 def carry_over(previous: WeekPlan | None, start: date) -> list[CarryItem]:
     """What ``previous`` leaves for a plan starting on ``start``: only when it was bought, and
     only what still keeps in the fridge or cupboard. Shelf life moves to the new plan's days."""
     if previous is None or previous.purchase is None:
         return []
+    if not follows(previous, start):
+        return []  # a week without a plan in between: we cannot know what was eaten
     offset = (start - previous.week_start).days
-    if offset < previous.days or offset > previous.days + 7:
-        return []  # not the period right before
     out = []
     for it in previous.left_after:
         good = it.good_until - offset
