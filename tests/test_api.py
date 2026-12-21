@@ -126,3 +126,55 @@ def test_budget_follows_the_number_of_days(tmp_path):
             assert len(plan["dinners"]) == days
             comparison = c.post(f"/plans/{plan['id']}/compare").json()
             assert float(comparison["budget_per_week"]) == budget
+
+
+def _bought_flow(tmp_path, order_time=None):
+    from datetime import datetime, timedelta
+
+    gw = DemoGateway()
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="x"), gw)
+    c = TestClient(app, headers={"Authorization": "Bearer x"})
+    plan = c.post("/plans", json={"seed": 1, "week_start": "2026-12-28"}).json()
+    c.post(f"/plans/{plan['id']}/compare")
+    store = c.post(f"/plans/{plan['id']}/checkout", json={"confirm": True}).json()["store"]
+    when = order_time or (datetime.now().astimezone() + timedelta(minutes=5))
+    return c, gw, plan, store, when
+
+
+def test_purchase_is_found_in_the_order_history(tmp_path):
+    c, gw, plan, store, when = _bought_flow(tmp_path)
+    assert c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"] is None
+    gw.orders[store] = [{"id": "77", "status": "Bestilt", "total": "812.00",
+                         "placed_at": when.isoformat()}]  # fmt: skip
+    bought = c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"]
+    assert bought["auto"] and bought["order_id"] == "77" and bought["store"] == store
+
+
+def test_an_older_or_cancelled_order_does_not_count(tmp_path):
+    from datetime import datetime, timedelta
+
+    c, gw, plan, store, _ = _bought_flow(tmp_path)
+    now = datetime.now().astimezone()
+    gw.orders[store] = [
+        {"id": "1", "status": "Annulleret", "total": "1", "placed_at": now.isoformat()},
+        {"id": "2", "status": "Leveret", "total": "1",
+         "placed_at": (now - timedelta(days=3)).isoformat()},
+    ]  # fmt: skip
+    assert c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"] is None
+
+
+def test_manual_purchase_and_carry_over_to_next_week(client):
+    first = client.post("/plans", json={"seed": 2, "week_start": "2026-12-28"}).json()
+    assert first["left_after"]
+    nxt = client.post("/plans", json={"seed": 2, "week_start": "2027-01-04"}).json()
+    assert nxt["carried"] == []  # not bought yet
+    assert any("ikke markeret som købt" in w for w in nxt["warnings"])
+
+    bought = client.put(f"/plans/{first['id']}/purchase", json={"store": "nemlig"}).json()
+    assert bought["purchase"]["store"] == "nemlig" and not bought["purchase"]["auto"]
+    nxt = client.post("/plans", json={"seed": 2, "week_start": "2027-01-04"}).json()
+    assert nxt["carried"]
+    assert all(c["good_until"] >= 0 for c in nxt["carried"])
+
+    unbought = client.delete(f"/plans/{first['id']}/purchase").json()
+    assert unbought["purchase"] is None

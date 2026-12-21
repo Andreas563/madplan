@@ -124,7 +124,13 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 .card.tap { cursor: pointer; transition: transform .12s; }
 .card.tap:active { transform: scale(.985); }
 
-.week-head { display: flex; justify-content: space-between; align-items: flex-end; margin: 4px 2px 12px; }
+.week-head { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; align-items: center; margin: 4px 0 12px; text-align: center; }
+.week-head h2 { display: inline-flex; align-items: center; gap: 8px; }
+.week-head .nav { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 26px; line-height: 1; }
+.week-head .nav:disabled { opacity: .3; }
+.week-line.sel { background: var(--green-soft); margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+.next-week { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.next-week .chev { font-size: 26px; color: var(--muted); }
 .week-head h2 { margin: 0; }
 .week-head .sub { margin: 2px 0 0; }
 

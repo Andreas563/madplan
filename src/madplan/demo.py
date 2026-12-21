@@ -71,6 +71,7 @@ class DemoGateway:
     def __init__(self) -> None:
         self.carts: dict[str, dict[str, int]] = {s: {} for s in STORES}
         self.products: dict[str, dict[str, Any]] = {}
+        self.orders: dict[str, list[dict[str, Any]]] = {s: [] for s in STORES}  # tests add some
 
     async def aclose(self) -> None:
         return None
@@ -80,6 +81,9 @@ class DemoGateway:
         if handler is None:
             raise NotImplementedError(tool)
         return handler(**arguments)
+
+    def _get_orders(self, store: str, limit: int = 10) -> dict[str, Any]:
+        return {"orders": self.orders.get(store, [])[:limit]}
 
     def _list_offers(self, stores=None, category=None, limit=None, offset=None):
         out: dict[str, Any] = {}

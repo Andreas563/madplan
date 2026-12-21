@@ -212,3 +212,43 @@ def test_every_recipe_has_a_reheat_guide():
     from madplan.recipes import DINNERS
 
     assert all(r.leftovers_guide and "🔥" in r.leftovers_guide for r in DINNERS)
+
+
+def test_carried_leftovers_are_not_bought_again():
+    from madplan import shopping
+    from madplan.planner import CarryItem, make_plan
+    from madplan.profile import Profile
+
+    profile = Profile()
+    profile.rules.offers_only = False
+    plan = make_plan(profile, [], seed=4, madpakke=False)
+    items = shopping.build(plan, profile, [])
+    first = items.items[0] if hasattr(items, "items") else None
+    assert first is not None
+    carried = [CarryItem(name=first.name, unit=first.unit, amount=first.amount * 10, good_until=6)]
+    again = make_plan(profile, [], seed=4, madpakke=False, carried=carried)
+    names = [i.name for i in shopping.build(again, profile, []).items]
+    assert first.name not in names
+
+
+def test_carry_over_drops_what_has_spoiled():
+    from datetime import date, datetime
+
+    from madplan.planner import CarryItem, Purchase, carry_over, make_plan
+    from madplan.profile import Profile
+
+    profile = Profile()
+    profile.rules.offers_only = False
+    prev = make_plan(profile, [], seed=1, week_start=date(2026, 12, 28), madpakke=False)
+    prev.left_after = [
+        CarryItem(name="spinat", unit="g", amount=100, good_until=3),
+        CarryItem(name="kartofler", unit="g", amount=700, good_until=21),
+        CarryItem(name="hakket oksekød", unit="g", amount=200, good_until=2, freezable=True),
+    ]
+    assert carry_over(prev, date(2027, 1, 4)) == []  # not bought
+    prev.purchase = Purchase(store="nemlig", at=datetime(2026, 12, 27, 10))
+    kept = {c.name: c for c in carry_over(prev, date(2027, 1, 4))}
+    assert "spinat" not in kept
+    assert kept["kartofler"].good_until == 14
+    assert "hakket oksekød" not in kept  # raw mince: only if frozen, so we do not count on it
+    assert carry_over(prev, date(2027, 2, 1)) == []  # not the week right after

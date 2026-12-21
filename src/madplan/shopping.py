@@ -59,6 +59,14 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             if recipe:
                 add(recipe, len(mp.members) / recipe.servings)
 
+    # Left from the period before: buy only what is missing.
+    have = {(c.name.lower(), c.unit): c.amount for c in plan.carried}
+    for key in list(sums):
+        left = have.get((key[0].lower(), key[1]), 0.0)
+        if left > 0:
+            sums[key] = max(0.0, sums[key] - left)
+            used[key].add("rester fra sidste uge")
+
     items = []
     for (name, unit), amount in sorted(sums.items()):
         rounded = round_amount(amount, unit, tolerance)

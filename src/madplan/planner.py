@@ -75,6 +75,24 @@ class PlannedMadpakke(BaseModel):
     name: str
 
 
+class CarryItem(BaseModel):
+    """Something left in an opened pack, carried from one period to the next."""
+
+    name: str
+    unit: str
+    amount: float
+    good_until: int = Field(description="Holder til og med denne dag i planen (0 = første dag).")
+    freezable: bool = False
+
+
+class Purchase(BaseModel):
+    store: str
+    at: datetime
+    auto: bool = Field(False, description="Fundet i butikkens ordrehistorik.")
+    order_id: str | None = None
+    total: str | None = None
+
+
 class WeekPlan(BaseModel):
     id: str
     created: datetime
@@ -90,6 +108,30 @@ class WeekPlan(BaseModel):
     leftovers: list[str] = Field(
         default_factory=list, description="Det der ca. er til overs efter perioden."
     )
+    left_after: list[CarryItem] = Field(
+        default_factory=list, description="Rester efter perioden, til næste periodes plan."
+    )
+    carried: list[CarryItem] = Field(
+        default_factory=list, description="Rester fra perioden før, som planen bruger."
+    )
+    purchase: Purchase | None = Field(None, description="Når varerne er købt.")
+
+
+def carry_over(previous: WeekPlan | None, start: date) -> list[CarryItem]:
+    """What ``previous`` leaves for a plan starting on ``start``: only when it was bought, and
+    only what still keeps in the fridge or cupboard. Shelf life moves to the new plan's days."""
+    if previous is None or previous.purchase is None:
+        return []
+    offset = (start - previous.week_start).days
+    if offset < previous.days or offset > previous.days + 7:
+        return []  # not the period right before
+    out = []
+    for it in previous.left_after:
+        good = it.good_until - offset
+        # Fresh meat and fish only last if someone froze the rest: we do not count on that.
+        if good >= 0:
+            out.append(it.model_copy(update={"good_until": good, "freezable": False}))
+    return out
 
 
 def next_monday(today: date | None = None) -> date:
@@ -178,6 +220,7 @@ def make_plan(
     avoid: list[str] | None = None,
     days: int | None = None,
     leftover_dinners: int | None = None,
+    carried: list[CarryItem] | None = None,
 ) -> WeekPlan:
     """``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
     if nothing else fits (e.g. the dishes of the plan they did not like).
@@ -208,6 +251,7 @@ def make_plan(
     likes = [w.lower() for w in profile.likes]
     portions = profile.portions(start)
     stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry})
+    stock.seed([c.model_dump() for c in carried or []])
     current_day = [0]
 
     def scale(r: Recipe) -> float:
@@ -391,6 +435,8 @@ def make_plan(
         offers_checked=len(offers),
         days=days,
         leftovers=stock.remaining(days),
+        left_after=[CarryItem(**it) for it in stock.items(days)],
+        carried=list(carried or []),
     )
 
 
@@ -524,7 +570,10 @@ def _refresh(
     report = check_week([r for r in recipes if r], [r for r in mp if r], fish_n, days=days)
     new_plan = plan.model_copy(update={"kostraad": report})
     stock = _replay(new_plan, profile, extra_recipes, offers)  # leftovers change with the dish
-    return new_plan.model_copy(update={"leftovers": stock.remaining(days)})
+    return new_plan.model_copy(update={
+        "leftovers": stock.remaining(days),
+        "left_after": [CarryItem(**it) for it in stock.items(days)],
+    })  # fmt: skip
 
 
 def _replay(
@@ -538,6 +587,7 @@ def _replay(
     from .recipes import find as _find
 
     stock = Stock(offers=offers or [], pantry={p.lower() for p in profile.pantry})
+    stock.seed([c.model_dump() for c in plan.carried])
     for n, d in enumerate(plan.dinners):
         if until is not None and n >= until:
             break
