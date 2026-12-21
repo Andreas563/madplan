@@ -542,6 +542,16 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 break
         return plan
 
+    async def order_ids(store: str) -> list[str] | None:
+        """The ids of the latest orders in a store (read only). None if we cannot tell."""
+        if store not in ("nemlig", "bilkatogo"):
+            return None
+        try:
+            data = await gw.call("get_orders", {"store": store, "limit": 5})
+        except st.StoreError:
+            return None
+        return [str(o.get("id")) for o in data.get("orders") or []]
+
     async def find_order(order: basket.CartOrder) -> planner.Purchase | None:
         try:
             data = await gw.call("get_orders", {"store": order.store, "limit": 5})
@@ -549,12 +559,23 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             return None
         filled = _when(order.filled_at)
         for o in data.get("orders") or []:
-            placed = _when(o.get("placed_at"))
-            if not placed or not filled or "annull" in str(o.get("status", "")).lower():
+            oid = str(o.get("id") or "")
+            if not filled or "annull" in str(o.get("status", "")).lower():
                 continue
-            if placed >= filled - timedelta(minutes=10):
+            if order.known_orders is not None and oid in order.known_orders:
+                continue
+            placed = _when(o.get("placed_at"))
+            # nemlig does not say when an order was placed. Then a new order is one we did not
+            # know when the cart was filled, with the delivery still ahead at that time.
+            delivery = _when(o.get("delivery_start"))
+            if placed:
+                new = placed >= filled - timedelta(minutes=10)
+            else:
+                new = delivery is not None and delivery > filled
+            if new:
                 return planner.Purchase(
-                    store=order.store, at=placed, auto=True, order_id=str(o.get("id") or ""),
+                    store=order.store, at=placed or datetime.now().replace(microsecond=0),
+                    auto=True, order_id=oid,
                     total=str(o.get("total")) if o.get("total") is not None else None,
                 )  # fmt: skip
         return None
@@ -648,6 +669,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+                known_orders=await order_ids(store),
             ))  # fmt: skip
         return result
 
