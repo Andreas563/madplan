@@ -566,12 +566,14 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 continue
             placed = _when(o.get("placed_at"))
             # nemlig does not say when an order was placed. Then a new order is one we did not
-            # know when the cart was filled, with the delivery still ahead at that time.
+            # know when the cart was filled, with the delivery still ahead at that time. Without
+            # the list of known orders, an old order for a later delivery could look new: then
+            # we do not guess, and "Jeg har købt" is the way.
             delivery = _when(o.get("delivery_start"))
             if placed:
                 new = placed >= filled - timedelta(minutes=10)
             else:
-                new = delivery is not None and delivery > filled
+                new = order.known_orders is not None and delivery is not None and delivery > filled
             if new:
                 return planner.Purchase(
                     store=order.store, at=placed or datetime.now().replace(microsecond=0),
