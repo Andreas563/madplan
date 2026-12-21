@@ -9,6 +9,7 @@ const STORE_NOTES = {
 };
 // Other households without a store login get the stores that work without one, and a list.
 const GUEST_STORES = { nemlig: "https://www.nemlig.com", rema1000: "https://shop.rema1000.dk" };
+const STORE_URLS = { ...GUEST_STORES, bilkatogo: "https://www.bilkatogo.dk" };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [
   ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn (4-12 år)"],
@@ -18,7 +19,8 @@ const TOKEN_KEY = "madplan.kode";
 
 const state = {
   tab: "uge",
-  profile: null,
+  profile: null, // with edits that are not saved yet
+  savedProfile: null, // as the server last had it
   sealedStores: [], // another household's stores with a (locked) login
   me: null, // may this household log in to stores and fill a cart?
   plan: null,
@@ -34,7 +36,7 @@ const state = {
   homeOffers: null, // soap, toilet paper ...: fetched on their own
   homeOffersError: false,
   recipes: null,
-  selectedStore: null,
+  storeLogins: null, // which stores we are logged in to. Null: unknown
   approvedNow: new Set(), // "tjek" lines approved in this session, for this checkout
   offline: false,
   order: null, // the cart filled for this week, from the server
@@ -421,11 +423,13 @@ async function start() {
   try {
     state.me = await api("/me");
     await loadSealed();
-    state.profile = await api("/profile");
+    setProfile(await api("/profile"));
     setPlans(await api("/plans"));
     state.plan = defaultPlan();
     state.viewWeek = mondayOf(todayIso());
+    await loadStoreLogins();
     await loadOrder();
+    await loadComparison();
     checkBought();
     try { state.passkeyCount = (await api("/auth/passkeys")).length; } catch { state.passkeyCount = null; }
     state.offline = false;
@@ -456,11 +460,12 @@ async function start() {
 
 function show(tab) {
   state.tab = tab;
-  if (["uge", "indkob"].includes(tab)) loadOrder().then(renderCta).catch(() => {});
+  if (["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(renderCta).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
   render();
+  if (tab === "os") refreshProfile();
 }
 
 function render() {
@@ -706,8 +711,8 @@ async function checkBought() {
   checkingBought = false;
 }
 
-async function markBought(id, on) {
-  const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: {} } : { method: "DELETE" });
+async function markBought(id, on, store = null) {
+  const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: store ? { store } : {} } : { method: "DELETE" });
   replacePlan(fresh);
   if (state.plan?.id === id) state.plan = fresh;
   closeSheet();
@@ -807,8 +812,8 @@ async function makePlan() {
       r.offers_only = offersOnly;
       r.plan_days = days;
       r.leftover_dinners = leftoverDinners;
-      state.profile = await api("/profile", { method: "PUT", body: state.profile });
     }
+    if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
     const body = { madpakke, keep, avoid, days, leftover_dinners: leftoverDinners };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
@@ -986,7 +991,7 @@ async function chooseDinner(day) {
   const favs = new Set(state.profile?.favourite_recipes || []);
   const list = recipes
     .filter((r) => r.kind === "aftensmad" && !inPlan.has(r.id))
-    .filter((r) => !dislikes.some((w) => (r.name + " " + r.tags.join(" ")).toLowerCase().includes(w)))
+    .filter((r) => !dislikes.some((w) => [r.name, ...r.tags, ...r.ingredients.map((i) => i.name)].join(" ").toLowerCase().includes(w)))
     .sort((a, b) => (favs.has(b.id) - favs.has(a.id)) || a.name.localeCompare(b.name, "da"));
   openSheet(`
     <h2>Vælg en ret til ${esc(state.plan.dinners[day].weekday)}</h2>
@@ -1169,7 +1174,10 @@ async function loadOrder() {
 async function loadComparison() {
   if (state.comparisonLoaded || !state.plan) return state.comparison;
   try {
-    state.comparison = await api(`/plans/${state.plan.id}/compare`);
+    const saved = await api(`/plans/${state.plan.id}/compare`);
+    // Prices from before a store was added: find them again.
+    const known = new Set(saved.stores.map((q) => q.store));
+    state.comparison = state.profile.stores.every((s) => known.has(s)) ? saved : null;
   } catch (err) {
     if (err.status === 401) throw err;
     state.comparison = null;
@@ -1178,15 +1186,31 @@ async function loadComparison() {
   return state.comparison;
 }
 
+// The store the user picked for this plan (remembered on this phone), else the one with the
+// filled cart. Null: nobody has chosen, so the cheapest is used.
+function chosenStore() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("madplan.store") || "null"); } catch { /* not ours */ }
+  const pick = saved && saved.plan === state.plan?.id ? saved.store : null;
+  return [pick, savedCheckout()?.store].find((s) => s && state.profile?.stores.includes(s)) || null;
+}
+function pickStore(store) {
+  if (state.plan) localStorage.setItem("madplan.store", JSON.stringify({ plan: state.plan.id, store }));
+}
+
 function selectedQuote() {
   const c = state.comparison;
   if (!c) return null;
-  const okStores = c.stores.filter((q) => q.ok);
-  if (!state.selectedStore || !okStores.some((q) => q.store === state.selectedStore)) {
-    state.selectedStore = c.recommended || okStores[0]?.store || null;
-  }
-  return okStores.find((q) => q.store === state.selectedStore) || null;
+  const mine = c.stores.filter((q) => q.ok && (state.profile?.stores || []).includes(q.store));
+  const find = (store) => mine.find((q) => q.store === store);
+  return find(chosenStore()) || find(c.recommended) || mine[0] || null;
 }
+
+/** The store every button and link is about. Null before prices are found and nobody chose. */
+const selectedStore = () => selectedQuote()?.store || chosenStore();
+
+// Whether the app can fill the cart there. Without a login (REMA 1000 blocks it) it is a list.
+const canFill = (store) => (isGuest() ? state.sealedStores.includes(store) : state.storeLogins?.[store]?.logged_in !== false);
 
 const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && state.approvedNow.has(l.item)));
 const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !state.approvedNow.has(l.item));
@@ -1202,16 +1226,22 @@ function renderCta() {
     el.innerHTML = `<button class="btn primary" data-action="go-list">🛒 Se indkøbslisten</button>`;
     return;
   }
+  const store = selectedStore();
   const done = savedCheckout();
-  if (done?.url) {
+  if (done?.url && done.store === store) {
     el.innerHTML = `<a class="btn primary" href="${esc(done.url)}" target="_blank" rel="noopener">
       Gå til betaling hos ${esc(storeName(done.store))}<small>Kurven er fyldt${done.cart_total ? " · " + esc(kr(done.cart_total)) : ""}. Vælg levering og betal.</small></a>`;
     return;
   }
   const q = selectedQuote();
-  const store = q?.store || state.profile?.home_store || "nemlig";
+  if (store && !canFill(store)) {
+    el.innerHTML = `<button class="btn primary" data-action="store-list" data-store="${esc(store)}">
+      🛒 Indkøbsliste til ${esc(storeName(store))}<small>${q ? `ca. ${esc(kr(q.total))} · ` : ""}I lægger selv varerne i kurven</small></button>`;
+    return;
+  }
   el.innerHTML = `<button class="btn primary" data-action="order">
-    🛒 Bestil hos ${esc(storeName(store))}<small>${q ? `ca. ${esc(kr(q.total))} inkl. levering · fylder kurven` : "Finder priser og fylder kurven"}</small></button>`;
+    🛒 ${store ? `Bestil hos ${esc(storeName(store))}` : "Bestil varerne"}<small>${q ? `ca. ${esc(kr(q.total))} inkl. levering · fylder kurven`
+      : store ? "Finder priser og fylder kurven" : "Finder den billigste butik og fylder kurven"}</small></button>`;
 }
 
 async function order(again = false) {
@@ -1219,7 +1249,7 @@ async function order(again = false) {
   if (!(await unlockStores())) return;
   if (!again) {
     await loadOrder(); // the other phone may have filled it already
-    if (savedCheckout()) { renderCta(); if (state.tab === "indkob") renderShop(); return toast("Kurven er allerede fyldt. Tryk på Gå til betaling."); }
+    if (savedCheckout() && savedCheckout().store === selectedStore()) { renderCta(); if (state.tab === "indkob") renderShop(); return toast("Kurven er allerede fyldt. Tryk på Gå til betaling."); }
   }
   if (!state.comparisonLoaded) await busy("Henter priser…", loadComparison);
   if (!state.comparison) {
@@ -1230,6 +1260,7 @@ async function order(again = false) {
   }
   const q = selectedQuote();
   if (!q) return toast("Ingen butik kunne prise listen lige nu. Prøv igen senere.", true);
+  if (!canFill(q.store)) { renderCta(); return storeListSheet(q.store); }
   if (pendingChecks(q).length) return orderSheet();
   await fillCart();
 }
@@ -1251,12 +1282,13 @@ function orderSheet() {
 async function fillCart() {
   if (!(await unlockStores())) return;
   closeSheet();
-  const store = state.selectedStore;
+  const { store } = selectedQuote();
   const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
     api(`/plans/${state.plan.id}/checkout`, {
       method: "POST", unlocked: true, body: { store, confirm: true, include_checked: [...state.approvedNow] },
     }));
   const n = Object.keys(res.added || {}).length;
+  pickStore(store);
   await loadOrder();
   renderCta();
   if (state.tab === "indkob") renderShop();
@@ -1282,11 +1314,16 @@ async function renderShoppingList(plan) {
     }
     if (state.tab !== "indkob") return;
   }
-  const ticked = tickedItems(plan.id);
   const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
   $("#main").innerHTML = `
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
-    <div class="stack">${stores.map((s) => `<a class="btn" href="${GUEST_STORES[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
+    ${listHtml(plan, stores)}`;
+}
+
+function listHtml(plan, stores) {
+  const ticked = tickedItems(plan.id);
+  return `
+    <div class="stack">${stores.map((s) => `<a class="btn" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
     <h3>Indkøbsliste</h3>
@@ -1294,6 +1331,18 @@ async function renderShoppingList(plan) {
       ${esc(i.name)}${i.gluten?.status === "uncertain" ? ` <span class="chip yellow">tjek etiketten</span>` : ""}</span>
       <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
     <p class="muted small">Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri.</p>`;
+}
+
+/** The list for a store whose cart the app cannot fill. */
+async function storeListSheet(store) {
+  const plan = state.plan;
+  await busy("Henter indkøbslisten…", () => ensureList(plan));
+  openSheet(`
+    <h2>Indkøbsliste til ${esc(storeName(store))}</h2>
+    <p class="muted" style="margin-top:0">${store === "rema1000" ? "REMA 1000 blokerer lige nu login fra apps, så appen kan ikke fylde kurven." : `Appen er ikke logget ind på ${esc(storeName(store))}. Log ind under <b>Indstillinger → Butikker</b>, hvis appen skal fylde kurven.`}
+      Åbn butikken, og læg varerne i kurven dér.</p>
+    ${listHtml(plan, [store])}
+    ${plan.purchase ? "" : `<button class="btn" data-action="bought" data-store="${esc(store)}">✓ Jeg har købt hos ${esc(storeName(store))}</button>`}`);
 }
 
 function tickedItems(planId) {
@@ -1345,7 +1394,7 @@ async function renderShop() {
         <div class="facts">${esc(friendlyStoreError(q.error))}</div></div><div></div></div>`;
     }
     const fees = Object.entries(q.fees || {}).map(([k, v]) => `${k} ${kr(v)}`).join(", ");
-    return `<div class="card store ${q.store === state.selectedStore ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
+    return `<div class="card store ${q.store === sel?.store ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
       <div class="radio"></div>
       <div><b>${esc(storeName(q.store))}</b> ${q.store === c.recommended ? `<span class="chip green">Anbefalet</span>` : ""}
         ${q.delivery_mode === "pickup" ? `<span class="chip">Hentes selv${q.pickup_store ? ": " + esc(q.pickup_store) : ""}</span>` : ""}
@@ -1474,13 +1523,18 @@ function afterCheckChange() {
   render();
 }
 
+// Only the checked products: other settings may have edits that are not saved yet.
+function takeChecked({ approved_products, blocked_products }) {
+  for (const p of [state.profile, state.savedProfile]) Object.assign(p, clone({ approved_products, blocked_products }));
+}
+
 async function approve(store, item) {
   const l = findLine(store, item);
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
-    state.profile = await api("/profile/approved-products", {
+    takeChecked(await api("/profile/approved-products", {
       method: "POST", body: { store, product_id: l.product.id, name: l.product.name },
-    });
+    }));
   });
   state.approvedNow.add(item);
   toast("Godkendt. Appen husker varen.");
@@ -1492,7 +1546,7 @@ async function block(store, item) {
   if (!l?.product) return;
   if (!confirm(`Aldrig "${l.product.name}" igen?`)) return;
   await busy("Gemmer…", async () => {
-    state.profile = await api(`/profile/blocked-products/${encodeURIComponent(store)}/${encodeURIComponent(l.product.id)}`, { method: "POST" });
+    takeChecked(await api(`/profile/blocked-products/${encodeURIComponent(store)}/${encodeURIComponent(l.product.id)}`, { method: "POST" }));
   });
   l.status = "ikke_glutenfri";
   l.note = "I har fravalgt varen. Opdater priserne for at finde en anden.";
@@ -1502,20 +1556,66 @@ async function block(store, item) {
 
 // Indstillinger ------------------------------------------------------------------------------
 
+// Edits go straight into state.profile. Only what changed since state.savedProfile is sent, and
+// the server puts it into the newest settings, so two phones never overwrite each other.
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const profileDirty = () => !!state.profile && !!state.savedProfile && !sameJson(state.profile, state.savedProfile);
+
+function setProfile(fresh) {
+  state.profile = fresh;
+  state.savedProfile = clone(fresh);
+}
+
 let saveTimer;
+let saving = Promise.resolve(true);
 function saveSoon() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveProfile, 700);
 }
-async function saveProfile(message = "Gemt ✓") {
+/** Save what changed, one save at a time. False: it could not be saved (it is tried again with
+ *  the next change). */
+function saveProfile(message = "Gemt ✓") {
   clearTimeout(saveTimer);
-  try {
-    state.profile = await api("/profile", { method: "PUT", body: state.profile });
-    toast(message);
-  } catch (err) {
-    if (err.status !== 401) toast("Kunne ikke gemme: " + err.message, true);
-  }
+  saving = saving.then(async () => {
+    if (!profileDirty()) return true;
+    const after = clone(state.profile);
+    try {
+      const fresh = await api("/profile", { method: "PATCH", body: { before: state.savedProfile, after } });
+      if (sameJson(state.profile, after)) {
+        setProfile(fresh);
+        if (!sameJson(fresh, after)) redrawSettings(); // the other phone changed something too
+      } else state.savedProfile = after; // edited again while saving: the next save sends the rest
+      toast(message);
+      return true;
+    } catch (err) {
+      if (err.status !== 401) toast("Kunne ikke gemme: " + err.message, true);
+      return false;
+    }
+  });
+  return saving;
 }
+
+/** Get what the other phone changed. Never touches edits that are not saved yet. */
+async function refreshProfile() {
+  if (!state.profile || state.offline) return;
+  await saving;
+  if (profileDirty()) return;
+  try {
+    const fresh = await api("/profile");
+    if (profileDirty() || sameJson(fresh, state.profile)) return;
+    setProfile(fresh);
+    redrawSettings();
+  } catch { /* no connection: keep what we have */ }
+}
+function redrawSettings() {
+  if (state.tab !== "os") return;
+  if ($("#main").contains(document.activeElement) && document.activeElement.matches("input, select")) return; // typing
+  renderSettings();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { if (profileDirty()) saveProfile(); } else refreshProfile();
+});
 
 function chipEditor(key, label, placeholder, bad = false) {
   const items = state.profile[key] || [];
@@ -1583,9 +1683,10 @@ function renderSettings() {
     </div>
 
     <h3>Smag og ønsker</h3>
+    <p class="muted small" style="margin-top:0">Gælder, næste gang I laver en madplan eller bytter en ret. Den plan, I har, ændrer sig ikke.</p>
     ${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
     ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", true)}
-    ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag")}
+    ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
 
     <h3>Ugen</h3>
     <div class="card">
@@ -1647,11 +1748,14 @@ function renderSettings() {
 }
 
 // Store logins: typed here, checked by the store, and never saved. Only the session is.
+async function loadStoreLogins() {
+  if (isGuest() && !sealed()) return null;
+  try { state.storeLogins = await api("/store-logins"); } catch (err) { if (err.status === 401) throw err; return null; }
+  return state.storeLogins;
+}
 async function renderStoreLogins() {
-  if (isGuest() && !sealed()) return;
-  let logins;
-  try { logins = await api("/store-logins"); } catch { return; }
-  state.storeLogins = logins;
+  const logins = await loadStoreLogins().catch(() => null);
+  if (!logins) return;
   for (const [store, l] of Object.entries(logins)) {
     const el = document.querySelector(`[data-login-row="${store}"]`);
     if (!el) continue;
@@ -1804,12 +1908,11 @@ async function invite(family = false) {
 }
 
 function bindSettingsInputs() {
-  const p = state.profile;
   const main = $("#main");
   main.querySelectorAll("[data-member]").forEach((el) => {
     const ev = el.type === "text" ? "input" : "change";
     el.addEventListener(ev, () => {
-      const m = p.members[Number(el.dataset.member)];
+      const m = state.profile.members[Number(el.dataset.member)];
       const f = el.dataset.field;
       m[f] = el.type === "checkbox" ? el.checked : el.value || null;
       if (f === "name") m.name = el.value;
@@ -1821,27 +1924,31 @@ function bindSettingsInputs() {
   main.querySelectorAll("[data-rule]").forEach((el) => {
     el.addEventListener(el.type === "number" ? "input" : "change", () => {
       const k = el.dataset.rule;
-      if (el.type === "checkbox") p.rules[k] = el.checked;
-      else if (el.tagName === "SELECT") p.rules[k] = el.value === "" ? null : Number(el.value);
-      else p.rules[k] = String(Math.max(0, Number(el.value) || 0));
+      if (el.type === "checkbox") state.profile.rules[k] = el.checked;
+      else if (el.tagName === "SELECT") state.profile.rules[k] = el.value === "" ? null : Number(el.value);
+      else state.profile.rules[k] = String(Math.max(0, Number(el.value) || 0));
       saveSoon();
     });
   });
   main.querySelectorAll("[data-rule-root]").forEach((el) => {
-    el.addEventListener("change", () => { p[el.dataset.ruleRoot] = el.checked; saveSoon(); });
+    el.addEventListener("change", () => { state.profile[el.dataset.ruleRoot] = el.checked; saveSoon(); });
   });
   main.querySelectorAll("[data-root]").forEach((el) => {
-    el.addEventListener("change", () => { p[el.dataset.root] = el.value; saveSoon(); });
+    el.addEventListener("change", () => { state.profile[el.dataset.root] = el.value;
+      if (el.dataset.root === "home_store") pickStore(el.value);
+      saveSoon();
+    });
   });
   main.querySelectorAll("[data-store-toggle]").forEach((el) => {
     el.addEventListener("change", () => {
       const s = el.dataset.storeToggle;
-      const set = new Set(p.stores);
+      const set = new Set(state.profile.stores);
       el.checked ? set.add(s) : set.delete(s);
       if (!set.size) { el.checked = true; toast("Vælg mindst én butik", true); return; }
-      p.stores = Object.keys(STORE_NAMES).filter((x) => set.has(x));
-      if (!p.stores.includes(p.home_store)) p.home_store = p.stores[0];
+      state.profile.stores = Object.keys(STORE_NAMES).filter((x) => set.has(x));
+      if (!state.profile.stores.includes(state.profile.home_store)) state.profile.home_store = state.profile.stores[0];
       forgetOffers();
+      resetShop();
       saveSoon();
       renderSettings();
     });
@@ -1853,7 +1960,7 @@ function bindSettingsInputs() {
       const words = input.value.split(",").map((w) => w.trim()).filter(Boolean);
       if (!words.length) return;
       const key = form.dataset.chipAdd;
-      p[key] = [...new Set([...(p[key] || []), ...words])];
+      state.profile[key] = [...new Set([...(state.profile[key] || []), ...words])];
       saveProfile();
       renderSettings();
       main.querySelector(`[data-chip-add="${key}"] input`)?.focus();
@@ -1907,7 +2014,7 @@ document.addEventListener("click", async (e) => {
       case "week-step": return showWeek(addDays(state.viewWeek || mondayOf(todayIso()), 7 * Number(el.dataset.d)));
       case "bought":
         e.preventDefault();
-        await markBought(el.dataset.id || state.plan.id, true);
+        await markBought(el.dataset.id || state.plan.id, true, el.dataset.store || null);
         return el.dataset.reopen ? newPlanSheet(state.npStart) : undefined;
       case "not-bought": e.preventDefault(); return await markBought(el.dataset.id || state.plan.id, false);
       case "make-plan": return await makePlan();
@@ -1924,7 +2031,8 @@ document.addEventListener("click", async (e) => {
       }
       case "open-offer": return openOffer(el.dataset.store, el.dataset.id);
       case "compare": return await compare();
-      case "pick-store": state.selectedStore = el.dataset.store; return render();
+      case "pick-store": pickStore(el.dataset.store); return render();
+      case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item);
       case "block": return await block(el.dataset.store, el.dataset.item);
       case "order": return await order();

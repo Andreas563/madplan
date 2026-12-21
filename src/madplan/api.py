@@ -39,7 +39,7 @@ from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
 from .config import Settings
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
-from .profile import ApprovedProduct, Profile
+from .profile import ApprovedProduct, Profile, merge_profile
 from .recipes import Recipe, all_recipes, find
 from .storage import Storage, household_dir
 from .store_login import LoginRefused, StoreLogin
@@ -125,6 +125,11 @@ def only_stores(profile: Profile, allowed: set[str]) -> Profile:
     stores = [s for s in profile.stores if s in allowed] or list(GUEST_STORES)
     home_store = profile.home_store if profile.home_store in stores else stores[0]
     return profile.model_copy(update={"stores": stores, "home_store": home_store})
+
+
+class ProfileChange(BaseModel):
+    before: Profile = Field(description="Profilen, som appen fik den.")
+    after: Profile = Field(description="Den samme med brugerens ændringer.")
 
 
 class StoreLoginRequest(BaseModel):
@@ -631,6 +636,15 @@ def create_app(
 
     @app.put("/profile")
     async def write_profile(home: InHome, profile: Profile) -> Profile:
+        if not home.is_main:
+            profile = home.allowed(profile)
+        home.storage.save_profile(profile)
+        return profile
+
+    @app.patch("/profile")
+    async def change_profile(home: InHome, change: ProfileChange) -> Profile:
+        """Save only what changed, in the newest profile, so two phones can edit at once."""
+        profile = merge_profile(change.before, change.after, home.load_profile())
         if not home.is_main:
             profile = home.allowed(profile)
         home.storage.save_profile(profile)
