@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from pydantic import BaseModel, Field
 
-from .gluten import GlutenVerdict, classify
+from .gluten import GlutenStatus, GlutenVerdict, classify
 from .planner import WeekPlan
 from .profile import Profile
 from .recipes import Recipe, find
@@ -26,6 +26,13 @@ class ShoppingList(BaseModel):
     plan_id: str
     items: list[ShoppingItem]
     skipped_pantry: list[str] = Field(default_factory=list)
+    pantry_gluten_check: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Ting I har hjemme, som appen ikke køber og derfor ikke tjekker: de skal være "
+            "glutenfri (fx krydderiblandinger)."
+        ),
+    )
 
     @property
     def lines(self) -> list[str]:
@@ -38,12 +45,15 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     sums: dict[tuple[str, str], float] = defaultdict(float)
     used: dict[tuple[str, str], set[str]] = defaultdict(set)
     skipped: set[str] = set()
+    unchecked: set[str] = set()
 
     def add(recipe: Recipe, factor: float) -> None:
         for ing in recipe.ingredients:
             name = ing.shop_name
             if ing.pantry or name.lower() in pantry or ing.name.lower() in pantry:
                 skipped.add(ing.name)
+                if classify(name).status != GlutenStatus.SAFE:
+                    unchecked.add(ing.name)
                 continue
             key = (name, ing.unit)
             sums[key] += ing.amount * factor
@@ -76,4 +86,7 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             name=name, amount=rounded, unit=unit, line=format_line(name, rounded, unit),
             used_in=sorted(used[(name, unit)]), gluten=classify(name),
         ))  # fmt: skip
-    return ShoppingList(plan_id=plan.id, items=items, skipped_pantry=sorted(skipped))
+    return ShoppingList(
+        plan_id=plan.id, items=items, skipped_pantry=sorted(skipped),
+        pantry_gluten_check=sorted(unchecked),
+    )  # fmt: skip
