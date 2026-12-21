@@ -260,9 +260,10 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
         return Comparison(plan_id=plan_id, stores=quotes, recommended=None, budget_per_week=budget,
                           summary=f"Ingen butik kunne prise listen. {errors}".strip())  # fmt: skip
 
-    def rank(q: StoreQuote) -> tuple[int, Decimal]:
+    def rank(q: StoreQuote) -> tuple[bool, int, Decimal]:
+        """Home delivery first, then the fewest problems, then the price."""
         problems = len(q.missing) + len(q.not_gluten_free) + (q.minimum_met is False)
-        return (problems, q.estimated_total)
+        return (q.delivery_mode == "pickup", problems, q.estimated_total)
 
     usable.sort(key=lambda q: q.estimated_total)
     best = min(usable, key=rank)
@@ -270,7 +271,7 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     if (
         home
         and home is not best
-        and rank(home)[0] <= rank(best)[0]
+        and rank(home)[:2] <= rank(best)[:2]
         and home.estimated_total <= best.estimated_total * Decimal("1.02")
     ):
         best = home  # within 2 %: stay with the store we know

@@ -176,6 +176,10 @@ def _normalise(text: str) -> str:
     return " ".join(text.split())
 
 
+# BilkaToGo writes "Letmælk 1,5% fedt" and "Hakket grisekød 8-12% fedt": a fact, not a food.
+_FAT = re.compile(r"[\d.,-]+\s*%\s*fedt\b")
+
+
 def classify(name: str, category: str | None = None, details: str | None = None) -> GlutenVerdict:
     """The gluten status of a product or ingredient.
 
@@ -183,7 +187,7 @@ def classify(name: str, category: str | None = None, details: str | None = None)
     e.g. "300 g / glutenfri / frost" or "320 g / m. nudler".
     """
     details = (details or "").lower()
-    lowered = name.lower()
+    lowered = _FAT.sub(" ", name.lower())
     if _GLUTEN_FREE.search(lowered) or _GLUTEN_FREE.search(details):
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Mærket glutenfri.")
     text, extra = _normalise(lowered), _normalise(details)

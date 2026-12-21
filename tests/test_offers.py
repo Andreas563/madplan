@@ -1,5 +1,6 @@
 """Matching and paging, with names from real nemlig offers (December 2026)."""
 
+from madplan.gluten import classify
 from madplan.matching import same_food
 from madplan.offers import PAGE, fetch_plan_offers, offers_for, parse_offers, price_per_unit
 from madplan.profile import Profile
@@ -58,3 +59,13 @@ def test_sweet_potatoes_are_not_potatoes():
     assert not same_food("kartofler", "SØDE KARTOFLER")
     assert same_food("søde kartofler", "SØDE KARTOFLER")
     assert same_food("kokosmælk", "Kokosmælk usødet")
+
+
+def test_bilkatogo_names():
+    assert not same_food("feta", "Kalamata oliventapanade m. feta")
+    assert same_food("feta", "Græsk Feta 23% fedt øko")
+    assert same_food("laksefilet", "Laksestykker")
+    assert not same_food("laksefilet", "Røget laksestykke")
+    for name in ("Letmælk 1,5% fedt", "Hakket grisekød 8-12% fedt"):
+        assert classify(name).status == "safe", name
+    assert classify("Pølse 20% fedt").status == "uncertain"
