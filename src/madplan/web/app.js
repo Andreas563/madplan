@@ -28,6 +28,7 @@ const state = {
   selectedStore: null,
   approvedNow: new Set(), // "tjek" lines approved in this session, for this checkout
   offline: false,
+  order: null, // the cart filled for this week, from the server
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -315,6 +316,7 @@ async function start() {
     state.profile = await api("/profile");
     const plans = await api("/plans");
     state.plan = plans[0] || null;
+    await loadOrder();
     state.offline = false;
     if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
   } catch (err) {
@@ -342,6 +344,7 @@ async function start() {
 
 function show(tab) {
   state.tab = tab;
+  if (["uge", "indkob"].includes(tab)) loadOrder().then(renderCta).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
@@ -638,11 +641,18 @@ function offerList(groups, showStore) {
 
 // Indkøb ------------------------------------------------------------------------------------
 
-const checkoutKey = (planId) => `madplan.checkout.${planId}`;
-const savedCheckout = () => {
-  if (!state.plan) return null;
-  try { return JSON.parse(localStorage.getItem(checkoutKey(state.plan.id))); } catch { return null; }
-};
+// Whether the cart is filled lives on the server, so both phones see the same.
+const savedCheckout = () => (state.order && state.plan && state.order.plan_id === state.plan.id ? state.order : null);
+
+async function loadOrder() {
+  if (!state.plan || state.offline) return;
+  try {
+    state.order = await api(`/plans/${state.plan.id}/checkout`);
+  } catch (err) {
+    if (err.status === 401) throw err;
+    if (err.status === 404) state.order = null;
+  }
+}
 
 async function loadComparison() {
   if (state.comparisonLoaded || !state.plan) return state.comparison;
@@ -678,7 +688,7 @@ function renderCta() {
   const done = savedCheckout();
   if (done?.url) {
     el.innerHTML = `<a class="btn primary" href="${esc(done.url)}" target="_blank" rel="noopener">
-      Gå til betaling hos ${esc(storeName(done.store))}<small>Kurven er fyldt${done.total ? " · " + esc(kr(done.total)) : ""}. Vælg levering og betal.</small></a>`;
+      Gå til betaling hos ${esc(storeName(done.store))}<small>Kurven er fyldt${done.cart_total ? " · " + esc(kr(done.cart_total)) : ""}. Vælg levering og betal.</small></a>`;
     return;
   }
   const q = selectedQuote();
@@ -687,8 +697,12 @@ function renderCta() {
     🛒 Bestil hos ${esc(storeName(store))}<small>${q ? `ca. ${esc(kr(q.total))} inkl. levering · fylder kurven` : "Finder priser og fylder kurven"}</small></button>`;
 }
 
-async function order() {
+async function order(again = false) {
   if (!state.plan) return newPlanSheet();
+  if (!again) {
+    await loadOrder(); // the other phone may have filled it already
+    if (savedCheckout()) { renderCta(); if (state.tab === "indkob") renderShop(); return toast("Kurven er allerede fyldt. Tryk på Gå til betaling."); }
+  }
   if (!state.comparisonLoaded) await busy("Henter priser…", loadComparison);
   if (!state.comparison) {
     await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
@@ -724,11 +738,7 @@ async function fillCart() {
       method: "POST", body: { store, confirm: true, include_checked: [...state.approvedNow] },
     }));
   const n = Object.keys(res.added || {}).length;
-  if (res.url) {
-    localStorage.setItem(checkoutKey(state.plan.id), JSON.stringify({
-      store: res.store, url: res.url, total: res.cart_total, at: new Date().toISOString(),
-    }));
-  }
+  await loadOrder();
   renderCta();
   if (state.tab === "indkob") renderShop();
   openSheet(`
@@ -811,7 +821,7 @@ async function renderShop() {
 
   const pct = sel && budget ? Math.min(100, (Number(sel.total) / budget) * 100) : 0;
   $("#main").innerHTML = `
-    ${done ? `<div class="note green">✓ Kurven er fyldt hos ${esc(storeName(done.store))}.
+    ${done ? `<div class="note green">✓ Kurven er fyldt hos ${esc(storeName(done.store))} kl. ${esc(new Date(done.filled_at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }))}.
       <a href="#" data-action="refill">Fyld igen</a></div>` : ""}
     <div class="card total-card">
       <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
@@ -1184,10 +1194,8 @@ document.addEventListener("click", async (e) => {
       case "fill": return await fillCart();
       case "refill":
         e.preventDefault();
-        if (!confirm("Fylde kurven igen? Varerne lægges oveni dem, der allerede er i kurven.")) return;
-        localStorage.removeItem(checkoutKey(state.plan.id));
-        renderCta();
-        return await order();
+        if (!confirm("Fylde kurven igen? Varerne fra appen erstattes, så intet kommer med to gange.")) return;
+        return await order(true);
       case "fav": return await toggleFavourite(Number(el.dataset.day));
       case "tick": return el.classList.toggle("done");
       case "cook":
