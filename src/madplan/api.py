@@ -1015,7 +1015,8 @@ def create_app(
             if cart.lines:
                 names = ", ".join(ln.name for ln in cart.lines[:5])
                 raise HTTPException(
-                    502, f"{len(cart.lines)} vare(r) kunne ikke fjernes: {names}. Tøm resten i butikken."
+                    502,
+                    f"{len(cart.lines)} vare(r) kunne ikke fjernes: {names}. Tøm resten i butikken.",
                 )
             home.storage.forget_orders(store)
         return cart
