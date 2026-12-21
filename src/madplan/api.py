@@ -80,6 +80,14 @@ class PlanRequest(BaseModel):
     days: int | None = Field(
         None, ge=1, le=14, description="Antal dage. Standard: profilens plan_days (7)."
     )
+    leftover_dinners: int | None = Field(
+        None, ge=0, le=7,
+        description="Lav dobbelt så mange gange, så næste dag er rester. Standard: profilens.",
+    )  # fmt: skip
+
+
+class LeftoversRequest(BaseModel):
+    on: bool = Field(description="true: lav dobbelt, så næste dag er rester. false: ny ret.")
 
 
 class SwapRequest(BaseModel):
@@ -445,6 +453,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 profile, products, week_start=req.week_start, madpakke=req.madpakke,
                 extra_recipes=storage.load_recipes(), seed=req.seed, offer_errors=errors,
                 keep=req.keep, avoid=req.avoid, days=req.days,
+                leftover_dinners=req.leftover_dinners,
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -469,6 +478,19 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         try:
             plan = planner.swap_dinner(
                 plan, day, profile, extra_recipes=storage.load_recipes(), recipe_id=req.recipe_id
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        storage.save_plan(plan)
+        return plan
+
+    @app.put("/plans/{plan_id}/dinners/{day}/leftovers", dependencies=secured)
+    async def leftovers(plan_id: str, day: int, req: LeftoversRequest) -> planner.WeekPlan:
+        """Cook double on ``day`` so the next day is leftovers, or give the next day a new dish."""
+        plan = get_plan(plan_id)
+        try:
+            plan = planner.set_leftovers(
+                plan, day, req.on, storage.load_profile(), extra_recipes=storage.load_recipes()
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc

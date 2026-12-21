@@ -61,6 +61,9 @@ class PlannedDinner(BaseModel):
     freeze: list[str] = Field(
         default_factory=list, description="Fryses ved levering og tøs op dagen før (holdbarhed)."
     )
+    leftover: bool = Field(
+        False, description="Rester fra dagen før: der laves ikke mad, og der købes ikke ind."
+    )
 
 
 class PlannedMadpakke(BaseModel):
@@ -174,9 +177,11 @@ def make_plan(
     keep: dict[int, str] | None = None,
     avoid: list[str] | None = None,
     days: int | None = None,
+    leftover_dinners: int | None = None,
 ) -> WeekPlan:
     """``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
-    if nothing else fits (e.g. the dishes of the plan they did not like)."""
+    if nothing else fits (e.g. the dishes of the plan they did not like).
+    ``leftover_dinners``: cook double this many times, so the next day's dinner is leftovers."""
     rules = profile.rules
     days = max(1, min(14, days or rules.plan_days))
     per_week = days / 7  # the kostråd targets are per week
@@ -247,13 +252,29 @@ def make_plan(
 
     reused: dict[int, list[str]] = {}
     to_freeze: dict[int, list[str]] = {}
+    want_leftovers = max(0, min(days // 2, rules.leftover_dinners if leftover_dinners is None
+                                else leftover_dinners))  # fmt: skip
+    spacing = max(2, days // want_leftovers) if want_leftovers else days
+    leftover_days: set[int] = set()
     for day in range(days):
         current_day[0] = day
+        prev = chosen.get(day - 1)
+        if (
+            len(leftover_days) < want_leftovers
+            and day not in chosen
+            and prev is not None
+            and prev.leftovers_ok
+            and day - 1 not in leftover_days
+            and all(abs(day - d) >= spacing for d in leftover_days)
+        ):
+            chosen[day] = prev  # cooked double yesterday
+            leftover_days.add(day)
+            reused[day], to_freeze[day] = stock.take(prev, day, scale(prev))
+            continue
         if day in chosen:
             reused[day], to_freeze[day] = stock.take(chosen[day], day, scale(chosen[day]))
             continue
         slot = slots[day]
-        prev = chosen.get(day - 1)
 
         def ok(
             r: Recipe, strict: bool, day: int = day, slot: str = slot,
@@ -289,7 +310,7 @@ def make_plan(
 
     if use_offers and free_picks:
         warnings.append(
-            f"Kun {days - free_picks} retter passede til ugens tilbud. "
+            f"Kun {days - len(leftover_days) - free_picks} retter passede til ugens tilbud. "
             f"{free_picks} er valgt uden tilbud."
         )
 
@@ -311,7 +332,12 @@ def make_plan(
                 continue  # madpakker on weekdays only
             the_date = start + timedelta(days=day)
             evening_before = chosen.get(day - 1) if day > 0 else None
-            if rules.leftovers_for_madpakke and evening_before and evening_before.leftovers_ok:
+            if (
+                rules.leftovers_for_madpakke
+                and evening_before
+                and evening_before.leftovers_ok
+                and day - 1 not in leftover_days  # not leftovers of leftovers
+            ):
                 extra_portions[day - 1] += len(mp_members)
                 madpakker.append(PlannedMadpakke(
                     date=the_date, weekday=WEEKDAYS[weekday(day)], members=mp_members,
@@ -326,11 +352,15 @@ def make_plan(
                 ))  # fmt: skip
                 mp_recipes.append(r)
 
+    for day in leftover_days:
+        extra_portions[day - 1] += portions
     dinners = []
     for day in range(days):
         r = chosen[day]
         reason = None
-        if day in kept:
+        if day in leftover_days:
+            reason = "Rester fra i går."
+        elif day in kept:
             reason = "I beholdt den fra sidste plan."
         elif day in pinned:
             reason = "Jeres ønske."
@@ -340,8 +370,11 @@ def make_plan(
             date=start + timedelta(days=day), weekday=WEEKDAYS[weekday(day)], recipe_id=r.id,
             name=r.name,
             minutes=r.minutes, protein=r.protein, portions=round(portions, 2),
-            cook_portions=round(portions + extra_portions[day], 2), offers=hits[r.id],
-            reason=reason, uses_leftovers=reused.get(day, []), freeze=to_freeze.get(day, []),
+            cook_portions=0 if day in leftover_days else round(portions + extra_portions[day], 2),
+            offers=[] if day in leftover_days else hits[r.id], reason=reason,
+            uses_leftovers=[] if day in leftover_days else reused.get(day, []),
+            freeze=[] if day in leftover_days else to_freeze.get(day, []),
+            leftover=day in leftover_days,
         ))  # fmt: skip
 
     report = check_week([chosen[d] for d in range(days)], mp_recipes, fish_n, days=days)
@@ -398,26 +431,98 @@ def swap_dinner(
         new = max(options, key=lambda r: stock.score(r, day, portions / r.servings) + rng.random())
     hits = _offer_hits(new, offers or [])
     dinners = list(plan.dinners)
-    dinners[day] = old.model_copy(update={
+    update: dict = {
         "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
         "offers": hits, "reason": "Byttet af jer.",
-    })  # fmt: skip
+    }  # fmt: skip
+    if old.leftover:  # a real dish again: yesterday cooks for one day only
+        prev = dinners[day - 1]
+        dinners[day - 1] = prev.model_copy(
+            update={
+                "cook_portions": round(max(prev.portions, prev.cook_portions - old.portions), 2)
+            }
+        )
+        update |= {"leftover": False, "cook_portions": old.portions}
+    dinners[day] = old.model_copy(update=update)
+    if day + 1 < len(dinners) and dinners[day + 1].leftover:  # tomorrow's leftovers follow
+        dinners[day + 1] = dinners[day + 1].model_copy(update={
+            "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
+        })  # fmt: skip
+    next_day = old.date + timedelta(days=1)
     madpakker = [
         m.model_copy(update={"leftovers_from": new.id, "name": f"Rester: {new.name}"})
-        if m.leftovers_from == old.recipe_id
+        if m.leftovers_from == old.recipe_id and m.date == next_day
         else m
         for m in plan.madpakker
     ]
-    from .recipes import find as _find
+    return _refresh(
+        plan.model_copy(update={"dinners": dinners, "madpakker": madpakker}),
+        profile, extra_recipes, offers,
+    )  # fmt: skip
 
-    recipes = [_find(d.recipe_id, extra_recipes) for d in dinners]
-    mp = [_find(m.leftovers_from or m.recipe_id or "", extra_recipes) for m in madpakker]
-    days = len(dinners)
+
+def set_leftovers(
+    plan: WeekPlan,
+    day: int,
+    on: bool,
+    profile: Profile,
+    offers: list[OfferProduct] | None = None,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """Cook double on ``day`` so ``day + 1`` is leftovers (``on``), or give ``day + 1`` its own
+    dish again (not ``on``)."""
+    if not 0 <= day < len(plan.dinners) - 1:
+        raise ValueError("Der er ingen dag efter i planen.")
+    if not on:
+        if not plan.dinners[day + 1].leftover:
+            return plan
+        return swap_dinner(plan, day + 1, profile, offers, extra_recipes)
+    if plan.dinners[day].leftover:
+        raise ValueError("Den dag er selv rester. Vælg dagen før.")
+    if plan.dinners[day + 1].leftover:
+        return plan
+    if day + 2 < len(plan.dinners) and plan.dinners[day + 2].leftover:
+        plan = swap_dinner(plan, day + 2, profile, offers, extra_recipes)
+    dinners = list(plan.dinners)
+    cook, nxt = dinners[day], dinners[day + 1]
+    # A madpakke from tomorrow's dinner gets a dish from the madpakke library instead.
+    dislikes = profile.all_dislikes()
+    library = [r for r in MADPAKKER if is_gluten_free(r) and not _disliked(r, dislikes)]
+    madpakker = []
+    for n, m in enumerate(plan.madpakker):
+        if m.leftovers_from == nxt.recipe_id and m.date == nxt.date + timedelta(days=1) and library:
+            r = library[n % len(library)]
+            m = m.model_copy(update={"leftovers_from": None, "recipe_id": r.id, "name": r.name})
+        madpakker.append(m)
+    dinners[day] = cook.model_copy(
+        update={"cook_portions": round(cook.cook_portions + nxt.portions, 2)}
+    )
+    dinners[day + 1] = cook.model_copy(update={
+        "date": nxt.date, "weekday": nxt.weekday, "portions": nxt.portions, "cook_portions": 0,
+        "offers": [], "reason": "Rester fra i går.", "uses_leftovers": [], "freeze": [],
+        "leftover": True,
+    })  # fmt: skip
+    return _refresh(
+        plan.model_copy(update={"dinners": dinners, "madpakker": madpakker}),
+        profile, extra_recipes, offers,
+    )  # fmt: skip
+
+
+def _refresh(
+    plan: WeekPlan,
+    profile: Profile,
+    extra_recipes: list[Recipe] | None,
+    offers: list[OfferProduct] | None,
+) -> WeekPlan:
+    """The kostråd report and the leftover notes again, after a change to the dinners."""
+    from .recipes import find
+
+    recipes = [find(d.recipe_id, extra_recipes) for d in plan.dinners]
+    mp = [find(m.leftovers_from or m.recipe_id or "", extra_recipes) for m in plan.madpakker]
+    days = len(plan.dinners)
     fish_n = round(profile.rules.fish_dinners * days / 7)
     report = check_week([r for r in recipes if r], [r for r in mp if r], fish_n, days=days)
-    new_plan = plan.model_copy(
-        update={"dinners": dinners, "madpakker": madpakker, "kostraad": report}
-    )
+    new_plan = plan.model_copy(update={"kostraad": report})
     stock = _replay(new_plan, profile, extra_recipes, offers)  # leftovers change with the dish
     return new_plan.model_copy(update={"leftovers": stock.remaining(days)})
 
@@ -440,6 +545,6 @@ def _replay(
         if recipe is None:
             continue
         reused, freeze = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
-        if until is None:
+        if until is None and not d.leftover:
             d.uses_leftovers, d.freeze = reused, freeze
     return stock

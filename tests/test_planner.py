@@ -148,3 +148,67 @@ def test_spinach_dish_goes_early():
 
     spinach = next(r for r in DINNERS if any("spinat" in i.shop_name for i in r.ingredients))
     assert Stock().score(spinach, 9, 0.5) < Stock().score(spinach, 0, 0.5)
+
+
+# Cook double so the next day is leftovers --------------------------------------------------
+
+
+def _leftover_plan(n=2, days=7, seed=3):
+    from madplan.planner import make_plan
+    from madplan.profile import Profile
+
+    profile = Profile()
+    profile.rules.offers_only = False
+    return profile, make_plan(profile, [], seed=seed, days=days, leftover_dinners=n, madpakke=False)
+
+
+def test_leftover_days_follow_a_dish_that_keeps():
+    from madplan.recipes import find
+
+    _, plan = _leftover_plan()
+    leftover = [i for i, d in enumerate(plan.dinners) if d.leftover]
+    assert len(leftover) == 2
+    for i in leftover:
+        d, cook = plan.dinners[i], plan.dinners[i - 1]
+        assert d.recipe_id == cook.recipe_id and not cook.leftover
+        assert find(d.recipe_id).leftovers_ok
+        assert d.cook_portions == 0
+        assert cook.cook_portions == cook.portions + d.portions
+
+
+def test_shopping_buys_for_both_days_once():
+    from madplan import shopping
+
+    profile, plan = _leftover_plan(n=0)
+    i = next(n for n, d in enumerate(plan.dinners[:-1]) if not d.leftover)
+    from madplan.planner import set_leftovers
+
+    before = shopping.build(plan, profile, [])
+    doubled = set_leftovers(plan, i, True, profile)
+    after = shopping.build(doubled, profile, [])
+    assert doubled.dinners[i + 1].leftover
+    assert doubled.dinners[i].cook_portions == 2 * plan.dinners[i].portions
+    assert before != after  # the next day's own dish is gone, the doubled one counts twice
+
+
+def test_leftovers_can_be_turned_off_again():
+    from madplan.planner import set_leftovers
+
+    profile, plan = _leftover_plan(n=1)
+    i = next(n for n, d in enumerate(plan.dinners) if d.leftover)
+    back = set_leftovers(plan, i - 1, False, profile)
+    assert not back.dinners[i].leftover
+    assert back.dinners[i].recipe_id != back.dinners[i - 1].recipe_id
+    assert back.dinners[i].cook_portions == back.dinners[i].portions
+    assert back.dinners[i - 1].cook_portions == back.dinners[i - 1].portions
+
+
+def test_no_leftovers_unless_asked():
+    _, plan = _leftover_plan(n=0)
+    assert not any(d.leftover for d in plan.dinners)
+
+
+def test_every_recipe_has_a_reheat_guide():
+    from madplan.recipes import DINNERS
+
+    assert all(r.leftovers_guide and "🔥" in r.leftovers_guide for r in DINNERS)

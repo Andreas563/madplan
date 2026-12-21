@@ -288,15 +288,15 @@ ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px
 ol.steps li.done { color: var(--muted); text-decoration: line-through; }
 ol.steps li.done::before { content: "✓"; background: var(--green); color: #fff; }
 ol.steps .more { display: flex; align-items: center; min-height: 40px; margin: 0 0 -8px; padding: 0 2px; border: 0; background: none; color: var(--green); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-ol.steps .guide { margin: 8px 0 2px; padding: 4px 0; display: grid; gap: 8px; color: var(--text); font-size: 15px; line-height: 1.5; cursor: pointer; }
-ol.steps .g-part { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 10px 12px 10px 8px; border-radius: 12px; background: var(--bg); }
-ol.steps .g-done { background: var(--green-soft); }
-ol.steps .g-gluten { background: var(--yellow-soft); }
-ol.steps .g-ico { font-size: 20px; line-height: 1.2; text-align: center; }
-ol.steps .g-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
-ol.steps .g-num { white-space: nowrap; font-weight: 600; }
-ol.steps .g-part p { margin: 0; }
-ol.steps .g-part p + p { margin-top: 6px; }
+ol.steps .guide, .guide.plain { margin: 8px 0 2px; padding: 4px 0; display: grid; gap: 8px; color: var(--text); font-size: 15px; line-height: 1.5; cursor: pointer; }
+ol.steps .g-part, .guide.plain .g-part { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 10px 12px 10px 8px; border-radius: 12px; background: var(--bg); }
+ol.steps .g-done, .guide.plain .g-done { background: var(--green-soft); }
+ol.steps .g-gluten, .guide.plain .g-gluten { background: var(--yellow-soft); }
+ol.steps .g-ico, .guide.plain .g-ico { font-size: 20px; line-height: 1.2; text-align: center; }
+ol.steps .g-label, .guide.plain .g-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
+ol.steps .g-num, .guide.plain .g-num { white-space: nowrap; font-weight: 600; }
+ol.steps .g-part p, .guide.plain .g-part p { margin: 0; }
+ol.steps .g-part p + p, .guide.plain .g-part p + p { margin-top: 6px; }
 ol.steps li.done .guide, ol.steps li.done .more { text-decoration: none; }
 .cooking ol.steps .guide { font-size: 17px; }
 .cooking ol.steps .g-label { font-size: 13px; }
@@ -336,3 +336,4 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .done-hero { text-align: center; padding: 6px 0 10px; }
 .done-hero .emo { font-size: 54px; }
 .nowrap { white-space: nowrap; }
+.guide.plain { cursor: default; margin-top: 0; }
