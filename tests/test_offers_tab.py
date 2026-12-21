@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 
 from madplan import offers_tab as tab
+from madplan.brands import maker
 from madplan.gluten import classify
 from madplan.offers import HOME_CATEGORIES, PLAN_CATEGORIES, OfferCache, parse_offers
 from madplan.profile import Profile
@@ -164,15 +165,18 @@ async def test_household_goods_wait_for_the_food():
         ("nemlig", "300 g / glutenfri / frost", None, "300 g", None),
         ("nemlig", "1,70-2,10 kg / Sidste anv. 31-12-2026", None, "1,70-2,10 kg", None),
         ("nemlig", "0,25 l / Parfumefri", None, "0,25 l", None),
-        ("rema1000", "1.45 KG.", "REMA 1000, DANSKE", "1,45 kg", None),
+        ("rema1000", "1.45 KG.", "REMA 1000, DANSKE", "1,45 kg", "REMA 1000"),
         ("rema1000", "0.5 LTR.", "KAROLINES KØKKEN", "0,5 l", "Karolines Køkken"),
         ("rema1000", "0.5 LTR.", None, "0,5 l", None),
         ("rema1000", None, None, None, None),
+        ("rema1000", None, "DANMARK KL. 1", None, None),
+        ("rema1000", None, "STR. M/L", None, None),
+        ("rema1000", None, "FEDTREDUCEREDE, HUMLUM", None, "Humlum"),
+        ("rema1000", None, "REMA 1000 M/KRYDDERI", None, "REMA 1000"),
     ],
 )
 def test_size_and_brand(store, size, brand, short, made_by):
-    offer = _offer(size=size, brand=brand).model_copy(update={"store": store})
-    assert (tab.short_size(size), tab.maker(offer)) == (short, made_by)
+    assert (tab.short_size(size), maker(store, brand, size)) == (short, made_by)
 
 
 @pytest.mark.parametrize(

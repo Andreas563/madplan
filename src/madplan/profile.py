@@ -59,6 +59,7 @@ class ApprovedProduct(BaseModel):
     store: StoreName
     product_id: str
     name: str
+    brand: str | None = None
     note: str | None = None
 
 

@@ -182,7 +182,8 @@ class CheckoutRequest(BaseModel):
     store: str | None = Field(None, description="Butik. Standard: den anbefalede.")
     confirm: bool = Field(False, description="Skal være true: lægger varer i jeres kurv.")
     include_checked: list[str] = Field(
-        default_factory=list, description="Linjer med status 'tjek' hvor I har tjekket etiketten."
+        default_factory=list,
+        description="Vare-id'er med status 'tjek', hvor I har tjekket etiketten. Varer, I har godkendt, er altid med.",
     )
     swaps: dict[str, str] = Field(default_factory=dict, description="{linje: alternativ vare-id}")
 

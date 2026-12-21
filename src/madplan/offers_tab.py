@@ -22,6 +22,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from .brands import maker
 from .offers import OfferProduct, matching_offers, price_per_unit
 from .shopping import ShoppingItem
 
@@ -125,22 +126,6 @@ def short_size(size: str | None) -> str | None:
     return text or None
 
 
-def maker(offer: OfferProduct) -> str | None:
-    """The brand. nemlig writes it last in the size text: "44 stk. / All in 1 / Neophos"."""
-    if offer.store == "rema1000":  # REMA also puts other facts here: "DANMARK KL. 1"
-        brand = (offer.brand or "").split(",")[0].strip()
-        other = re.search(r"rema 1000|\bkl\.|danmark|overflade|saltet|reduceret", brand.lower())
-        return brand.title() if brand and not other else None
-    if offer.brand:
-        return offer.brand
-    if offer.store != "nemlig":
-        return None
-    last = (offer.size or "").split(" / ")[1:][-1:]
-    text = last[0].strip() if last else ""
-    known = re.search(r"\d|frost|glutenfri|parfume|tilsat|^(?:m|u|t)\. ", text.lower())
-    return text if text[:1].isupper() and not known else None
-
-
 # Household goods ---------------------------------------------------------------------------
 
 _KINDS: list[tuple[str, re.Pattern[str]]] = [
@@ -189,7 +174,7 @@ def allergy_label(offer: OfferProduct) -> str | None:
             return label
     if _NO_PERFUME.search(text):
         return "Uden parfume"
-    brand = (maker(offer) or "").casefold()
+    brand = (maker(offer.store, offer.brand, offer.size) or "").casefold()
     return next((f"Mærke: {b}" for b in _TRUSTED_BRANDS if b.casefold() == brand), None)
 
 
@@ -217,7 +202,7 @@ def staple_kind(offer: OfferProduct) -> str | None:
 def _view(offer: OfferProduct, section: Section, **extra: object) -> TabOffer:
     multi = multi_buy(offer)
     return TabOffer(
-        **{**offer.model_dump(), "brand": maker(offer)},
+        **{**offer.model_dump(), "brand": maker(offer.store, offer.brand, offer.size)},
         title=short_title(offer.name),
         short_size=short_size(offer.size),
         section=section,

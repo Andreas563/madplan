@@ -1,6 +1,9 @@
 from decimal import Decimal
 
+import pytest
+
 from madplan import basket
+from madplan.demo import DemoGateway
 from madplan.profile import ApprovedProduct, PlanRules, Profile
 
 
@@ -178,3 +181,53 @@ def test_home_delivery_is_recommended_before_a_cheaper_pickup():
 
     raw = {"stores": {"nemlig": store("30.00", "home"), "bilkatogo": store("10.00", "pickup")}}
     assert basket.analyse(raw, Profile()).recommended == "nemlig"
+
+
+def _stock_cubes(chosen, *others):
+    """Two brands with the same name, as REMA 1000 sells them."""
+    names = {"1": "KNORR", "2": "REMA 1000"}
+    cands = [{**cand(i, "HØNSEBOUILLON", "10.00"), "brand": names[i]} for i in (chosen, *others)]
+    return raw_quote([line("hønsebouillon 1 stk", *cands)], store="rema1000")
+
+
+async def _fill(comparison, profile, **kwargs):
+    gw = DemoGateway()
+    result = await basket.fill_cart(gw, comparison, "rema1000", profile, **kwargs)
+    return result.added
+
+
+async def test_approval_is_for_one_brand_only():
+    knorr = ApprovedProduct(store="rema1000", product_id="1", name="HØNSEBOUILLON", brand="Knorr")
+    profile = Profile(approved_products=[knorr])
+    own = basket.analyse(_stock_cubes("2"), profile)
+    chosen = own.stores[0].lines[0]
+    assert chosen.status == "tjek" and chosen.product.brand == "REMA 1000"
+    for checked in ([], ["1"], ["hønsebouillon 1 stk"]):  # neither the other brand nor the line
+        with pytest.raises(ValueError):
+            await _fill(own, profile, include_checked=checked)
+    assert await _fill(own, profile, include_checked=["2"]) == {"2": 1}
+
+    both = basket.analyse(_stock_cubes("2", "1"), profile)  # the approved one wins
+    assert both.stores[0].lines[0].status == "ok"
+    assert await _fill(both, profile) == {"1": 1}
+    with pytest.raises(ValueError):  # and swapping to the other brand needs its own check
+        await _fill(both, profile, swaps={"hønsebouillon 1 stk": "2"})
+
+
+async def test_approval_and_block_count_when_the_cart_is_filled():
+    saved = basket.analyse(_stock_cubes("1"), Profile())
+    knorr = ApprovedProduct(store="rema1000", product_id="1", name="HØNSEBOUILLON")
+    assert await _fill(saved, Profile(approved_products=[knorr])) == {"1": 1}
+    approved = basket.analyse(_stock_cubes("1"), Profile(approved_products=[knorr]))
+    for later in (Profile(), Profile(blocked_products=["rema1000:1"])):  # changed our mind
+        with pytest.raises(ValueError):
+            await _fill(approved, later)
+
+
+def test_added_flavour_in_the_brand_text_needs_a_check():
+    plain = {**cand("1", "HAKKEDE TOMATER", "10.00"), "brand": "REMA 1000"}
+    spiced = {**cand("2", "HAKKEDE TOMATER", "8.00"), "brand": "REMA 1000 M/KRYDDERI"}
+    raw = raw_quote([line("hakkede tomater 1 stk", spiced)], store="rema1000")
+    assert basket.analyse(raw, Profile()).stores[0].lines[0].status == "tjek"
+    raw = raw_quote([line("hakkede tomater 1 stk", spiced, plain)], store="rema1000")
+    assert basket.analyse(raw, Profile()).stores[0].lines[0].product.id == "1"
