@@ -19,6 +19,9 @@ class Settings:
     # Token the app sends as "Authorization: Bearer ...". Empty: no check (only for local use).
     api_token: str | None = None
     cors_origins: list[str] = field(default_factory=list)
+    # The app's address, e.g. https://madplan.example.dk. Passkeys are tied to it. Empty: taken
+    # from the request (Host and X-Forwarded-Proto from the proxy).
+    public_url: str | None = None
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -33,4 +36,5 @@ class Settings:
             data_dir=Path(os.environ.get("MADPLAN_DATA_DIR", "data")),
             api_token=os.environ.get("MADPLAN_API_TOKEN") or None,
             cors_origins=[o for o in origins if o],
+            public_url=os.environ.get("MADPLAN_PUBLIC_URL") or None,
         )

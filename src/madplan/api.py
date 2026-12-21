@@ -21,7 +21,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from . import basket, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
+from .auth import AuthError, PasskeyAuth, PasskeyInfo
 from .config import Settings
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
@@ -73,6 +74,35 @@ class CheckoutRequest(BaseModel):
     swaps: dict[str, str] = Field(default_factory=dict, description="{linje: alternativ vare-id}")
 
 
+class RegisterOptionsRequest(BaseModel):
+    name: str = Field(description='Navn på passkeyen, fx "Andreas\' iPhone".')
+    invite: str | None = Field(
+        None, description="Invitationskode, når telefonen ikke er logget ind."
+    )
+
+
+class RegisterRequest(BaseModel):
+    challenge_id: str
+    credential: dict[str, Any]
+    name: str
+    invite: str | None = None
+
+
+class LoginRequest(BaseModel):
+    challenge_id: str
+    credential: dict[str, Any]
+
+
+class SessionAnswer(BaseModel):
+    session: str = Field(description="Send som 'Authorization: Bearer ...' fremover.")
+
+
+class InviteAnswer(BaseModel):
+    code: str
+    url: str
+    expires: str
+
+
 class GlutenCheckRequest(BaseModel):
     names: list[str]
 
@@ -104,14 +134,38 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             allow_headers=["*"],
         )  # fmt: skip
 
+    passkeys = PasskeyAuth(settings.data_dir)
+
+    def bearer(authorization: str | None) -> str:
+        if authorization and authorization.startswith("Bearer "):
+            return authorization.removeprefix("Bearer ").strip()
+        return ""
+
     def auth(authorization: Annotated[str | None, Header()] = None) -> None:
+        """The token from .env, or a session from a passkey login."""
         if not settings.api_token:
             return
-        expected = f"Bearer {settings.api_token}"
-        if not authorization or not secrets.compare_digest(authorization, expected):
-            raise HTTPException(401, "Forkert eller manglende token.")
+        token = bearer(authorization)
+        if token and secrets.compare_digest(token, settings.api_token):
+            return
+        if token and passkeys.check_session(token):
+            return
+        raise HTTPException(401, "Forkert eller manglende token.")
 
     secured = [Depends(auth)]
+
+    def public_url(request: Request) -> str:
+        if settings.public_url:
+            return settings.public_url.rstrip("/")
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0]
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+        return f"{proto.strip()}://{host.split(',')[0].strip()}"
+
+    def auth_call(fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except AuthError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     def get_plan(plan_id: str) -> planner.WeekPlan:
         plan = storage.load_plan(plan_id)
@@ -128,6 +182,73 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "store_mode": settings.store_mode}
+
+    # Passkeys --------------------------------------------------------------------------------
+
+    @app.get("/auth/status")
+    async def auth_status() -> dict[str, bool]:
+        """Public: tells the app whether to offer passkey login."""
+        return {"token_required": bool(settings.api_token), "passkeys": passkeys.has_passkeys()}
+
+    @app.post("/auth/register/options")
+    async def register_options(
+        req: RegisterOptionsRequest,
+        request: Request,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> dict[str, Any]:
+        """Start creating a passkey. Needs a login, or an invitation code from a logged-in phone."""
+        if req.invite is not None:
+            if not passkeys.invite_valid(req.invite):
+                raise HTTPException(400, "Invitationen er udløbet eller brugt. Lav en ny.")
+        else:
+            auth(authorization)
+        return auth_call(passkeys.registration_options, public_url(request), req.name)
+
+    @app.post("/auth/register")
+    async def register(
+        req: RegisterRequest,
+        request: Request,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> SessionAnswer:
+        if req.invite is None:
+            auth(authorization)
+        token = auth_call(
+            passkeys.register, public_url(request), req.challenge_id, req.credential, req.name,
+            req.invite,
+        )  # fmt: skip
+        return SessionAnswer(session=token)
+
+    @app.post("/auth/login/options")
+    async def login_options(request: Request) -> dict[str, Any]:
+        return auth_call(passkeys.login_options, public_url(request))
+
+    @app.post("/auth/login")
+    async def login(req: LoginRequest, request: Request) -> SessionAnswer:
+        token = auth_call(passkeys.login, public_url(request), req.challenge_id, req.credential)
+        return SessionAnswer(session=token)
+
+    @app.post("/auth/logout", dependencies=secured)
+    async def logout(authorization: Annotated[str | None, Header()] = None) -> dict[str, bool]:
+        passkeys.end_session(bearer(authorization))
+        return {"ok": True}
+
+    @app.get("/auth/passkeys", dependencies=secured)
+    async def list_passkeys() -> list[PasskeyInfo]:
+        return passkeys.passkeys()
+
+    @app.delete("/auth/passkeys/{passkey_id}", dependencies=secured)
+    async def delete_passkey(passkey_id: str) -> dict[str, bool]:
+        if not passkeys.delete_passkey(passkey_id):
+            raise HTTPException(404, "Passkeyen findes ikke.")
+        return {"ok": True}
+
+    @app.post("/auth/invites", dependencies=secured)
+    async def create_invite(request: Request) -> InviteAnswer:
+        """A link for a new phone: opens the app and creates a passkey. 30 minutes, once."""
+        code, expires = passkeys.new_invite()
+        return InviteAnswer(
+            code=code, url=f"{public_url(request)}/#tilmeld={code}", expires=expires.isoformat()
+        )
 
     # Profile ---------------------------------------------------------------------------------
 

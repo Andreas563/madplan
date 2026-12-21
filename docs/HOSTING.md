@@ -94,9 +94,10 @@ curl -H "Authorization: Bearer $T" -X POST https://<dit-domæne>/plans -H 'conte
 
 ## 7. Læg appen på telefonen
 
-Åbn `https://<dit-domæne>` på telefonen og skriv `MADPLAN_API_TOKEN` som kode. Eller send
-linket `https://<dit-domæne>/#kode=<MADPLAN_API_TOKEN>` til jer selv, så skal koden ikke
-skrives. Læg den så på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
+Sæt `MADPLAN_PUBLIC_URL=https://<dit-domæne>` i `.env` (passkeys er bundet til adressen).
+Åbn `https://<dit-domæne>` på den første telefon, skriv `MADPLAN_API_TOKEN` som kode én gang,
+og opret en passkey. Den næste telefon tilføjes med **Os → Tilføj en telefon**, som giver et
+link, der virker én gang. Læg appen på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
 på Android i Chrome med ⋮ → **Installer app**.
 
 Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes noget ekstra op
