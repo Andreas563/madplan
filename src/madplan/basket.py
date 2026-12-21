@@ -340,7 +340,14 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
         quote["lines"], quote["missing"] = lines, []
 
 
-async def compare(gw: st.StoreGateway, shopping: ShoppingList, profile: Profile) -> Comparison:
+async def compare(
+    gw: st.StoreGateway, shopping: ShoppingList, profile: Profile, days: int = 7
+) -> Comparison:
+    """``days``: the plan's length. The weekly budget is scaled to it (14 days: twice as much)."""
+    if days != 7:
+        budget = (profile.rules.budget_per_week * days / 7).quantize(Decimal(1), ROUND_HALF_UP)
+        rules = profile.rules.model_copy(update={"budget_per_week": budget})
+        profile = profile.model_copy(update={"rules": rules})
     raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
     await _search_again(gw, raw, profile)
     return analyse(raw, profile, shopping.plan_id)

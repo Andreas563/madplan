@@ -235,10 +235,12 @@ class Stock:
                 lo.amount -= used
                 need -= used
                 reused.append(ing.name)
-            if need <= 1e-6:
-                continue
+            # Also when it is the rest of a pack opened earlier: raw mince from day 2 must not
+            # lie in the fridge until day 5. The pack is divided and frozen on delivery.
             if freezable(ing) and day > shelf_days(ing):
                 freeze.append(ing.name)
+            if need <= 1e-6:
+                continue
             pack = pack_size(ing, self.offers)
             packs = math.ceil(need / pack - 0.02)  # 2 %: a pinch short is not a new pack
             rest = max(0.0, packs * pack - need)

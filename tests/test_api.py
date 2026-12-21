@@ -116,3 +116,13 @@ def test_filling_the_cart_twice_does_not_double_it(tmp_path):
         third = c.post(f"/plans/{other['id']}/checkout", json=body).json()
         expected = {**third["added"], "egen-vare": 2}
         assert gw.carts["nemlig"] == expected
+
+
+def test_budget_follows_the_number_of_days(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path, api_token="t"), DemoGateway())
+    with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
+        for days, budget in ((7, 1000), (14, 2000), (3, 429)):
+            plan = c.post("/plans", json={"seed": 1, "days": days}).json()
+            assert len(plan["dinners"]) == days
+            comparison = c.post(f"/plans/{plan['id']}/compare").json()
+            assert float(comparison["budget_per_week"]) == budget
