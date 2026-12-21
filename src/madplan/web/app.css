@@ -169,10 +169,6 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 .note.green { background: var(--green-soft); color: var(--green); }
 .note.red { background: var(--red-soft); color: var(--red); }
 
-.score { display: flex; align-items: center; gap: 12px; }
-.ring { --p: 0; width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 14px;
-  background: radial-gradient(closest-side, var(--card) 76%, transparent 78% 100%), conic-gradient(var(--green) calc(var(--p) * 1%), var(--line) 0); }
-
 /* Buttons ------------------------------------------------------------------------------------ */
 
 .btn {
@@ -292,9 +288,18 @@ ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px
 ol.steps li.done { color: var(--muted); text-decoration: line-through; }
 ol.steps li.done::before { content: "✓"; background: var(--green); color: #fff; }
 ol.steps .more { display: flex; align-items: center; min-height: 40px; margin: 0 0 -8px; padding: 0 2px; border: 0; background: none; color: var(--green); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-ol.steps .guide { margin: 8px 0 2px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); color: var(--text); font-size: 15px; line-height: 1.5; cursor: pointer; }
+ol.steps .guide { margin: 8px 0 2px; padding: 4px 0; display: grid; gap: 8px; color: var(--text); font-size: 15px; line-height: 1.5; cursor: pointer; }
+ol.steps .g-part { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 10px 12px 10px 8px; border-radius: 12px; background: var(--bg); }
+ol.steps .g-done { background: var(--green-soft); }
+ol.steps .g-gluten { background: var(--yellow-soft); }
+ol.steps .g-ico { font-size: 20px; line-height: 1.2; text-align: center; }
+ol.steps .g-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
+ol.steps .g-num { white-space: nowrap; font-weight: 600; }
+ol.steps .g-part p { margin: 0; }
+ol.steps .g-part p + p { margin-top: 6px; }
 ol.steps li.done .guide, ol.steps li.done .more { text-decoration: none; }
 .cooking ol.steps .guide { font-size: 17px; }
+.cooking ol.steps .g-label { font-size: 13px; }
 .cooking ol.steps li { font-size: 19px; line-height: 1.45; }
 ul.ing { padding-left: 0; list-style: none; margin: 0; }
 ul.ing li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
@@ -330,3 +335,4 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .hero .emo { font-size: 60px; line-height: 1; margin-bottom: 8px; }
 .done-hero { text-align: center; padding: 6px 0 10px; }
 .done-hero .emo { font-size: 54px; }
+.nowrap { white-space: nowrap; }
