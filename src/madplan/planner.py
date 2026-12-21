@@ -159,7 +159,11 @@ def make_plan(
     extra_recipes: list[Recipe] | None = None,
     seed: int | None = None,
     offer_errors: list[str] | None = None,
+    keep: dict[int, str] | None = None,
+    avoid: list[str] | None = None,
 ) -> WeekPlan:
+    """``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
+    if nothing else fits (e.g. the dishes of the plan they did not like)."""
     rules = profile.rules
     start = week_start or next_monday()
     rng = random.Random(seed)
@@ -179,6 +183,7 @@ def make_plan(
         warnings.append("Tilbud kunne ikke hentes, så retterne er valgt uden tilbud.")
 
     likes = [w.lower() for w in profile.likes]
+    avoided = set(avoid or [])
 
     def score(r: Recipe) -> float:
         s = rng.random()
@@ -186,6 +191,7 @@ def make_plan(
         s += 4 if r.id in profile.favourite_recipes else 0
         s += 2 * len(hits[r.id]) + (4 if r.id in on_offer else 0)
         s += 1 if any(i.group == "fuldkorn" for i in r.ingredients) else 0  # kostråd
+        s -= 8 if r.id in avoided else 0
         return s
 
     def allowed_time(r: Recipe, day: int) -> bool:
@@ -194,6 +200,13 @@ def make_plan(
 
     slots = _slots(rules.fish_dinners, rules.vegetarian_dinners)
     pinned = _pinned_by_wishes(profile.wishes, pool)
+    kept: set[int] = set()
+    by_id = {r.id: r for r in pool}
+    for day, rid in (keep or {}).items():
+        if 0 <= day < 7 and rid in by_id:
+            pinned = {d: r for d, r in pinned.items() if r.id != rid}
+            pinned[day] = by_id[rid]
+            kept.add(day)
     chosen: dict[int, Recipe] = dict(pinned)
     used = {r.id for r in chosen.values()}
     red_meat = sum(1 for r in chosen.values() if r.protein == "rødt kød")
@@ -278,7 +291,9 @@ def make_plan(
     for day in range(7):
         r = chosen[day]
         reason = None
-        if day in pinned:
+        if day in kept:
+            reason = "I beholdt den fra sidste plan."
+        elif day in pinned:
             reason = "Jeres ønske."
         elif r.id in on_offer:
             reason = "Hovedingrediensen er på tilbud."

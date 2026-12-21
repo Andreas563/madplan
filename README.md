@@ -19,9 +19,16 @@ Så åbner den som en almindelig app. Fire faner:
 
 | Fane | Hvad |
 |---|---|
-| **Madplan** | Ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, eller vælg selv. |
+| **Madplan** | "I aften" øverst, ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, vælg selv, eller tryk **Ny plan** og behold de retter, I kan lide. ❤️ favoritter kommer oftere. "Start madlavning" giver stor tekst og holder skærmen tændt. |
 | **Tilbud** | Ugens glutenfri tilbud i jeres butikker. "tjek" betyder: læs etiketten. |
-| **Indkøb** | Pris i hver butik inkl. levering, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. "Læg i kurven" fylder kurven, og I åbner den og betaler. |
+| **Indkøb** | Pris i hver butik inkl. levering, budget-bjælke, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. |
+
+Den store grønne knap **Bestil hos nemlig.com** (over fanerne) finder priserne, fylder kurven og
+bliver derefter til **Gå til betaling**, som åbner nemlig.com med kurven klar. Der vælger I
+levering og betaler.
+
+| Fane | Hvad |
+|---|---|
 | **Os** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, budget, kun tilbud, butikker. Gemmes automatisk. |
 
 **Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Hver telefon har sin

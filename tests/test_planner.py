@@ -96,3 +96,19 @@ async def test_swap_dinner_keeps_kind():
     swapped = planner.swap_dinner(plan, day, profile, seed=1)
     assert swapped.dinners[day].recipe_id != plan.dinners[day].recipe_id
     assert swapped.dinners[day].protein == "fisk"
+
+
+def test_new_plan_keeps_chosen_days_and_avoids_the_rest():
+    from madplan.planner import make_plan
+    from madplan.profile import Profile
+
+    profile = Profile()
+    first = make_plan(profile, [], seed=3)
+    keep = {0: first.dinners[0].recipe_id, 4: first.dinners[4].recipe_id}
+    avoid = [d.recipe_id for d in first.dinners]
+    second = make_plan(profile, [], seed=4, keep=keep, avoid=avoid)
+    assert second.dinners[0].recipe_id == keep[0]
+    assert second.dinners[4].recipe_id == keep[4]
+    assert second.dinners[0].reason == "I beholdt den fra sidste plan."
+    others = {d.recipe_id for n, d in enumerate(second.dinners) if n not in keep}
+    assert len(others & set(avoid)) <= 1  # new dishes, as far as the rules allow
