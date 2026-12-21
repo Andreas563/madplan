@@ -180,9 +180,10 @@ function passkeyError(err) {
   return err?.message || String(err);
 }
 
-/** Create a passkey on this phone. Logged in, or with an invitation code. Saves the session. */
-async function createPasskey(name, invite) {
-  const start = await api("/auth/register/options", { method: "POST", body: { name, invite } });
+/** Create a passkey on this phone and save the session. ``how``: {} when logged in, or
+ *  {invite}, {setup: true} or {recovery}. Returns a new recovery code when one is made. */
+async function createPasskey(name, how = {}) {
+  const start = await api("/auth/register/options", { method: "POST", body: { name, ...how } });
   const o = start.options;
   const publicKey = {
     ...o,
@@ -198,9 +199,27 @@ async function createPasskey(name, invite) {
   }
   const res = await api("/auth/register", {
     method: "POST",
-    body: { challenge_id: start.challenge_id, credential: credentialJson(cred), name, invite },
+    body: { challenge_id: start.challenge_id, credential: credentialJson(cred), name, ...how },
   });
-  localStorage.setItem(TOKEN_KEY, res.session); // replaces the long code on this phone
+  localStorage.setItem(TOKEN_KEY, res.session);
+  return res.recovery_code || null;
+}
+
+/** Show a recovery code once. It is the only way back in if every phone is lost. */
+function showRecoveryCode(code, first = false) {
+  openSheet(`
+    <h2>${first ? "Gem jeres genoprettelseskode" : "Ny genoprettelseskode"}</h2>
+    <p style="margin-top:0">Mister I alle telefonerne, kan I komme ind igen med denne kode.
+      Den vises kun nu. Gem den fx i Noter, i jeres adgangskode-app, eller skriv den ned.</p>
+    <div class="card" style="background:var(--bg);box-shadow:none;text-align:center">
+      <code id="rc" style="font-size:21px;font-weight:700;letter-spacing:.04em;word-break:break-all">${esc(code)}</code></div>
+    <div class="stack">
+      <button class="btn" data-action="rc-copy">Kopiér koden</button>
+      <label class="toggle"><span>Jeg har gemt koden</span><input type="checkbox" id="rc-ok"></label>
+      <button class="btn primary" data-action="close-sheet" id="rc-done" disabled>Færdig</button>
+    </div>
+    ${first ? "" : `<p class="muted small center">Den gamle kode virker ikke længere.</p>`}`);
+  $("#rc-ok").addEventListener("change", (e) => ($("#rc-done").disabled = !e.target.checked));
 }
 
 async function loginWithPasskey() {
@@ -239,31 +258,54 @@ async function showLogin(message) {
   $("#cta").hidden = true;
   $("#top-action").innerHTML = "";
   $("#title").textContent = "Madplan";
-  let status = { passkeys: false };
-  try { status = await api("/auth/status"); } catch { /* offline: show the code form */ }
-  const pk = status.passkeys && passkeySupported();
+  let status = { passkeys: true, setup: false };
+  try { status = await api("/auth/status"); } catch { /* offline */ }
+  const supported = passkeySupported();
+  const nameField = (id, ph) => `<label class="field"><span>Navn på denne telefon</span>
+    <input type="text" id="${id}" required value="${esc(defaultDeviceName())}" placeholder="${ph}"></label>`;
+  const noPasskeys = `<div class="note red">Denne browser kan ikke bruge passkeys. Brug Safari på iPhone eller Chrome på Android.</div>`;
+
+  if (status.setup) {
+    $("#main").innerHTML = `
+      <div class="hero"><div class="emo">🥗</div><h2>Velkommen til Madplan</h2>
+        <p class="sub">Glutenfri madplan med ugens tilbud. Start med at oprette en passkey, så I kan logge
+          ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
+      ${message ? `<div class="note red">${esc(message)}</div>` : ""}
+      ${supported ? `<div class="card">${nameField("setup-name", "fx Andreas' iPhone")}
+        <button class="btn primary" data-action="setup">🔑 Opret passkey og kom i gang</button>
+        <p class="muted small" style="margin-bottom:0">Den første passkey låser madplanen til jer. Den næste telefon
+          tilføjer I bagefter med et link fra <b>Os</b>.</p></div>` : noPasskeys}`;
+    return;
+  }
+
   $("#main").innerHTML = `
     <div class="hero"><div class="emo">🥗</div><h2>Velkommen</h2>
       <p class="sub">Glutenfri madplan med ugens tilbud.</p></div>
     ${message ? `<div class="note red">${esc(message)}</div>` : ""}
-    ${pk ? `<button class="btn primary" data-action="passkey-login">🔑 Log ind med passkey</button>
-      <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : ""}
-    ${pk ? `<details class="card"><summary>Første gang på denne telefon?</summary>` : `<div class="card">`}
-      <p class="muted small" style="margin-top:0">Bed den anden om at lave et link under <b>Os → Tilføj en telefon</b>.
-        Eller brug koden fra serveren én gang. Du får den ved at skrive
-        <b>madplan-kode</b> på serveren.</p>
-      <form id="login">
-        <label class="field"><span>Kode fra serveren</span>
-          <input type="password" name="kode" autocomplete="current-password" required
-            placeholder="Indsæt koden her"></label>
-        <button class="btn ${pk ? "" : "primary"}" type="submit">Fortsæt</button>
-      </form>
-    ${pk ? `</details>` : `</div>`}`;
-  $("#login").addEventListener("submit", async (e) => {
+    ${supported ? `<button class="btn primary" data-action="passkey-login">🔑 Log ind med passkey</button>
+      <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : noPasskeys}
+    <details class="card"><summary>Ny telefon?</summary>
+      <p class="muted small" style="margin:0">Bed den anden om at lave et link på sin telefon under
+        <b>Os → Tilføj en telefon</b>, og åbn det her.</p></details>
+    <details class="card"><summary>Mistet adgang?</summary>
+      <p class="muted small" style="margin-top:0">Brug den genoprettelseskode, I gemte, da madplanen blev sat op.
+        Så opretter denne telefon en ny passkey.</p>
+      <form id="recover">
+        <label class="field"><span>Genoprettelseskode</span>
+          <input type="text" id="rc-input" required autocapitalize="characters" autocomplete="off" spellcheck="false"
+            placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></label>
+        ${nameField("rc-name", "fx Andreas' iPhone")}
+        <button class="btn" type="submit">Opret ny passkey</button>
+      </form></details>`;
+  $("#recover").addEventListener("submit", async (e) => {
     e.preventDefault();
-    localStorage.setItem(TOKEN_KEY, new FormData(e.target).get("kode").trim());
-    state.offerPasskey = true;
-    start();
+    const recovery = $("#rc-input").value.trim();
+    const name = $("#rc-name").value.trim() || defaultDeviceName();
+    try {
+      const code = await busy("Opretter passkey…", () => createPasskey(name, { recovery }));
+      await start();
+      if (code) showRecoveryCode(code);
+    } catch { /* busy showed the error */ }
   });
 }
 
@@ -284,7 +326,7 @@ function showInvite(code) {
     e.preventDefault();
     const name = new FormData(e.target).get("name").trim();
     try {
-      await busy("Opretter passkey…", () => createPasskey(name, code));
+      await busy("Opretter passkey…", () => createPasskey(name, { invite: code }));
       toast("Passkey oprettet ✓");
       start();
     } catch { /* busy showed the error */ }
@@ -1069,7 +1111,12 @@ async function renderPasskeys() {
     <div class="stack" style="margin-top:10px">
       ${usingCode && passkeySupported() ? `<button class="btn primary" data-action="passkey-offer">🔑 Opret passkey på denne telefon</button>` : ""}
       <button class="btn" data-action="invite">📲 Tilføj en telefon</button>
-    </div>`;
+    </div>
+    <div class="spacer"></div>
+    <b>Genoprettelseskode</b>
+    <p class="muted small" style="margin:4px 0 8px">Kommer I ind igen med, hvis I mister alle telefonerne.
+      Har I mistet koden, så lav en ny.</p>
+    <button class="btn small" data-action="rc-new">Lav ny genoprettelseskode</button>`;
 }
 
 async function invite() {
@@ -1241,6 +1288,20 @@ document.addEventListener("click", async (e) => {
         } catch { return; }
         return start();
       case "passkey-offer": return offerPasskeySheet();
+      case "setup": {
+        const name = ($("#setup-name")?.value || "").trim() || defaultDeviceName();
+        const code = await busy("Opretter passkey…", () => createPasskey(name, { setup: true }));
+        await start();
+        if (code) showRecoveryCode(code, true);
+        return;
+      }
+      case "rc-copy":
+        try { await navigator.clipboard.writeText($("#rc").textContent); toast("Kopieret"); }
+        catch { toast("Markér og kopiér koden", true); }
+        return;
+      case "rc-new":
+        if (!confirm("Lave en ny genoprettelseskode? Den gamle holder op med at virke.")) return;
+        return showRecoveryCode((await busy("Laver kode…", () => api("/auth/recovery-code", { method: "POST" }))).recovery_code);
       case "passkey-create": {
         const name = ($("#pk-name")?.value || "").trim() || defaultDeviceName();
         closeSheet();

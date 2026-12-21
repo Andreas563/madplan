@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -86,6 +87,8 @@ class RegisterOptionsRequest(BaseModel):
     invite: str | None = Field(
         None, description="Invitationskode, når telefonen ikke er logget ind."
     )
+    setup: bool = Field(False, description="Første passkey, mens der endnu ingen er.")
+    recovery: str | None = Field(None, description="Genoprettelseskoden, hvis I har mistet adgang.")
 
 
 class RegisterRequest(BaseModel):
@@ -93,6 +96,8 @@ class RegisterRequest(BaseModel):
     credential: dict[str, Any]
     name: str
     invite: str | None = None
+    setup: bool = False
+    recovery: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -102,6 +107,9 @@ class LoginRequest(BaseModel):
 
 class SessionAnswer(BaseModel):
     session: str = Field(description="Send som 'Authorization: Bearer ...' fremover.")
+    recovery_code: str | None = Field(
+        None, description="Ny genoprettelseskode. Vises kun denne ene gang: skriv den ned."
+    )
 
 
 class InviteAnswer(BaseModel):
@@ -149,11 +157,12 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         return ""
 
     def auth(authorization: Annotated[str | None, Header()] = None) -> None:
-        """The token from .env, or a session from a passkey login."""
-        if not settings.api_token:
+        """A session from a passkey login, or the token from .env. Open only on a local test
+        setup with neither a token nor any passkey."""
+        if not settings.api_token and not passkeys.has_passkeys():
             return
         token = bearer(authorization)
-        if token and secrets.compare_digest(token, settings.api_token):
+        if token and settings.api_token and secrets.compare_digest(token, settings.api_token):
             return
         if token and passkeys.check_session(token):
             return
@@ -194,8 +203,38 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     @app.get("/auth/status")
     async def auth_status() -> dict[str, bool]:
-        """Public: tells the app whether to offer passkey login."""
-        return {"token_required": bool(settings.api_token), "passkeys": passkeys.has_passkeys()}
+        """Public: is the app set up (any passkey yet)? Before that, the first visitor sets it up."""
+        has = passkeys.has_passkeys()
+        return {"passkeys": has, "setup": not has}
+
+    failed_recoveries: list[float] = []
+
+    def check_register_right(
+        invite: str | None, setup: bool, recovery: str | None, authorization: str | None
+    ) -> None:
+        """Who may add a passkey: the first visitor (setup), someone with an invitation or the
+        recovery code, or a phone that is logged in."""
+        if setup:
+            if not passkeys.setup_open():
+                raise HTTPException(
+                    409, "Madplanen er allerede sat op. Log ind, eller bed om et link."
+                )
+        elif recovery is not None:
+            now = time.monotonic()
+            failed_recoveries[:] = [t for t in failed_recoveries if now - t < 900]
+            if len(failed_recoveries) >= 10:
+                raise HTTPException(429, "For mange forkerte forsøg. Vent et kvarter.")
+            token_ok = bool(settings.api_token) and secrets.compare_digest(
+                recovery.strip(), settings.api_token or ""
+            )
+            if not (token_ok or passkeys.recovery_valid(recovery)):
+                failed_recoveries.append(now)
+                raise HTTPException(400, "Genoprettelseskoden passer ikke.")
+        elif invite is not None:
+            if not passkeys.invite_valid(invite):
+                raise HTTPException(400, "Invitationen er udløbet eller brugt. Lav en ny.")
+        else:
+            auth(authorization)
 
     @app.post("/auth/register/options")
     async def register_options(
@@ -203,12 +242,8 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         request: Request,
         authorization: Annotated[str | None, Header()] = None,
     ) -> dict[str, Any]:
-        """Start creating a passkey. Needs a login, or an invitation code from a logged-in phone."""
-        if req.invite is not None:
-            if not passkeys.invite_valid(req.invite):
-                raise HTTPException(400, "Invitationen er udløbet eller brugt. Lav en ny.")
-        else:
-            auth(authorization)
+        """Start creating a passkey (see ``check_register_right`` for who may)."""
+        check_register_right(req.invite, req.setup, req.recovery, authorization)
         return auth_call(passkeys.registration_options, public_url(request), req.name)
 
     @app.post("/auth/register")
@@ -217,13 +252,20 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         request: Request,
         authorization: Annotated[str | None, Header()] = None,
     ) -> SessionAnswer:
-        if req.invite is None:
-            auth(authorization)
-        token = auth_call(
-            passkeys.register, public_url(request), req.challenge_id, req.credential, req.name,
-            req.invite,
-        )  # fmt: skip
-        return SessionAnswer(session=token)
+        check_register_right(req.invite, req.setup, req.recovery, authorization)
+        try:
+            token, code = passkeys.register(
+                public_url(request), req.challenge_id, req.credential, req.name, req.invite,
+                setup=req.setup, recovery=req.recovery, recovery_token=settings.api_token,
+            )  # fmt: skip
+        except AuthError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return SessionAnswer(session=token, recovery_code=code)
+
+    @app.post("/auth/recovery-code", dependencies=secured)
+    async def new_recovery_code() -> dict[str, str]:
+        """Make a new recovery code (the old one stops working). Shown only this once."""
+        return {"recovery_code": passkeys.new_recovery_code()}
 
     @app.post("/auth/login/options")
     async def login_options(request: Request) -> dict[str, Any]:

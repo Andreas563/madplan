@@ -31,16 +31,19 @@ levering og betaler.
 |---|---|
 | **Os** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, budget, kun tilbud, butikker. Gemmes automatisk. |
 
-**Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Hver telefon har sin
-egen passkey:
+**Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Alt sker i browseren,
+I skal ikke køre noget på serveren:
 
-1. Første telefon: skriv koden fra serveren (`MADPLAN_API_TOKEN`) én gang, og tryk
-   **Opret passkey**. Derefter er koden ikke længere gemt på telefonen.
-2. Næste telefon: på en telefon der er logget ind, gå til **Os → Tilføj en telefon** og send
-   linket. Det virker én gang og i 30 minutter. Åbn det på den nye telefon og opret en passkey.
-3. Mister I en telefon, så slet dens passkey under **Os → Login**.
+1. **Første besøg**: Den første, der åbner appen, opretter en passkey. Så er madplanen låst til
+   jer, og ingen andre kan sætte den op. I får en **genoprettelseskode**, som kun vises den ene
+   gang. Gem den (fx i Noter eller jeres adgangskode-app).
+2. **Næste telefon**: på en telefon der er logget ind, gå til **Os → Tilføj en telefon** og send
+   linket. Det virker én gang og i 30 minutter.
+3. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
+   brugt op, og I får en ny. En ny kode kan også laves under **Os → Login**.
+4. Mister I én telefon, så slet dens passkey under **Os → Login**.
 
-Koden fra serveren virker altid som reserve.
+`MADPLAN_API_TOKEN` fra `.env` virker også som genoprettelseskode, hvis alt andet er tabt.
 Appen virker også uden net: den viser den senest hentede plan.
 
 Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`.

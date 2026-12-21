@@ -1,13 +1,16 @@
 """Log in with a passkey (Face ID, fingerprint or the phone's code) instead of a long code.
 
-How it works:
+How it works, all in the browser:
 
-1. The first phone logs in once with ``MADPLAN_API_TOKEN`` and creates a passkey. After that the
-   phone uses the passkey, and the token is not kept on the phone.
+1. Setup: while there is no passkey at all, the first visitor creates one (the owner). Setup then
+   closes for good. They get a recovery code, shown once, to keep somewhere safe.
 2. A logged-in phone can make an invitation link for another phone (valid 30 minutes, once).
    Opening it creates a passkey on that phone, without the token.
 3. Logging in with a passkey gives the phone a session (valid a year, renewed when used). Only a
    hash of the session is saved on the server.
+
+4. Lost every phone: the recovery code lets a phone create a new passkey. The code is then used
+   up and a new one is shown. ``MADPLAN_API_TOKEN`` from .env also works as a recovery code.
 
 The passkey itself never leaves the phone: the server only keeps its public key.
 """
@@ -74,10 +77,22 @@ class AuthData(BaseModel):
     passkeys: list[Passkey] = Field(default_factory=list)
     sessions: list[Session] = Field(default_factory=list)
     invites: list[Invite] = Field(default_factory=list)
+    recovery_hash: str | None = None
 
 
 class AuthError(Exception):
     pass
+
+
+def _recovery_code() -> str:
+    """Easy to write down: 5 groups of 4 letters and digits, no 0/O or 1/l/I (about 120 bits)."""
+    alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(25))
+    return "-".join(raw[i : i + 5] for i in range(0, 25, 5))
+
+
+def _norm(code: str) -> str:
+    return "".join(c for c in code.upper() if c.isalnum())
 
 
 def _hash(secret: str) -> str:
@@ -121,6 +136,28 @@ class PasskeyAuth:
 
     def has_passkeys(self) -> bool:
         return bool(self._load().passkeys)
+
+    def setup_open(self) -> bool:
+        """True until the first passkey exists. Then nobody can join without being let in."""
+        return not self.has_passkeys()
+
+    # Recovery code ---------------------------------------------------------------------------
+
+    def _new_recovery(self, data: AuthData) -> str:
+        code = _recovery_code()
+        data.recovery_hash = _hash(_norm(code))
+        return code
+
+    def new_recovery_code(self) -> str:
+        with self._lock:
+            data = self._load()
+            code = self._new_recovery(data)
+            self._save(data)
+        return code
+
+    def recovery_valid(self, code: str) -> bool:
+        h = self._load().recovery_hash
+        return bool(h and code and secrets.compare_digest(h, _hash(_norm(code))))
 
     def passkeys(self) -> list[PasskeyInfo]:
         return [PasskeyInfo(**p.model_dump()) for p in self._load().passkeys]
@@ -232,8 +269,15 @@ class PasskeyAuth:
         credential: dict[str, Any],
         name: str,
         invite: str | None = None,
-    ) -> str:
-        """Save the new passkey and return a session for this phone."""
+        *,
+        setup: bool = False,
+        recovery: str | None = None,
+        recovery_token: str | None = None,
+    ) -> tuple[str, str | None]:
+        """Save the new passkey. Returns a session for this phone, and a new recovery code when
+        one is made (at setup and after using the old one), to show once.
+
+        ``recovery_token``: the server's own token, accepted as a recovery code."""
         challenge = self._take_challenge(challenge_id, "register")
         rp_id, origin = relying_party(public_url)
         try:
@@ -248,7 +292,22 @@ class PasskeyAuth:
             raise AuthError(f"Passkeyen kunne ikke godkendes: {exc}") from exc
         with self._lock:
             data = self._load()
-            if invite is not None:
+            new_code: str | None = None
+            if setup:
+                if data.passkeys:  # checked again under the lock: only one owner
+                    raise AuthError("Madplanen er allerede sat op. Log ind, eller bed om et link.")
+                new_code = self._new_recovery(data)
+            elif recovery is not None:
+                by_token = bool(recovery_token) and secrets.compare_digest(
+                    recovery.strip(), recovery_token or ""
+                )
+                by_code = bool(data.recovery_hash) and secrets.compare_digest(
+                    data.recovery_hash or "", _hash(_norm(recovery))
+                )
+                if not (by_token or by_code):
+                    raise AuthError("Genoprettelseskoden passer ikke.")
+                new_code = self._new_recovery(data)  # the old code is used up
+            elif invite is not None:
                 h = _hash(invite)
                 if not any(i.hash == h and i.expires > _now() for i in data.invites):
                     raise AuthError("Invitationen er udløbet eller brugt. Lav en ny.")
@@ -267,7 +326,7 @@ class PasskeyAuth:
             )
             token = self._new_session(data, pid)
             self._save(data)
-        return token
+        return token, new_code
 
     # Log in ----------------------------------------------------------------------------------
 
