@@ -75,6 +75,9 @@ class PlanRules(BaseModel):
     )
     weekend_max_cook_minutes: int | None = None
     budget_per_week: Decimal = Field(Decimal(1000), ge=0, description="Madbudget i kr. pr. uge.")
+    plan_days: int = Field(
+        7, ge=1, le=14, description="Dage i madplanen. Flere dage: mere kan genbruges."
+    )
     offers_only: bool = Field(
         True,
         description=(

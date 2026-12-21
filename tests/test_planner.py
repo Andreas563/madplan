@@ -112,3 +112,39 @@ def test_new_plan_keeps_chosen_days_and_avoids_the_rest():
     assert second.dinners[0].reason == "I beholdt den fra sidste plan."
     others = {d.recipe_id for n, d in enumerate(second.dinners) if n not in keep}
     assert len(others & set(avoid)) <= 1  # new dishes, as far as the rules allow
+
+
+def test_plan_length_and_leftovers():
+    from madplan.leftovers import Stock
+    from madplan.planner import make_plan
+    from madplan.profile import Profile
+    from madplan.recipes import DINNERS
+
+    for days in (3, 7, 10, 14):
+        plan = make_plan(Profile(), [], seed=5, days=days)
+        assert plan.days == days == len(plan.dinners)
+        assert len({d.recipe_id for d in plan.dinners}) == days  # no repeats
+        assert [d.date for d in plan.dinners] == sorted({d.date for d in plan.dinners})
+
+    # Leftovers from an opened pack are reused, and fresh fish late in the period is frozen.
+    long = make_plan(Profile(), [], seed=5, days=10)
+    assert any(d.uses_leftovers for d in long.dinners)
+    for n, d in enumerate(long.dinners):
+        if d.protein == "fisk" and n > 2:
+            assert d.freeze, d
+
+    # A potato dish after another potato dish uses the rest of the bag.
+    potato = [r for r in DINNERS if any("kartof" in i.shop_name for i in r.ingredients)]
+    stock = Stock()
+    stock.take(potato[0], 0, 0.5)
+    assert stock.score(potato[1], 1, 0.5) > 0
+    reused, _ = stock.take(potato[1], 1, 0.5)
+    assert any("kartof" in x for x in reused)
+
+
+def test_spinach_dish_goes_early():
+    from madplan.leftovers import Stock
+    from madplan.recipes import DINNERS
+
+    spinach = next(r for r in DINNERS if any("spinat" in i.shop_name for i in r.ingredients))
+    assert Stock().score(spinach, 9, 0.5) < Stock().score(spinach, 0, 0.5)

@@ -284,9 +284,9 @@ async function showLogin(message) {
     ${message ? `<div class="note red">${esc(message)}</div>` : ""}
     ${supported ? `<button class="btn primary" data-action="passkey-login">🔑 Log ind med passkey</button>
       <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : noPasskeys}
-    <details class="card"><summary>Ny telefon?</summary>
-      <p class="muted small" style="margin:0">Bed den anden om at lave et link på sin telefon under
-        <b>Os → Tilføj en telefon</b>, og åbn det her.</p></details>
+    <details class="card"><summary>Skal du med på din partners madplan?</summary>
+      <p class="muted small" style="margin:0">Bed din partner om at trykke på <b>Os → Del madplanen med din partner</b>
+        og sende dig linket. Åbn det her, så ser I den samme plan.</p></details>
     <details class="card"><summary>Mistet adgang?</summary>
       <p class="muted small" style="margin-top:0">Brug den genoprettelseskode, I gemte, da madplanen blev sat op.
         Så opretter denne telefon en ny passkey.</p>
@@ -315,8 +315,9 @@ function showInvite(code) {
   $("#top-action").innerHTML = "";
   $("#title").textContent = "Madplan";
   $("#main").innerHTML = `
-    <div class="hero"><div class="emo">🔑</div><h2>Opret en passkey</h2>
-      <p class="sub">Så logger du ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
+    <div class="hero"><div class="emo">👫</div><h2>Du er inviteret med</h2>
+      <p class="sub">Opret en passkey, så ser du den samme madplan, de samme tilbud og den samme kurv.
+        Du logger ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
     ${passkeySupported() ? `<form id="invite" class="card">
       <label class="field"><span>Navn på denne passkey</span>
         <input type="text" name="name" required value="${esc(defaultDeviceName())}" placeholder="fx Maries iPhone"></label>
@@ -365,6 +366,7 @@ async function start() {
     const plans = await api("/plans");
     state.plan = plans[0] || null;
     await loadOrder();
+    try { state.passkeyCount = (await api("/auth/passkeys")).length; } catch { state.passkeyCount = null; }
     state.offline = false;
     if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
   } catch (err) {
@@ -418,7 +420,8 @@ const addDays = (iso, n) => {
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const weekOver = (plan) => plan && addDays(plan.week_start, 6) < todayIso();
+const lastDay = (plan) => addDays(plan.week_start, (plan.dinners?.length || 7) - 1);
+const weekOver = (plan) => plan && lastDay(plan) < todayIso();
 
 function renderWeek() {
   const plan = state.plan;
@@ -429,6 +432,8 @@ function renderWeek() {
           med madpakker hvis I vil.</p></div>
       ${installHint()}
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
+      <div class="spacer"></div>
+      ${shareHint()}
       <div class="spacer"></div>
       <p class="muted small center" style="padding:0">Tip: fortæl først om jer under
         <a href="#os" data-tab-link="os">Os</a>, så planen passer.</p>`;
@@ -451,17 +456,20 @@ function renderWeek() {
       <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
       <div><div class="name">${favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
         <div class="meta"><span>${d.minutes} min</span>${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
-          ${d.reason === "I beholdt den fra sidste plan." ? `<span class="chip">Beholdt</span>` : ""}</div>
+          ${d.reason === "I beholdt den fra sidste plan." ? `<span class="chip">Beholdt</span>` : ""}
+          ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Rester</span>` : ""}
+          ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}</div>
       ${pill(d.protein)}
     </div>`;
   });
 
   $("#main").innerHTML = `
-    <div class="week-head"><div><h2>Uge ${isoWeek(plan.week_start)}</h2>
-      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(addDays(plan.week_start, 6)))} · ${portionsText(plan.portions)} · glutenfrit</p></div></div>
+    <div class="week-head"><div><h2>${isoWeek(plan.week_start) === isoWeek(lastDay(plan)) ? `Uge ${isoWeek(plan.week_start)}` : `Uge ${isoWeek(plan.week_start)}–${isoWeek(lastDay(plan))}`}</h2>
+      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · glutenfrit</p></div></div>
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
-    ${weekOver(plan) ? `<div class="note green">Ugen er slut. <a href="#" data-action="new-plan"><b>Lav næste uges madplan</b></a></div>` : ""}
+    ${weekOver(plan) ? `<div class="note green">Perioden er slut. <a href="#" data-action="new-plan"><b>Lav en ny madplan</b></a></div>` : ""}
+    ${shareHint()}
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
       <div class="label">I aften</div><div class="name">${esc(tonight.name)}</div>
@@ -471,6 +479,7 @@ function renderWeek() {
     </div>` : ""}
     <div class="card days" style="padding:0">${rows.join("")}</div>
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
+    ${leftoverCard(plan)}
     <details class="card">
       <summary><span class="score"><span class="ring" style="--p:${checks.length ? (okCount / checks.length) * 100 : 0}">${okCount}/${checks.length}</span>
         <span>Kostrådene<br><span class="muted small" style="font-weight:400">${okCount === checks.length ? "Alle opfyldt" : "Tryk for detaljer"}</span></span></span></summary>
@@ -478,6 +487,32 @@ function renderWeek() {
         <div>${c.status === "ok" ? `<span class="chip green">✓</span>` : c.status === "obs" ? `<span class="chip yellow">OBS</span>` : `<span class="chip">i</span>`}</div></div>`).join("")}
     </details>
     <button class="btn ghost" data-action="new-plan">Ikke tilfreds? Lav en ny madplan</button>`;
+}
+
+function leftoverCard(plan) {
+  const reused = plan.dinners.reduce((n, d) => n + (d.uses_leftovers?.length || 0), 0);
+  const freeze = plan.dinners.filter((d) => d.freeze?.length);
+  if (!reused && !freeze.length && !(plan.leftovers || []).length) return "";
+  return `<details class="card"><summary><span>♻️ Rester og holdbarhed<br><span class="muted small" style="font-weight:400">
+      ${reused} ingredienser genbruges fra tidligere dage</span></span></summary>
+    <p class="muted small" style="margin-top:0">Alt kommer i én levering. Planen bruger resten af en pakke i en senere ret,
+      og retter med frisk grønt kommer først i perioden.</p>
+    ${freeze.length ? `<p><b>❄️ Frys ved levering</b>, og tø op i køleskabet dagen før:</p>
+      ${freeze.map((d) => `<div class="line"><div>${esc(d.freeze.join(", "))}<div class="p">til ${esc(d.weekday)} ${esc(fmtDate(d.date))}</div></div></div>`).join("")}` : ""}
+    ${(plan.leftovers || []).length ? `<p><b>Til overs bagefter</b> (ca.)</p>
+      <p class="muted small" style="margin-top:0">${esc(plan.leftovers.join(", "))}</p>` : ""}
+  </details>`;
+}
+
+function shareHint() {
+  if (state.passkeyCount !== 1 || localStorage.getItem("madplan.hideShare")) return "";
+  return `<div class="card" style="display:flex;gap:12px;align-items:center">
+    <div style="font-size:30px">👫</div>
+    <div style="flex:1"><b>Del madplanen med din partner</b>
+      <div class="muted small">Så ser I den samme plan og indkøbsliste på hver jeres telefon.</div>
+      <div class="row" style="margin-top:8px;justify-content:flex-start">
+        <button class="btn small primary" style="flex:none" data-action="invite">Del nu</button>
+        <button class="btn small" style="flex:none" data-action="hide-share">Senere</button></div></div></div>`;
 }
 
 function portionsText(p) {
@@ -495,11 +530,14 @@ function newPlanSheet() {
       <div class="card" style="box-shadow:none;background:var(--bg)">${plan.dinners.map((d, i) => `
         <label class="keep-row"><span><b style="text-transform:capitalize">${esc(d.weekday)}</b> <small>${esc(d.name)}</small></span>
           <input type="checkbox" data-keep="${i}" value="${esc(d.recipe_id)}"></label>`).join("")}</div>`
-      : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver 7 glutenfri aftensmåltider.</p>`}
+      : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver glutenfri aftensmåltider til det antal dage, I vælger.</p>`}
     <label class="toggle"><span>Madpakker på hverdage<small>Rester fra aftensmaden eller glutenfrit rugbrød.</small></span>
       <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
+    <div class="stepper"><span>Antal dage<small class="muted" style="display:block;font-size:13px">Flere dage: mere af pakkerne bliver brugt.</small></span>
+      <div class="ctl"><button data-action="np-days" data-d="-1" aria-label="Færre">−</button><b id="np-days">${r.plan_days || 7}</b>
+      <button data-action="np-days" data-d="1" aria-label="Flere">+</button></div></div>
     <div class="spacer"></div>
     <button class="btn primary" data-action="make-plan">Lav ny madplan</button>`);
 }
@@ -507,17 +545,19 @@ function newPlanSheet() {
 async function makePlan() {
   const madpakke = $("#np-madpakke").checked;
   const offersOnly = $("#np-offers").checked;
+  const days = Number($("#np-days").textContent) || 7;
   const keep = {};
   document.querySelectorAll("[data-keep]:checked").forEach((el) => (keep[el.dataset.keep] = el.value));
   const old = state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id).filter((id) => !Object.values(keep).includes(id)) : [];
   closeSheet();
   await busy("Finder ugens tilbud og laver planen. Det kan tage et halvt minut…", async () => {
-    if (state.profile && state.profile.rules.offers_only !== offersOnly) {
+    if (state.profile && (state.profile.rules.offers_only !== offersOnly || state.profile.rules.plan_days !== days)) {
       state.profile.rules.offers_only = offersOnly;
+      state.profile.rules.plan_days = days;
       state.profile = await api("/profile", { method: "PUT", body: state.profile });
     }
-    const body = { madpakke, keep, avoid };
+    const body = { madpakke, keep, avoid, days };
     if (old) body.week_start = old.week_start;
     state.plan = await api("/plans", { method: "POST", body });
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
@@ -569,6 +609,8 @@ async function openDinner(day) {
     </div>`}
     ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
     ${d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er madpakke${mp ? " " + esc(mp.weekday) : ""}.</div>` : ""}
+    ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
+    ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys ved levering, og tø op i køleskabet dagen før.</div>` : ""}
     ${recipe ? `
       <h3>Ingredienser · ${portionsText(d.cook_portions)}</h3>
       <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}
@@ -1048,6 +1090,7 @@ function renderSettings() {
       ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
       ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
       ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
+      ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       <label class="field" style="margin-top:12px"><span>Madlavning på hverdage, højst</span>
         <select data-rule="max_cook_minutes">${timeOpts.map(([v, t]) =>
           `<option value="${v ?? ""}" ${r.max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -1096,6 +1139,7 @@ function renderSettings() {
 async function renderPasskeys() {
   let list = [];
   try { list = await api("/auth/passkeys"); } catch { return; }
+  state.passkeyCount = list.length;
   const el = $("#passkeys");
   if (!el) return;
   const usingCode = !(localStorage.getItem(TOKEN_KEY) || "").startsWith("s_");
@@ -1110,7 +1154,7 @@ async function renderPasskeys() {
       : `<p class="muted small">Ingen endnu.</p>`}
     <div class="stack" style="margin-top:10px">
       ${usingCode && passkeySupported() ? `<button class="btn primary" data-action="passkey-offer">🔑 Opret passkey på denne telefon</button>` : ""}
-      <button class="btn" data-action="invite">📲 Tilføj en telefon</button>
+      <button class="btn" data-action="invite">👫 Del madplanen med din partner</button>
     </div>
     <div class="spacer"></div>
     <b>Genoprettelseskode</b>
@@ -1123,10 +1167,10 @@ async function invite() {
   const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST" }));
   const until = new Date(res.expires).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
   openSheet(`
-    <h2>Tilføj en telefon</h2>
-    <p>Send linket til den nye telefon og åbn det dér (i Safari på iPhone, Chrome på Android).
-      Så opretter den sin egen passkey.</p>
-    <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til jer selv.</div>
+    <h2>Del madplanen</h2>
+    <p style="margin-top:0">Send linket til din partner (eller åbn det på din egen anden telefon). Den, der åbner det,
+      opretter sin egen passkey og ser derefter den samme madplan, de samme tilbud og den samme kurv.</p>
+    <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til den, der skal med.</div>
     <input type="text" readonly value="${esc(res.url)}" id="invite-url" onclick="this.select()">
     <div class="spacer" style="height:10px"></div>
     <div class="stack">
@@ -1250,6 +1294,12 @@ document.addEventListener("click", async (e) => {
         if (!confirm("Fylde kurven igen? Varerne fra appen erstattes, så intet kommer med to gange.")) return;
         return await order(true);
       case "fav": return await toggleFavourite(Number(el.dataset.day));
+      case "np-days": {
+        const b = $("#np-days");
+        b.textContent = Math.min(14, Math.max(1, Number(b.textContent) + Number(el.dataset.d)));
+        return;
+      }
+      case "hide-share": localStorage.setItem("madplan.hideShare", "1"); return render();
       case "tick": return el.classList.toggle("done");
       case "cook":
         $("#sheet-body").classList.toggle("cooking");
@@ -1263,7 +1313,7 @@ document.addEventListener("click", async (e) => {
       case "chip-del": p[el.dataset.key].splice(Number(el.dataset.i), 1); saveProfile(); return renderSettings();
       case "step": {
         const r = p.rules, k = el.dataset.key;
-        r[k] = Math.min(7, Math.max(0, r[k] + Number(el.dataset.d)));
+        r[k] = Math.min(k === "plan_days" ? 14 : 7, Math.max(k === "plan_days" ? 1 : 0, (r[k] ?? 7) + Number(el.dataset.d)));
         saveSoon();
         return renderSettings();
       }

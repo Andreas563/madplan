@@ -17,6 +17,7 @@ The rules, in order:
 
 from __future__ import annotations
 
+import math
 import random
 import re
 import uuid
@@ -26,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from .gluten import GlutenStatus, classify
 from .kostraad import KostraadReport, check_week
+from .leftovers import Stock
 from .offers import OfferProduct, offers_for, price_per_unit
 from .profile import Profile
 from .recipes import DINNERS, MADPAKKER, Ingredient, Recipe
@@ -53,6 +55,12 @@ class PlannedDinner(BaseModel):
     cook_portions: float = Field(description="Portioner der laves, inkl. rester til madpakker.")
     offers: list[OfferHit] = Field(default_factory=list)
     reason: str | None = None
+    uses_leftovers: list[str] = Field(
+        default_factory=list, description="Ingredienser der bruger rester fra en tidligere dag."
+    )
+    freeze: list[str] = Field(
+        default_factory=list, description="Fryses ved levering og tøs op dagen før (holdbarhed)."
+    )
 
 
 class PlannedMadpakke(BaseModel):
@@ -75,6 +83,10 @@ class WeekPlan(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     offers_only: bool
     offers_checked: int = 0
+    days: int = 7
+    leftovers: list[str] = Field(
+        default_factory=list, description="Det der ca. er til overs efter perioden."
+    )
 
 
 def next_monday(today: date | None = None) -> date:
@@ -139,11 +151,11 @@ def _pinned_by_wishes(wishes: list[str], recipes: list[Recipe]) -> dict[int, Rec
     return pinned
 
 
-def _slots(fish: int, veg: int) -> list[str]:
-    """Spread fish and vegetarian days over the week: e.g. veg Mon/Thu, fish Tue/Fri."""
-    slots = ["fri"] * 7
-    for k in range(min(fish, 7)):
-        slots[(1 + round(k * 7 / max(fish, 1))) % 7] = "fisk"
+def _slots(fish: int, veg: int, days: int = 7) -> list[str]:
+    """Spread fish and vegetarian days over the period: e.g. veg Mon/Thu, fish Tue/Fri."""
+    slots = ["fri"] * days
+    for k in range(min(fish, days)):
+        slots[(1 + round(k * days / max(fish, 1))) % days] = "fisk"
     free = [n for n, s in enumerate(slots) if s == "fri"]
     for k in range(min(veg, len(free))):
         slots[free[round(k * len(free) / max(veg, 1)) % len(free)]] = "vegetar"
@@ -161,10 +173,16 @@ def make_plan(
     offer_errors: list[str] | None = None,
     keep: dict[int, str] | None = None,
     avoid: list[str] | None = None,
+    days: int | None = None,
 ) -> WeekPlan:
     """``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
     if nothing else fits (e.g. the dishes of the plan they did not like)."""
     rules = profile.rules
+    days = max(1, min(14, days or rules.plan_days))
+    per_week = days / 7  # the kostråd targets are per week
+    fish_n = round(rules.fish_dinners * per_week)
+    veg_n = round(rules.vegetarian_dinners * per_week)
+    max_red = math.ceil(rules.max_red_meat_dinners * per_week)
     start = week_start or next_monday()
     rng = random.Random(seed)
     offers = offers or []
@@ -183,6 +201,13 @@ def make_plan(
         warnings.append("Tilbud kunne ikke hentes, så retterne er valgt uden tilbud.")
 
     likes = [w.lower() for w in profile.likes]
+    portions = profile.portions(start)
+    stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry})
+    current_day = [0]
+
+    def scale(r: Recipe) -> float:
+        return portions / r.servings
+
     avoided = set(avoid or [])
 
     def score(r: Recipe) -> float:
@@ -192,18 +217,26 @@ def make_plan(
         s += 2 * len(hits[r.id]) + (4 if r.id in on_offer else 0)
         s += 1 if any(i.group == "fuldkorn" for i in r.ingredients) else 0  # kostråd
         s -= 8 if r.id in avoided else 0
+        s += stock.score(r, current_day[0], scale(r))  # use what is left, fresh food first
         return s
 
+    def weekday(day: int) -> int:
+        return (start + timedelta(days=day)).weekday()
+
     def allowed_time(r: Recipe, day: int) -> bool:
-        limit = rules.weekend_max_cook_minutes if day >= 5 else rules.max_cook_minutes
+        limit = rules.weekend_max_cook_minutes if weekday(day) >= 5 else rules.max_cook_minutes
         return limit is None or r.minutes <= limit
 
-    slots = _slots(rules.fish_dinners, rules.vegetarian_dinners)
-    pinned = _pinned_by_wishes(profile.wishes, pool)
+    slots = _slots(fish_n, veg_n, days)
+    pinned = {
+        next(d for d in range(days) if weekday(d) == wd): r
+        for wd, r in _pinned_by_wishes(profile.wishes, pool).items()
+        if any(weekday(d) == wd for d in range(days))
+    }
     kept: set[int] = set()
     by_id = {r.id: r for r in pool}
     for day, rid in (keep or {}).items():
-        if 0 <= day < 7 and rid in by_id:
+        if 0 <= day < days and rid in by_id:
             pinned = {d: r for d, r in pinned.items() if r.id != rid}
             pinned[day] = by_id[rid]
             kept.add(day)
@@ -212,8 +245,12 @@ def make_plan(
     red_meat = sum(1 for r in chosen.values() if r.protein == "rødt kød")
     free_picks = 0
 
-    for day in range(7):
+    reused: dict[int, list[str]] = {}
+    to_freeze: dict[int, list[str]] = {}
+    for day in range(days):
+        current_day[0] = day
         if day in chosen:
+            reused[day], to_freeze[day] = stock.take(chosen[day], day, scale(chosen[day]))
             continue
         slot = slots[day]
         prev = chosen.get(day - 1)
@@ -228,7 +265,7 @@ def make_plan(
                 return False
             if slot == "vegetar" and not r.vegetarian:
                 return False
-            if slot == "fri" and r.protein == "rødt kød" and red_meat >= rules.max_red_meat_dinners:
+            if slot == "fri" and r.protein == "rødt kød" and red_meat >= max_red:
                 return False
             if strict and prev is not None and prev.protein == r.protein:
                 return False
@@ -246,16 +283,16 @@ def make_plan(
             options = [r for r in pool if r.id not in used] or pool
             pick = max(options, key=score)
         chosen[day] = pick
+        reused[day], to_freeze[day] = stock.take(pick, day, scale(pick))
         used.add(pick.id)
         red_meat += pick.protein == "rødt kød"
 
     if use_offers and free_picks:
         warnings.append(
-            f"Kun {7 - free_picks} retter passede til ugens tilbud. "
+            f"Kun {days - free_picks} retter passede til ugens tilbud. "
             f"{free_picks} er valgt uden tilbud."
         )
 
-    portions = profile.portions(start)
     # Madpakker
     mp_members = [m.name for m in profile.madpakke_members()]
     if madpakke and not mp_members:
@@ -263,32 +300,34 @@ def make_plan(
     if madpakke is False:
         mp_members = []
     madpakker: list[PlannedMadpakke] = []
-    extra_portions = {d: 0.0 for d in range(7)}
+    extra_portions = {d: 0.0 for d in range(days)}
     mp_library = [r for r in MADPAKKER if is_gluten_free(r) and not _disliked(r, dislikes)]
     mp_recipes: list[Recipe] = []
     if mp_members:
         rotation = list(mp_library)
         rng.shuffle(rotation)
-        for day in range(5):  # Monday to Friday
+        for day in range(days):
+            if weekday(day) >= 5:
+                continue  # madpakker on weekdays only
             the_date = start + timedelta(days=day)
             evening_before = chosen.get(day - 1) if day > 0 else None
             if rules.leftovers_for_madpakke and evening_before and evening_before.leftovers_ok:
                 extra_portions[day - 1] += len(mp_members)
                 madpakker.append(PlannedMadpakke(
-                    date=the_date, weekday=WEEKDAYS[day], members=mp_members,
+                    date=the_date, weekday=WEEKDAYS[weekday(day)], members=mp_members,
                     leftovers_from=evening_before.id, name=f"Rester: {evening_before.name}",
                 ))  # fmt: skip
                 mp_recipes.append(evening_before)
             elif rotation:
                 r = rotation[day % len(rotation)]
                 madpakker.append(PlannedMadpakke(
-                    date=the_date, weekday=WEEKDAYS[day], members=mp_members, recipe_id=r.id,
+                    date=the_date, weekday=WEEKDAYS[weekday(day)], members=mp_members, recipe_id=r.id,
                     name=r.name,
                 ))  # fmt: skip
                 mp_recipes.append(r)
 
     dinners = []
-    for day in range(7):
+    for day in range(days):
         r = chosen[day]
         reason = None
         if day in kept:
@@ -298,13 +337,14 @@ def make_plan(
         elif r.id in on_offer:
             reason = "Hovedingrediensen er på tilbud."
         dinners.append(PlannedDinner(
-            date=start + timedelta(days=day), weekday=WEEKDAYS[day], recipe_id=r.id, name=r.name,
+            date=start + timedelta(days=day), weekday=WEEKDAYS[weekday(day)], recipe_id=r.id,
+            name=r.name,
             minutes=r.minutes, protein=r.protein, portions=round(portions, 2),
             cook_portions=round(portions + extra_portions[day], 2), offers=hits[r.id],
-            reason=reason,
+            reason=reason, uses_leftovers=reused.get(day, []), freeze=to_freeze.get(day, []),
         ))  # fmt: skip
 
-    report = check_week([chosen[d] for d in range(7)], mp_recipes, rules.fish_dinners)
+    report = check_week([chosen[d] for d in range(days)], mp_recipes, fish_n, days=days)
     return WeekPlan(
         id=uuid.uuid4().hex[:12],
         created=datetime.now().replace(microsecond=0),
@@ -316,6 +356,8 @@ def make_plan(
         warnings=warnings,
         offers_only=rules.offers_only,
         offers_checked=len(offers),
+        days=days,
+        leftovers=stock.remaining(days),
     )
 
 
@@ -350,7 +392,10 @@ def swap_dinner(
         options = same_kind or options
         if not options:
             raise ValueError("Der er ikke flere retter at bytte til.")
-        new = rng.choice(options)
+        # Prefer a dish that uses what the other days leave over.
+        stock = _replay(plan, profile, extra_recipes, offers, until=day)
+        portions = plan.portions or 1
+        new = max(options, key=lambda r: stock.score(r, day, portions / r.servings) + rng.random())
     hits = _offer_hits(new, offers or [])
     dinners = list(plan.dinners)
     dinners[day] = old.model_copy(update={
@@ -367,5 +412,34 @@ def swap_dinner(
 
     recipes = [_find(d.recipe_id, extra_recipes) for d in dinners]
     mp = [_find(m.leftovers_from or m.recipe_id or "", extra_recipes) for m in madpakker]
-    report = check_week([r for r in recipes if r], [r for r in mp if r], profile.rules.fish_dinners)
-    return plan.model_copy(update={"dinners": dinners, "madpakker": madpakker, "kostraad": report})
+    days = len(dinners)
+    fish_n = round(profile.rules.fish_dinners * days / 7)
+    report = check_week([r for r in recipes if r], [r for r in mp if r], fish_n, days=days)
+    new_plan = plan.model_copy(
+        update={"dinners": dinners, "madpakker": madpakker, "kostraad": report}
+    )
+    stock = _replay(new_plan, profile, extra_recipes, offers)  # leftovers change with the dish
+    return new_plan.model_copy(update={"leftovers": stock.remaining(days)})
+
+
+def _replay(
+    plan: WeekPlan,
+    profile: Profile,
+    extra_recipes: list[Recipe] | None,
+    offers: list[OfferProduct] | None,
+    until: int | None = None,
+) -> Stock:
+    """Cook the plan's dinners in order (up to ``until``) and note leftovers on each day."""
+    from .recipes import find as _find
+
+    stock = Stock(offers=offers or [], pantry={p.lower() for p in profile.pantry})
+    for n, d in enumerate(plan.dinners):
+        if until is not None and n >= until:
+            break
+        recipe = _find(d.recipe_id, extra_recipes)
+        if recipe is None:
+            continue
+        reused, freeze = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
+        if until is None:
+            d.uses_leftovers, d.freeze = reused, freeze
+    return stock
