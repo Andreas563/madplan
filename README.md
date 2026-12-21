@@ -86,13 +86,18 @@ det på samme server som vores API (fx jeres Contabo-server). Se [docs/HOSTING.m
 
 ## Butikslogin og andre familier
 
-- Kun den første husstand (jer) kan logge ind på butikker. Kodeordet bruges til det ene login og bliver
-  ikke gemt. Butikkens session ligger på serveren, og **Os → Butikker → Log ud** sletter den.
-- Andre familier har intet butikslogin i appen. De får madplan, tilbud og en indkøbsliste og fylder selv
-  kurven hos butikken. Derfor er der intet login, som serverens ejer eller en indtrænger kan misbruge.
-- Deres kald til butikkerne går gennem en særskilt handle-mcp uden login, på sit eget netværk.
-- Den, der har root på serveren, kan altid læse det, der ligger der: jeres egen butikssession og alle
-  husstandes madplaner.
+- **Jeres login** (den første husstand): kodeordet bruges til det ene login og bliver ikke gemt.
+  Butikkens session ligger på serveren, og **Os → Butikker → Log ud** sletter den. Ingen anden husstand
+  kan nå den: deres kald går gennem en særskilt handle-mcp på sit eget netværk.
+- **Andre familiers login** til nemlig.com og BilkaToGo gemmes krypteret (AES-256-GCM). Nøglen kan kun
+  åbnes med en passkey på deres egne telefoner, og serveren gemmer den ikke. Telefonen sender den med,
+  når der skal findes priser eller fyldes kurv, og loginet ligger kun i hukommelsen imens. Uden login får
+  de en indkøbsliste og fylder selv kurven.
+- **Grænsen**: serverens filer og backups kan ikke åbne deres login. Men den, der har root, kan ændre
+  programmet og i princippet fange nøglen eller kodeordet, mens det bruges. De skal altså stole på den,
+  der driver serveren. Madplaner og jeres egen butikssession er ikke krypteret for root.
+- Mister en familie alle telefoner, kan deres butikslogin ikke genskabes. Så logger de ind på butikken igen.
+- Telefonen skal kunne låse med passkey (WebAuthn PRF). Ellers bruger familien indkøbslisten.
 
 ## Prøv det uden butikker (demo)
 

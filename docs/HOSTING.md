@@ -122,8 +122,8 @@ Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes n
   version (`@latest`) ved hver genstart, så butiks-rettelser kommer af sig selv. Den skal dog have været
   ude i 3 dage (`UV_EXCLUDE_NEWER` i `deploy/handle-mcp.Dockerfile`), så en hacket udgave når at blive
   opdaget, før den ser jeres login.
-- **Andre familier** bruger containeren `handle-mcp-guest`, som ikke har noget butikslogin. Deres data
-  ligger i `households/` i volumen `madplan-data`.
+- **Andre familier** bruger containeren `handle-mcp-guest`, som ikke kan nå jeres butikslogin. Deres data
+  ligger i `households/` i volumen `madplan-data`, og deres egne butikslogin (`vault.json`) er krypteret.
 - **Logs**: `docker compose logs -f madplan handle-mcp`.
 - **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
   hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`

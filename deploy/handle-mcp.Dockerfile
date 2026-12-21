@@ -9,7 +9,7 @@ RUN uv pip install --system --no-cache mcp-proxy
 VOLUME ["/root/.config/handle-mcp"]
 ENV HANDLE_TELEMETRY=0
 # Store logins from the app, on port 8091 (internal network only).
-COPY deploy/store_login.py /opt/store_login.py
+COPY deploy/store_login.py deploy/guest_stores.py /opt/
 EXPOSE 8090 8091
 # The first start downloads handle-mcp, so "healthy" means the proxy really answers (any HTTP code).
 HEALTHCHECK --interval=5s --timeout=4s --start-period=90s --retries=6 CMD ["python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8090, timeout=3); c.request('GET', '/status'); c.getresponse()"]
