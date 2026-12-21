@@ -13,7 +13,7 @@ def make(tmp_path, **kw):
 
 def test_status_is_public(tmp_path):
     with make(tmp_path) as c:
-        assert c.get("/auth/status").json() == {"token_required": True, "passkeys": False}
+        assert c.get("/auth/status").json() == {"passkeys": False, "setup": True}
 
 
 def test_register_needs_login_or_invite(tmp_path):
@@ -83,3 +83,79 @@ def test_logout_ends_session(tmp_path):
 
 def test_relying_party():
     assert relying_party("https://a.dk:8443/x") == ("a.dk", "https://a.dk:8443")
+
+
+class FakeVerified:
+    def __init__(self, n):
+        self.credential_id = bytes([n]) * 16
+        self.credential_public_key = b"pk"
+        self.sign_count = 0
+
+
+def fake_register(monkeypatch):
+    counter = iter(range(1, 100))
+    monkeypatch.setattr(
+        "madplan.auth.webauthn.verify_registration_response",
+        lambda **kw: FakeVerified(next(counter)),
+    )
+
+
+def register(c, **body):
+    opts = c.post("/auth/register/options", json={"name": "Telefon", **body})
+    if opts.status_code != 200:
+        return opts
+    cid = opts.json()["challenge_id"]
+    return c.post(
+        "/auth/register",
+        json={"challenge_id": cid, "credential": {}, "name": "Telefon", **body},
+    )
+
+
+def test_first_visitor_sets_up_then_setup_closes(tmp_path, monkeypatch):
+    fake_register(monkeypatch)
+    with make(tmp_path) as c:
+        first = register(c, setup=True)
+        assert first.status_code == 200
+        answer = first.json()
+        assert answer["session"].startswith("s_")
+        assert len(answer["recovery_code"]) == 29  # 5 groups of 5 with dashes
+        assert c.get("/auth/status").json() == {"passkeys": True, "setup": False}
+        # Nobody else can set up now.
+        assert register(c, setup=True).status_code == 409
+        # The data needs a login now.
+        assert c.get("/profile").status_code == 401
+        h = {"Authorization": f"Bearer {answer['session']}"}
+        assert c.get("/profile", headers=h).status_code == 200
+
+
+def test_recovery_code_works_once_and_is_replaced(tmp_path, monkeypatch):
+    fake_register(monkeypatch)
+    with make(tmp_path) as c:
+        code = register(c, setup=True).json()["recovery_code"]
+        assert register(c, recovery="FORKERT-KODE").status_code == 400
+        again = register(c, recovery=code.lower().replace("-", " "))  # forgiving typing
+        assert again.status_code == 200
+        new_code = again.json()["recovery_code"]
+        assert new_code and new_code != code
+        assert register(c, recovery=code).status_code == 400  # used up
+        # The server token also works as a recovery code.
+        assert register(c, recovery="hemmelig").status_code == 200
+
+
+def test_too_many_wrong_recovery_codes(tmp_path, monkeypatch):
+    fake_register(monkeypatch)
+    with make(tmp_path) as c:
+        register(c, setup=True)
+        for _ in range(10):
+            assert register(c, recovery="nej").status_code == 400
+        assert register(c, recovery="nej").status_code == 429
+
+
+def test_new_recovery_code_needs_login(tmp_path, monkeypatch):
+    fake_register(monkeypatch)
+    with make(tmp_path) as c:
+        session = register(c, setup=True).json()["session"]
+        assert c.post("/auth/recovery-code").status_code == 401
+        h = {"Authorization": f"Bearer {session}"}
+        code = c.post("/auth/recovery-code", headers=h).json()["recovery_code"]
+        assert register(c, recovery=code).status_code == 200
