@@ -18,6 +18,7 @@ const state = {
   tab: "uge",
   profile: null,
   plan: null,
+  periods: [], // the newest plan for each period, oldest first
   comparison: null,
   comparisonLoaded: false,
   offers: null,
@@ -363,9 +364,10 @@ async function start() {
   }
   try {
     state.profile = await api("/profile");
-    const plans = await api("/plans");
-    state.plan = plans[0] || null;
+    setPlans(await api("/plans"));
+    state.plan = defaultPlan();
     await loadOrder();
+    checkBought();
     try { state.passkeyCount = (await api("/auth/passkeys")).length; } catch { state.passkeyCount = null; }
     state.offline = false;
     if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
@@ -375,6 +377,7 @@ async function start() {
     if (err.status === 0 && cached) {
       state.offline = true;
       state.plan = JSON.parse(cached);
+      state.periods = [state.plan];
     } else {
       $("#main").innerHTML = `<div class="center"><p>${esc(err.message)}</p>
         <button class="btn primary" data-action="retry">Prøv igen</button></div>`;
@@ -405,8 +408,8 @@ function render() {
   const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, os: renderSettings };
   const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", os: "Os" };
   $("#title").textContent = titles[state.tab];
-  $("#top-action").innerHTML = state.tab === "uge" && state.plan && !state.offline
-    ? `<button class="icon-btn" data-action="new-plan">↻ Ny plan</button>` : "";
+  $("#top-action").innerHTML = state.tab === "uge" && state.plan
+    ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
   renderCta();
   views[state.tab]();
 }
@@ -465,10 +468,15 @@ function renderWeek() {
   });
 
   $("#main").innerHTML = `
-    <div class="week-head"><div><h2>${isoWeek(plan.week_start) === isoWeek(lastDay(plan)) ? `Uge ${isoWeek(plan.week_start)}` : `Uge ${isoWeek(plan.week_start)}–${isoWeek(lastDay(plan))}`}</h2>
-      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · glutenfrit</p></div></div>
+    <div class="week-head">
+      <button class="icon-btn nav" data-action="week-step" data-d="-1" aria-label="Ugen før" ${periodIndex(plan) > 0 ? "" : "disabled"}>‹</button>
+      <div><h2>${weekTitle(plan)} ${periodChip(plan)}</h2>
+      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · glutenfrit</p></div>
+      <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter" ${periodIndex(plan) < state.periods.length - 1 ? "" : "disabled"}>›</button></div>
+    ${purchaseNote(plan)}
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
-    ${weekOver(plan) ? `<div class="note green">Perioden er slut. <a href="#" data-action="new-plan"><b>Lav en ny madplan</b></a></div>` : ""}
+    ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
+      ${currentPeriod() && currentPeriod() !== plan ? `<a href="#" data-action="week-go" data-id="${esc(currentPeriod().id)}"><b>Gå til denne uge</b></a>` : ""}</div>` : ""}
     ${shareHint()}
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
@@ -481,15 +489,142 @@ function renderWeek() {
     <div class="card days" style="padding:0">${rows.join("")}</div>
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${leftoverCard(plan)}
-    <button class="btn ghost" data-action="new-plan">Ikke tilfreds? Lav en ny madplan</button>`;
+    ${nextWeekCard(plan)}
+    ${weekOver(plan) || state.offline ? "" : `<button class="btn ghost" data-action="new-plan">↻ Ikke tilfreds? Lav planen om</button>`}`;
 }
+
+// Weeks -------------------------------------------------------------------------------------
+
+// Every plan is kept. For one period (same first day) the newest plan counts.
+function setPlans(plans) {
+  const byStart = new Map();
+  for (const p of plans) {
+    const have = byStart.get(p.week_start);
+    if (!have || p.created > have.created) byStart.set(p.week_start, p);
+  }
+  state.periods = [...byStart.values()].sort((a, b) => a.week_start.localeCompare(b.week_start));
+}
+
+function replacePlan(plan) {
+  state.periods = (state.periods || []).map((p) => (p.week_start === plan.week_start ? plan : p));
+  localStorage.setItem("madplan.plan", JSON.stringify(plan));
+}
+
+const periodIndex = (plan) => (state.periods || []).findIndex((p) => p.id === plan?.id);
+const currentPeriod = () => (state.periods || []).find((p) => p.week_start <= todayIso() && lastDay(p) >= todayIso()) || null;
+
+// This week's plan; before it exists the next one; else the newest. So on Monday it moves on by itself.
+function defaultPlan() {
+  const today = todayIso();
+  const ps = state.periods || [];
+  return currentPeriod() || ps.find((p) => p.week_start > today) || ps.at(-1) || null;
+}
+
+function weekTitle(plan) {
+  const a = isoWeek(plan.week_start), b = isoWeek(lastDay(plan));
+  return a === b ? `Uge ${a}` : `Uge ${a}–${b}`;
+}
+
+function periodChip(plan) {
+  const today = todayIso();
+  if (plan.week_start <= today && lastDay(plan) >= today) return `<span class="chip green">Nu</span>`;
+  if (plan.week_start > today) return `<span class="chip">Kommende</span>`;
+  return "";
+}
+
+function goToPlan(id) {
+  const plan = state.periods.find((p) => p.id === id);
+  if (!plan) return;
+  state.plan = plan;
+  state.order = null;
+  resetShop();
+  localStorage.setItem("madplan.plan", JSON.stringify(plan));
+  loadOrder().then(() => { renderCta(); checkBought(); }).catch(() => {});
+  render();
+  window.scrollTo(0, 0);
+}
+
+const nextStart = (plan) => addDays(lastDay(plan), 1);
+
+function weeksSheet() {
+  const today = todayIso();
+  const last = state.periods.at(-1);
+  const rows = [...state.periods].reverse().map((p) => `
+    <div class="line tap week-line ${p.id === state.plan?.id ? "sel" : ""}" data-action="week-go" data-id="${esc(p.id)}">
+      <div><b>${weekTitle(p)}</b> ${periodChip(p)}
+        <div class="p">${esc(fmtDate(p.week_start))} til ${esc(fmtDate(lastDay(p)))} · ${p.dinners.length} dage</div></div>
+      <div>${p.purchase ? `<span class="chip green">✓ Købt</span>` : p.week_start > today ? "" : lastDay(p) < today ? `<span class="chip">Ikke købt</span>` : ""}</div>
+    </div>`).join("");
+  openSheet(`
+    <h2>Uger</h2>
+    <p class="muted" style="margin-top:0">Alle jeres madplaner. Appen viser selv denne uge, og skifter om mandagen.</p>
+    ${last && last.week_start <= today && !state.offline ? `<button class="btn primary" data-action="new-plan" data-start="${esc(nextStart(last))}">＋ Lav madplan for næste uge</button><div class="spacer"></div>` : ""}
+    <div class="card" style="padding:0 16px">${rows}</div>`);
+}
+
+function nextWeekCard(plan) {
+  if (state.offline || plan !== state.periods.at(-1) || weekOver(plan)) return "";
+  return `<div class="card tap next-week" data-action="new-plan" data-start="${esc(nextStart(plan))}">
+    <div><b>📅 Næste uge</b><div class="muted small">Lav madplanen på forhånd. Den bruger det, der er til overs fra denne uge.</div></div>
+    <span class="chev">›</span></div>`;
+}
+
+function purchaseNote(plan) {
+  if (plan.purchase) {
+    return `<div class="note green">✓ Købt hos ${esc(storeName(plan.purchase.store))}${plan.purchase.auto ? " (fundet i jeres ordrer)" : ""}.
+      ${weekOver(plan) ? "" : `<a href="#" data-action="not-bought" class="muted small">Fortryd</a>`}</div>`;
+  }
+  const done = savedCheckout();
+  if (!done || weekOver(plan)) return "";
+  return `<div class="note">Kurven er fyldt hos ${esc(storeName(done.store))}. Når I har betalt, ser appen det selv${["nemlig", "bilkatogo"].includes(done.store) ? "" : " ikke"} i jeres ordrer.
+    <a href="#" data-action="bought"><b>✓ Jeg har købt</b></a></div>`;
+}
+
+let checkingBought = false;
+async function checkBought() {
+  const plan = state.plan;
+  const done = savedCheckout();
+  if (!plan || plan.purchase || !done || state.offline || checkingBought) return;
+  if (!["nemlig", "bilkatogo"].includes(done.store)) return;
+  checkingBought = true;
+  try {
+    const fresh = await api(`/plans/${plan.id}/purchase/check`, { method: "POST" });
+    if (fresh.purchase) {
+      replacePlan(fresh);
+      if (state.plan?.id === fresh.id) state.plan = fresh;
+      toast("✓ Købet er fundet i jeres ordrer");
+      if (state.tab === "uge") renderWeek();
+    }
+  } catch { /* no login or store down: the button still works */ }
+  checkingBought = false;
+}
+
+async function markBought(id, on) {
+  const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: {} } : { method: "DELETE" });
+  replacePlan(fresh);
+  if (state.plan?.id === id) state.plan = fresh;
+  closeSheet();
+  toast(on ? "✓ Markeret som købt" : "Ikke længere markeret som købt");
+  render();
+}
+
+// When the app stays open over midnight into Monday, move on to the new week.
+let shownDay = todayIso();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || todayIso() === shownDay) return;
+  shownDay = todayIso();
+  const plan = defaultPlan();
+  if (plan && plan !== state.plan) goToPlan(plan.id);
+});
 
 function leftoverCard(plan) {
   const reused = plan.dinners.reduce((n, d) => n + (d.uses_leftovers?.length || 0), 0);
   const freeze = plan.dinners.filter((d) => d.freeze?.length);
-  if (!reused && !freeze.length && !(plan.leftovers || []).length) return "";
+  const carried = (plan.carried || []).map((c) => c.name);
+  if (!reused && !freeze.length && !(plan.leftovers || []).length && !carried.length) return "";
   return `<details class="card"><summary><span>♻️ Rester og holdbarhed<br><span class="muted small" style="font-weight:400">
       ${reused} ingredienser genbruges fra tidligere dage</span></span></summary>
+    ${carried.length ? `<p><b>Fra sidste uge</b>: ${esc(carried.join(", "))}. Det købes ikke igen.</p>` : ""}
     <p class="muted small" style="margin-top:0">Alt kommer i én levering. Planen bruger resten af en pakke i en senere ret,
       og retter med frisk grønt kommer først i perioden.</p>
     ${freeze.length ? `<p><b>❄️ Frys ved levering</b>, og tø op i køleskabet dagen før. Skal en pakke bruges til flere retter, så del den, før du fryser:</p>
@@ -515,12 +650,17 @@ function portionsText(p) {
   return `${n.toLocaleString("da-DK")} ${n === 1 ? "portion" : "portioner"}`;
 }
 
-function newPlanSheet() {
+function newPlanSheet(start = null) {
+  state.npStart = start;
   const anyMadpakke = (state.profile?.members || []).some((m) => m.madpakke) || (state.plan?.madpakker || []).length > 0;
   const r = state.profile?.rules || {};
-  const plan = state.plan && !weekOver(state.plan) ? state.plan : null;
+  const plan = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
+  const prev = start ? state.periods.filter((p) => p.week_start < start).at(-1) : null;
   openSheet(`
-    <h2>Ny madplan</h2>
+    <h2>${start ? `Madplan fra ${esc(fmtDate(start, { weekday: "long", day: "numeric", month: "short" }))}` : plan ? "Lav planen om" : "Ny madplan"}</h2>
+    ${prev && !prev.purchase && (prev.left_after || []).length ? `<div class="note">Ugen før er ikke markeret som købt, så det, der er til overs derfra, bliver ikke regnet med.
+      <a href="#" data-action="bought" data-id="${esc(prev.id)}" data-reopen="1"><b>✓ Den er købt</b></a></div>` : ""}
+    ${prev?.purchase && (prev.left_after || []).length ? `<div class="note green">♻️ Planen bruger det, der er til overs fra ugen før.</div>` : ""}
     ${plan ? `<p class="muted" style="margin-top:0">Sæt flueben ved de retter, I vil beholde. Resten bliver nye retter.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${plan.dinners.map((d, i) => `
         <label class="keep-row"><span><b style="text-transform:capitalize">${esc(d.weekday)}</b> <small>${esc(d.name)}</small></span>
@@ -547,7 +687,8 @@ async function makePlan() {
   const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
   const keep = {};
   document.querySelectorAll("[data-keep]:checked").forEach((el) => (keep[el.dataset.keep] = el.value));
-  const old = state.plan && !weekOver(state.plan) ? state.plan : null;
+  const start = state.npStart;
+  const old = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id).filter((id) => !Object.values(keep).includes(id)) : [];
   closeSheet();
   await busy("Finder ugens tilbud og laver planen. Det kan tage et halvt minut…", async () => {
@@ -560,7 +701,9 @@ async function makePlan() {
     }
     const body = { madpakke, keep, avoid, days, leftover_dinners: leftoverDinners };
     if (old) body.week_start = old.week_start;
+    if (start) body.week_start = start;
     state.plan = await api("/plans", { method: "POST", body });
+    setPlans(await api("/plans"));
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
     resetShop();
   });
@@ -615,7 +758,7 @@ async function openDinner(day) {
   openSheet(`
     <h2>${esc(d.name)}</h2>
     <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · ${d.minutes} min · ${PROTEIN_EMOJI[d.protein] || ""} ${esc(d.protein)}</p>
-    ${state.offline ? "" : `<div class="sheet-actions">
+    ${state.offline || weekOver(state.plan) ? "" : `<div class="sheet-actions">
       <button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>
       <button class="btn" data-action="swap" data-day="${day}">🔀 Byt</button>
       <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
@@ -657,6 +800,7 @@ async function setLeftovers(day, on) {
   closeSheet();
   await busy(on ? "Laver dobbelt, så der er rester i morgen…" : "Finder en ny ret til dagen efter…", async () => {
     state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/leftovers`, { method: "PUT", body: { on } });
+    replacePlan(state.plan);
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
     resetShop();
   });
@@ -682,7 +826,7 @@ async function swapDinner(day, recipeId) {
     state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/swap`, {
       method: "POST", body: recipeId ? { recipe_id: recipeId } : {},
     });
-    localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
+    replacePlan(state.plan);
     resetShop();
   });
   toast(`${state.plan.dinners[day].weekday}: ${state.plan.dinners[day].name}`);
@@ -1428,7 +1572,18 @@ document.addEventListener("click", async (e) => {
     switch (a) {
       case "close-sheet": return closeSheet();
       case "retry": return start();
-      case "new-plan": e.preventDefault(); return newPlanSheet();
+      case "new-plan": e.preventDefault(); return newPlanSheet(el.dataset.start || null);
+      case "weeks": return weeksSheet();
+      case "week-go": e.preventDefault(); closeSheet(); return goToPlan(el.dataset.id);
+      case "week-step": {
+        const next = state.periods[periodIndex(state.plan) + Number(el.dataset.d)];
+        return next && goToPlan(next.id);
+      }
+      case "bought":
+        e.preventDefault();
+        await markBought(el.dataset.id || state.plan.id, true);
+        return el.dataset.reopen ? newPlanSheet(state.npStart) : undefined;
+      case "not-bought": e.preventDefault(); return await markBought(el.dataset.id || state.plan.id, false);
       case "make-plan": return await makePlan();
       case "open-dinner": return await openDinner(Number(el.dataset.day));
       case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe);

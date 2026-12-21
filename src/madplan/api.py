@@ -19,7 +19,7 @@ import asyncio
 import secrets
 import time
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -86,6 +86,10 @@ class PlanRequest(BaseModel):
     )  # fmt: skip
 
 
+class PurchaseRequest(BaseModel):
+    store: str | None = Field(None, description="Butikken. Standard: den kurven blev fyldt i.")
+
+
 class LeftoversRequest(BaseModel):
     on: bool = Field(description="true: lav dobbelt, så næste dag er rester. false: ny ret.")
 
@@ -146,6 +150,15 @@ class GlutenCheckRequest(BaseModel):
 class GlutenCheckAnswer(BaseModel):
     name: str
     verdict: GlutenVerdict
+
+
+def _when(text: object) -> datetime | None:
+    """An ISO time as local time without a zone, like ``datetime.now()``."""
+    try:
+        when = datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+    return when.astimezone().replace(tzinfo=None) if when.tzinfo else when
 
 
 def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None = None) -> FastAPI:
@@ -448,9 +461,20 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         errors: list[str] = []
         if profile.rules.offers_only:
             products, errors = await offers_mod.fetch_plan_offers(gw, profile)
+        start = req.week_start or planner.next_monday()
+        previous = latest_before(start)
+        carried = planner.carry_over(previous, start)
+        if previous and previous.purchase is None and previous.left_after:
+            errors = [
+                *errors,
+                (
+                    "Indkøbet til perioden før er ikke markeret som købt, så rester derfra er ikke "
+                    "regnet med."
+                ),
+            ]
         try:
             plan = planner.make_plan(
-                profile, products, week_start=req.week_start, madpakke=req.madpakke,
+                profile, products, week_start=start, madpakke=req.madpakke, carried=carried,
                 extra_recipes=storage.load_recipes(), seed=req.seed, offer_errors=errors,
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
@@ -460,9 +484,71 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         storage.save_plan(plan)
         return plan
 
+    def latest_before(start: date) -> planner.WeekPlan | None:
+        """The newest plan for the period that starts last before ``start``."""
+        earlier = [p for p in storage.list_plans() if p.week_start < start]  # newest first
+        if not earlier:
+            return None
+        last_start = max(p.week_start for p in earlier)
+        return next(p for p in earlier if p.week_start == last_start)
+
     @app.get("/plans", dependencies=secured)
     async def list_plans() -> list[planner.WeekPlan]:
+        """Every plan, newest first. For one period, the newest plan is the one that counts."""
         return storage.list_plans()
+
+    @app.put("/plans/{plan_id}/purchase", dependencies=secured)
+    async def mark_bought(plan_id: str, req: PurchaseRequest) -> planner.WeekPlan:
+        """We bought it (e.g. paid at nemlig.com). Then the next plan uses what is left."""
+        plan = get_plan(plan_id)
+        orders = storage.load_orders(plan.week_start.isoformat())
+        store = req.store or next(iter(orders), None) or storage.load_profile().home_store
+        plan.purchase = planner.Purchase(
+            store=store or "ukendt", at=datetime.now().replace(microsecond=0)
+        )
+        storage.save_plan(plan)
+        return plan
+
+    @app.delete("/plans/{plan_id}/purchase", dependencies=secured)
+    async def unmark_bought(plan_id: str) -> planner.WeekPlan:
+        plan = get_plan(plan_id)
+        plan.purchase = None
+        storage.save_plan(plan)
+        return plan
+
+    @app.post("/plans/{plan_id}/purchase/check", dependencies=secured)
+    async def check_bought(plan_id: str) -> planner.WeekPlan:
+        """Look in the store's order history (read only) for an order placed after the app filled
+        the cart. Found: the week counts as bought. Never places or changes an order."""
+        plan = get_plan(plan_id)
+        if plan.purchase is not None:
+            return plan
+        for order in storage.load_orders(plan.week_start.isoformat()).values():
+            if order.plan_id != plan.id or order.store not in ("nemlig", "bilkatogo"):
+                continue
+            found = await find_order(order)
+            if found:
+                plan.purchase = found
+                storage.save_plan(plan)
+                break
+        return plan
+
+    async def find_order(order: basket.CartOrder) -> planner.Purchase | None:
+        try:
+            data = await gw.call("get_orders", {"store": order.store, "limit": 5})
+        except st.StoreError:
+            return None
+        filled = _when(order.filled_at)
+        for o in data.get("orders") or []:
+            placed = _when(o.get("placed_at"))
+            if not placed or not filled or "annull" in str(o.get("status", "")).lower():
+                continue
+            if placed >= filled - timedelta(minutes=10):
+                return planner.Purchase(
+                    store=order.store, at=placed, auto=True, order_id=str(o.get("id") or ""),
+                    total=str(o.get("total")) if o.get("total") is not None else None,
+                )  # fmt: skip
+        return None
 
     @app.get("/plans/{plan_id}", dependencies=secured)
     async def read_plan(plan_id: str) -> planner.WeekPlan:

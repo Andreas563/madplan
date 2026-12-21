@@ -257,6 +257,24 @@ class Stock:
                     )  # fmt: skip
         return reused, freeze
 
+    def seed(self, items: list[dict]) -> None:
+        """Start with what is left from the period before (``CarryItem`` as dicts)."""
+        for it in items:
+            if it["amount"] > 0:
+                self.left[(it["name"].lower(), it["unit"])] = Left(
+                    amount=it["amount"], unit=it["unit"], name=it["name"], first_day=-1,
+                    shelf=it["good_until"], freezable=it["freezable"],
+                )  # fmt: skip
+
+    def items(self, days: int) -> list[dict]:
+        """What is left after ``days`` days and still good then, for the next period."""
+        return [
+            {"name": lo.name, "unit": lo.unit, "amount": round(lo.amount, 1),
+             "good_until": lo.shelf, "freezable": lo.freezable}
+            for lo in self.left.values()
+            if lo.amount > (0.5 if lo.unit == "stk" else 20) and (lo.freezable or lo.shelf >= days)
+        ]  # fmt: skip
+
     def remaining(self, days: int) -> list[str]:
         """What is still left after the period, worth mentioning ("ca. 400 g kartofler")."""
         out = []
