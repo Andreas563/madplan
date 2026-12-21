@@ -19,6 +19,7 @@ _IGNORED = {
 # The same food under another name (all stems, see ``_stem``).
 _ALSO = {
     "squash": ("courget",),
+    "laksefilet": ("laksestyk",),
     "klementin": ("clementin",),
     "bladselleri": ("blegselleri",),
     "svinekød": ("grisekød",),
@@ -36,6 +37,7 @@ _SEARCH = {
     "majstortilla": "tacoskaller",
     "brød": "glutenfrit rugbrød",
 }
+_EXTRA = re.compile(r"\s(?:m\.|med\s).*")
 _PREFIX = (
     "frilands", "skrabe", "mørk", "skal", "koldtvands", "koldvands", "split", "grøntsags",
     "hønse", "økse",
@@ -44,7 +46,7 @@ _SUFFIX = ("filet", "ost", "stykker")
 # Another form of the food, or another animal: only fits when the list asks for it.
 _OTHER_FORM = re.compile(
     r"hakke|flåe|sylte|soltørre|kogte|granulat|pulver|stødt|tørre|riste|bagt|grise|svine|okse|"
-    r"kalve|lamme|kylling|juice|nektar|dressing|suppe|snack|nudler|\bsød(?=e?\s)"  # sweet potatoes are not potatoes
+    r"kalve|lamme|kylling|juice|nektar|dressing|suppe|snack|nudler|røget|røgede|\bsød(?=e?\s)"  # sweet potatoes are not potatoes
 )
 _SAME_ANIMAL = {"svine": "grise"}
 
@@ -78,7 +80,8 @@ def _forms(token: str) -> set[str]:
 
 def same_food(wanted: str, product: str) -> bool:
     """Whether ``product`` (a store's name) is the food ``wanted`` (a name on our list)."""
-    words, tokens = _wanted(wanted), _tokens(product)
+    # "Oliventapanade m. feta" is not feta: what comes after "med" is only an extra.
+    words, tokens = _wanted(wanted), _tokens(_EXTRA.sub("", product.lower()))
     if not words:
         return False
     mix = " og " in product.lower() and not re.search(r"skind og ben|- og ", product.lower())

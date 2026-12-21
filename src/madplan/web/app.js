@@ -876,6 +876,7 @@ async function renderShop() {
     return `<div class="card store ${q.store === state.selectedStore ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
       <div class="radio"></div>
       <div><b>${esc(storeName(q.store))}</b> ${q.store === c.recommended ? `<span class="chip green">Anbefalet</span>` : ""}
+        ${q.delivery_mode === "pickup" ? `<span class="chip">Hentes selv${q.pickup_store ? ": " + esc(q.pickup_store) : ""}</span>` : ""}
         <div class="facts"><span>${fees ? "inkl. " + esc(fees) : "ingen gebyrer"}</span>
           ${q.missing.length ? `<span style="color:var(--red)">${q.missing.length} udsolgt</span>` : `<span>alt på lager</span>`}
           ${q.needs_check.length ? `<span style="color:var(--yellow)">${q.needs_check.length} tjek</span>` : ""}

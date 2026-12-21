@@ -169,3 +169,12 @@ async def test_second_search_finds_gluten_free_and_long_lists_are_split():
     lines = basket.analyse(raw, Profile()).stores[0].lines
     assert len(lines) == 60 and calls == ["compare_basket"] * 2 + ["search_products"]
     assert (lines[0].status, lines[0].product.id) == ("ok", "7")
+
+
+def test_home_delivery_is_recommended_before_a_cheaper_pickup():
+    def store(price, mode):
+        q = raw_quote([line("æg 10 stk", cand("a", "Æg 10 stk", price))])["stores"]["nemlig"]
+        return {**q, "delivery_mode": mode}
+
+    raw = {"stores": {"nemlig": store("30.00", "home"), "bilkatogo": store("10.00", "pickup")}}
+    assert basket.analyse(raw, Profile()).recommended == "nemlig"
