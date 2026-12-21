@@ -375,6 +375,9 @@ class CartOrder(BaseModel):
     cart_total: Decimal | None = None
     skipped: list[str] = Field(default_factory=list)
     filled_at: str
+    known_orders: list[str] | None = Field(
+        None, description="Ordrer der allerede fandtes, da kurven blev fyldt. None: ukendt."
+    )
 
 
 async def fill_cart(

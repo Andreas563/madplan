@@ -1,8 +1,18 @@
 """Matching and paging, with names from real nemlig offers (December 2026)."""
 
+import asyncio
+
 from madplan.gluten import classify
 from madplan.matching import same_food
-from madplan.offers import PAGE, fetch_plan_offers, offers_for, parse_offers, price_per_unit
+from madplan.offers import (
+    PAGE,
+    PLAN_CATEGORIES,
+    OfferCache,
+    fetch_plan_offers,
+    offers_for,
+    parse_offers,
+    price_per_unit,
+)
 from madplan.profile import Profile
 from madplan.recipes import Ingredient
 
@@ -69,3 +79,67 @@ def test_bilkatogo_names():
     for name in ("Letmælk 1,5% fedt", "Hakket grisekød 8-12% fedt"):
         assert classify(name).status == "safe", name
     assert classify("Pølse 20% fedt").status == "uncertain"
+
+
+class _CountingGateway:
+    """One offer per store; counts the calls and can fail."""
+
+    def __init__(self):
+        self.calls = 0
+        self.fail = False
+
+    async def call(self, tool, arguments):
+        self.calls += 1
+        await asyncio.sleep(0)
+        if self.fail:
+            return {s: {"error": "nede"} for s in arguments["stores"]}
+        return {
+            s: [{"id": "1", "name": "Hakkede tomater", "size": "400 g", "price": "9"}]
+            for s in arguments["stores"]
+        }
+
+
+async def test_offers_are_kept_and_shared():
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile()
+    first, second = await asyncio.gather(cache.get(profile), cache.get(profile))
+    once = gw.calls
+    assert first == second and len(first[0]) == len(profile.stores)
+    assert once == len(PLAN_CATEGORIES)  # two phones at once: one fetch
+    await cache.get(profile)
+    assert gw.calls == once
+    # Blocking a product counts at once, without asking the stores again.
+    blocked = profile.model_copy(update={"blocked_products": [f"{profile.stores[0]}:1"]})
+    assert len((await cache.get(blocked))[0]) == len(profile.stores) - 1
+    assert gw.calls == once
+    await cache.get(profile, refresh=True)
+    assert gw.calls == 2 * once
+    cache.clear()
+    await cache.get(profile)
+    assert gw.calls == 3 * once
+
+
+async def test_offer_errors_are_not_kept():
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile()
+    gw.fail = True
+    assert (await cache.get(profile)) == ([], ["nede"])
+    gw.fail = False
+    products, errors = await cache.get(profile)
+    assert products and not errors
+
+
+async def test_old_offers_are_given_while_new_ones_are_fetched():
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile()
+    await cache.get(profile)
+    once = gw.calls
+    cache.FRESH = 0
+    assert (await cache.get(profile))[0]
+    assert gw.calls == once  # answered from what we had
+    await asyncio.gather(*cache._running.values())
+    assert gw.calls == 2 * once
+    cache.USABLE = 0
+    await cache.get(profile)
+    assert gw.calls == 3 * once
+    await cache.aclose()

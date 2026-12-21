@@ -165,6 +165,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     settings = settings or Settings.from_env()
     storage = Storage(settings.data_dir)
     gw = gateway or make_gateway(settings)
+    offer_cache = offers_mod.OfferCache(gw)
     store_login = (
         StoreLogin(settings.store_login_url, settings.handle_mcp_token, settings.handle_mcp_url)
         if settings.store_login_url
@@ -174,6 +175,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        await offer_cache.aclose()
         await gw.aclose()
         if store_login:
             await store_login.aclose()
@@ -259,7 +261,9 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     async def log_in_to_store(store: str, req: StoreLoginRequest) -> dict[str, Any]:
         """Log in to a store. Only the store's session is saved, never the password."""
         password = req.password.get_secret_value()
-        return await login_call(lambda s: s.login(store, req.email.strip(), password))
+        answer = await login_call(lambda s: s.login(store, req.email.strip(), password))
+        offer_cache.clear()
+        return answer
 
     @app.get("/rema-stores", dependencies=secured)
     async def rema_stores(q: str) -> list[dict[str, Any]]:
@@ -268,7 +272,9 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     @app.put("/rema-store", dependencies=secured)
     async def choose_rema_store(req: PickupRequest) -> dict[str, Any]:
-        return await login_call(lambda s: s.choose_rema(req.id))
+        answer = await login_call(lambda s: s.choose_rema(req.id))
+        offer_cache.clear()
+        return answer
 
     # Passkeys --------------------------------------------------------------------------------
 
@@ -374,7 +380,9 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     @app.get("/profile", dependencies=secured)
     async def read_profile() -> Profile:
-        return storage.load_profile()
+        profile = storage.load_profile()
+        offer_cache.warm(profile)  # the app reads the profile first when it opens
+        return profile
 
     @app.put("/profile", dependencies=secured)
     async def write_profile(profile: Profile) -> Profile:
@@ -438,12 +446,13 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     @app.get("/offers", dependencies=secured)
     async def list_offers(
-        category: str | None = None, only_gluten_free: bool = True
+        category: str | None = None, only_gluten_free: bool = True, refresh: bool = False
     ) -> dict[str, Any]:
-        """This week's offers in our stores, each with a gluten verdict."""
+        """This week's offers in our stores, each with a gluten verdict. They are kept for an
+        hour; ``refresh`` asks the stores again."""
         profile = storage.load_profile()
         cats = [category] if category else None
-        products, errors = await offers_mod.fetch_plan_offers(gw, profile, cats)
+        products, errors = await offer_cache.get(profile, cats, refresh)
         if only_gluten_free:
             products = [p for p in products if p.gluten.status != "contains"]
         return {"offers": [p.model_dump(mode="json") for p in products], "errors": errors}
@@ -460,7 +469,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         products: list[offers_mod.OfferProduct] = []
         errors: list[str] = []
         if profile.rules.offers_only:
-            products, errors = await offers_mod.fetch_plan_offers(gw, profile)
+            products, errors = await offer_cache.get(profile)
         start = req.week_start or planner.next_monday()
         previous = latest_before(start)
         carried = planner.carry_over(previous, start)
@@ -533,6 +542,16 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 break
         return plan
 
+    async def order_ids(store: str) -> list[str] | None:
+        """The ids of the latest orders in a store (read only). None if we cannot tell."""
+        if store not in ("nemlig", "bilkatogo"):
+            return None
+        try:
+            data = await gw.call("get_orders", {"store": store, "limit": 5})
+        except st.StoreError:
+            return None
+        return [str(o.get("id")) for o in data.get("orders") or []]
+
     async def find_order(order: basket.CartOrder) -> planner.Purchase | None:
         try:
             data = await gw.call("get_orders", {"store": order.store, "limit": 5})
@@ -540,12 +559,25 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             return None
         filled = _when(order.filled_at)
         for o in data.get("orders") or []:
-            placed = _when(o.get("placed_at"))
-            if not placed or not filled or "annull" in str(o.get("status", "")).lower():
+            oid = str(o.get("id") or "")
+            if not filled or "annull" in str(o.get("status", "")).lower():
                 continue
-            if placed >= filled - timedelta(minutes=10):
+            if order.known_orders is not None and oid in order.known_orders:
+                continue
+            placed = _when(o.get("placed_at"))
+            # nemlig does not say when an order was placed. Then a new order is one we did not
+            # know when the cart was filled, with the delivery still ahead at that time. Without
+            # the list of known orders, an old order for a later delivery could look new: then
+            # we do not guess, and "Jeg har købt" is the way.
+            delivery = _when(o.get("delivery_start"))
+            if placed:
+                new = placed >= filled - timedelta(minutes=10)
+            else:
+                new = order.known_orders is not None and delivery is not None and delivery > filled
+            if new:
                 return planner.Purchase(
-                    store=order.store, at=placed, auto=True, order_id=str(o.get("id") or ""),
+                    store=order.store, at=placed or datetime.now().replace(microsecond=0),
+                    auto=True, order_id=oid,
                     total=str(o.get("total")) if o.get("total") is not None else None,
                 )  # fmt: skip
         return None
@@ -639,6 +671,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+                known_orders=await order_ids(store),
             ))  # fmt: skip
         return result
 

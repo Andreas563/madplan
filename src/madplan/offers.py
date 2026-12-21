@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -77,16 +78,15 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
     return products, errors
 
 
-async def fetch_plan_offers(
-    gw: st.StoreGateway, profile: Profile, categories: list[str] | None = None
-) -> tuple[list[OfferProduct], list[str]]:
-    """All offers in the categories a meal plan uses, in the household's stores."""
-    cats = categories or PLAN_CATEGORIES
+async def fetch_raw_offers(
+    gw: st.StoreGateway, stores: list[str], categories: list[str] | None = None
+) -> list[dict[str, Any]]:
+    """handle-mcp's answers for all offers in the categories a meal plan uses."""
 
     async def one(cat: str) -> list[dict[str, Any]]:
         """Every page of a category: handle-mcp gives at most PAGE offers per store per call."""
         pages: list[dict[str, Any]] = []
-        left = list(profile.stores)
+        left = list(stores)
         for offset in range(0, MAX_OFFSET + 1, PAGE):
             try:
                 raw = await st.list_offers(gw, left, category=cat, limit=PAGE, offset=offset)
@@ -98,7 +98,14 @@ async def fetch_plan_offers(
                 break
         return pages
 
-    answers = [raw for pages in await asyncio.gather(*(one(c) for c in cats)) for raw in pages]
+    cats = categories or PLAN_CATEGORIES
+    return [raw for pages in await asyncio.gather(*(one(c) for c in cats)) for raw in pages]
+
+
+def parse_answers(
+    answers: list[dict[str, Any]], profile: Profile
+) -> tuple[list[OfferProduct], list[str]]:
+    """The offers in handle-mcp's answers, each once, with our gluten verdicts."""
     seen: set[tuple[str, str]] = set()
     products: list[OfferProduct] = []
     errors: list[str] = []
@@ -110,6 +117,83 @@ async def fetch_plan_offers(
                 seen.add((p.store, p.id))
                 products.append(p)
     return products, sorted(set(errors))
+
+
+async def fetch_plan_offers(
+    gw: st.StoreGateway, profile: Profile, categories: list[str] | None = None
+) -> tuple[list[OfferProduct], list[str]]:
+    """All offers in the categories a meal plan uses, in the household's stores."""
+    return parse_answers(await fetch_raw_offers(gw, profile.stores, categories), profile)
+
+
+class OfferCache:
+    """Keeps the stores' answers for a while: fetching all offers takes about 25 seconds.
+
+    Only the raw answers are kept, so the gluten verdicts always follow the current profile.
+    An answer with an error is never kept. After FRESH seconds the old answer is still given, and
+    a new one is fetched in the background; after USABLE seconds we wait for the new one.
+    """
+
+    FRESH = 60 * 60
+    USABLE = 12 * 60 * 60
+
+    def __init__(self, gw: st.StoreGateway) -> None:
+        self._gw = gw
+        self._kept: dict[tuple, tuple[float, list[dict[str, Any]]]] = {}
+        self._running: dict[tuple, asyncio.Task] = {}
+
+    async def get(
+        self, profile: Profile, categories: list[str] | None = None, refresh: bool = False
+    ) -> tuple[list[OfferProduct], list[str]]:
+        key = (tuple(sorted(profile.stores)), tuple(categories or PLAN_CATEGORIES))
+        kept = self._kept.get(key)
+        age = time.monotonic() - kept[0] if kept else self.USABLE
+        if kept and not refresh and age < self.USABLE:
+            if age >= self.FRESH:
+                self._fetch(key)
+            return parse_answers(kept[1], profile)
+        # shield: the fetch goes on for the others when one phone gives up waiting
+        return parse_answers(await asyncio.shield(self._fetch(key)), profile)
+
+    def warm(self, profile: Profile) -> None:
+        """Fetch in the background if needed, so the offers are ready when someone asks."""
+        key = (tuple(sorted(profile.stores)), tuple(PLAN_CATEGORIES))
+        kept = self._kept.get(key)
+        if kept is None or time.monotonic() - kept[0] >= self.FRESH:
+            self._fetch(key)
+
+    async def aclose(self) -> None:
+        tasks = list(self._running.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _fetch(self, key: tuple) -> asyncio.Task:
+        """Start a fetch, or join the one that is running."""
+        task = self._running.get(key)
+        if task is None:
+            task = self._running[key] = asyncio.create_task(self._load(key))
+            task.add_done_callback(lambda t: self._done(key, t))
+        return task
+
+    async def _load(self, key: tuple) -> list[dict[str, Any]]:
+        answers = await fetch_raw_offers(self._gw, list(key[0]), list(key[1]))
+        failed = any(isinstance(v, dict) and "error" in v for raw in answers for v in raw.values())
+        cleared = self._running.get(key) is not asyncio.current_task()
+        if not failed and not cleared:
+            self._kept[key] = (time.monotonic(), answers)
+        return answers
+
+    def _done(self, key: tuple, task: asyncio.Task) -> None:
+        if self._running.get(key) is task:
+            del self._running[key]
+        if not task.cancelled() and task.exception():
+            log.warning("fetching offers failed: %s", task.exception())
+
+    def clear(self) -> None:
+        """Forget everything, e.g. after a login: a store may give other offers now."""
+        self._kept.clear()
+        self._running.clear()
 
 
 def price_per_unit(offer: OfferProduct) -> Decimal:

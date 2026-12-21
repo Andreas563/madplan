@@ -163,6 +163,51 @@ def test_an_older_or_cancelled_order_does_not_count(tmp_path):
     assert c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"] is None
 
 
+def test_a_purchase_without_an_order_time_is_found(tmp_path):
+    """nemlig's order history has the delivery time, but not when the order was placed."""
+    from datetime import datetime, timedelta
+
+    c, gw, plan, store, _ = _bought_flow(tmp_path)
+    now = datetime.now()
+
+    def order(oid, days):
+        return {"id": oid, "status": "status 3", "total": "841.72", "placed_at": None,
+                "delivery_start": (now + timedelta(days=days)).isoformat()}  # fmt: skip
+
+    # An old order, and one for later that was there before the cart was filled.
+    gw.orders[store] = [order("known", 2), order("old", -40)]
+    c.post(f"/plans/{plan['id']}/checkout", json={"confirm": True, "store": store})
+    assert c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"] is None
+    gw.orders[store].insert(0, order("new", 6))
+    bought = c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"]
+    assert bought["order_id"] == "new" and bought["auto"]
+
+
+def test_no_guess_when_the_known_orders_could_not_be_read(tmp_path):
+    """If the order history failed when the cart was filled, an old order for a later delivery
+    must not count as the new purchase."""
+    from datetime import datetime, timedelta
+
+    from madplan import stores as st
+
+    c, gw, plan, store, _ = _bought_flow(tmp_path)
+
+    def down(store, limit=10):
+        raise st.StoreError("nemlig svarer ikke")
+
+    real, gw._get_orders = gw._get_orders, down
+    assert c.post(
+        f"/plans/{plan['id']}/checkout", json={"confirm": True, "store": store}
+    ).is_success
+    gw._get_orders = real
+    assert c.get(f"/plans/{plan['id']}/checkout").json()["known_orders"] is None
+    gw.orders[store] = [{"id": "old", "status": "status 1", "total": "800", "placed_at": None,
+                         "delivery_start": (datetime.now() + timedelta(days=1)).isoformat()}]  # fmt: skip
+    assert c.post(f"/plans/{plan['id']}/purchase/check").json()["purchase"] is None
+    # "Jeg har købt" still works.
+    assert c.put(f"/plans/{plan['id']}/purchase", json={}).json()["purchase"]["store"] == store
+
+
 def test_manual_purchase_and_carry_over_to_next_week(client):
     first = client.post("/plans", json={"seed": 2, "week_start": "2026-12-28"}).json()
     assert first["left_after"]
