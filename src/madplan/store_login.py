@@ -65,6 +65,9 @@ class StoreLogin:
         body = {"store": store, "email": email, "password": password}
         return await self._call("POST", "/login", json=body)
 
+    async def logout(self, store: str) -> Any:
+        return await self._call("POST", "/logout", json={"store": store})
+
     async def rema_stores(self, query: str) -> Any:
         return await self._call("GET", "/rema-stores", params={"q": query})
 

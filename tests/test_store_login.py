@@ -125,3 +125,13 @@ def test_terminal_hints_become_app_hints():
     assert for_the_app(hint) == "Log ind på BilkaToGo under Os → Butikker, og prøv igen."
     assert "terminal" not in for_the_app(hint.replace("bilkatogo", "rema1000"))
     assert for_the_app("Udsolgt.") == "Udsolgt."
+
+
+def test_logout_deletes_the_session_from_the_server(client):
+    login(client)
+    assert (client.config / "nemlig.json").exists()
+    assert client.delete("/store-logins/nemlig").status_code == 200
+    assert not (client.config / "nemlig.json").exists()
+    assert client.get("/store-logins").json()["nemlig"]["logged_in"] is False
+    assert client.delete("/store-logins/../auth").status_code in (404, 405, 422)
+    assert client.delete("/store-logins/ukendt").status_code == 422

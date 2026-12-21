@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+import shutil
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -32,13 +34,13 @@ from pydantic import BaseModel, Field, SecretStr
 from . import basket, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
-from .auth import AuthError, PasskeyAuth, PasskeyInfo
+from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
 from .config import Settings
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Profile
 from .recipes import Recipe, all_recipes, find
-from .storage import Storage
+from .storage import Storage, household_dir
 from .store_login import LoginRefused, StoreLogin
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -54,6 +56,54 @@ def make_gateway(settings: Settings) -> st.StoreGateway:
     if settings.store_mode == "stdio":
         return st.McpStoreGateway(command=settings.handle_mcp_command)
     raise RuntimeError(f"Ukendt MADPLAN_STORE_MODE: {settings.store_mode}")
+
+
+# The other households have no store login, so they only get the stores that work without one.
+GUEST_STORES = ("nemlig", "rema1000")
+
+
+@dataclass
+class Home:
+    """What one request may touch: its own household's files, and a way to the stores.
+
+    Every endpoint takes its storage and gateway from here, so it cannot reach another household.
+    ``gw`` and ``offers`` have the store logins only for the main household."""
+
+    id: str
+    storage: Storage
+    gw: st.StoreGateway
+    offers: offers_mod.OfferCache
+
+    @property
+    def is_main(self) -> bool:
+        return self.id == MAIN
+
+    def load_profile(self) -> Profile:
+        profile = self.storage.load_profile()
+        return profile if self.is_main else guest_profile(profile)
+
+
+def auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> Home:
+    return request.app.state.open_home(authorization)
+
+
+InHome = Annotated[Home, Depends(auth)]
+
+
+def main_only(home: InHome) -> Home:
+    """For everything that uses a store login: only the household that owns it."""
+    if not home.is_main:
+        raise HTTPException(403, "Det kan kun den husstand, der ejer serveren.")
+    return home
+
+
+InMain = Annotated[Home, Depends(main_only)]
+
+
+def guest_profile(profile: Profile) -> Profile:
+    stores = [s for s in profile.stores if s in GUEST_STORES] or list(GUEST_STORES)
+    home_store = profile.home_store if profile.home_store in stores else stores[0]
+    return profile.model_copy(update={"stores": stores, "home_store": home_store})
 
 
 class StoreLoginRequest(BaseModel):
@@ -137,6 +187,18 @@ class SessionAnswer(BaseModel):
     )
 
 
+class InviteRequest(BaseModel):
+    new_household: bool = Field(
+        False, description="true: linket starter en ny, adskilt husstand. false: samme madplan."
+    )
+
+
+class Me(BaseModel):
+    main: bool = Field(description="Den husstand, der ejer serveren.")
+    store_login: bool = Field(description="Kan logge ind på butikker og få fyldt kurven.")
+    can_invite_households: bool
+
+
 class InviteAnswer(BaseModel):
     code: str
     url: str
@@ -161,11 +223,24 @@ def _when(text: object) -> datetime | None:
     return when.astimezone().replace(tzinfo=None) if when.tzinfo else when
 
 
-def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None = None) -> FastAPI:
+def make_guest_gateway(settings: Settings) -> st.StoreGateway | None:
+    """The stores for the other households. Never the main one: that has our logins."""
+    if settings.guest_mcp_url:
+        return st.McpStoreGateway(url=settings.guest_mcp_url)
+    return DemoGateway() if settings.store_mode == "demo" else None
+
+
+def create_app(
+    settings: Settings | None = None,
+    gateway: st.StoreGateway | None = None,
+    guest_gateway: st.StoreGateway | None = None,
+) -> FastAPI:
     settings = settings or Settings.from_env()
-    storage = Storage(settings.data_dir)
-    gw = gateway or make_gateway(settings)
-    offer_cache = offers_mod.OfferCache(gw)
+    Storage(settings.data_dir)  # makes the folders, also for auth.json
+    main_gw = gateway or make_gateway(settings)
+    main_offers = offers_mod.OfferCache(main_gw)
+    guest_gw = guest_gateway or make_guest_gateway(settings)
+    guest_offers = offers_mod.OfferCache(guest_gw) if guest_gw else None
     store_login = (
         StoreLogin(settings.store_login_url, settings.handle_mcp_token, settings.handle_mcp_url)
         if settings.store_login_url
@@ -175,8 +250,11 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
-        await offer_cache.aclose()
-        await gw.aclose()
+        await main_offers.aclose()
+        await main_gw.aclose()
+        if guest_offers and guest_gw:
+            await guest_offers.aclose()
+            await guest_gw.aclose()
         if store_login:
             await store_login.aclose()
 
@@ -199,19 +277,29 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             return authorization.removeprefix("Bearer ").strip()
         return ""
 
-    def auth(authorization: Annotated[str | None, Header()] = None) -> None:
-        """A session from a passkey login, or the token from .env. Open only on a local test
-        setup with neither a token nor any passkey."""
+    def household_of(authorization: str | None) -> str:
+        """The household a session from a passkey login opens. The token from .env opens the main
+        one. Open only on a local test setup with neither a token nor any passkey."""
         if not settings.api_token and not passkeys.has_passkeys():
-            return
+            return MAIN
         token = bearer(authorization)
         if token and settings.api_token and secrets.compare_digest(token, settings.api_token):
-            return
-        if token and passkeys.check_session(token):
-            return
-        raise HTTPException(401, "Forkert eller manglende token.")
+            return MAIN
+        household = passkeys.check_session(token) if token else None
+        if household is None:
+            raise HTTPException(401, "Forkert eller manglende token.")
+        return household
 
-    secured = [Depends(auth)]
+    def open_home(authorization: str | None) -> Home:
+        household = household_of(authorization)
+        if household == MAIN:
+            return Home(MAIN, Storage(settings.data_dir), main_gw, main_offers)
+        if guest_gw is None or guest_offers is None:
+            raise HTTPException(503, "Andre husstande er ikke slået til på serveren lige nu.")
+        root = household_dir(settings.data_dir, household)
+        return Home(household, Storage(root), guest_gw, guest_offers)
+
+    app.state.open_home = open_home
 
     def public_url(request: Request) -> str:
         if settings.public_url:
@@ -226,8 +314,8 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         except AuthError as exc:
             raise HTTPException(400, str(exc)) from exc
 
-    def get_plan(plan_id: str) -> planner.WeekPlan:
-        plan = storage.load_plan(plan_id)
+    def get_plan(home: Home, plan_id: str) -> planner.WeekPlan:
+        plan = home.storage.load_plan(plan_id)
         if plan is None:
             raise HTTPException(404, "Planen findes ikke.")
         return plan
@@ -252,28 +340,35 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         except LoginRefused as exc:
             raise HTTPException(exc.status, str(exc)) from exc
 
-    @app.get("/store-logins", dependencies=secured)
-    async def store_logins() -> dict[str, Any]:
+    @app.get("/store-logins")
+    async def store_logins(home: InMain) -> dict[str, Any]:
         """Which stores are logged in, and with which e-mail. Never a password or session."""
         return await login_call(lambda s: s.logins())
 
-    @app.post("/store-logins/{store}", dependencies=secured)
-    async def log_in_to_store(store: str, req: StoreLoginRequest) -> dict[str, Any]:
+    @app.post("/store-logins/{store}")
+    async def log_in_to_store(home: InMain, store: str, req: StoreLoginRequest) -> dict[str, Any]:
         """Log in to a store. Only the store's session is saved, never the password."""
         password = req.password.get_secret_value()
         answer = await login_call(lambda s: s.login(store, req.email.strip(), password))
-        offer_cache.clear()
+        home.offers.clear()
         return answer
 
-    @app.get("/rema-stores", dependencies=secured)
-    async def rema_stores(q: str) -> list[dict[str, Any]]:
+    @app.delete("/store-logins/{store}")
+    async def log_out_of_store(home: InMain, store: str) -> dict[str, Any]:
+        """Delete the saved session."""
+        answer = await login_call(lambda s: s.logout(store))
+        home.offers.clear()
+        return answer
+
+    @app.get("/rema-stores")
+    async def rema_stores(home: InMain, q: str) -> list[dict[str, Any]]:
         """REMA 1000 stores with Køb & Hent, by postcode, city or name."""
         return await login_call(lambda s: s.rema_stores(q))
 
-    @app.put("/rema-store", dependencies=secured)
-    async def choose_rema_store(req: PickupRequest) -> dict[str, Any]:
+    @app.put("/rema-store")
+    async def choose_rema_store(home: InMain, req: PickupRequest) -> dict[str, Any]:
         answer = await login_call(lambda s: s.choose_rema(req.id))
-        offer_cache.clear()
+        home.offers.clear()
         return answer
 
     # Passkeys --------------------------------------------------------------------------------
@@ -288,9 +383,9 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     def check_register_right(
         invite: str | None, setup: bool, recovery: str | None, authorization: str | None
-    ) -> None:
+    ) -> str | None:
         """Who may add a passkey: the first visitor (setup), someone with an invitation or the
-        recovery code, or a phone that is logged in."""
+        recovery code, or a phone that is logged in. Then its household is returned."""
         if setup:
             if not passkeys.setup_open():
                 raise HTTPException(
@@ -311,7 +406,8 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             if not passkeys.invite_valid(invite):
                 raise HTTPException(400, "Invitationen er udløbet eller brugt. Lav en ny.")
         else:
-            auth(authorization)
+            return household_of(authorization)
+        return None
 
     @app.post("/auth/register/options")
     async def register_options(
@@ -320,8 +416,8 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         authorization: Annotated[str | None, Header()] = None,
     ) -> dict[str, Any]:
         """Start creating a passkey (see ``check_register_right`` for who may)."""
-        check_register_right(req.invite, req.setup, req.recovery, authorization)
-        return auth_call(passkeys.registration_options, public_url(request), req.name)
+        household = check_register_right(req.invite, req.setup, req.recovery, authorization)
+        return auth_call(passkeys.registration_options, public_url(request), req.name, household)
 
     @app.post("/auth/register")
     async def register(
@@ -329,20 +425,21 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         request: Request,
         authorization: Annotated[str | None, Header()] = None,
     ) -> SessionAnswer:
-        check_register_right(req.invite, req.setup, req.recovery, authorization)
+        household = check_register_right(req.invite, req.setup, req.recovery, authorization)
         try:
             token, code = passkeys.register(
                 public_url(request), req.challenge_id, req.credential, req.name, req.invite,
                 setup=req.setup, recovery=req.recovery, recovery_token=settings.api_token,
+                household=household or MAIN,
             )  # fmt: skip
         except AuthError as exc:
             raise HTTPException(400, str(exc)) from exc
         return SessionAnswer(session=token, recovery_code=code)
 
-    @app.post("/auth/recovery-code", dependencies=secured)
-    async def new_recovery_code() -> dict[str, str]:
+    @app.post("/auth/recovery-code")
+    async def new_recovery_code(home: InHome) -> dict[str, str]:
         """Make a new recovery code (the old one stops working). Shown only this once."""
-        return {"recovery_code": passkeys.new_recovery_code()}
+        return {"recovery_code": passkeys.new_recovery_code(home.id)}
 
     @app.post("/auth/login/options")
     async def login_options(request: Request) -> dict[str, Any]:
@@ -353,81 +450,121 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         token = auth_call(passkeys.login, public_url(request), req.challenge_id, req.credential)
         return SessionAnswer(session=token)
 
-    @app.post("/auth/logout", dependencies=secured)
+    @app.post("/auth/logout", dependencies=[Depends(auth)])
     async def logout(authorization: Annotated[str | None, Header()] = None) -> dict[str, bool]:
         passkeys.end_session(bearer(authorization))
         return {"ok": True}
 
-    @app.get("/auth/passkeys", dependencies=secured)
-    async def list_passkeys() -> list[PasskeyInfo]:
-        return passkeys.passkeys()
+    @app.get("/auth/passkeys")
+    async def list_passkeys(home: InHome) -> list[PasskeyInfo]:
+        return passkeys.passkeys(home.id)
 
-    @app.delete("/auth/passkeys/{passkey_id}", dependencies=secured)
-    async def delete_passkey(passkey_id: str) -> dict[str, bool]:
-        if not passkeys.delete_passkey(passkey_id):
+    @app.delete("/auth/passkeys/{passkey_id}")
+    async def delete_passkey(home: InHome, passkey_id: str) -> dict[str, bool]:
+        if not auth_call(passkeys.delete_passkey, passkey_id, home.id):
             raise HTTPException(404, "Passkeyen findes ikke.")
         return {"ok": True}
 
-    @app.post("/auth/invites", dependencies=secured)
-    async def create_invite(request: Request) -> InviteAnswer:
-        """A link for a new phone: opens the app and creates a passkey. 30 minutes, once."""
-        code, expires = passkeys.new_invite()
+    @app.post("/auth/invites")
+    async def create_invite(
+        home: InHome, request: Request, req: InviteRequest | None = None
+    ) -> InviteAnswer:
+        """A link that opens the app and creates a passkey. 30 minutes, once. It joins this
+        household, or starts a new one that shares nothing with ours."""
+        new = bool(req and req.new_household)
+        if new and not home.is_main:
+            raise HTTPException(403, "Det kan kun den husstand, der ejer serveren.")
+        if new and guest_gw is None:
+            raise HTTPException(404, "Andre husstande er ikke slået til på serveren.")
+        code, expires = passkeys.new_invite(None if new else home.id)
+        kind = "ny" if new else "tilmeld"
         return InviteAnswer(
-            code=code, url=f"{public_url(request)}/#tilmeld={code}", expires=expires.isoformat()
+            code=code, url=f"{public_url(request)}/#{kind}={code}", expires=expires.isoformat()
         )
+
+    # Households ------------------------------------------------------------------------------
+
+    @app.get("/me")
+    async def me(home: InHome) -> Me:
+        return Me(
+            main=home.is_main, store_login=home.is_main,
+            can_invite_households=home.is_main and guest_gw is not None,
+        )  # fmt: skip
+
+    @app.get("/households")
+    async def list_households(home: InMain) -> list[HouseholdInfo]:
+        """The other households on this server. Never what is in them."""
+        return passkeys.households()
+
+    def remove_household(household: str) -> dict[str, bool]:
+        if not auth_call(passkeys.delete_household, household):
+            raise HTTPException(404, "Husstanden findes ikke.")
+        shutil.rmtree(household_dir(settings.data_dir, household), ignore_errors=True)
+        return {"ok": True}
+
+    @app.delete("/households/me")
+    async def delete_own_household(home: InHome) -> dict[str, bool]:
+        """Delete our own plan, profile and passkeys. Not for the household that owns the server."""
+        return remove_household(home.id)
+
+    @app.delete("/households/{household}")
+    async def delete_household(home: InMain, household: str) -> dict[str, bool]:
+        return remove_household(household)
 
     # Profile ---------------------------------------------------------------------------------
 
-    @app.get("/profile", dependencies=secured)
-    async def read_profile() -> Profile:
-        profile = storage.load_profile()
-        offer_cache.warm(profile)  # the app reads the profile first when it opens
+    @app.get("/profile")
+    async def read_profile(home: InHome) -> Profile:
+        profile = home.load_profile()
+        home.offers.warm(profile)  # the app reads the profile first when it opens
         return profile
 
-    @app.put("/profile", dependencies=secured)
-    async def write_profile(profile: Profile) -> Profile:
-        storage.save_profile(profile)
+    @app.put("/profile")
+    async def write_profile(home: InHome, profile: Profile) -> Profile:
+        if not home.is_main:
+            profile = guest_profile(profile)
+        home.storage.save_profile(profile)
         return profile
 
-    @app.post("/profile/approved-products", dependencies=secured)
-    async def approve_product(product: ApprovedProduct) -> Profile:
+    @app.post("/profile/approved-products")
+    async def approve_product(home: InHome, product: ApprovedProduct) -> Profile:
         """We checked the label: this product is gluten-free. It counts as safe from now on."""
-        profile = storage.load_profile()
+        profile = home.load_profile()
         key = f"{product.store}:{product.product_id}"
         profile.approved_products = [
             p for p in profile.approved_products if f"{p.store}:{p.product_id}" != key
         ] + [product]
         profile.blocked_products = [b for b in profile.blocked_products if b != key]
-        storage.save_profile(profile)
+        home.storage.save_profile(profile)
         return profile
 
-    @app.post("/profile/blocked-products/{store}/{product_id}", dependencies=secured)
-    async def block_product(store: str, product_id: str) -> Profile:
+    @app.post("/profile/blocked-products/{store}/{product_id}")
+    async def block_product(home: InHome, store: str, product_id: str) -> Profile:
         """Never use this product (e.g. gluten in the ingredients)."""
-        profile = storage.load_profile()
+        profile = home.load_profile()
         key = f"{store}:{product_id}"
         profile.blocked_products = sorted({*profile.blocked_products, key})
         profile.approved_products = [
             p for p in profile.approved_products if f"{p.store}:{p.product_id}" != key
         ]
-        storage.save_profile(profile)
+        home.storage.save_profile(profile)
         return profile
 
     # Recipes ---------------------------------------------------------------------------------
 
-    @app.get("/recipes", dependencies=secured)
-    async def list_recipes() -> list[Recipe]:
-        return all_recipes(storage.load_recipes())
+    @app.get("/recipes")
+    async def list_recipes(home: InHome) -> list[Recipe]:
+        return all_recipes(home.storage.load_recipes())
 
-    @app.get("/recipes/{recipe_id}", dependencies=secured)
-    async def read_recipe(recipe_id: str) -> Recipe:
-        recipe = find(recipe_id, storage.load_recipes())
+    @app.get("/recipes/{recipe_id}")
+    async def read_recipe(home: InHome, recipe_id: str) -> Recipe:
+        recipe = find(recipe_id, home.storage.load_recipes())
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
         return recipe
 
-    @app.post("/recipes", dependencies=secured)
-    async def add_recipe(recipe: Recipe) -> Recipe:
+    @app.post("/recipes")
+    async def add_recipe(home: InHome, recipe: Recipe) -> Recipe:
         """Add our own recipe. Refused if an ingredient contains gluten."""
         bad = [
             i.shop_name for i in recipe.ingredients if classify(i.shop_name).status == "contains"
@@ -438,40 +575,43 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             )
         if find(recipe.id) is not None:
             raise HTTPException(409, "Id'et bruges allerede af en indbygget opskrift.")
-        own = [r for r in storage.load_recipes() if r.id != recipe.id] + [recipe]
-        storage.save_recipes(own)
+        own = [r for r in home.storage.load_recipes() if r.id != recipe.id] + [recipe]
+        home.storage.save_recipes(own)
         return recipe
 
     # Offers and gluten -----------------------------------------------------------------------
 
-    @app.get("/offers", dependencies=secured)
+    @app.get("/offers")
     async def list_offers(
-        category: str | None = None, only_gluten_free: bool = True, refresh: bool = False
+        home: InHome,
+        category: str | None = None,
+        only_gluten_free: bool = True,
+        refresh: bool = False,
     ) -> dict[str, Any]:
         """This week's offers in our stores, each with a gluten verdict. They are kept for an
         hour; ``refresh`` asks the stores again."""
-        profile = storage.load_profile()
+        profile = home.load_profile()
         cats = [category] if category else None
-        products, errors = await offer_cache.get(profile, cats, refresh)
+        products, errors = await home.offers.get(profile, cats, refresh)
         if only_gluten_free:
             products = [p for p in products if p.gluten.status != "contains"]
         return {"offers": [p.model_dump(mode="json") for p in products], "errors": errors}
 
-    @app.post("/gluten/check", dependencies=secured)
+    @app.post("/gluten/check", dependencies=[Depends(auth)])
     async def gluten_check(req: GlutenCheckRequest) -> list[GlutenCheckAnswer]:
         return [GlutenCheckAnswer(name=n, verdict=classify(n)) for n in req.names]
 
     # Plans -----------------------------------------------------------------------------------
 
-    @app.post("/plans", dependencies=secured)
-    async def create_plan(req: PlanRequest) -> planner.WeekPlan:
-        profile = storage.load_profile()
+    @app.post("/plans")
+    async def create_plan(home: InHome, req: PlanRequest) -> planner.WeekPlan:
+        profile = home.load_profile()
         products: list[offers_mod.OfferProduct] = []
         errors: list[str] = []
         if profile.rules.offers_only:
-            products, errors = await offer_cache.get(profile)
+            products, errors = await home.offers.get(profile)
         start = req.week_start or planner.next_monday()
-        previous = latest_before(start)
+        previous = latest_before(home, start)
         carried = planner.carry_over(previous, start)
         if previous and previous.purchase is None and previous.left_after:
             errors = [
@@ -484,77 +624,77 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         try:
             plan = planner.make_plan(
                 profile, products, week_start=start, madpakke=req.madpakke, carried=carried,
-                extra_recipes=storage.load_recipes(), seed=req.seed, offer_errors=errors,
+                extra_recipes=home.storage.load_recipes(), seed=req.seed, offer_errors=errors,
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        storage.save_plan(plan)
+        home.storage.save_plan(plan)
         return plan
 
-    def latest_before(start: date) -> planner.WeekPlan | None:
+    def latest_before(home: Home, start: date) -> planner.WeekPlan | None:
         """The newest plan for the period that starts last before ``start``."""
-        earlier = [p for p in storage.list_plans() if p.week_start < start]  # newest first
+        earlier = [p for p in home.storage.list_plans() if p.week_start < start]  # newest first
         if not earlier:
             return None
         last_start = max(p.week_start for p in earlier)
         return next(p for p in earlier if p.week_start == last_start)
 
-    @app.get("/plans", dependencies=secured)
-    async def list_plans() -> list[planner.WeekPlan]:
+    @app.get("/plans")
+    async def list_plans(home: InHome) -> list[planner.WeekPlan]:
         """Every plan, newest first. For one period, the newest plan is the one that counts."""
-        return storage.list_plans()
+        return home.storage.list_plans()
 
-    @app.put("/plans/{plan_id}/purchase", dependencies=secured)
-    async def mark_bought(plan_id: str, req: PurchaseRequest) -> planner.WeekPlan:
+    @app.put("/plans/{plan_id}/purchase")
+    async def mark_bought(home: InHome, plan_id: str, req: PurchaseRequest) -> planner.WeekPlan:
         """We bought it (e.g. paid at nemlig.com). Then the next plan uses what is left."""
-        plan = get_plan(plan_id)
-        orders = storage.load_orders(plan.week_start.isoformat())
-        store = req.store or next(iter(orders), None) or storage.load_profile().home_store
+        plan = get_plan(home, plan_id)
+        orders = home.storage.load_orders(plan.week_start.isoformat())
+        store = req.store or next(iter(orders), None) or home.load_profile().home_store
         plan.purchase = planner.Purchase(
             store=store or "ukendt", at=datetime.now().replace(microsecond=0)
         )
-        storage.save_plan(plan)
+        home.storage.save_plan(plan)
         return plan
 
-    @app.delete("/plans/{plan_id}/purchase", dependencies=secured)
-    async def unmark_bought(plan_id: str) -> planner.WeekPlan:
-        plan = get_plan(plan_id)
+    @app.delete("/plans/{plan_id}/purchase")
+    async def unmark_bought(home: InHome, plan_id: str) -> planner.WeekPlan:
+        plan = get_plan(home, plan_id)
         plan.purchase = None
-        storage.save_plan(plan)
+        home.storage.save_plan(plan)
         return plan
 
-    @app.post("/plans/{plan_id}/purchase/check", dependencies=secured)
-    async def check_bought(plan_id: str) -> planner.WeekPlan:
+    @app.post("/plans/{plan_id}/purchase/check")
+    async def check_bought(home: InMain, plan_id: str) -> planner.WeekPlan:
         """Look in the store's order history (read only) for an order placed after the app filled
         the cart. Found: the week counts as bought. Never places or changes an order."""
-        plan = get_plan(plan_id)
+        plan = get_plan(home, plan_id)
         if plan.purchase is not None:
             return plan
-        for order in storage.load_orders(plan.week_start.isoformat()).values():
+        for order in home.storage.load_orders(plan.week_start.isoformat()).values():
             if order.plan_id != plan.id or order.store not in ("nemlig", "bilkatogo"):
                 continue
-            found = await find_order(order)
+            found = await find_order(home, order)
             if found:
                 plan.purchase = found
-                storage.save_plan(plan)
+                home.storage.save_plan(plan)
                 break
         return plan
 
-    async def order_ids(store: str) -> list[str] | None:
+    async def order_ids(home: Home, store: str) -> list[str] | None:
         """The ids of the latest orders in a store (read only). None if we cannot tell."""
         if store not in ("nemlig", "bilkatogo"):
             return None
         try:
-            data = await gw.call("get_orders", {"store": store, "limit": 5})
+            data = await home.gw.call("get_orders", {"store": store, "limit": 5})
         except st.StoreError:
             return None
         return [str(o.get("id")) for o in data.get("orders") or []]
 
-    async def find_order(order: basket.CartOrder) -> planner.Purchase | None:
+    async def find_order(home: Home, order: basket.CartOrder) -> planner.Purchase | None:
         try:
-            data = await gw.call("get_orders", {"store": order.store, "limit": 5})
+            data = await home.gw.call("get_orders", {"store": order.store, "limit": 5})
         except st.StoreError:
             return None
         filled = _when(order.filled_at)
@@ -582,66 +722,72 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
                 )  # fmt: skip
         return None
 
-    @app.get("/plans/{plan_id}", dependencies=secured)
-    async def read_plan(plan_id: str) -> planner.WeekPlan:
-        return get_plan(plan_id)
+    @app.get("/plans/{plan_id}")
+    async def read_plan(home: InHome, plan_id: str) -> planner.WeekPlan:
+        return get_plan(home, plan_id)
 
-    @app.post("/plans/{plan_id}/dinners/{day}/swap", dependencies=secured)
-    async def swap(plan_id: str, day: int, req: SwapRequest) -> planner.WeekPlan:
+    @app.post("/plans/{plan_id}/dinners/{day}/swap")
+    async def swap(home: InHome, plan_id: str, day: int, req: SwapRequest) -> planner.WeekPlan:
         """Swap one dinner. ``day`` counts from the plan's first day (0)."""
-        plan = get_plan(plan_id)
+        plan = get_plan(home, plan_id)
         if not 0 <= day < len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
-        profile = storage.load_profile()
+        profile = home.load_profile()
         try:
             plan = planner.swap_dinner(
-                plan, day, profile, extra_recipes=storage.load_recipes(), recipe_id=req.recipe_id
+                plan,
+                day,
+                profile,
+                extra_recipes=home.storage.load_recipes(),
+                recipe_id=req.recipe_id,
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        storage.save_plan(plan)
+        home.storage.save_plan(plan)
         return plan
 
-    @app.put("/plans/{plan_id}/dinners/{day}/leftovers", dependencies=secured)
-    async def leftovers(plan_id: str, day: int, req: LeftoversRequest) -> planner.WeekPlan:
+    @app.put("/plans/{plan_id}/dinners/{day}/leftovers")
+    async def leftovers(
+        home: InHome, plan_id: str, day: int, req: LeftoversRequest
+    ) -> planner.WeekPlan:
         """Cook double on ``day`` so the next day is leftovers, or give the next day a new dish."""
-        plan = get_plan(plan_id)
+        plan = get_plan(home, plan_id)
         try:
             plan = planner.set_leftovers(
-                plan, day, req.on, storage.load_profile(), extra_recipes=storage.load_recipes()
+                plan, day, req.on, home.load_profile(), extra_recipes=home.storage.load_recipes()
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        storage.save_plan(plan)
+        home.storage.save_plan(plan)
         return plan
 
-    @app.get("/plans/{plan_id}/shopping-list", dependencies=secured)
-    async def shopping_list(plan_id: str) -> dict[str, Any]:
-        plan = get_plan(plan_id)
-        result = shopping.build(plan, storage.load_profile(), storage.load_recipes())
+    @app.get("/plans/{plan_id}/shopping-list")
+    async def shopping_list(home: InHome, plan_id: str) -> dict[str, Any]:
+        plan = get_plan(home, plan_id)
+        result = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
         return {**result.model_dump(mode="json"), "lines": result.lines}
 
-    @app.post("/plans/{plan_id}/compare", dependencies=secured)
-    async def compare(plan_id: str) -> basket.Comparison:
+    @app.post("/plans/{plan_id}/compare")
+    async def compare(home: InHome, plan_id: str) -> basket.Comparison:
         """Price the list in every store. Respects stock and gluten. Saved for checkout."""
-        plan = get_plan(plan_id)
-        profile = storage.load_profile()
-        items = shopping.build(plan, profile, storage.load_recipes())
-        comparison = await store_call(basket.compare(gw, items, profile, len(plan.dinners)))
-        storage.save_comparison(comparison)
+        plan = get_plan(home, plan_id)
+        profile = home.load_profile()
+        items = shopping.build(plan, profile, home.storage.load_recipes())
+        comparison = await store_call(basket.compare(home.gw, items, profile, len(plan.dinners)))
+        home.storage.save_comparison(comparison)
         return comparison
 
-    @app.get("/plans/{plan_id}/compare", dependencies=secured)
-    async def last_comparison(plan_id: str) -> basket.Comparison:
-        comparison = storage.load_comparison(plan_id)
+    @app.get("/plans/{plan_id}/compare")
+    async def last_comparison(home: InHome, plan_id: str) -> basket.Comparison:
+        comparison = home.storage.load_comparison(plan_id)
         if comparison is None:
             raise HTTPException(404, "Ingen sammenligning endnu: kald POST først.")
         return comparison
 
     cart_lock = asyncio.Lock()  # two phones tapping at once must not both fill the cart
 
-    @app.post("/plans/{plan_id}/checkout", dependencies=secured)
-    async def checkout(plan_id: str, req: CheckoutRequest) -> basket.CheckoutResult:
+    @app.post("/plans/{plan_id}/checkout")
+    async def checkout(home: InMain, plan_id: str, req: CheckoutRequest) -> basket.CheckoutResult:
         """Fill one store's cart and return the link. Never orders or pays: you do that.
 
         Safe to call again, also from another phone: what we added earlier this week is
@@ -649,8 +795,8 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
         """
         if not req.confirm:
             raise HTTPException(422, "Sæt confirm=true for at lægge varerne i kurven.")
-        plan = get_plan(plan_id)
-        comparison = storage.load_comparison(plan_id)
+        plan = get_plan(home, plan_id)
+        comparison = home.storage.load_comparison(plan_id)
         if comparison is None:
             raise HTTPException(409, "Sammenlign priserne først (POST /plans/{id}/compare).")
         store = req.store or comparison.recommended
@@ -658,29 +804,29 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             raise HTTPException(422, "Vælg en butik.")
         week = plan.week_start.isoformat()
         async with cart_lock:
-            previous = storage.load_orders(week).get(store)
+            previous = home.storage.load_orders(week).get(store)
             try:
                 result = await store_call(basket.fill_cart(
-                    gw, comparison, store, storage.load_profile(),
+                    home.gw, comparison, store, home.load_profile(),
                     include_checked=req.include_checked, swaps=req.swaps,
                     previous=previous.added if previous else None,
                 ))  # fmt: skip
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
-            storage.save_order(basket.CartOrder(
+            home.storage.save_order(basket.CartOrder(
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                known_orders=await order_ids(store),
+                known_orders=await order_ids(home, store),
             ))  # fmt: skip
         return result
 
-    @app.get("/plans/{plan_id}/checkout", dependencies=secured)
-    async def checkout_status(plan_id: str) -> basket.CartOrder:
+    @app.get("/plans/{plan_id}/checkout")
+    async def checkout_status(home: InHome, plan_id: str) -> basket.CartOrder:
         """Has the cart been filled for this plan? Shared by all phones."""
-        plan = get_plan(plan_id)
+        plan = get_plan(home, plan_id)
         orders = [
-            o for o in storage.load_orders(plan.week_start.isoformat()).values()
+            o for o in home.storage.load_orders(plan.week_start.isoformat()).values()
             if o.plan_id == plan_id
         ]  # fmt: skip
         if not orders:
@@ -691,7 +837,17 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
     # Served from the same address as the API, so the phone only needs one link. The files are
     # public; everything they show comes from the API, which needs the token.
 
-    no_cache = {"Cache-Control": "no-cache"}
+    no_cache = {
+        "Cache-Control": "no-cache",
+        # The session is kept in the browser, so only our own scripts may run in the page.
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
+            "frame-ancestors 'none'"
+        ),
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+    }
 
     @app.get("/", include_in_schema=False)
     async def web_index() -> FileResponse:

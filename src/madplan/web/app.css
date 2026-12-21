@@ -343,3 +343,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .done-hero .emo { font-size: 54px; }
 .nowrap { white-space: nowrap; }
 .guide.plain { cursor: default; margin-top: 0; }
+
+.line.buy { cursor: pointer; }
+.line.buy input { width: 22px; height: 22px; vertical-align: middle; margin-right: 8px; accent-color: var(--green); }
+.line.buy:has(input:checked) { opacity: .5; text-decoration: line-through; }

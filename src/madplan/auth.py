@@ -13,6 +13,10 @@ How it works, all in the browser:
    up and a new one is shown. ``MADPLAN_API_TOKEN`` from .env also works as a recovery code.
 
 The passkey itself never leaves the phone: the server only keeps its public key.
+
+Households: every passkey belongs to one household, and a session opens only that one. The first
+household ("main") owns the server and is the only one with store logins. It can also make a link
+that starts a new, separate household. ``MADPLAN_API_TOKEN`` only opens "main".
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ SESSION_DAYS = 365
 INVITE_MINUTES = 30
 CHALLENGE_SECONDS = 300
 RP_NAME = "Madplan"
+MAIN = "main"
 
 
 class Passkey(BaseModel):
@@ -52,6 +57,7 @@ class Passkey(BaseModel):
     name: str
     created: datetime
     last_used: datetime | None = None
+    household: str = MAIN  # passkeys from before there were households are the owner's
 
 
 class PasskeyInfo(BaseModel):
@@ -71,13 +77,30 @@ class Session(BaseModel):
 class Invite(BaseModel):
     hash: str
     expires: datetime
+    household: str = MAIN
+
+
+class HouseholdInfo(BaseModel):
+    id: str
+    created: datetime
+    phones: int
 
 
 class AuthData(BaseModel):
     passkeys: list[Passkey] = Field(default_factory=list)
     sessions: list[Session] = Field(default_factory=list)
     invites: list[Invite] = Field(default_factory=list)
-    recovery_hash: str | None = None
+    recovery_hash: str | None = None  # the main household's
+    recovery_hashes: dict[str, str] = Field(default_factory=dict)  # the other households'
+
+    def recovery_household(self, code: str) -> str | None:
+        """The household a recovery code belongs to."""
+        given = _hash(_norm(code))
+        known = {
+            **self.recovery_hashes,
+            **({MAIN: self.recovery_hash} if self.recovery_hash else {}),
+        }
+        return next((h for h, v in known.items() if secrets.compare_digest(v, given)), None)
 
 
 class AuthError(Exception):
@@ -139,37 +162,76 @@ class PasskeyAuth:
 
     def setup_open(self) -> bool:
         """True until the first passkey exists. Then nobody can join without being let in."""
-        return not self.has_passkeys()
+        data = self._load()
+        return not data.passkeys and data.recovery_hash is None
 
     # Recovery code ---------------------------------------------------------------------------
 
-    def _new_recovery(self, data: AuthData) -> str:
+    def _new_recovery(self, data: AuthData, household: str) -> str:
         code = _recovery_code()
-        data.recovery_hash = _hash(_norm(code))
+        if household == MAIN:
+            data.recovery_hash = _hash(_norm(code))
+        else:
+            data.recovery_hashes[household] = _hash(_norm(code))
         return code
 
-    def new_recovery_code(self) -> str:
+    def new_recovery_code(self, household: str) -> str:
         with self._lock:
             data = self._load()
-            code = self._new_recovery(data)
+            code = self._new_recovery(data, household)
             self._save(data)
         return code
 
     def recovery_valid(self, code: str) -> bool:
-        h = self._load().recovery_hash
-        return bool(h and code and secrets.compare_digest(h, _hash(_norm(code))))
+        return bool(code) and self._load().recovery_household(code) is not None
 
-    def passkeys(self) -> list[PasskeyInfo]:
-        return [PasskeyInfo(**p.model_dump()) for p in self._load().passkeys]
+    def passkeys(self, household: str) -> list[PasskeyInfo]:
+        return [
+            PasskeyInfo(**p.model_dump()) for p in self._load().passkeys if p.household == household
+        ]
 
-    def delete_passkey(self, passkey_id: str) -> bool:
+    def delete_passkey(self, passkey_id: str, household: str) -> bool:
+        """Delete one of the household's own passkeys. Never the last one: then only the recovery
+        code would open the household."""
         with self._lock:
             data = self._load()
-            before = len(data.passkeys)
+            own = [p.id for p in data.passkeys if p.household == household]
+            if passkey_id not in own:
+                return False
+            if len(own) == 1:
+                raise AuthError("Det er den sidste passkey. Opret en ny, før du sletter den.")
             data.passkeys = [p for p in data.passkeys if p.id != passkey_id]
             data.sessions = [s for s in data.sessions if s.passkey_id != passkey_id]
             self._save(data)
-            return len(data.passkeys) < before
+            return True
+
+    # Households ------------------------------------------------------------------------------
+
+    def households(self) -> list[HouseholdInfo]:
+        """The other households, oldest first. Nothing about what is in them."""
+        found: dict[str, HouseholdInfo] = {}
+        for p in sorted(self._load().passkeys, key=lambda p: p.created):
+            if p.household == MAIN:
+                continue
+            info = found.setdefault(
+                p.household, HouseholdInfo(id=p.household, created=p.created, phones=0)
+            )
+            info.phones += 1
+        return list(found.values())
+
+    def delete_household(self, household: str) -> bool:
+        """Remove every way into another household. The caller deletes its files."""
+        if household == MAIN:
+            raise AuthError("Den første husstand kan ikke slettes her.")
+        with self._lock:
+            data = self._load()
+            gone = {p.id for p in data.passkeys if p.household == household}
+            data.passkeys = [p for p in data.passkeys if p.id not in gone]
+            data.sessions = [s for s in data.sessions if s.passkey_id not in gone]
+            data.invites = [i for i in data.invites if i.household != household]
+            data.recovery_hashes.pop(household, None)
+            self._save(data)
+        return bool(gone)
 
     # Sessions --------------------------------------------------------------------------------
 
@@ -186,21 +248,35 @@ class PasskeyAuth:
         )
         return token
 
-    def check_session(self, token: str) -> bool:
-        """True for a valid session. Renews it when it is more than a day old."""
+    def check_session(self, token: str) -> str | None:
+        """The household a valid session opens. Renews it when it is more than a day old."""
         if not token.startswith("s_"):
-            return False
+            return None
         h = _hash(token)
-        data = self._load()
         now = _now()
-        for s in data.sessions:
-            if secrets.compare_digest(s.hash, h) and s.expires > now:
-                if s.expires - now < timedelta(days=SESSION_DAYS - 1):
-                    with self._lock:
-                        s.expires = now + timedelta(days=SESSION_DAYS)
-                        self._save(data)
-                return True
-        return False
+
+        def find(data: AuthData) -> tuple[Session, str] | None:
+            homes = {p.id: p.household for p in data.passkeys}
+            return next(
+                (
+                    (s, homes[s.passkey_id])
+                    for s in data.sessions
+                    if secrets.compare_digest(s.hash, h)
+                    and s.expires > now
+                    and s.passkey_id in homes
+                ),
+                None,
+            )
+
+        found = find(self._load())
+        if found and found[0].expires - now < timedelta(days=SESSION_DAYS - 1):
+            with self._lock:  # read again: someone else may have changed the file
+                data = self._load()
+                found = find(data)
+                if found:
+                    found[0].expires = now + timedelta(days=SESSION_DAYS)
+                    self._save(data)
+        return found[1] if found else None
 
     def end_session(self, token: str) -> None:
         with self._lock:
@@ -210,12 +286,15 @@ class PasskeyAuth:
 
     # Invitations -----------------------------------------------------------------------------
 
-    def new_invite(self) -> tuple[str, datetime]:
+    def new_invite(self, household: str | None) -> tuple[str, datetime]:
+        """``household``: the one to join. None: start a new, separate one."""
         code = secrets.token_urlsafe(24)
         expires = _now() + timedelta(minutes=INVITE_MINUTES)
         with self._lock:
             data = self._load()
-            data.invites.append(Invite(hash=_hash(code), expires=expires))
+            data.invites.append(Invite(
+                hash=_hash(code), expires=expires, household=household or secrets.token_hex(8)
+            ))  # fmt: skip
             self._save(data)
         return code, expires
 
@@ -242,9 +321,12 @@ class PasskeyAuth:
 
     # Register --------------------------------------------------------------------------------
 
-    def registration_options(self, public_url: str, name: str) -> dict[str, Any]:
+    def registration_options(
+        self, public_url: str, name: str, household: str | None = None
+    ) -> dict[str, Any]:
+        """``household``: whose passkeys the phone should not make again, when we know it."""
         rp_id, _ = relying_party(public_url)
-        existing = self._load().passkeys
+        existing = [p for p in self._load().passkeys if p.household == household]
         options = webauthn.generate_registration_options(
             rp_id=rp_id,
             rp_name=RP_NAME,
@@ -273,11 +355,13 @@ class PasskeyAuth:
         setup: bool = False,
         recovery: str | None = None,
         recovery_token: str | None = None,
+        household: str = MAIN,
     ) -> tuple[str, str | None]:
         """Save the new passkey. Returns a session for this phone, and a new recovery code when
         one is made (at setup and after using the old one), to show once.
 
-        ``recovery_token``: the server's own token, accepted as a recovery code."""
+        ``recovery_token``: the server's own token, accepted as a recovery code.
+        ``household``: the logged-in phone's. An invitation or recovery code knows its own."""
         challenge = self._take_challenge(challenge_id, "register")
         rp_id, origin = relying_party(public_url)
         try:
@@ -296,23 +380,29 @@ class PasskeyAuth:
             if setup:
                 if data.passkeys:  # checked again under the lock: only one owner
                     raise AuthError("Madplanen er allerede sat op. Log ind, eller bed om et link.")
-                new_code = self._new_recovery(data)
+                household = MAIN
+                new_code = self._new_recovery(data, household)
             elif recovery is not None:
                 by_token = bool(recovery_token) and secrets.compare_digest(
                     recovery.strip(), recovery_token or ""
                 )
-                by_code = bool(data.recovery_hash) and secrets.compare_digest(
-                    data.recovery_hash or "", _hash(_norm(recovery))
-                )
-                if not (by_token or by_code):
+                owner = MAIN if by_token else data.recovery_household(recovery)
+                if owner is None:
                     raise AuthError("Genoprettelseskoden passer ikke.")
-                new_code = self._new_recovery(data)  # the old code is used up
+                household = owner
+                new_code = self._new_recovery(data, household)  # the old code is used up
             elif invite is not None:
                 h = _hash(invite)
-                if not any(i.hash == h and i.expires > _now() for i in data.invites):
+                found = next((i for i in data.invites if i.hash == h and i.expires > _now()), None)
+                if found is None:
                     raise AuthError("Invitationen er udløbet eller brugt. Lav en ny.")
                 data.invites = [i for i in data.invites if i.hash != h]  # once only
+                household = found.household
+                if not any(p.household == household for p in data.passkeys) and household != MAIN:
+                    new_code = self._new_recovery(data, household)  # a new household
             pid = bytes_to_base64url(verified.credential_id)
+            if any(p.id == pid and p.household != household for p in data.passkeys):
+                raise AuthError("Den passkey hører til en anden madplan.")
             data.passkeys = [p for p in data.passkeys if p.id != pid]
             data.passkeys.append(
                 Passkey(
@@ -322,6 +412,7 @@ class PasskeyAuth:
                     name=name.strip()[:60] or "Telefon",
                     created=_now(),
                     last_used=_now(),
+                    household=household,
                 )
             )
             token = self._new_session(data, pid)
