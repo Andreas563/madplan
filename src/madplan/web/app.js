@@ -788,6 +788,9 @@ async function openDinner(day) {
   const d = state.plan.dinners[day];
   let recipe = null;
   try { recipe = await api(`/recipes/${encodeURIComponent(d.recipe_id)}`); } catch { /* offline */ }
+  if (!state.offline) {
+    await Promise.all([loadComparison(), ensureList(state.plan)].map((p) => p.catch(() => {})));
+  }
   const scale = recipe ? d.cook_portions / recipe.servings : 1;
   const amount = (i) => {
     if (i.unit === "stk") return `${Math.max(0.5, Math.round(i.amount * scale * 2) / 2).toLocaleString("da-DK")} stk`;
@@ -828,7 +831,7 @@ async function openDinner(day) {
       <h3>Ingredienser · ${portionsText(d.cook_portions)}</h3>
       <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}
         ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
-        ${i.pantry ? ` <span class="muted small">(har I)</span>` : ""}</span>
+        ${glutenChip(i)}</span>
         <span class="muted">${i.group === "smag" ? "efter smag" : esc(amount(i))}</span></li>`).join("")}</ul>
       ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s, n) => {
         const g = recipe.guides?.[n];
@@ -861,6 +864,39 @@ async function setLeftovers(day, on) {
   toast(on ? "🍲 I morgen er der rester" : "Ny ret i morgen");
   renderWeek();
   openDinner(on ? day : day + 1);
+}
+
+// What the gluten check found for an ingredient, from the latest price comparison. Says
+// "glutenfri" only when the chosen product passed the check (labelled or approved by you).
+function glutenChip(i) {
+  if (i.pantry) {
+    return (state.list?.plan_id === state.plan?.id && state.list.pantry_gluten_check?.includes(i.name))
+      ? ` <span class="chip yellow" title="Appen køber den ikke og kan ikke tjekke den">har I · skal være glutenfri</span>`
+      : ` <span class="muted small">(har I)</span>`;
+  }
+  const q = selectedQuote();
+  const line = q?.lines.find((l) => lineName(l.item) === (i.shop_as || i.name));
+  if (!line) return "";
+  if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
+    return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri: ${esc(line.product?.name || "")}</span>`;
+  }
+  if (line.status === "tjek") return ` <span class="chip yellow" title="${esc(line.note || "")}">tjek etiketten</span>`;
+  if (line.status === "ikke_glutenfri") return ` <span class="chip red">ingen glutenfri fundet</span>`;
+  if (line.status === "mangler") return ` <span class="chip red">ikke fundet</span>`;
+  return "";
+}
+
+async function ensureList(plan) {
+  if (!plan || (state.list?.plan_id === plan.id && state.listFor === plan)) return state.list;
+  state.list = await api(`/plans/${plan.id}/shopping-list`);
+  state.listFor = plan;
+  return state.list;
+}
+
+function pantryNote() {
+  const names = state.list?.plan_id === state.plan?.id ? state.list.pantry_gluten_check || [] : [];
+  return names.length ? `<div class="note">🌾 <b>Har I hjemme, skal være glutenfri:</b> ${esc(names.join(", "))}.
+    Appen køber dem ikke, så den kan ikke tjekke dem for jer.</div>` : "";
 }
 
 async function toggleFavourite(day) {
@@ -1104,6 +1140,7 @@ async function renderShoppingList(plan) {
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Os → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div class="stack">${stores.map((s) => `<a class="btn" href="${GUEST_STORES[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
+    ${pantryNote()}
     <h3>Indkøbsliste</h3>
     <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
       ${esc(i.name)}${i.gluten?.status === "uncertain" ? ` <span class="chip yellow">tjek etiketten</span>` : ""}</span>
@@ -1178,7 +1215,9 @@ async function renderShop() {
     const missing = sel.lines.filter((l) => l.status === "mangler");
     const notGf = sel.lines.filter((l) => l.status === "ikke_glutenfri");
     const ok = inCart(sel);
+    if (state.list?.plan_id !== plan.id) ensureList(plan).then(() => state.tab === "indkob" && renderShop()).catch(() => {});
     detail = `
+      ${pantryNote()}
       ${tjek.length ? `<h3>Tjek etiketten</h3>
         <div class="card">${tjek.map((l) => checkLine(sel.store, l)).join("")}</div>` : ""}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>

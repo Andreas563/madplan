@@ -252,3 +252,15 @@ def test_carry_over_drops_what_has_spoiled():
     assert kept["kartofler"].good_until == 14
     assert "hakket oksekød" not in kept  # raw mince: only if frozen, so we do not count on it
     assert carry_over(prev, date(2027, 2, 1)) == []  # not the week right after
+
+
+def test_pantry_items_that_need_a_gluten_check_are_listed():
+    from madplan import shopping
+
+    profile, plan = _leftover_plan(n=0)
+    result = shopping.build(plan, profile, [])
+    # spices and blends are at home, so the app never checks them: they must be shown
+    assert set(result.pantry_gluten_check) <= set(result.skipped_pantry)
+    assert any(n in result.pantry_gluten_check for n in ("spidskommen", "karry", "paprika",
+                                                          "garam masala", "kartoffelmel",
+                                                          "gurkemeje", "røget paprika"))  # fmt: skip
