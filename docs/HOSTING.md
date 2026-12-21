@@ -99,7 +99,7 @@ Sæt `MADPLAN_PUBLIC_URL=https://<dit-domæne>` i `.env` (passkeys er bundet til
 en passkey. Den første passkey låser appen til jer, og I får en genoprettelseskode, som kun vises
 den ene gang: gem den. (Indtil da kan enhver, der kender adressen, sætte appen op. Gør det derfor
 straks, og del ikke adressen før. Er det sket, så slet `auth.json` i volumen `madplan-data` og
-start forfra.) Den næste telefon tilføjes med **Os → Tilføj en telefon**, som giver et
+start forfra.) Partnerens telefon tilføjes med **Os → Del madplanen med din partner**, som giver et
 link, der virker én gang. Læg appen på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
 på Android i Chrome med ⋮ → **Installer app**.
 

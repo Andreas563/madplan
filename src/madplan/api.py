@@ -67,6 +67,9 @@ class PlanRequest(BaseModel):
     avoid: list[str] = Field(
         default_factory=list, description="Opskrift-id'er der helst ikke skal med (fx sidste plan)."
     )
+    days: int | None = Field(
+        None, ge=1, le=14, description="Antal dage. Standard: profilens plan_days (7)."
+    )
 
 
 class SwapRequest(BaseModel):
@@ -394,7 +397,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             plan = planner.make_plan(
                 profile, products, week_start=req.week_start, madpakke=req.madpakke,
                 extra_recipes=storage.load_recipes(), seed=req.seed, offer_errors=errors,
-                keep=req.keep, avoid=req.avoid,
+                keep=req.keep, avoid=req.avoid, days=req.days,
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -411,10 +414,10 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     @app.post("/plans/{plan_id}/dinners/{day}/swap", dependencies=secured)
     async def swap(plan_id: str, day: int, req: SwapRequest) -> planner.WeekPlan:
-        """Swap one dinner. ``day`` is 0 (Monday) to 6 (Sunday)."""
+        """Swap one dinner. ``day`` counts from the plan's first day (0)."""
         plan = get_plan(plan_id)
         if not 0 <= day < len(plan.dinners):
-            raise HTTPException(422, "day skal være 0-6.")
+            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
         profile = storage.load_profile()
         try:
             plan = planner.swap_dinner(

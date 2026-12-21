@@ -51,8 +51,13 @@ def _per_portion(recipe: Recipe, group: str) -> float:
     )
 
 
-def check_week(dinners: list[Recipe], madpakker: list[Recipe], fish_target: int) -> KostraadReport:
+def check_week(
+    dinners: list[Recipe], madpakker: list[Recipe], fish_target: int, days: int = 7
+) -> KostraadReport:
+    """The week's targets, scaled to the plan's length (10 days: 10/7 of a week)."""
     checks: list[Check] = []
+    k = days / 7
+    period = "om ugen" if days == 7 else f"på {days} dage"
     meals = [*dinners, *madpakker]
 
     veg = [(_per_portion(r, "grønt") + _per_portion(r, "frugt")) for r in dinners]
@@ -68,24 +73,25 @@ def check_week(dinners: list[Recipe], madpakker: list[Recipe], fish_target: int)
     fish_g = sum(_per_portion(r, "fisk") for r in meals)
     checks.append(Check(
         raad="Spis fisk",
-        status="ok" if fish_days >= fish_target or fish_g >= FISH_PER_WEEK else "obs",
+        status="ok" if fish_days >= fish_target or fish_g >= FISH_PER_WEEK * k else "obs",
         detail=f"Fisk {fish_days} aftener, ca. {fish_g:.0f} g pr. person "
-        f"(kostrådene: ca. {FISH_PER_WEEK} g om ugen, gerne noget fed fisk som laks og makrel).",
+        f"(kostrådene: ca. {FISH_PER_WEEK * k:.0f} g {period}, gerne noget fed fisk som laks "
+        "og makrel).",
     ))  # fmt: skip
 
     meat_cooked = sum(_per_portion(r, "rødt kød") for r in meals) * RAW_TO_COOKED
     checks.append(Check(
         raad="Spis mindre kød",
-        status="ok" if meat_cooked <= MAX_COOKED_MEAT_PER_WEEK else "obs",
+        status="ok" if meat_cooked <= MAX_COOKED_MEAT_PER_WEEK * k else "obs",
         detail=f"Ca. {meat_cooked:.0f} g tilberedt rødt kød pr. person "
-        f"(højst {MAX_COOKED_MEAT_PER_WEEK} g om ugen, inkl. pålæg).",
+        f"(højst {MAX_COOKED_MEAT_PER_WEEK * k:.0f} g {period}, inkl. pålæg).",
     ))  # fmt: skip
 
     legumes = sum(_per_portion(r, "bælgfrugter") for r in meals)
     veg_days = sum(1 for r in dinners if r.vegetarian)
     checks.append(Check(
         raad="Vælg bælgfrugter",
-        status="ok" if veg_days >= 2 or legumes >= 350 else "obs",
+        status="ok" if veg_days >= round(2 * k) or legumes >= 350 * k else "obs",
         detail=f"{veg_days} kødfri aftener, ca. {legumes:.0f} g bælgfrugter pr. person "
         "(kostrådene: ca. 100 g om dagen).",
     ))  # fmt: skip
@@ -93,7 +99,7 @@ def check_week(dinners: list[Recipe], madpakker: list[Recipe], fish_target: int)
     wholegrain = [r.name for r in meals if any(i.group == "fuldkorn" for i in r.ingredients)]
     checks.append(Check(
         raad="Spis mad med fuldkorn",
-        status="ok" if len(wholegrain) >= 3 else "obs",
+        status="ok" if len(wholegrain) >= round(3 * k) else "obs",
         detail=f"{len(wholegrain)} måltider med glutenfri fuldkorn. Mål: 75 g om dagen. "
         "Glutenfri fuldkorn er brune ris, quinoa, boghvede, hirse og glutenfri havregryn "
         "(kun mærket glutenfri) til morgenmad.",

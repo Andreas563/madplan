@@ -19,7 +19,7 @@ Så åbner den som en almindelig app. Fire faner:
 
 | Fane | Hvad |
 |---|---|
-| **Madplan** | "I aften" øverst, ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, vælg selv, eller tryk **Ny plan** og behold de retter, I kan lide. ❤️ favoritter kommer oftere. "Start madlavning" giver stor tekst og holder skærmen tændt. |
+| **Madplan** | Vælg selv antal dage (1-14, standard 7): flere dage, mere af pakkerne bliver brugt. Planen bruger resten af en pakke (fx 700 g kartofler efter mandag) i senere retter, sætter retter med frisk grønt først og siger, hvad der skal fryses ved levering. "I aften" øverst, ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, vælg selv, eller tryk **Ny plan** og behold de retter, I kan lide. ❤️ favoritter kommer oftere. "Start madlavning" giver stor tekst og holder skærmen tændt. |
 | **Tilbud** | Ugens glutenfri tilbud i jeres butikker. "tjek" betyder: læs etiketten. |
 | **Indkøb** | Pris i hver butik inkl. levering, budget-bjælke, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. |
 
@@ -37,7 +37,7 @@ I skal ikke køre noget på serveren:
 1. **Første besøg**: Den første, der åbner appen, opretter en passkey. Så er madplanen låst til
    jer, og ingen andre kan sætte den op. I får en **genoprettelseskode**, som kun vises den ene
    gang. Gem den (fx i Noter eller jeres adgangskode-app).
-2. **Næste telefon**: på en telefon der er logget ind, gå til **Os → Tilføj en telefon** og send
+2. **Din partner**: gå til **Os → Del madplanen med din partner** og send
    linket. Det virker én gang og i 30 minutter.
 3. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
    brugt op, og I får en ny. En ny kode kan også laves under **Os → Login**.
