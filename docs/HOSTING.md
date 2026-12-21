@@ -63,7 +63,7 @@ butikken giver tilbage gemmes (i en Docker-volume):
 ln -s $PWD/server/madplan-login $PWD/server/docker-overblik /usr/local/bin/   # én gang
 docker compose build
 madplan-login nemlig
-madplan-login bilkatogo
+madplan-login bilkatogo      # virker ikke fra Contabo, se "Hvis noget driller"
 ```
 
 På bilkatogo.dk skal I én gang have valgt **hjemmelevering** (ikke
@@ -121,5 +121,5 @@ curl -H "Authorization: Bearer $T" -X POST https://<dit-domæne>/plans -H 'conte
 - `Kunne ikke nå handle-mcp`: tjek `docker compose logs handle-mcp`, og at de to
   `HANDLE_MCP_TOKEN` er ens (de læses fra samme `.env`).
 - En butik svarer med login-fejl: kør trin 5 igen for den butik.
-- REMA 1000 afviser servere uden for Danmark. nemlig.com svarer fint fra Tyskland (testet
-  december 2026).
+- **BilkaToGo og REMA 1000 svarer "403" til vores Contabo-server** (testet december 2026), så
+  login hos BilkaToGo fejler dér, også med rigtigt kodeord. nemlig.com virker fint.
