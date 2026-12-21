@@ -4,8 +4,8 @@
 const STORE_NAMES = { nemlig: "nemlig.com", bilkatogo: "BilkaToGo", rema1000: "REMA 1000" };
 const STORE_NOTES = {
   nemlig: "Levering. Virker fra serveren.",
-  bilkatogo: "Levering. Afviser lige nu serveren i Tyskland.",
-  rema1000: "Kun Køb & Hent. Afviser lige nu serveren i Tyskland.",
+  bilkatogo: "Levering. Kræver, at I er logget ind.",
+  rema1000: "Kun Køb & Hent, ingen levering.",
 };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [

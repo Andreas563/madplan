@@ -44,7 +44,7 @@ _SUFFIX = ("filet", "ost", "stykker")
 # Another form of the food, or another animal: only fits when the list asks for it.
 _OTHER_FORM = re.compile(
     r"hakke|flåe|sylte|soltørre|kogte|granulat|pulver|stødt|tørre|riste|bagt|grise|svine|okse|"
-    r"kalve|lamme|kylling|juice|nektar|dressing|suppe|snack|nudler"
+    r"kalve|lamme|kylling|juice|nektar|dressing|suppe|snack|nudler|\bsød(?=e?\s)"  # sweet potatoes are not potatoes
 )
 _SAME_ANIMAL = {"svine": "grise"}
 
