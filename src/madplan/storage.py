@@ -1,4 +1,4 @@
-"""Simple JSON storage in a folder. One household per installation for now.
+"""Simple JSON storage in a folder, one folder per household (see ``household_dir``).
 
 Files: ``profile.json``, ``recipes.json`` (the household's own recipes), ``plans/<id>.json``
 and ``comparisons/<plan id>.json``. Easy to back up and easy to swap for a database later:
@@ -15,6 +15,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from .auth import MAIN
 from .basket import CartOrder, Comparison
 from .planner import WeekPlan
 from .profile import Profile
@@ -22,6 +23,16 @@ from .recipes import Recipe
 
 _recipes = TypeAdapter(list[Recipe])
 _orders = TypeAdapter(dict[str, CartOrder])
+
+
+def household_dir(data_dir: Path, household: str) -> Path:
+    """Where a household's files are: the first one's in the data folder itself, the others' in
+    ``households/<id>``."""
+    if household == MAIN:
+        return data_dir
+    if not household.isalnum():
+        raise ValueError("Ugyldig husstand.")
+    return data_dir / "households" / household
 
 
 class Storage:

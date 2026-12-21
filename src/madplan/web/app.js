@@ -7,6 +7,8 @@ const STORE_NOTES = {
   bilkatogo: "Levering. Kræver, at I er logget ind.",
   rema1000: "Kun Køb & Hent. Priser virker uden login.",
 };
+// Other households have no store login. They get the stores that work without one, and a list.
+const GUEST_STORES = { nemlig: "https://www.nemlig.com", rema1000: "https://shop.rema1000.dk" };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [
   ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn (4-12 år)"],
@@ -17,6 +19,7 @@ const TOKEN_KEY = "madplan.kode";
 const state = {
   tab: "uge",
   profile: null,
+  me: null, // may this household log in to stores and fill a cart?
   plan: null,
   periods: [], // the newest plan for each period, oldest first
   comparison: null,
@@ -41,6 +44,7 @@ const kr = (v) => {
   return n.toLocaleString("da-DK", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " kr";
 };
 const storeName = (s) => STORE_NAMES[s] || s;
+const hasStoreLogin = () => state.me?.store_login !== false;
 const lineName = (item) => {
   const parts = item.split(" ");
   return parts.length >= 3 && ["g", "ml", "stk"].includes(parts[parts.length - 1]) ? parts.slice(0, -2).join(" ") : item;
@@ -310,14 +314,15 @@ async function showLogin(message) {
   });
 }
 
-function showInvite(code) {
+function showInvite(code, fresh = false) {
   $("#tabs").hidden = true;
   $("#cta").hidden = true;
   $("#top-action").innerHTML = "";
   $("#title").textContent = "Madplan";
   $("#main").innerHTML = `
-    <div class="hero"><div class="emo">👫</div><h2>Du er inviteret med</h2>
-      <p class="sub">Opret en passkey, så ser du den samme madplan, de samme tilbud og den samme kurv.
+    <div class="hero"><div class="emo">${fresh ? "🥗" : "👫"}</div><h2>${fresh ? "Lav jeres egen madplan" : "Du er inviteret med"}</h2>
+      <p class="sub">${fresh ? "Opret en passkey, så får I jeres egen madplan. Ingen andre kan se den i appen, heller ikke den, der sendte linket."
+        : "Opret en passkey, så ser du den samme madplan, de samme tilbud og den samme kurv."}
         Du logger ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
     ${passkeySupported() ? `<form id="invite" class="card">
       <label class="field"><span>Navn på denne passkey</span>
@@ -328,9 +333,11 @@ function showInvite(code) {
     e.preventDefault();
     const name = new FormData(e.target).get("name").trim();
     try {
-      await busy("Opretter passkey…", () => createPasskey(name, { invite: code }));
+      const rc = await busy("Opretter passkey…", () => createPasskey(name, { invite: code }));
+      localStorage.removeItem("madplan.plan"); // from another household on this phone
       toast("Passkey oprettet ✓");
-      start();
+      await start();
+      if (rc) showRecoveryCode(rc, true);
     } catch { /* busy showed the error */ }
   });
 }
@@ -351,10 +358,10 @@ function offerPasskeySheet() {
 
 async function start() {
   // A link like https://madplan.example.dk/#kode=... saves the code, so nobody has to type it.
-  const inv = location.hash.match(/tilmeld=([^&]+)/);
+  const inv = location.hash.match(/(tilmeld|ny)=([^&]+)/);
   if (inv) {
     history.replaceState(null, "", location.pathname);
-    return showInvite(decodeURIComponent(inv[1]));
+    return showInvite(decodeURIComponent(inv[2]), inv[1] === "ny");
   }
   const m = location.hash.match(/kode=([^&]+)/);
   if (m) {
@@ -363,6 +370,7 @@ async function start() {
     history.replaceState(null, "", location.pathname);
   }
   try {
+    state.me = await api("/me");
     state.profile = await api("/profile");
     setPlans(await api("/plans"));
     state.plan = defaultPlan();
@@ -959,6 +967,11 @@ function renderCta() {
   const showIt = state.plan && !state.offline && ["uge", "indkob"].includes(state.tab) && !weekOver(state.plan);
   el.hidden = !showIt;
   if (!showIt) return;
+  if (!hasStoreLogin()) {
+    el.hidden = state.tab === "indkob";
+    el.innerHTML = `<button class="btn primary" data-action="go-list">🛒 Se indkøbslisten</button>`;
+    return;
+  }
   const done = savedCheckout();
   if (done?.url) {
     el.innerHTML = `<a class="btn primary" href="${esc(done.url)}" target="_blank" rel="noopener">
@@ -1024,6 +1037,47 @@ async function fillCart() {
         ${esc(storeName(res.store))}-konto, som serveren bruger.</p>` : `<p>${esc(res.message)}</p>`}`);
 }
 
+/** Without a store login: the list to shop from, in the store's own app or page. */
+async function renderShoppingList(plan) {
+  if (state.list?.plan_id !== plan.id || state.listFor !== plan) {
+    $("#main").innerHTML = `<div class="center"><div class="spinner"></div></div>`;
+    try {
+      state.list = await api(`/plans/${plan.id}/shopping-list`);
+      state.listFor = plan;
+    } catch (err) {
+      if (err.status !== 401) $("#main").innerHTML = `<div class="note">${esc(err.message)}</div>`;
+      return;
+    }
+    if (state.tab !== "indkob") return;
+  }
+  const ticked = tickedItems(plan.id);
+  const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
+  $("#main").innerHTML = `
+    <div class="note">Åbn butikken, og læg varerne i kurven dér. Appen har ikke jeres butikslogin.</div>
+    <div class="stack">${stores.map((s) => `<a class="btn" href="${GUEST_STORES[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
+      <button class="btn" data-action="copy-list">Kopiér listen</button></div>
+    <h3>Indkøbsliste</h3>
+    <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
+      ${esc(i.name)}${i.gluten?.status === "uncertain" ? ` <span class="chip yellow">tjek etiketten</span>` : ""}</span>
+      <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
+    <p class="muted small">Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri.</p>`;
+}
+
+function tickedItems(planId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("madplan.bought") || "{}");
+    return new Set(saved.plan === planId ? saved.items : []);
+  } catch { return new Set(); }
+}
+document.addEventListener("focusin", (e) => { if (e.target.id === "invite-url") e.target.select(); });
+document.addEventListener("change", (e) => {
+  const item = e.target.dataset?.buy;
+  if (!item || !state.plan) return;
+  const items = tickedItems(state.plan.id);
+  if (e.target.checked) items.add(item); else items.delete(item);
+  localStorage.setItem("madplan.bought", JSON.stringify({ plan: state.plan.id, items: [...items] }));
+});
+
 async function renderShop() {
   const plan = state.plan;
   if (!plan) {
@@ -1032,6 +1086,7 @@ async function renderShop() {
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>`;
     return;
   }
+  if (!hasStoreLogin()) return renderShoppingList(plan);
   if (!state.comparisonLoaded) {
     $("#main").innerHTML = `<div class="center"><div class="spinner"></div></div>`;
     try { await loadComparison(); } catch { return; }
@@ -1318,7 +1373,7 @@ function renderSettings() {
 
     <h3>Butikker</h3>
     <div class="card">
-      ${Object.keys(STORE_NAMES).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
+      ${Object.keys(STORE_NAMES).filter((s) => hasStoreLogin() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
         <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
         <div data-login-row="${s}"></div>`).join("")}
       <label class="field" style="margin-top:12px"><span>Foretrukken butik, når priserne er næsten ens</span>
@@ -1357,6 +1412,7 @@ function renderSettings() {
 
 // Store logins: typed here, checked by the store, and never saved. Only the session is.
 async function renderStoreLogins() {
+  if (!hasStoreLogin()) return;
   let logins;
   try { logins = await api("/store-logins"); } catch { return; }
   state.storeLogins = logins;
@@ -1366,6 +1422,7 @@ async function renderStoreLogins() {
     el.innerHTML = `<div class="login-row"><span class="${l.logged_in ? "ok" : "muted"}">${l.logged_in
         ? `✓ Logget ind${l.email ? `<small>${esc(l.email)}</small>` : ""}` : `Ikke logget ind${store === "rema1000" ? "<small>REMA 1000 blokerer lige nu login fra apps, så kurven kan ikke fyldes.</small>" : ""}`}</span>
       <button class="btn small ${l.logged_in || store === "rema1000" ? "" : "primary"}" data-action="store-login" data-store="${esc(store)}">${l.logged_in ? "Skift login" : store === "rema1000" ? "Prøv login" : "Log ind"}</button>
+      ${l.logged_in ? `<button class="btn small danger" data-action="store-logout" data-store="${esc(store)}">Log ud</button>` : ""}
       ${store === "rema1000" && l.logged_in ? `<button class="btn small" data-action="rema-pick">${l.pickup_id ? "Skift butik" : "Vælg butik"}</button>` : ""}</div>`;
   }
 }
@@ -1457,18 +1514,42 @@ async function renderPasskeys() {
     <b>Genoprettelseskode</b>
     <p class="muted small" style="margin:4px 0 8px">Kommer I ind igen med, hvis I mister alle telefonerne.
       Har I mistet koden, så lav en ny.</p>
-    <button class="btn small" data-action="rc-new">Lav ny genoprettelseskode</button>`;
+    <button class="btn small" data-action="rc-new">Lav ny genoprettelseskode</button>
+    <div id="households"></div>`;
+  renderHouseholds();
 }
 
-async function invite() {
-  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST" }));
+async function renderHouseholds() {
+  const el = $("#households");
+  if (!el) return;
+  if (state.me && !state.me.main) {
+    el.innerHTML = `<div class="spacer"></div><b>Slet jeres madplan</b>
+      <p class="muted small" style="margin:4px 0 8px">Sletter jeres planer, indstillinger og passkeys på serveren.</p>
+      <button class="btn small danger" data-action="household-del" data-id="me">Slet alt</button>`;
+    return;
+  }
+  let list;
+  try { list = await api("/households"); } catch { return; }
+  if (!list.length && !state.me?.can_invite_households) return;
+  el.innerHTML = `<div class="spacer"></div><b>Andre familier</b>
+    <p class="muted small" style="margin:4px 0 8px">De får deres egen madplan og kan ikke se jeres plan, kurv eller
+      butikslogin. De har selv intet butikslogin i appen, men får en indkøbsliste.</p>
+    ${list.map((h) => `<div class="line"><div>Oprettet ${esc(new Date(h.created).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }))}
+      <div class="p">${h.phones} ${h.phones === 1 ? "passkey" : "passkeys"}</div></div>
+      <button class="btn small danger" data-action="household-del" data-id="${esc(h.id)}">Slet</button></div>`).join("")}
+    ${state.me?.can_invite_households ? `<button class="btn" data-action="invite-family">🏠 Invitér en anden familie</button>` : ""}`;
+}
+
+async function invite(family = false) {
+  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST", body: { new_household: family } }));
   const until = new Date(res.expires).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
   openSheet(`
-    <h2>Del madplanen</h2>
-    <p style="margin-top:0">Send linket til din partner (eller åbn det på din egen anden telefon). Den, der åbner det,
-      opretter sin egen passkey og ser derefter den samme madplan, de samme tilbud og den samme kurv.</p>
+    <h2>${family ? "Invitér en anden familie" : "Del madplanen"}</h2>
+    <p style="margin-top:0">${family ? "Den, der åbner linket, får sin egen madplan. De kan ikke se jeres plan, kurv eller butikslogin."
+      : "Send linket til din partner (eller åbn det på din egen anden telefon). Den, der åbner det, opretter sin egen passkey og ser derefter den samme madplan, de samme tilbud og den samme kurv."}</p>
+    ${!family && state.me?.main ? `<div class="note red">Linket giver også adgang til jeres butikslogin. Send det aldrig til andre end din partner.</div>` : ""}
     <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til den, der skal med.</div>
-    <input type="text" readonly value="${esc(res.url)}" id="invite-url" onclick="this.select()">
+    <input type="text" readonly value="${esc(res.url)}" id="invite-url">
     <div class="spacer" style="height:10px"></div>
     <div class="stack">
       ${navigator.share ? `<button class="btn primary" data-action="invite-share">Del linket</button>` : ""}
@@ -1694,6 +1775,28 @@ document.addEventListener("click", async (e) => {
         await busy("Sletter…", () => api(`/auth/passkeys/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
         return renderSettings();
       case "invite": return await invite();
+      case "invite-family": return await invite(true);
+      case "household-del": {
+        const own = el.dataset.id === "me";
+        if (!confirm(own ? "Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes." : "Slette familiens madplan og adgang? Det kan ikke fortrydes.")) return;
+        await busy("Sletter…", () => api(`/households/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
+        if (!own) return renderHouseholds();
+        for (const k of [TOKEN_KEY, "madplan.plan", "madplan.bought"]) localStorage.removeItem(k);
+        return location.reload();
+      }
+      case "store-logout":
+        if (!confirm(`Log ud af ${storeName(el.dataset.store)}? Så kan appen ikke fylde kurven dér, før I logger ind igen.`)) return;
+        await busy("Logger ud…", () => api(`/store-logins/${el.dataset.store}`, { method: "DELETE" }));
+        state.offers = null;
+        toast("Login slettet fra serveren ✓");
+        return renderStoreLogins();
+      case "go-list": return show("indkob");
+      case "copy-list": {
+        const done = tickedItems(state.plan.id);
+        const text = state.list.items.filter((i) => !done.has(i.line)).map((i) => `${i.name} ${lineAmount(i.line)}`.trim()).join("\n");
+        try { await navigator.clipboard.writeText(text); toast("Kopieret"); } catch { toast("Kunne ikke kopiere", true); }
+        return;
+      }
       case "invite-share":
         try { await navigator.share({ title: "Madplan", url: $("#invite-url").value }); } catch { /* cancelled */ }
         return;
@@ -1714,7 +1817,7 @@ document.addEventListener("click", async (e) => {
 });
 
 // A login link pasted into an open tab only changes the part after #, so the page does not reload.
-window.addEventListener("hashchange", () => { if (/kode=|tilmeld=/.test(location.hash)) start(); });
+window.addEventListener("hashchange", () => { if (/kode=|tilmeld=|ny=/.test(location.hash)) start(); });
 window.addEventListener("online", () => { if (state.offline) start(); });
 
 if ("serviceWorker" in navigator) {

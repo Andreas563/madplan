@@ -1,9 +1,21 @@
 from fastapi.testclient import TestClient
 
 from madplan.api import create_app
-from madplan.auth import PasskeyAuth, relying_party
+from madplan.auth import Passkey, PasskeyAuth, _now, relying_party
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+
+
+def logged_in(tmp_path, pid="pk1", household="main"):
+    """A phone with a passkey, and its session."""
+    store = PasskeyAuth(tmp_path)
+    data = store._load()
+    data.passkeys.append(
+        Passkey(id=pid, public_key="x", name=pid, created=_now(), household=household)
+    )
+    token = store._new_session(data, pid)
+    store._save(data)
+    return store, token
 
 
 def make(tmp_path, **kw):
@@ -55,10 +67,8 @@ def test_bad_login_is_refused(tmp_path):
 
 
 def test_sessions_open_the_api_and_end_with_the_passkey(tmp_path):
-    store = PasskeyAuth(tmp_path)
-    data = store._load()
-    token = store._new_session(data, "pk1")
-    store._save(data)
+    store, token = logged_in(tmp_path)
+    logged_in(tmp_path, "pk2")
     with make(tmp_path) as c:
         assert c.get("/profile", headers={"Authorization": f"Bearer {token}"}).status_code == 200
         assert c.get("/profile", headers={"Authorization": "Bearer s_forkert"}).status_code == 401
@@ -66,15 +76,13 @@ def test_sessions_open_the_api_and_end_with_the_passkey(tmp_path):
             "hash" not in (tmp_path / "auth.json").read_text()
             or token not in (tmp_path / "auth.json").read_text()
         )
-    store.delete_passkey("pk1")
+    store.delete_passkey("pk1", "main")
     assert not store.check_session(token)
 
 
 def test_logout_ends_session(tmp_path):
-    store = PasskeyAuth(tmp_path)
-    data = store._load()
-    token = store._new_session(data, "pk1")
-    store._save(data)
+    _, token = logged_in(tmp_path)
+    logged_in(tmp_path, "pk2")
     with make(tmp_path) as c:
         h = {"Authorization": f"Bearer {token}"}
         assert c.post("/auth/logout", headers=h).status_code == 200
@@ -113,7 +121,7 @@ def register(c, **body):
 
 def test_first_visitor_sets_up_then_setup_closes(tmp_path, monkeypatch):
     fake_register(monkeypatch)
-    with make(tmp_path) as c:
+    with make(tmp_path / "new") as c:  # a folder that does not exist yet
         first = register(c, setup=True)
         assert first.status_code == 200
         answer = first.json()

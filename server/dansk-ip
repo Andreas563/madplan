@@ -11,7 +11,7 @@ proxy() { # write HANDLE_PROXY and restart the store part only when it changed
   sed -i '/^HANDLE_PROXY=/d' .env
   [ -z "$(tail -c1 .env)" ] || echo >>.env
   echo "HANDLE_PROXY=$1" >>.env
-  docker compose up -d --wait handle-mcp madplan >/dev/null 2>&1
+  docker compose up -d --wait handle-mcp handle-mcp-guest madplan >/dev/null 2>&1
 }
 check() {
   dc exec -T handle-mcp python - <<'PY'

@@ -119,9 +119,14 @@ Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes n
 - **Tests**: `docker compose run --rm --build test`.
 
 - **Opdatering**: `git pull && docker compose up -d --build`. handle-mcp henter selv nyeste
-  version (`@latest`) ved hver genstart, så butiks-rettelser kommer af sig selv.
+  version (`@latest`) ved hver genstart, så butiks-rettelser kommer af sig selv. Den skal dog have været
+  ude i 3 dage (`UV_EXCLUDE_NEWER` i `deploy/handle-mcp.Dockerfile`), så en hacket udgave når at blive
+  opdaget, før den ser jeres login.
+- **Andre familier** bruger containeren `handle-mcp-guest`, som ikke har noget butikslogin. Deres data
+  ligger i `households/` i volumen `madplan-data`.
 - **Logs**: `docker compose logs -f madplan handle-mcp`.
-- **Backup**: profil og planer ligger i volumen `madplan-data`
+- **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
+  hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`
   (`docker run --rm -v madplan_madplan-data:/d -v $PWD:/b alpine tar czf /b/backup.tgz -C /d .`).
 - **Sikkerhed**: del aldrig `.env`. handle-mcp har ingen port ud mod internettet. Skulle I
   senere ville bruge handle-mcp direkte fra Claude, så åbn det kun bag HTTPS og med

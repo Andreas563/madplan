@@ -21,6 +21,22 @@ services:
     restart: unless-stopped
     # No ports and not on the "web" network: only madplan can reach it.
 
+  # The stores for the other households: no login and no way to ours. It has its own network, no
+  # volume and no token, so not even a bug in the app can use our store sessions for them.
+  handle-mcp-guest:
+    build:
+      context: .
+      dockerfile: deploy/handle-mcp.Dockerfile
+    command: [mcp-proxy, --host, 0.0.0.0, --port, "8090", --allowed-host, "handle-mcp-guest:8090",
+              --allowed-host, "127.0.0.1:8090", --pass-environment, --, uvx, "handle-mcp@latest"]
+    environment:
+      HANDLE_STORES: nemlig,rema1000
+      HTTPS_PROXY: ${HANDLE_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,handle-mcp-guest,nemlig.com,nemlig.it,pypi.org,pythonhosted.org,handlemcp.dk,umami.is
+    tmpfs: [/root/.config/handle-mcp] # always empty
+    networks: [guest]
+    restart: unless-stopped
+
   madplan:
     build:
       context: .
@@ -28,6 +44,7 @@ services:
     environment:
       MADPLAN_STORE_MODE: url
       HANDLE_MCP_URL: http://handle-mcp:8090/mcp
+      HANDLE_MCP_GUEST_URL: http://handle-mcp-guest:8090/mcp # the other households
       STORE_LOGIN_URL: http://handle-mcp:8091 # store logins from the app
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
@@ -35,7 +52,7 @@ services:
       MADPLAN_PUBLIC_URL: ${MADPLAN_PUBLIC_URL:-}
     volumes:
       - madplan-data:/data
-    networks: [internal, web]
+    networks: [internal, guest, web]
     depends_on:
       handle-mcp:
         condition: service_healthy
@@ -49,7 +66,7 @@ services:
     hostname: madplan
     volumes:
       - dansk-ip:/var/lib/tailscale
-    networks: [internal]
+    networks: [internal, guest]
     restart: unless-stopped
     profiles: [dansk-ip]
 
@@ -62,6 +79,7 @@ services:
 
 networks:
   internal:
+  guest:
   web:
     external: true # shared with the proxy: docker network create web
 

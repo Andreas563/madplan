@@ -39,9 +39,12 @@ I skal ikke køre noget på serveren:
    gang. Gem den (fx i Noter eller jeres adgangskode-app).
 2. **Din partner**: gå til **Os → Del madplanen med din partner** og send
    linket. Det virker én gang og i 30 minutter.
-3. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
+3. **En anden familie**: tryk på **Os → Andre familier → Invitér en anden familie**. De får deres egen
+   madplan og deres egen genoprettelseskode og deler intet med jer. Send aldrig partner-linket til dem:
+   det giver adgang til jeres butikslogin.
+4. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
    brugt op, og I får en ny. En ny kode kan også laves under **Os → Login**.
-4. Mister I én telefon, så slet dens passkey under **Os → Login**.
+5. Mister I én telefon, så slet dens passkey under **Os → Login**.
 
 `MADPLAN_API_TOKEN` fra `.env` virker også som genoprettelseskode, hvis alt andet er tabt.
 Appen virker også uden net: den viser den senest hentede plan.
@@ -80,6 +83,16 @@ og appen trykker bare på knapper ("Lav ny uge", "Sammenlign priser", "Fyld kurv
 
 handle-mcp skal køre et sted, der er tændt hele tiden, fordi det har jeres butikslogin. Vi kører
 det på samme server som vores API (fx jeres Contabo-server). Se [docs/HOSTING.md](docs/HOSTING.md).
+
+## Butikslogin og andre familier
+
+- Kun den første husstand (jer) kan logge ind på butikker. Kodeordet bruges til det ene login og bliver
+  ikke gemt. Butikkens session ligger på serveren, og **Os → Butikker → Log ud** sletter den.
+- Andre familier har intet butikslogin i appen. De får madplan, tilbud og en indkøbsliste og fylder selv
+  kurven hos butikken. Derfor er der intet login, som serverens ejer eller en indtrænger kan misbruge.
+- Deres kald til butikkerne går gennem en særskilt handle-mcp uden login, på sit eget netværk.
+- Den, der har root på serveren, kan altid læse det, der ligger der: jeres egen butikssession og alle
+  husstandes madplaner.
 
 ## Prøv det uden butikker (demo)
 

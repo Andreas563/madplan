@@ -6,6 +6,7 @@ store and saves only the session. It is never written to disk, logged or sent ba
 
     GET  /logins                     {"nemlig": {"logged_in": true, "email": "..."}, ...}
     POST /login                      {"store", "email", "password"}
+    POST /logout                     {"store"}: delete the saved session
     GET  /rema-stores?q=8462         REMA stores with Køb & Hent
     POST /rema-store                 {"id"}
 """
@@ -92,6 +93,15 @@ def login(store: str, email: str, password: str) -> dict:
     recent.clear()
     # The running handle-mcp keeps an old login in memory, so a changed one needs a restart.
     return {"ok": True, "restart": before is not None}
+
+
+def logout(store: str) -> dict:
+    if store not in STORES:
+        raise Refused(422, "Ukendt butik.")
+    path = CONFIG / f"{store}.json"
+    had = path.exists()
+    path.unlink(missing_ok=True)
+    return {"ok": True, "restart": had}  # the running handle-mcp has it in memory
 
 
 def _rema_rows() -> list[dict]:
@@ -200,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if self.path == "/login":
                     return login(*(str(body.get(k) or "") for k in ("store", "email", "password")))
+                if self.path == "/logout":
+                    return logout(str(body.get("store") or ""))
                 if self.path == "/rema-store":
                     return choose_rema(body.get("id"))
             finally:

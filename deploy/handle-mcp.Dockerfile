@@ -1,6 +1,9 @@
 # handle-mcp as a hosted MCP server: mcp-proxy turns its stdio into Streamable HTTP at /mcp.
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# Everything here sees store sessions, and handle-mcp also a password at login. A hacked release is
+# usually found and pulled within days, so only take versions that have been out for 3 days.
+ENV UV_EXCLUDE_NEWER="3 days"
 RUN uv pip install --system --no-cache mcp-proxy
 # Store logins (sessions, never passwords) are saved here by `handle-mcp login --from-env`.
 VOLUME ["/root/.config/handle-mcp"]
