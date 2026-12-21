@@ -252,6 +252,7 @@ def test_carry_over_drops_what_has_spoiled():
     assert kept["kartofler"].good_until == 14
     assert "hakket oksekød" not in kept  # raw mince: only if frozen, so we do not count on it
     assert carry_over(prev, date(2027, 2, 1)) == []  # not the week right after
+    assert carry_over(prev, date(2027, 1, 11)) == []  # a week without a plan in between
 
 
 def test_pantry_items_that_need_a_gluten_check_are_listed():

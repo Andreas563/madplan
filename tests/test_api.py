@@ -223,3 +223,11 @@ def test_manual_purchase_and_carry_over_to_next_week(client):
 
     unbought = client.delete(f"/plans/{first['id']}/purchase").json()
     assert unbought["purchase"] is None
+
+
+def test_no_carry_over_or_warning_across_a_week_without_a_plan(client):
+    first = client.post("/plans", json={"seed": 2, "week_start": "2026-12-28"}).json()
+    client.put(f"/plans/{first['id']}/purchase", json={"store": "nemlig"})
+    later = client.post("/plans", json={"seed": 2, "week_start": "2027-01-11"}).json()
+    assert later["carried"] == []
+    assert not any("ikke markeret som købt" in w for w in later["warnings"])
