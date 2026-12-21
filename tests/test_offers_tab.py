@@ -173,3 +173,17 @@ async def test_household_goods_wait_for_the_food():
 def test_size_and_brand(store, size, brand, short, made_by):
     offer = _offer(size=size, brand=brand).model_copy(update={"store": store})
     assert (tab.short_size(size), tab.maker(offer)) == (short, made_by)
+
+
+@pytest.mark.parametrize(
+    ("name", "size", "brand", "label"),
+    [
+        ("Showergel", "0,90 l / sensitive skin / Neutral", None, "Mærke: Neutral"),  # nemlig
+        ("Håndsæbe", "250 ml", "NEUTRAL", "Mærke: Neutral"),
+        ("Showergel", "0,90 l / Parfumefri / Neutral", None, "Uden parfume"),
+        ("Neutral shampoo", "250 ml", None, None),  # only the brand counts, not the name
+        ("Shampoo pH neutral", "250 ml", "Sanex", None),
+    ],
+)
+def test_neutral_is_suggested_for_its_brand(name, size, brand, label):
+    assert tab.allergy_label(_offer(name, size=size, brand=brand)) == label

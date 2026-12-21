@@ -10,6 +10,7 @@ Three rules decide what we claim:
   AllergyCertified or no perfume. The Nordic Swan, "sensitive" and "hypoallergenic" do not count:
   such products may hold perfume or other allergens (Forbrugerrådet Tænk Kemi). The stores give
   us only name, brand and size text, so many products are simply unknown, and we say so.
+  The household also counts the brand Neutral. It is shown as the brand, not as a certification.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ class TabOffer(OfferProduct):
     dishes: list[str] = Field(default_factory=list)  # the plan's dishes that use it
     best_in_store: bool = False  # the cheapest per kg for its ingredient, in its store
     kind: str | None = None  # for household goods: "Toiletpapir"
-    allergy: str | None = None  # what the store says, e.g. "Uden parfume"; None is unknown
+    allergy: str | None = None  # why we suggest it, e.g. "Uden parfume"; None is unknown
 
 
 # Prices ------------------------------------------------------------------------------------
@@ -176,13 +177,20 @@ _NO_PERFUME = re.compile(
 )
 
 
+# Brands the household has chosen to count as allergy-friendly.
+_TRUSTED_BRANDS = ("Neutral",)
+
+
 def allergy_label(offer: OfferProduct) -> str | None:
-    """What the store's own text says. None means unknown, never "not allergy-friendly"."""
+    """What the store's own text says, else a brand the household trusts. None means unknown, never "not allergy-friendly"."""
     text = " ".join(f"{offer.name} {offer.brand or ''} {offer.size or ''}".lower().split())
     for label, pattern in _CERTIFIED:
         if pattern.search(text):
             return label
-    return "Uden parfume" if _NO_PERFUME.search(text) else None
+    if _NO_PERFUME.search(text):
+        return "Uden parfume"
+    brand = (maker(offer) or "").casefold()
+    return next((f"Mærke: {b}" for b in _TRUSTED_BRANDS if b.casefold() == brand), None)
 
 
 def home_kind(offer: OfferProduct) -> str | None:
