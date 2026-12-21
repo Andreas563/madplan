@@ -92,6 +92,16 @@ T=<din MADPLAN_API_TOKEN>
 curl -H "Authorization: Bearer $T" -X POST https://<dit-domæne>/plans -H 'content-type: application/json' -d '{}'
 ```
 
+## 7. Læg appen på telefonen
+
+Åbn `https://<dit-domæne>` på telefonen og skriv `MADPLAN_API_TOKEN` som kode. Eller send
+linket `https://<dit-domæne>/#kode=<MADPLAN_API_TOKEN>` til jer selv, så skal koden ikke
+skrives. Læg den så på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
+på Android i Chrome med ⋮ → **Installer app**.
+
+Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes noget ekstra op
+(heller ikke `MADPLAN_CORS_ORIGINS`).
+
 ## Flere projekter på samme server
 
 - `docker-overblik` viser alle projekter, deres containere, hukommelse og diskplads.
