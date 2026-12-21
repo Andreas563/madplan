@@ -23,3 +23,10 @@ def test_small_rest_does_not_buy_another_pack():
 def test_round_pieces_with_tolerance():
     assert round_amount(2.1, "stk", 0.15) == 2
     assert round_amount(2.5, "stk", 0.15) == 3
+
+
+def test_parse_size_as_nemlig_writes_it():
+    assert parse_size("700-800 g / Jyske gårde") == (700, "g")
+    assert parse_size("1,50-1,80 kg") == (1500, "g")
+    assert parse_size("4 stk. / ca. 500g") == (4, "stk")
+    assert parse_size("4 stk. / ca. 500g", "g") == (500, "g")

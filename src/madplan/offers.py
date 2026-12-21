@@ -14,11 +14,17 @@ from . import stores as st
 from .gluten import GlutenVerdict, classify, product_key
 from .profile import Profile
 from .recipes import Ingredient
+from .units import parse_size
 
 log = logging.getLogger(__name__)
 
 # The offer categories a dinner plan needs (handle-mcp's names).
 PLAN_CATEGORIES = ["kød og fisk", "frugt og grønt", "mejeri og æg", "kolonial", "frost"]
+
+
+# handle-mcp's page size and highest offset for list_offers.
+PAGE = 60
+MAX_OFFSET = 900
 
 
 class OfferProduct(BaseModel):
@@ -48,7 +54,7 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
             key = product_key(store, str(p.get("id")))
             if key in blocked:
                 continue
-            verdict = classify(p.get("name", ""), p.get("category"))
+            verdict = classify(p.get("name", ""), p.get("category"), p.get("size"))
             if key in approved:
                 verdict = GlutenVerdict(
                     status="safe", reason="Godkendt af jer efter tjek af etiket."
@@ -77,13 +83,22 @@ async def fetch_plan_offers(
     """All offers in the categories a meal plan uses, in the household's stores."""
     cats = categories or PLAN_CATEGORIES
 
-    async def one(cat: str) -> dict[str, Any]:
-        try:
-            return await st.list_offers(gw, list(profile.stores), category=cat)
-        except st.StoreError as exc:
-            return {"_": {"error": f"{cat}: {exc}"}}
+    async def one(cat: str) -> list[dict[str, Any]]:
+        """Every page of a category: handle-mcp gives at most PAGE offers per store per call."""
+        pages: list[dict[str, Any]] = []
+        left = list(profile.stores)
+        for offset in range(0, MAX_OFFSET + 1, PAGE):
+            try:
+                raw = await st.list_offers(gw, left, category=cat, limit=PAGE, offset=offset)
+            except st.StoreError as exc:
+                return [*pages, {"_": {"error": f"{cat}: {exc}"}}]
+            pages.append(raw)
+            left = [s for s in left if isinstance(raw.get(s), list) and len(raw[s]) >= PAGE]
+            if not left:
+                break
+        return pages
 
-    answers = await asyncio.gather(*(one(c) for c in cats))
+    answers = [raw for pages in await asyncio.gather(*(one(c) for c in cats)) for raw in pages]
     seen: set[tuple[str, str]] = set()
     products: list[OfferProduct] = []
     errors: list[str] = []
@@ -97,23 +112,48 @@ async def fetch_plan_offers(
     return products, sorted(set(errors))
 
 
-_WORD = re.compile(r"[a-zæøå]+")
-_IGNORED = {"glutenfri", "glutenfrit", "frisk", "dåse", "frost", "naturel", "pillede", "sorte"}
+_WORD = re.compile(r"[a-zæøåé]+")
+_IGNORED = {"glutenfri", "glutenfrit", "frisk", "dåse", "frost", "naturel", "pillede", "bundt"}
+# The same food may be written "kyllingebryst" or "Kyllingebrystfilet", "agurk" or "agurker".
+_ENDINGS = ("", "e", "r", "er", "n", "en", "ne", "s", "filet", "filetter")
+# Another form of the food, or another animal: only fits when the ingredient asks for it.
+_OTHER_FORM = re.compile(
+    r"hakke|flåe|sylte|soltørre|kogte|granulat|pulver|tørre|grise|svine|okse|kalve|lamme"
+)
 
 
 def _words(text: str) -> list[str]:
     return [w for w in _WORD.findall(text.lower()) if len(w) > 2 and w not in _IGNORED]
 
 
+def _same_food(wanted: str, product_name: str) -> bool:
+    """Whole words only: "ris" is not in "grisekød", and "løg" is not "hvidløg"."""
+    words, found = _words(wanted), _WORD.findall(product_name.lower())
+    if not words or not all(any(f == w + e for f in found for e in _ENDINGS) for w in words):
+        return False
+    return set(_OTHER_FORM.findall(product_name.lower())) <= set(
+        _OTHER_FORM.findall(wanted.lower())
+    )
+
+
+def price_per_unit(offer: OfferProduct) -> Decimal:
+    """Price per g, ml or piece, to compare packs of different sizes."""
+    size = parse_size(offer.size)
+    return offer.price / Decimal(str(size[0])) if size and size[0] > 0 else offer.price
+
+
 def offers_for(ingredient: Ingredient, offers: list[OfferProduct]) -> list[OfferProduct]:
-    """Offers that fit an ingredient: every word of its shop name is in the product name, the
-    product is in stock and not known to contain gluten."""
-    words = _words(ingredient.shop_name)
-    if not words:
-        return []
-    hits = []
-    for offer in offers:
-        name = offer.name.lower()
-        if offer.available and offer.gluten.status != "contains" and all(w in name for w in words):
-            hits.append(offer)
-    return hits
+    """Offers that fit an ingredient: the same food, in stock and not known to contain gluten.
+
+    When the ingredient is a plain food, the offer must be one too: "Butter Chicken m. jasmin
+    ris" is not an offer on rice.
+    """
+    plain = classify(ingredient.shop_name).status == "safe"
+    return [
+        o
+        for o in offers
+        if o.available
+        and o.gluten.status != "contains"
+        and (o.gluten.status == "safe" or not plain)
+        and _same_food(ingredient.shop_name, o.name)
+    ]

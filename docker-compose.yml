@@ -1,5 +1,8 @@
-# Everything on one server: handle-mcp (the stores) + madplan (our API) + Caddy (HTTPS).
+# madplan: handle-mcp (the stores) + the madplan API. HTTPS comes from the shared proxy in
+# server/proxy, so other projects on the same server can use ports 80 and 443 too.
 # Guide: docs/HOSTING.md
+name: madplan
+
 services:
   handle-mcp:
     build:
@@ -10,11 +13,14 @@ services:
       HANDLE_STORES: ${HANDLE_STORES:-nemlig,bilkatogo}
     volumes:
       - handle-logins:/root/.config/handle-mcp
+    networks: [internal]
     restart: unless-stopped
-    # No ports: only reachable from madplan inside Docker's network.
+    # No ports and not on the "web" network: only madplan can reach it.
 
   madplan:
-    build: .
+    build:
+      context: .
+      target: app
     environment:
       MADPLAN_STORE_MODE: url
       HANDLE_MCP_URL: http://handle-mcp:8090/mcp
@@ -23,21 +29,24 @@ services:
       MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}
     volumes:
       - madplan-data:/data
-    depends_on: [handle-mcp]
+    networks: [internal, web]
+    depends_on:
+      handle-mcp:
+        condition: service_healthy
     restart: unless-stopped
 
-  caddy:
-    image: caddy:2
-    ports: ["80:80", "443:443"]
-    environment:
-      MADPLAN_DOMAIN: ${MADPLAN_DOMAIN:?sæt MADPLAN_DOMAIN i .env}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-    depends_on: [madplan]
-    restart: unless-stopped
+  # Tests: docker compose run --rm --build test
+  test:
+    build:
+      context: .
+      target: test
+    profiles: [test]
+
+networks:
+  internal:
+  web:
+    external: true # shared with the proxy: docker network create web
 
 volumes:
   handle-logins:
   madplan-data:
-  caddy-data:

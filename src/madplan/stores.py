@@ -147,13 +147,19 @@ class McpStoreGateway:
 
 
 async def list_offers(
-    gw: StoreGateway, stores: list[str], category: str | None = None, limit: int | None = None
+    gw: StoreGateway,
+    stores: list[str],
+    category: str | None = None,
+    limit: int | None = None,
+    offset: int | None = None,
 ) -> dict[str, Any]:
     args: dict[str, Any] = {"stores": stores}
     if category:
         args["category"] = category
     if limit:
         args["limit"] = limit
+    if offset:
+        args["offset"] = offset
     return await gw.call("list_offers", args)
 
 

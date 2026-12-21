@@ -7,7 +7,9 @@ Celiac disease means no gluten at all, so the rules are cautious:
 * ``safe``      the name says it is gluten-free ("glutenfri"), or it is a plain food that is
   gluten-free by nature (fresh vegetables, plain meat and fish, eggs, milk, rice, potatoes ...)
   and the name has no sign of processing (marineret, paneret, sauce, pølse ...).
-* ``uncertain`` everything else. We only see the store's product name and category, not the
+  Every word in the name must be one we know (see ``_FOOD`` and ``_NEUTRAL``), so an unknown
+  word ("grissini", "ciappa", "pad thai") can never slip through because of another word.
+* ``uncertain`` everything else. We only see the store's product name, category and size text, not the
   label, so a processed product is never called safe on a guess. The household checks the
   label once and approves the product (see ``Profile.approved_products``); after that it
   counts as safe.
@@ -89,6 +91,15 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
     (r"soja\s*sauce|sojasovs|ketjap|teriyaki|hoisin|østerssauce|østerssovs", "sojasauce"),
     (r"cornflakes|cheerios|krymmel", "morgenmad med malt/hvede"),
     (r"gluten(?!\s*-?\s*fri)", "gluten"),
+    (
+        (
+            r"grissini|ciap+a|crouton|crostini|bruschetta|cracker|focaccia|bagel|panini|pretzel"
+            r"|muffin|cookie|scone|donut|brownie|cheesecake|butterdej|filodej|(?:^|\s)\w*dej(?:$|\s)"
+            r"|strudel|quiche|calzone|biscuit|tempura|cordon bleu|gyoza|for[åa]rsrulle|vafler|snurre|brioche|foc+ac+ia|krustade|frøsnapper|mysli"
+            r"|(?:^|\s)oats"
+        ),
+        "bagværk/dej",
+    ),
 ]
 _CONTAINS = [(re.compile(p), why) for p, why in _CONTAINS_PATTERNS]
 
@@ -101,24 +112,50 @@ _PROCESSED = re.compile(
     r"forårsrulle|dumpling|tærte|fiskefrikadelle|fiskefilet i|fiskepinde|panerede"
 )
 
-# Plain foods that are gluten-free by nature (when not processed).
-_NATURALLY_GLUTEN_FREE = re.compile(
-    r"kartof|søde kartof|ris\b|ris |basmati|jasmin|risotto|quinoa|hirse|boghvede|amarant|majs|"
-    r"gulerod|gulerød|løg|hvidløg|porre|selleri|pastinak|rødbede|kål|broccoli|blomkål|spinat|"
-    r"salat|agurk|tomat|peberfrugt|squash|aubergine|ærter|bønner|linser|kikært|edamame|"
-    r"champignon|svampe|avocado|ingefær|chili|citron|lime|æble|pære|banan|appelsin|klementin|"
-    r"mandarin|bær|jordbær|blåbær|hindbær|vindrue|melon|kiwi|ananas|mango|blomme|nektarin|"
-    r"fersken|krydderurt|persille|dild|basilikum|koriander|purløg|timian|rosmarin|"
-    r"kylling|kalkun|and |andebryst|okse|kalv|svin|gris|lam|hakket|fars|mørbrad|filet|bryst|"
-    r"lår|kotelet|steg|tykkam|culotte|entrecote|"
-    r"laks|torsk|sej|rødspætte|kuller|makrel|sild|tun|rejer|muslinger|ørred|pangasius|"
-    r"æg\b|æg |mælk|letmælk|minimælk|sødmælk|kærnemælk|fløde|creme fraiche|smør|"
-    r"yoghurt naturel|skyr naturel|ylette naturel|hytteost|ost|mozzarella|feta|parmesan|"
-    r"olivenolie|rapsolie|solsikkeolie|olie|eddike|salt|peber|sukker|honning|"
-    r"nødder|mandler|cashew|valnød|hasselnød|peanut|jordnød|græskarkerner|solsikkekerner|"
-    r"hørfrø|chiafrø|sesam|kokosmælk|tomatpuré|hakkede tomater|flåede tomater|passata|"
-    r"rosiner|dadler|abrikos|tofu|hummus|tahin"
+# "with something": the something can hold gluten. Skin, bones and top are fine.
+_WITH = re.compile(
+    r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med)\s*(?!skind|ben\b|top\b)|tilsat (?!vand|sukker)|vegan"
 )
+
+# Plain foods that are gluten-free by nature (when not processed), as parts of a compound word.
+_FOOD = (
+    r"kartof+el|kartofler|ris|risotto|risottoris|quinoa|amarant|gulerod|gulerødder|løg|porre|"
+    r"selleri|pastinak|rødbede|kål|broccoli|blomkål|spinat|salat|agurk|tomat|peberfrugt|squash|"
+    r"aubergine|ært|bønne|bønner|linse|kikært|edamame|champignon|svampe|avocado|ingefær|chili|"
+    r"citron|lime|æble|pære|banan|appelsin|klementin|mandarin|bær|jord|blå|hind|vindrue|melon|"
+    r"kiwi|ananas|mango|blomme|nektarin|fersken|persille|dild|basilikum|koriander|purløg|timian|"
+    r"rosmarin|asparges|radise|oliven|sukker|sugarsnap|majs|hjerte|iceberg|spids|hvid|cherry|"
+    r"kylling|kalkun|and|okse|kalv|kalve|svin|gris|grise|lam|kød|mørbrad|filet|bryst|lår|over|under|"
+    r"kotelet|steg|culotte|cuvette|entrecote|striploin|ribeye|chateaubriand|bøf|bøffer|steak|"
+    r"tykkam|tyksteg|grydesteg|laks|torsk|sej|rødspætte|kuller|makrel|sild|tun|reje|musling|"
+    r"ørred|pangasius|æg|mælk|let|mini|sød|skummet|kærne|fløde|piske|madlavning|creme|fraiche|"
+    r"smør|yoghurt|skyr|ylette|hytte|ost|skive|mozzarella|feta|parmesan|raps|solsikke|olie|eddike|"
+    r"salt|honning|nød|nødder|mandel|mandler|cashew|valnød|hasselnød|hasselnødder|valnødder|"
+    r"græskar|kerne|kerner|hørfrø|chiafrø|kokos|puré|passata|rosin|dadler|abrikos|tofu|bagekartofler|"
+    r"kidney|clementin|blad|forår|skole|roastbeef|kølle|flæske|ribben|nakke|bov|skank|poussin|"
+    r"flanksteak"
+)
+# Words that say how a plain food is cut, packed, graded or grown. No recipe information.
+_NEUTRAL = (
+    r"øko|økologisk|økologiske|dansk|danske|frisk|friske|frost|frosne|frossen|dåse|bundt|naturel|"
+    r"stor|store|lille|små|baby|røde?|rødt|grøn|grønne|gul|gule|hvide|sorte|brune?|søde?|"
+    r"hakkede?|hakket|flåede|pillede|skrællede|skåret|skåren|hel|hele|halve|revet|kogte|"
+    r"strimler|tern|stykke|stykker|skiver|skind|ben|top|formodne(?:t|de)|moden|kæmpe|cara|creta|star|kasse|"
+    r"ridset|xl|bov|"
+    r"frilands|frilandsæg|skrabeæg|fritgående|"
+    r"jersey|angus|hereford|wagyu|basmati|jasmin|mild|mellemlagret|lagret|jomfru|ekstra|"
+    r"conference|pink|lady|golden|delicious|gala|elstar|granny|smith|ball|tip|gammeldags|usaltede?"
+)
+# Short words, only allowed on their own (never as a piece of a longer word).
+_SHORT = r"af|i|og|med|u|uden|str|s|m|l|stk|g|kg|cl|dl|ml|pk|ca|mm"
+_WORD = re.compile(rf"(?:{_SHORT})|(?:(?:{_FOOD}|{_NEUTRAL})(?:er|en|ne|e|r|n|s)?)+")
+_HAS_FOOD = re.compile(_FOOD)
+
+
+def _only_plain_food(text: str) -> bool:
+    """Every word is a plain food or a neutral word, and at least one is a food."""
+    words = re.findall(r"[^\W\d_]+", text)
+    return any(_HAS_FOOD.search(w) for w in words) and all(_WORD.fullmatch(w) for w in words)
 
 
 def _normalise(text: str) -> str:
@@ -128,22 +165,27 @@ def _normalise(text: str) -> str:
     return " ".join(text.split())
 
 
-def classify(name: str, category: str | None = None) -> GlutenVerdict:
-    """The gluten status of a product or ingredient from its name (and store category)."""
+def classify(name: str, category: str | None = None, details: str | None = None) -> GlutenVerdict:
+    """The gluten status of a product or ingredient.
+
+    ``details`` is the store's size text. nemlig puts facts there that are not in the name,
+    e.g. "300 g / glutenfri / frost" or "320 g / m. nudler".
+    """
+    details = (details or "").lower()
     lowered = name.lower()
-    if _GLUTEN_FREE.search(lowered):
+    if _GLUTEN_FREE.search(lowered) or _GLUTEN_FREE.search(details):
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Mærket glutenfri.")
-    text = _normalise(lowered)
-    for pattern, why in _CONTAINS:
-        if pattern.search(text):
-            return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {why}.")
-    if _PROCESSED.search(text):
+    text, extra = _normalise(lowered), _normalise(details)
+    for part in (text, extra):
+        for pattern, why in _CONTAINS:
+            if pattern.search(part):
+                return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {why}.")
+    if any(_PROCESSED.search(t) or _WITH.search(t) for t in (text, extra)):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,
             reason="Forarbejdet vare: tjek etiketten for gluten og 'kan indeholde spor'.",
         )
-    cat = (category or "").lower()
-    if _NATURALLY_GLUTEN_FREE.search(text) or "frugt" in cat or "grønt" in cat:
+    if _only_plain_food(" ".join(lowered.split())):
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Naturligt glutenfri råvare.")
     return GlutenVerdict(
         status=GlutenStatus.UNCERTAIN, reason="Ukendt vare: tjek etiketten før den bruges."

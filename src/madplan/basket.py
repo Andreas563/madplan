@@ -114,7 +114,8 @@ def _needed(item: str) -> tuple[float, str] | None:
 
 def _fit_packs(item: str, c: dict[str, Any], tolerance: float) -> tuple[int | None, str | None]:
     """Fewer packs when the last one would only cover a small rest (pack_tolerance)."""
-    need, size = _needed(item), parse_size(c.get("size"))
+    need = _needed(item)
+    size = parse_size(c.get("size"), need[1] if need else None)
     q = int(c.get("quantity") or 1)
     if not need or not size or need[1] != size[1] or q <= 1:
         return None, None
@@ -139,7 +140,7 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
         verdict = (
             GlutenVerdict(status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket.")
             if key in approved
-            else classify(c.get("name", ""), c.get("category"))
+            else classify(c.get("name", ""), c.get("category"), c.get("size"))
         )
         rated.append((c, verdict))
     if not rated:

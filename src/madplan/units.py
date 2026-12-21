@@ -21,8 +21,9 @@ PIECE_GRAMS: dict[str, float] = {
 }  # fmt: skip
 
 _SIZE = re.compile(
-    r"(?:(?P<count>\d+)\s*[x×]\s*)?(?:ca\.?\s*)?(?P<num>\d+(?:[.,]\d+)?)\s*"
-    r"(?P<unit>kg|g|gr|l|ltr|liter|dl|cl|ml|stk|stk\.)\b",
+    r"(?:(?P<count>\d+)\s*[x×]\s*)?(?:ca\.?\s*)?(?P<num>\d+(?:[.,]\d+)?)"
+    r"(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*"
+    r"(?P<unit>kg|g|gr|l|ltr|liter|dl|cl|ml|stk|stk\.)(?!\w)",
     re.IGNORECASE,
 )
 _FACTOR = {
@@ -32,18 +33,21 @@ _FACTOR = {
 }  # fmt: skip
 
 
-def parse_size(text: str | None) -> tuple[float, str] | None:
-    """Pack size as (amount, unit) in g, ml or stk. "2 x 400 g" is 800 g. None if unknown."""
-    if not text:
-        return None
-    match = _SIZE.search(text)
-    if not match:
-        return None
-    factor, unit = _FACTOR[match["unit"].lower()]
-    amount = float(match["num"].replace(",", ".")) * factor
-    if match["count"]:
-        amount *= int(match["count"])
-    return amount, unit
+def parse_size(text: str | None, unit: str | None = None) -> tuple[float, str] | None:
+    """Pack size as (amount, unit) in g, ml or stk. "2 x 400 g" is 800 g. None if unknown.
+
+    A range counts as its low end ("700-800 g" is 700 g), so we never plan with food that may
+    not be there. ``unit`` picks the matching part when the text has several, as nemlig's
+    "4 stk. / ca. 500 g" does; without it, or when none matches, the first part counts.
+    """
+    sizes = []
+    for match in _SIZE.finditer(text or ""):
+        factor, found = _FACTOR[match["unit"].lower()]
+        amount = float(match["num"].replace(",", ".")) * factor
+        if match["count"]:
+            amount *= int(match["count"])
+        sizes.append((amount, found))
+    return next((s for s in sizes if s[1] == unit), sizes[0] if sizes else None)
 
 
 def packs_needed(needed: float, pack: float, tolerance: float) -> int:

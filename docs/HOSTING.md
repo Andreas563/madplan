@@ -1,6 +1,8 @@
 # Sæt det op på en Contabo-server
 
-Alt kører på én server: handle-mcp (butikkerne), vores madplan-API og Caddy, som giver HTTPS.
+Alt kører i Docker på én server: handle-mcp (butikkerne) og vores madplan-API i projektet
+`madplan`, og Caddy, som giver HTTPS, i projektet `proxy`. Caddy er delt, så andre projekter på
+serveren kan bruge den samme indgang. Intet af madplan er installeret direkte på serveren.
 handle-mcp er kun synligt inde på serveren, aldrig på internettet, fordi det har jeres butikslogin.
 
 ```
@@ -28,7 +30,8 @@ Log ind (`ssh root@<IP>`) og kør:
 
 ```sh
 apt update && apt upgrade -y
-curl -fsSL https://get.docker.com | sh
+apt install -y docker.io docker-compose-v2 docker-buildx
+docker network create web          # fælles net mellem Caddy og projekterne
 ufw allow 22 && ufw allow 80 && ufw allow 443 && ufw --force enable
 ```
 
@@ -48,24 +51,22 @@ Udfyld `.env`:
 
 - `MADPLAN_API_TOKEN` og `HANDLE_MCP_TOKEN`: to forskellige lange tilfældige koder.
   Lav dem med `openssl rand -hex 32`.
-- `MADPLAN_DOMAIN`: dit domæne fra trin 2.
-- `HANDLE_STORES=nemlig,bilkatogo` (tilføj `rema1000` hvis I vil have Køb & Hent med).
+- `HANDLE_STORES=nemlig,bilkatogo`. REMA 1000 afviser servere uden for
+  Danmark ("not available in your region"), så den virker ikke fra Contabo i Tyskland.
 
 ## 5. Log ind i butikkerne (én gang)
 
-Koden gemmes ikke, kun den "session" butikken giver tilbage (gemt i en Docker-volume).
-Kodeordet skrives skjult og ryger ikke i historikken:
+Kodeordet skrives skjult, bruges kun til dette ene login og gemmes ikke. Kun den "session"
+butikken giver tilbage gemmes (i en Docker-volume):
 
 ```sh
+ln -s $PWD/server/madplan-login $PWD/server/docker-overblik /usr/local/bin/   # én gang
 docker compose build
-read -p "nemlig e-mail: " E; read -sp "nemlig kodeord: " P; echo
-docker compose run --rm -e HANDLE_NEMLIG_EMAIL="$E" -e HANDLE_NEMLIG_PASSWORD="$P" \
-  handle-mcp uvx handle-mcp@latest login nemlig --from-env
-unset P
+madplan-login nemlig
+madplan-login bilkatogo
 ```
 
-Gør det samme for BilkaToGo (`HANDLE_BILKATOGO_EMAIL`, `HANDLE_BILKATOGO_PASSWORD`,
-`login bilkatogo`). På bilkatogo.dk skal I én gang have valgt **hjemmelevering** (ikke
+På bilkatogo.dk skal I én gang have valgt **hjemmelevering** (ikke
 afhentning), så læser handle-mcp leveringsprisen derfra.
 
 nemlig-sessionen holder ca. et år. Når den udløber, kører I bare kommandoen igen.
@@ -73,7 +74,11 @@ nemlig-sessionen holder ca. et år. Når den udløber, kører I bare kommandoen 
 ## 6. Start
 
 ```sh
-docker compose up -d --build
+docker compose up -d --build                     # madplan
+cd server/proxy
+cp sites/madplan.caddy.example sites/madplan.caddy
+nano sites/madplan.caddy                         # skriv dit domæne
+docker compose up -d                             # Caddy (HTTPS)
 curl https://<dit-domæne>/health
 ```
 
@@ -87,7 +92,20 @@ T=<din MADPLAN_API_TOKEN>
 curl -H "Authorization: Bearer $T" -X POST https://<dit-domæne>/plans -H 'content-type: application/json' -d '{}'
 ```
 
+## Flere projekter på samme server
+
+- `docker-overblik` viser alle projekter, deres containere, hukommelse og diskplads.
+- Hvert projekt har sin egen mappe med en `docker-compose.yml` og et `name:` øverst, så dets
+  containere, netværk og data ikke blandes med de andres.
+- Et projekt, der skal kunne nås udefra, går på netværket `web` og får en lille fil i
+  `server/proxy/sites/`. Genindlæs med
+  `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` i `server/proxy`.
+- Kun `proxy` må bruge `ports:`. Docker går uden om firewallen (ufw), så en port, der åbnes med
+  `ports:`, er åben for hele internettet.
+
 ## Drift
+
+- **Tests**: `docker compose run --rm --build test`.
 
 - **Opdatering**: `git pull && docker compose up -d --build`. handle-mcp henter selv nyeste
   version (`@latest`) ved hver genstart, så butiks-rettelser kommer af sig selv.
@@ -98,20 +116,10 @@ curl -H "Authorization: Bearer $T" -X POST https://<dit-domæne>/plans -H 'conte
   senere ville bruge handle-mcp direkte fra Claude, så åbn det kun bag HTTPS og med
   `HANDLE_MCP_TOKEN`.
 
-## Uden Docker (alternativ)
-
-Kører det hele på samme maskine, kan madplan starte handle-mcp selv:
-
-```sh
-MADPLAN_STORE_MODE=stdio MADPLAN_API_TOKEN=... uv run madplan serve --host 0.0.0.0
-```
-
-Butikslogin gøres så med `uvx handle-mcp@latest login nemlig --from-env` på maskinen.
-
 ## Hvis noget driller
 
 - `Kunne ikke nå handle-mcp`: tjek `docker compose logs handle-mcp`, og at de to
   `HANDLE_MCP_TOKEN` er ens (de læses fra samme `.env`).
 - En butik svarer med login-fejl: kør trin 5 igen for den butik.
-- Butikkerne kan i sjældne tilfælde afvise servere uden for Danmark. Virker det ikke fra
-  Tyskland, så skriv, så finder vi en løsning (fx en lille maskine derhjemme).
+- REMA 1000 afviser servere uden for Danmark. nemlig.com svarer fint fra Tyskland (testet
+  december 2026).
