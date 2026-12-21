@@ -374,7 +374,7 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
 
     @app.post("/profile/blocked-products/{store}/{product_id}", dependencies=secured)
     async def block_product(store: str, product_id: str) -> Profile:
-        """Never use this product (e.g. the label says 'kan indeholde spor af gluten')."""
+        """Never use this product (e.g. gluten in the ingredients)."""
         profile = storage.load_profile()
         key = f"{store}:{product_id}"
         profile.blocked_products = sorted({*profile.blocked_products, key})

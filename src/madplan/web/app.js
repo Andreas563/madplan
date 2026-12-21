@@ -728,6 +728,7 @@ function offerList(groups, showStore) {
     <div class="card">${groups[cat].map((o) => `
       <div class="line"><div>${esc(o.name)}
         ${o.gluten?.status === "uncertain" ? ` <span class="chip yellow" title="${esc(o.gluten.reason)}">tjek</span>` : ""}
+        ${traceChip(o.gluten)}
         ${!o.available ? ` <span class="chip red">udsolgt</span>` : ""}
         <div class="p">${[o.size, showStore ? storeName(o.store) : "", o.offer_text].filter(Boolean).map(esc).join(" · ")}</div></div>
         <div class="price"><b>${kr(o.price)}</b>${o.before_price ? `<div class="before">${kr(o.before_price)}</div>` : ""}</div>
@@ -817,7 +818,7 @@ function orderSheet() {
   openSheet(`<div id="order-sheet">
     <h2>Næsten klar</h2>
     ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde gluten.
-      Læs etiketten (også "kan indeholde spor af gluten"). Godkender I den, husker appen det.</p>
+      Læs etiketten. Står der kun "kan indeholde spor af gluten", er den fin, men mel, brød, bagværk og havre skal være mærket glutenfri. Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle varer er godkendt.</div>`}
     <button class="btn primary" data-action="fill">Fyld kurven hos ${esc(storeName(q.store))}</button>
@@ -910,6 +911,7 @@ async function renderShop() {
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
         ${ok.map((l) => `<div class="line"><div>${esc(l.product?.name || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
+          ${traceChip(l.gluten)}
           <div class="p">${esc([l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div></div>
           <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}
       </details>`;
@@ -945,6 +947,11 @@ function friendlyStoreError(err) {
   if (/403|region|forbidden/i.test(err)) return "Butikken afviser vores server lige nu.";
   if (/login|log ind|auth/i.test(err)) return "Log ind på butikken under Os → Butikker.";
   return err;
+}
+
+// "Kan indeholde spor af gluten" is fine (Sundhedsstyrelsen), but worth a small note.
+function traceChip(g) {
+  return g?.trace && g.status === "safe" ? ` <span class="chip" title="${esc(g.reason)}">kan indeholde spor</span>` : "";
 }
 
 function checkLine(store, l) {

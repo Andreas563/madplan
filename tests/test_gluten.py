@@ -100,3 +100,52 @@ def test_size_text_counts_too():
 
 def test_one_known_word_does_not_make_an_unknown_product_safe():
     assert classify("Zorblax kylling").status == GlutenStatus.UNCERTAIN
+
+
+# Trace warnings ("kan indeholde spor af ...") -------------------------------------------------
+
+
+def test_trace_warning_alone_is_fine_for_a_plain_food():
+    v = classify("Gulerødder", None, "1 kg / kan indeholde spor af gluten, byg, rug, hvede, etc.")
+    assert v.status == GlutenStatus.SAFE
+    assert v.trace
+
+
+def test_shared_factory_warning_counts_as_a_trace():
+    v = classify("Kartofler", None, "Produceret på en fabrik, der også håndterer hvede")
+    assert v.status == GlutenStatus.SAFE
+    assert v.trace
+
+
+def test_real_gluten_still_wins_over_a_trace_warning():
+    v = classify("Chips", None, "Kan indeholde spor af gluten, indeholder hvedemel")
+    assert v.status == GlutenStatus.CONTAINS
+    assert classify("Pasta", None, "kan indeholde spor af æg").status == GlutenStatus.CONTAINS
+    assert classify("Havregryn", None, "kan indeholde spor af hvede").status == (
+        GlutenStatus.CONTAINS
+    )
+
+
+def test_trace_warning_does_not_make_an_unknown_product_safe():
+    # No ingredient list: a processed product still needs its label checked.
+    v = classify("Kyllingepølser", None, "kan indeholde spor af gluten")
+    assert v.status == GlutenStatus.UNCERTAIN
+    assert v.trace
+    assert classify("Kyllingepølser").status == GlutenStatus.UNCERTAIN
+    assert classify("Grissini", None, "kan indeholde spor af nødder").status != GlutenStatus.SAFE
+
+
+def test_flour_bread_and_oats_with_a_trace_must_say_gluten_free():
+    for name in ("Majsmel", "Rismel", "Kartoffelmel", "Majstortillas", "Boghvedeflager"):
+        v = classify(name, None, "kan indeholde spor af hvede")
+        assert v.status == GlutenStatus.UNCERTAIN, name
+        assert "mærket glutenfri" in v.reason
+    assert classify("Majsmel glutenfri", None, "kan indeholde spor af hvede").status == (
+        GlutenStatus.SAFE
+    )
+
+
+def test_a_trace_of_nuts_is_not_a_gluten_trace():
+    v = classify("Hytteost", None, "Kan indeholde spor af nødder")
+    assert v.status == GlutenStatus.SAFE
+    assert not v.trace
