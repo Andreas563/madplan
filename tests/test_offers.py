@@ -143,3 +143,13 @@ async def test_old_offers_are_given_while_new_ones_are_fetched():
     await cache.get(profile)
     assert gw.calls == 3 * once
     await cache.aclose()
+
+
+def test_what_a_food_lies_in_or_is_flavoured_with_is_not_the_food():
+    """Real offers from BilkaToGo that were shown as needed for tacos and chili sin carne."""
+    assert not same_food("tomater", "Makrelfilet i tomat")
+    assert not same_food("chili", "Chiliost 34% fedt")
+    assert same_food("tomater", "Tomater i bakke")
+    assert same_food("sorte bønner", "Sorte bønner i vand")
+    assert same_food("feta", "Fetaost 45+")
+    assert same_food("tun i vand", "Tun i vand")

@@ -368,7 +368,7 @@ def make_plan(
         match = {r.id: _wish_match(r, words) for r in pool}
         best = max(match.values())
         if not best:
-            warnings.append(f"Ingen af appens retter passer til ønsket \"{wish}\".")
+            warnings.append(f'Ingen af appens retter passer til ønsket "{wish}".')
             continue
         candidates = [r for r in pool if match[r.id] == best]
         if any(r in candidates for r in chosen.values()) and wd is None:

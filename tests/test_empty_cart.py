@@ -48,8 +48,8 @@ def test_a_large_cart_is_emptied_in_parts(world):
     world.gw.carts["nemlig"] = {f"v{n}": 1 for n in range(130)}
     sizes = []
     real = world.gw._set_cart_quantities
-    world.gw._set_cart_quantities = lambda store, items: sizes.append(len(items)) or real(
-        store, items
+    world.gw._set_cart_quantities = lambda store, items: (
+        sizes.append(len(items)) or real(store, items)
     )
     assert world.post("/carts/nemlig/empty", json={"confirm": True}).status_code == 200
     assert max(sizes) <= 50

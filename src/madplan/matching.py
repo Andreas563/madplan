@@ -38,11 +38,13 @@ _SEARCH = {
     "brød": "glutenfrit rugbrød",
 }
 _EXTRA = re.compile(r"\s(?:m\.|med\s).*")
+_IN = re.compile(r"\si\s.*")  # what the food lies in
 _PREFIX = (
     "frilands", "skrabe", "mørk", "skal", "koldtvands", "koldvands", "split", "grøntsags",
     "hønse", "økse",
 )  # fmt: skip
-_SUFFIX = ("filet", "ost", "stykker")
+_SUFFIX = ("filet", "stykker")
+_CHEESES = {"feta", "mozzarella", "parmesan", "cheddar", "gouda", "halloumi", "brie", "emmentaler"}
 # Another form of the food, or another animal: only fits when the list asks for it.
 _OTHER_FORM = re.compile(
     r"hakke|flåe|sylte|soltørre|kogte|granulat|pulver|stødt|tørre|riste|bagt|grise|svine|okse|"
@@ -75,13 +77,18 @@ def _forms(token: str) -> set[str]:
     for suffix in _SUFFIX:
         if token.endswith(suffix) and len(token) - len(suffix) >= 3:
             forms.add(_stem(token[: -len(suffix)]))
+    if token.endswith("ost") and token[:-3] in _CHEESES:  # "fetaost", but "chiliost" is no chili
+        forms.add(_stem(token[:-3]))
     return forms
 
 
 def same_food(wanted: str, product: str) -> bool:
     """Whether ``product`` (a store's name) is the food ``wanted`` (a name on our list)."""
     # "Oliventapanade m. feta" is not feta: what comes after "med" is only an extra.
-    words, tokens = _wanted(wanted), _tokens(_EXTRA.sub("", product.lower()))
+    head = _EXTRA.sub("", product.lower())
+    if " i " not in wanted.lower():  # "Makrelfilet i tomat" is not tomatoes
+        head = _IN.sub("", head)
+    words, tokens = _wanted(wanted), _tokens(head)
     if not words:
         return False
     mix = " og " in product.lower() and not re.search(r"skind og ben|- og ", product.lower())

@@ -667,6 +667,7 @@ def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
 def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
     return next((r for r in all_recipes(extra) if r.id == recipe_id), None)
 
+
 # What makes two dinners feel alike, so the planner can spread them: (cuisine, dish, base).
 _KINDS: dict[str, tuple[str | None, str, str]] = {
     "ovnlaks-kartofler-broccoli": ("dansk", "ovnret", "kartofler"),

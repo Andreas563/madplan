@@ -157,7 +157,9 @@ def _leftover_plan(n=2, days=7, seed=3):
 
     profile = Profile()
     profile.rules.offers_only = False
-    return profile, planner.make_plan(profile, [], seed=seed, days=days, leftover_dinners=n, madpakke=False)
+    return profile, planner.make_plan(
+        profile, [], seed=seed, days=days, leftover_dinners=n, madpakke=False
+    )
 
 
 def test_leftover_days_follow_a_dish_that_keeps():

@@ -129,7 +129,9 @@ _KINDS: list[tuple[str, re.Pattern[str]]] = [
     )
 ]
 # Tools and refills that only share the word.
-_NOT_KIND = re.compile(r"holder|dispenser|børste|stativ|balje|dyse|lego|legetøj|\bhund|\bkat\b")
+_NOT_KIND = re.compile(
+    r"holder|dispenser|børste|stativ|balje|dyse|lego|legetøj|\bhund|\bkat\b|læbe"
+)
 
 _STAPLES = (("Olie", "olie"), ("Salt", "salt"), ("Eddike", "eddike"), ("Sukker", "sukker"))
 _HEAD = re.compile(r"\s(?:i|m\.|med|og|uden|til)\s|\sm/")
