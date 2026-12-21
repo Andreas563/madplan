@@ -281,7 +281,7 @@ async function showLogin(message) {
   if (status.setup) {
     $("#main").innerHTML = `
       <div class="hero"><div class="emo">🥗</div><h2>Velkommen til Madplan</h2>
-        <p class="sub">Glutenfri madplan med ugens tilbud. Start med at oprette en passkey, så I kan logge
+        <p class="sub">Madplan med ugens tilbud. Start med at oprette en passkey, så I kan logge
           ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
       ${message ? `<div class="note red">${esc(message)}</div>` : ""}
       ${supported ? `<div class="card">${nameField("setup-name", "fx Andreas' iPhone")}
@@ -293,7 +293,7 @@ async function showLogin(message) {
 
   $("#main").innerHTML = `
     <div class="hero"><div class="emo">🥗</div><h2>Velkommen</h2>
-      <p class="sub">Glutenfri madplan med ugens tilbud.</p></div>
+      <p class="sub">Madplan med ugens tilbud.</p></div>
     ${message ? `<div class="note red">${esc(message)}</div>` : ""}
     ${supported ? `<button class="btn primary" data-action="passkey-login">🔑 Log ind med passkey</button>
       <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : noPasskeys}
