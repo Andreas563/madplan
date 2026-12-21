@@ -37,7 +37,7 @@ def parse_size(text: str | None, unit: str | None = None) -> tuple[float, str] |
     """Pack size as (amount, unit) in g, ml or stk. "2 x 400 g" is 800 g. None if unknown.
 
     A range counts as its low end ("700-800 g" is 700 g), so we never plan with food that may
-    not be there. ``unit`` picks the matching part when the text has several, as nemlig's
+    not be there. "400 g / 240 g" is a can with 240 g drained, so with ``unit`` the lowest counts. ``unit`` picks the matching part when the text has several, as nemlig's
     "4 stk. / ca. 500 g" does; without it, or when none matches, the first part counts.
     """
     sizes = []
@@ -47,7 +47,8 @@ def parse_size(text: str | None, unit: str | None = None) -> tuple[float, str] |
         if match["count"]:
             amount *= int(match["count"])
         sizes.append((amount, found))
-    return next((s for s in sizes if s[1] == unit), sizes[0] if sizes else None)
+    fitting = [s for s in sizes if s[1] == unit]
+    return min(fitting) if fitting else (sizes[0] if sizes else None)
 
 
 def packs_needed(needed: float, pack: float, tolerance: float) -> int:

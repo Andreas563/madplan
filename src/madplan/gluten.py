@@ -109,12 +109,12 @@ _PROCESSED = re.compile(
     r"leverpostej|postej|bouillon|fond|mix|blanding|krydderiblanding|kebab|gyros|nuggets|"
     r"burger|bøf med|fyld|gratin|lasagne|suppe|dip|pesto|chips|snack|slik|chokolade|(?:^|\s)is(?:$|\s)|"
     r"yoghurt med|skyr med|müsli|granola|smagt|smag|aroma|medister|bacon|skinke i tern|"
-    r"forårsrulle|dumpling|tærte|fiskefrikadelle|fiskefilet i|fiskepinde|panerede"
+    r"forårsrulle|dumpling|tærte|fiskefrikadelle|riste|sprød|indbagt|røget|fiskefilet i|fiskepinde|panerede"
 )
 
 # "with something": the something can hold gluten. Skin, bones and top are fine.
 _WITH = re.compile(
-    r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med)\s*(?!skind|ben\b|top\b)|tilsat (?!vand|sukker)|vegan"
+    r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med\b)(?!\s*(?:skind|ben\b|rygben|top\b|stilk|sten\b|blade|bimørbrad))|tilsat (?!vand|sukker)|vegan"
 )
 
 # Plain foods that are gluten-free by nature (when not processed), as parts of a compound word.
@@ -140,7 +140,10 @@ _NEUTRAL = (
     r"øko|økologisk|økologiske|dansk|danske|frisk|friske|frost|frosne|frossen|dåse|bundt|naturel|"
     r"stor|store|lille|små|baby|røde?|rødt|grøn|grønne|gul|gule|hvide|sorte|brune?|søde?|"
     r"hakkede?|hakket|flåede|pillede|skrællede|skåret|skåren|hel|hele|halve|revet|kogte|"
-    r"strimler|tern|stykke|stykker|skiver|skind|ben|top|formodne(?:t|de)|moden|kæmpe|cara|creta|star|kasse|"
+    r"strimler|tern|stykke|stykker|skiver|skind|ben|top|formodne(?:t|de)|moden|kæmpe|cara|creta|star|kasse|mørk|split|courgette|bleg|sten|stilk|blade|rygben|zittauer|roscoff|"
+    r"vaskede|runde|lange|royal|nashi|lucas|doyenne|katrine|navel|kernefri|net|pose|krus|"
+    r"bredbladet|buketter|mini|boskoop|belle|snittet|løse|kogepose|parboiled|tricolore|fine|"
+    r"kogt|pastinakker|skal|koldtvands|koldvands|grønlandske|vannamei|portioner|"
     r"ridset|xl|bov|"
     r"frilands|frilandsæg|skrabeæg|fritgående|"
     r"jersey|angus|hereford|wagyu|basmati|jasmin|mild|mellemlagret|lagret|jomfru|ekstra|"
@@ -156,6 +159,14 @@ def _only_plain_food(text: str) -> bool:
     """Every word is a plain food or a neutral word, and at least one is a food."""
     words = re.findall(r"[^\W\d_]+", text)
     return any(_HAS_FOOD.search(w) for w in words) and all(_WORD.fullmatch(w) for w in words)
+
+
+# Meat and fish from another aisle than the meat, fish or freezer one is cold cuts, ready food or
+# canned: "Kyllingebryst" in the chilled aisle is sliced for bread and can hold gluten.
+_MEAT = re.compile(
+    r"kylling|kalkun|andebryst|okse|kalv|svin|gris|lam|kød|mørbrad|laks|torsk|sej|makrel|sild|"
+    r"tun|reje|musling|ørred"
+)
 
 
 def _normalise(text: str) -> str:
@@ -180,6 +191,12 @@ def classify(name: str, category: str | None = None, details: str | None = None)
         for pattern, why in _CONTAINS:
             if pattern.search(part):
                 return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {why}.")
+    cat = (category or "").lower()
+    if cat and _MEAT.search(text) and not re.search(r"kød|fisk|frost|slagter", cat):
+        return GlutenVerdict(
+            status=GlutenStatus.UNCERTAIN,
+            reason="Pålæg, færdigret eller dåse: tjek etiketten for gluten.",
+        )
     if any(_PROCESSED.search(t) or _WITH.search(t) for t in (text, extra)):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,

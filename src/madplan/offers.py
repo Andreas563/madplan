@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from decimal import Decimal
 from typing import Any
 
@@ -12,6 +11,7 @@ from pydantic import BaseModel
 
 from . import stores as st
 from .gluten import GlutenVerdict, classify, product_key
+from .matching import same_food
 from .profile import Profile
 from .recipes import Ingredient
 from .units import parse_size
@@ -112,30 +112,6 @@ async def fetch_plan_offers(
     return products, sorted(set(errors))
 
 
-_WORD = re.compile(r"[a-zæøåé]+")
-_IGNORED = {"glutenfri", "glutenfrit", "frisk", "dåse", "frost", "naturel", "pillede", "bundt"}
-# The same food may be written "kyllingebryst" or "Kyllingebrystfilet", "agurk" or "agurker".
-_ENDINGS = ("", "e", "r", "er", "n", "en", "ne", "s", "filet", "filetter")
-# Another form of the food, or another animal: only fits when the ingredient asks for it.
-_OTHER_FORM = re.compile(
-    r"hakke|flåe|sylte|soltørre|kogte|granulat|pulver|tørre|grise|svine|okse|kalve|lamme"
-)
-
-
-def _words(text: str) -> list[str]:
-    return [w for w in _WORD.findall(text.lower()) if len(w) > 2 and w not in _IGNORED]
-
-
-def _same_food(wanted: str, product_name: str) -> bool:
-    """Whole words only: "ris" is not in "grisekød", and "løg" is not "hvidløg"."""
-    words, found = _words(wanted), _WORD.findall(product_name.lower())
-    if not words or not all(any(f == w + e for f in found for e in _ENDINGS) for w in words):
-        return False
-    return set(_OTHER_FORM.findall(product_name.lower())) <= set(
-        _OTHER_FORM.findall(wanted.lower())
-    )
-
-
 def price_per_unit(offer: OfferProduct) -> Decimal:
     """Price per g, ml or piece, to compare packs of different sizes."""
     size = parse_size(offer.size)
@@ -155,5 +131,5 @@ def offers_for(ingredient: Ingredient, offers: list[OfferProduct]) -> list[Offer
         if o.available
         and o.gluten.status != "contains"
         and (o.gluten.status == "safe" or not plain)
-        and _same_food(ingredient.shop_name, o.name)
+        and same_food(ingredient.shop_name, o.name)
     ]
