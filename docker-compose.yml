@@ -21,19 +21,21 @@ services:
     restart: unless-stopped
     # No ports and not on the "web" network: only madplan can reach it.
 
-  # The stores for the other households: no login and no way to ours. It has its own network, no
-  # volume and no token, so not even a bug in the app can use our store sessions for them.
+  # The stores for the other households, on their own network with no way to our logins. Port 8090
+  # has no login. Port 8091 (deploy/guest_stores.py) uses a household's own login, sent by madplan
+  # for one piece of work and kept only in memory. No volume, so nothing is saved here.
   handle-mcp-guest:
     build:
       context: .
       dockerfile: deploy/handle-mcp.Dockerfile
-    command: [mcp-proxy, --host, 0.0.0.0, --port, "8090", --allowed-host, "handle-mcp-guest:8090",
-              --allowed-host, "127.0.0.1:8090", --pass-environment, --, uvx, "handle-mcp@latest"]
+    command: [sh, -c, "python /opt/guest_stores.py & exec mcp-proxy --host 0.0.0.0 --port 8090
+              --allowed-host handle-mcp-guest:8090 --allowed-host 127.0.0.1:8090
+              --pass-environment -- uvx handle-mcp@latest"]
     environment:
       HANDLE_STORES: nemlig,rema1000
       HTTPS_PROXY: ${HANDLE_PROXY:-}
       NO_PROXY: localhost,127.0.0.1,handle-mcp-guest,nemlig.com,nemlig.it,pypi.org,pythonhosted.org,handlemcp.dk,umami.is
-    tmpfs: [/root/.config/handle-mcp] # always empty
+    tmpfs: [/root/.config/handle-mcp, "/run/logins:mode=0700"]
     networks: [guest]
     restart: unless-stopped
 
@@ -45,6 +47,7 @@ services:
       MADPLAN_STORE_MODE: url
       HANDLE_MCP_URL: http://handle-mcp:8090/mcp
       HANDLE_MCP_GUEST_URL: http://handle-mcp-guest:8090/mcp # the other households
+      GUEST_STORES_URL: http://handle-mcp-guest:8091 # their own logins, locked with their passkeys
       STORE_LOGIN_URL: http://handle-mcp:8091 # store logins from the app
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}

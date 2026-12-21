@@ -39,12 +39,8 @@ def world(tmp_path):
 def test_every_store_login_endpoint_is_closed_to_other_households(world):
     plan = world.post("/plans", json={"seed": 1}, headers=world.guest).json()["id"]
     calls = [
-        ("GET", "/store-logins", None),
-        ("POST", "/store-logins/nemlig", {"email": "a@b.dk", "password": "x"}),
-        ("DELETE", "/store-logins/nemlig", None),
         ("GET", "/rema-stores?q=8462", None),
         ("PUT", "/rema-store", {"id": 1}),
-        ("POST", f"/plans/{plan}/checkout", {"confirm": True}),
         ("POST", f"/plans/{plan}/purchase/check", None),
         ("GET", "/households", None),
         ("DELETE", "/households/main", None),
@@ -53,6 +49,15 @@ def test_every_store_login_endpoint_is_closed_to_other_households(world):
     for method, path, body in calls:
         res = world.request(method, path, json=body, headers=world.guest)
         assert res.status_code == 403, (method, path, res.text)
+    # These have their own version for other households. Without the service for it: closed.
+    login = {"email": "a@b.dk", "password": "x"}
+    assert world.get("/store-logins", headers=world.guest).status_code == 404
+    assert world.post("/store-logins/nemlig", json=login, headers=world.guest).status_code == 404
+    assert world.delete("/store-logins/nemlig", headers=world.guest).status_code == 404
+    world.post(f"/plans/{plan}/compare", headers=world.guest)
+    res = world.post(f"/plans/{plan}/checkout", json={"confirm": True}, headers=world.guest)
+    assert res.status_code == 409
+    assert world.ours.calls == []
 
 
 def test_the_store_connection_with_logins_is_never_used_for_others(world):
@@ -120,7 +125,7 @@ def test_invitations_join_or_start_a_household(world, monkeypatch):
     url, answer, family = accept(world.owner, new_household=True)
     assert "/#ny=" in url and answer["recovery_code"]
     assert world.get("/me", headers=family).json() == {
-        "main": False, "store_login": False, "can_invite_households": False,
+        "main": False, "store_login": False, "sealed_login": False, "can_invite_households": False,
     }  # fmt: skip
 
     _, answer, partner = accept(family)  # their partner joins them, not us

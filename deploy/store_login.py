@@ -60,18 +60,20 @@ def logins() -> dict:
     return out
 
 
-def login(store: str, email: str, password: str) -> dict:
+def run_login(store: str, email: str, password: str, config: Path, who: str) -> None:
+    """Check the login with the store and save its session in ``config``. ``who``: whose wrong
+    attempts are counted together."""
     if store not in STORES:
         raise Refused(422, "Ukendt butik.")
     if not email or not password:
         raise Refused(422, "Skriv både e-mail og kodeord.")
     now = time.monotonic()
-    recent = _failed[store] = [t for t in _failed.get(store, []) if now - t < WINDOW]
+    recent = _failed[who] = [t for t in _failed.get(who, []) if now - t < WINDOW]
     if len(recent) >= MAX_FAILED:
         raise Refused(429, "For mange forkerte forsøg. Vent et kvarter, så kontoen ikke låses.")
-    before = _saved(store)
     prefix = f"HANDLE_{store.upper()}_"
     env = {**os.environ, prefix + "EMAIL": email, prefix + "PASSWORD": password}
+    env["HANDLE_CONFIG_DIR"] = str(config)
     try:
         done = subprocess.run(
             [*COMMAND, "login", store, "--from-env"], env=env, stdin=subprocess.DEVNULL,
@@ -91,6 +93,11 @@ def login(store: str, email: str, password: str) -> dict:
             reason = "REMA 1000 blokerer login fra apps lige nu. Priserne virker uden login."
         raise Refused(400, reason.replace(password, "***") or "Login fejlede. Prøv igen om lidt.")
     recent.clear()
+
+
+def login(store: str, email: str, password: str) -> dict:
+    before = _saved(store) if store in STORES else None
+    run_login(store, email, password, CONFIG, store)
     # The running handle-mcp keeps an old login in memory, so a changed one needs a restart.
     return {"ok": True, "restart": before is not None}
 

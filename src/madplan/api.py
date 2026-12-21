@@ -19,6 +19,7 @@ import asyncio
 import secrets
 import shutil
 import time
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -42,6 +43,7 @@ from .profile import ApprovedProduct, Profile
 from .recipes import Recipe, all_recipes, find
 from .storage import Storage, household_dir
 from .store_login import LoginRefused, StoreLogin
+from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
 
 WEB_DIR = Path(__file__).parent / "web"
 
@@ -58,7 +60,7 @@ def make_gateway(settings: Settings) -> st.StoreGateway:
     raise RuntimeError(f"Ukendt MADPLAN_STORE_MODE: {settings.store_mode}")
 
 
-# The other households have no store login, so they only get the stores that work without one.
+# The stores that work without a login. The other households also get those they log in to.
 GUEST_STORES = ("nemlig", "rema1000")
 
 
@@ -78,9 +80,23 @@ class Home:
     def is_main(self) -> bool:
         return self.id == MAIN
 
+    @property
+    def vault(self) -> Vault:
+        """The other households' own logins, locked. Ours are in the handle-mcp container."""
+        return Vault(self.storage.root, self.id)
+
+    def allowed(self, profile: Profile) -> Profile:
+        if self.is_main:
+            return profile
+        return only_stores(profile, {*GUEST_STORES, *self.vault.load().logins})
+
     def load_profile(self) -> Profile:
-        profile = self.storage.load_profile()
-        return profile if self.is_main else guest_profile(profile)
+        return self.allowed(self.storage.load_profile())
+
+    def offer_profile(self) -> Profile:
+        """Offers are shared and fetched without a login, so only from the stores that allow it."""
+        profile = self.load_profile()
+        return profile if self.is_main else only_stores(profile, set(GUEST_STORES))
 
 
 def auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> Home:
@@ -100,8 +116,13 @@ def main_only(home: InHome) -> Home:
 InMain = Annotated[Home, Depends(main_only)]
 
 
-def guest_profile(profile: Profile) -> Profile:
-    stores = [s for s in profile.stores if s in GUEST_STORES] or list(GUEST_STORES)
+StoreKey = Annotated[
+    str | None, Header(alias="X-Store-Key", description="Husstandens nøgle. Gemmes aldrig.")
+]
+
+
+def only_stores(profile: Profile, allowed: set[str]) -> Profile:
+    stores = [s for s in profile.stores if s in allowed] or list(GUEST_STORES)
     home_store = profile.home_store if profile.home_store in stores else stores[0]
     return profile.model_copy(update={"stores": stores, "home_store": home_store})
 
@@ -187,6 +208,16 @@ class SessionAnswer(BaseModel):
     )
 
 
+class LockedKey(BaseModel):
+    passkey_id: str = Field(max_length=1400)
+    locked_key: str = Field(max_length=200, description="Nøglen, låst af telefonens passkey.")
+
+
+class VaultInfo(BaseModel):
+    keys: dict[str, str]
+    stores: list[str] = Field(description="Butikker med et (låst) login.")
+
+
 class InviteRequest(BaseModel):
     new_household: bool = Field(
         False, description="true: linket starter en ny, adskilt husstand. false: samme madplan."
@@ -195,7 +226,8 @@ class InviteRequest(BaseModel):
 
 class Me(BaseModel):
     main: bool = Field(description="Den husstand, der ejer serveren.")
-    store_login: bool = Field(description="Kan logge ind på butikker og få fyldt kurven.")
+    store_login: bool = Field(description="Butikslogin ligger på serveren (kun ejeren).")
+    sealed_login: bool = Field(description="Kan logge ind på butikker, låst med passkey.")
     can_invite_households: bool
 
 
@@ -241,6 +273,7 @@ def create_app(
     main_offers = offers_mod.OfferCache(main_gw)
     guest_gw = guest_gateway or make_guest_gateway(settings)
     guest_offers = offers_mod.OfferCache(guest_gw) if guest_gw else None
+    guest_stores = GuestStores(settings.guest_store_url) if settings.guest_store_url else None
     store_login = (
         StoreLogin(settings.store_login_url, settings.handle_mcp_token, settings.handle_mcp_url)
         if settings.store_login_url
@@ -257,6 +290,8 @@ def create_app(
             await guest_gw.aclose()
         if store_login:
             await store_login.aclose()
+        if guest_stores:
+            await guest_stores.aclose()
 
     app = FastAPI(
         title="Madplan API",
@@ -340,25 +375,98 @@ def create_app(
         except LoginRefused as exc:
             raise HTTPException(exc.status, str(exc)) from exc
 
+    def sealed_stores(home: Home, store: str | None = None) -> GuestStores:
+        if guest_stores is None:
+            raise HTTPException(404, "Login til butikker er ikke slået til her.")
+        if store is not None and store not in SEALED_STORES:
+            raise HTTPException(422, "Den butik kan ikke bruges med login her.")
+        return guest_stores
+
+    @asynccontextmanager
+    async def stores_for(home: Home, key: str | None, need: str | None = None) -> Any:
+        """The stores with this household's own logins, and no one else's. Ours for the main
+        household. For the others their locked logins are opened with the phone's key, only while
+        this runs. ``need``: a store that must be logged in."""
+        logins = {} if home.is_main else home.vault.load().logins
+        if home.is_main:
+            yield home.gw
+            return
+        if need is not None and need not in logins:
+            raise HTTPException(409, "Log ind på butikken under Os → Butikker først.")
+        if not logins:
+            yield home.gw
+            return
+        service = sealed_stores(home)
+        try:
+            async with service.opened(home.vault, parse_key(key)) as gw:
+                yield gw
+        except Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+        except LoginRefused as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
     @app.get("/store-logins")
-    async def store_logins(home: InMain) -> dict[str, Any]:
-        """Which stores are logged in, and with which e-mail. Never a password or session."""
+    async def store_logins(home: InHome) -> dict[str, Any]:
+        """Which stores are logged in, and for the main household with which e-mail. Never a
+        password or session."""
+        if not home.is_main:
+            sealed_stores(home)
+            have = home.vault.load().logins
+            return {s: {"logged_in": s in have, "email": None} for s in SEALED_STORES}
         return await login_call(lambda s: s.logins())
 
     @app.post("/store-logins/{store}")
-    async def log_in_to_store(home: InMain, store: str, req: StoreLoginRequest) -> dict[str, Any]:
-        """Log in to a store. Only the store's session is saved, never the password."""
-        password = req.password.get_secret_value()
-        answer = await login_call(lambda s: s.login(store, req.email.strip(), password))
+    async def log_in_to_store(
+        home: InHome, store: str, req: StoreLoginRequest, key: StoreKey = None
+    ) -> dict[str, Any]:
+        """Log in to a store. Only the store's session is saved, never the password. For the other
+        households it is locked with their key first."""
+        email, password = req.email.strip(), req.password.get_secret_value()
+        if not home.is_main:
+            service = sealed_stores(home, store)
+            try:
+                opened = parse_key(key)
+                home.vault.open_all(opened)  # one key for all logins, so check it before
+                home.vault.seal(opened, store, await service.login(store, email, password))
+            except Locked as exc:
+                raise HTTPException(423, str(exc)) from exc
+            except LoginRefused as exc:
+                raise HTTPException(exc.status, str(exc)) from exc
+            return {"ok": True}
+        answer = await login_call(lambda s: s.login(store, email, password))
         home.offers.clear()
         return answer
 
     @app.delete("/store-logins/{store}")
-    async def log_out_of_store(home: InMain, store: str) -> dict[str, Any]:
+    async def log_out_of_store(home: InHome, store: str) -> dict[str, Any]:
         """Delete the saved session."""
+        if not home.is_main:
+            sealed_stores(home, store)
+            home.vault.forget(store)
+            return {"ok": True}
         answer = await login_call(lambda s: s.logout(store))
         home.offers.clear()
         return answer
+
+    @app.get("/vault")
+    async def read_vault(home: InHome) -> VaultInfo:
+        """The locked copies of the household's key. Each opens only with its own passkey."""
+        data = home.vault.load()
+        return VaultInfo(keys=data.keys, stores=sorted(data.logins))
+
+    @app.put("/vault/key")
+    async def add_vault_key(home: InHome, req: LockedKey) -> dict[str, bool]:
+        sealed_stores(home)
+        if home.is_main or req.passkey_id not in {p.id for p in passkeys.passkeys(home.id)}:
+            raise HTTPException(404, "Passkeyen findes ikke.")
+        home.vault.add_key(req.passkey_id, req.locked_key)
+        return {"ok": True}
+
+    @app.delete("/vault")
+    async def clear_vault(home: InHome) -> dict[str, bool]:
+        """Start over when no phone has the key any more: deletes the logins too."""
+        home.vault.clear()
+        return {"ok": True}
 
     @app.get("/rema-stores")
     async def rema_stores(home: InMain, q: str) -> list[dict[str, Any]]:
@@ -463,6 +571,7 @@ def create_app(
     async def delete_passkey(home: InHome, passkey_id: str) -> dict[str, bool]:
         if not auth_call(passkeys.delete_passkey, passkey_id, home.id):
             raise HTTPException(404, "Passkeyen findes ikke.")
+        home.vault.remove_key(passkey_id)
         return {"ok": True}
 
     @app.post("/auth/invites")
@@ -488,6 +597,7 @@ def create_app(
     async def me(home: InHome) -> Me:
         return Me(
             main=home.is_main, store_login=home.is_main,
+            sealed_login=not home.is_main and guest_stores is not None,
             can_invite_households=home.is_main and guest_gw is not None,
         )  # fmt: skip
 
@@ -516,13 +626,13 @@ def create_app(
     @app.get("/profile")
     async def read_profile(home: InHome) -> Profile:
         profile = home.load_profile()
-        home.offers.warm(profile)  # the app reads the profile first when it opens
+        home.offers.warm(home.offer_profile())  # the app reads the profile first when it opens
         return profile
 
     @app.put("/profile")
     async def write_profile(home: InHome, profile: Profile) -> Profile:
         if not home.is_main:
-            profile = guest_profile(profile)
+            profile = home.allowed(profile)
         home.storage.save_profile(profile)
         return profile
 
@@ -590,7 +700,7 @@ def create_app(
     ) -> dict[str, Any]:
         """This week's offers in our stores, each with a gluten verdict. They are kept for an
         hour; ``refresh`` asks the stores again."""
-        profile = home.load_profile()
+        profile = home.offer_profile()
         cats = [category] if category else None
         products, errors = await home.offers.get(profile, cats, refresh)
         if only_gluten_free:
@@ -609,7 +719,7 @@ def create_app(
         products: list[offers_mod.OfferProduct] = []
         errors: list[str] = []
         if profile.rules.offers_only:
-            products, errors = await home.offers.get(profile)
+            products, errors = await home.offers.get(home.offer_profile())
         start = req.week_start or planner.next_monday()
         previous = latest_before(home, start)
         carried = planner.carry_over(previous, start)
@@ -682,12 +792,12 @@ def create_app(
                 break
         return plan
 
-    async def order_ids(home: Home, store: str) -> list[str] | None:
+    async def order_ids(gw: st.StoreGateway, store: str) -> list[str] | None:
         """The ids of the latest orders in a store (read only). None if we cannot tell."""
         if store not in ("nemlig", "bilkatogo"):
             return None
         try:
-            data = await home.gw.call("get_orders", {"store": store, "limit": 5})
+            data = await gw.call("get_orders", {"store": store, "limit": 5})
         except st.StoreError:
             return None
         return [str(o.get("id")) for o in data.get("orders") or []]
@@ -768,12 +878,13 @@ def create_app(
         return {**result.model_dump(mode="json"), "lines": result.lines}
 
     @app.post("/plans/{plan_id}/compare")
-    async def compare(home: InHome, plan_id: str) -> basket.Comparison:
+    async def compare(home: InHome, plan_id: str, key: StoreKey = None) -> basket.Comparison:
         """Price the list in every store. Respects stock and gluten. Saved for checkout."""
         plan = get_plan(home, plan_id)
         profile = home.load_profile()
         items = shopping.build(plan, profile, home.storage.load_recipes())
-        comparison = await store_call(basket.compare(home.gw, items, profile, len(plan.dinners)))
+        async with stores_for(home, key) as gw:
+            comparison = await store_call(basket.compare(gw, items, profile, len(plan.dinners)))
         home.storage.save_comparison(comparison)
         return comparison
 
@@ -784,10 +895,14 @@ def create_app(
             raise HTTPException(404, "Ingen sammenligning endnu: kald POST først.")
         return comparison
 
-    cart_lock = asyncio.Lock()  # two phones tapping at once must not both fill the cart
+    cart_locks: dict[str, asyncio.Lock] = defaultdict(
+        asyncio.Lock
+    )  # two phones tapping at once must not both fill the cart
 
     @app.post("/plans/{plan_id}/checkout")
-    async def checkout(home: InMain, plan_id: str, req: CheckoutRequest) -> basket.CheckoutResult:
+    async def checkout(
+        home: InHome, plan_id: str, req: CheckoutRequest, key: StoreKey = None
+    ) -> basket.CheckoutResult:
         """Fill one store's cart and return the link. Never orders or pays: you do that.
 
         Safe to call again, also from another phone: what we added earlier this week is
@@ -803,11 +918,11 @@ def create_app(
         if not store:
             raise HTTPException(422, "Vælg en butik.")
         week = plan.week_start.isoformat()
-        async with cart_lock:
+        async with cart_locks[home.id], stores_for(home, key, need=store) as gw:
             previous = home.storage.load_orders(week).get(store)
             try:
                 result = await store_call(basket.fill_cart(
-                    home.gw, comparison, store, home.load_profile(),
+                    gw, comparison, store, home.load_profile(),
                     include_checked=req.include_checked, swaps=req.swaps,
                     previous=previous.added if previous else None,
                 ))  # fmt: skip
@@ -817,7 +932,7 @@ def create_app(
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                known_orders=await order_ids(home, store),
+                known_orders=await order_ids(gw, store),
             ))  # fmt: skip
         return result
 

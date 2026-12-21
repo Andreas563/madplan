@@ -19,6 +19,9 @@ class Settings:
     # handle-mcp without any login, for the other households (offers and public prices only).
     # Empty: no other households can be invited, except in demo mode.
     guest_mcp_url: str | None = None
+    # The service that uses the other households' own, locked logins (deploy/guest_stores.py).
+    # Empty: they cannot log in to stores, and shop from the list.
+    guest_store_url: str | None = None
     # Where the profile and plans are saved.
     data_dir: Path = field(default_factory=lambda: Path("data"))
     # Token the app sends as "Authorization: Bearer ...". Empty: no check (only for local use).
@@ -40,6 +43,7 @@ class Settings:
             handle_mcp_command=os.environ.get("HANDLE_MCP_COMMAND", "uvx handle-mcp@latest"),
             store_login_url=os.environ.get("STORE_LOGIN_URL") or None,
             guest_mcp_url=os.environ.get("HANDLE_MCP_GUEST_URL") or None,
+            guest_store_url=os.environ.get("GUEST_STORES_URL") or None,
             data_dir=Path(os.environ.get("MADPLAN_DATA_DIR", "data")),
             api_token=os.environ.get("MADPLAN_API_TOKEN") or None,
             cors_origins=[o for o in origins if o],

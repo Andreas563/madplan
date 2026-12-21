@@ -7,7 +7,7 @@ const STORE_NOTES = {
   bilkatogo: "Levering. Kræver, at I er logget ind.",
   rema1000: "Kun Køb & Hent. Priser virker uden login.",
 };
-// Other households have no store login. They get the stores that work without one, and a list.
+// Other households without a store login get the stores that work without one, and a list.
 const GUEST_STORES = { nemlig: "https://www.nemlig.com", rema1000: "https://shop.rema1000.dk" };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [
@@ -19,6 +19,7 @@ const TOKEN_KEY = "madplan.kode";
 const state = {
   tab: "uge",
   profile: null,
+  sealedStores: [], // another household's stores with a (locked) login
   me: null, // may this household log in to stores and fill a cart?
   plan: null,
   periods: [], // the newest plan for each period, oldest first
@@ -44,7 +45,11 @@ const kr = (v) => {
   return n.toLocaleString("da-DK", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " kr";
 };
 const storeName = (s) => STORE_NAMES[s] || s;
-const hasStoreLogin = () => state.me?.store_login !== false;
+// The owner's logins are on the server. The other households' are locked with their passkeys.
+const sealed = () => !!state.me?.sealed_login;
+const isGuest = () => state.me?.main === false;
+/** Can the app fill a cart? Otherwise they shop from the list. */
+const hasStoreLogin = () => !isGuest() || (sealed() && state.sealedStores.length > 0);
 const lineName = (item) => {
   const parts = item.split(" ");
   return parts.length >= 3 && ["g", "ml", "stk"].includes(parts[parts.length - 1]) ? parts.slice(0, -2).join(" ") : item;
@@ -77,8 +82,9 @@ class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-async function api(path, { method = "GET", body } = {}) {
+async function api(path, { method = "GET", body, unlocked = false } = {}) {
   const headers = {};
+  if (unlocked && Vault.current()) headers["X-Store-Key"] = Vault.current();
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -101,6 +107,7 @@ async function api(path, { method = "GET", body } = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
+    if (res.status === 423) Vault.lock(); // the wrong key, e.g. after another phone started over
     let msg = data && data.detail ? data.detail : `Fejl ${res.status}`;
     if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join(", ");
     throw new ApiError(res.status, msg);
@@ -172,9 +179,9 @@ function credentialJson(cred) {
     response.signature = bufToB64(r.signature);
     if (r.userHandle) response.userHandle = bufToB64(r.userHandle);
   }
+  // No extension results: they could hold the secret that locks the store logins.
   return {
-    id: cred.id, rawId: bufToB64(cred.rawId), type: cred.type, response,
-    clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+    id: cred.id, rawId: bufToB64(cred.rawId), type: cred.type, response, clientExtensionResults: {},
     authenticatorAttachment: cred.authenticatorAttachment || undefined,
   };
 }
@@ -194,6 +201,7 @@ async function createPasskey(name, how = {}) {
     ...o,
     challenge: b64ToBuf(o.challenge),
     user: { ...o.user, id: b64ToBuf(o.user.id) },
+    extensions: { prf: {} }, // so the passkey can also lock store logins
     excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: b64ToBuf(c.id) })),
   };
   let cred;
@@ -314,7 +322,7 @@ async function showLogin(message) {
   });
 }
 
-function showInvite(code, fresh = false) {
+function showInvite(code, fresh = false, key = null) {
   $("#tabs").hidden = true;
   $("#cta").hidden = true;
   $("#top-action").innerHTML = "";
@@ -338,8 +346,44 @@ function showInvite(code, fresh = false) {
       toast("Passkey oprettet ✓");
       await start();
       if (rc) showRecoveryCode(rc, true);
+      else if (key) joinKeySheet(key);
     } catch { /* busy showed the error */ }
   });
+}
+
+/** The key came in the link after #, which browsers never send to the server. */
+function joinKeySheet(key) {
+  openSheet(`<h2>Brug jeres butikslogin her?</h2>
+    <p style="margin-top:0">Så kan denne telefon også fylde kurven. Bekræft med Face ID, fingeraftryk eller telefonens kode.</p>
+    <button class="btn primary" id="join-key">🔓 Slå butikslogin til</button>
+    <div class="spacer" style="height:8px"></div>
+    <button class="btn" data-action="close-sheet">Ikke nu</button>`);
+  $("#join-key").addEventListener("click", async () => {
+    try { await busy("Låser op…", () => Vault.join(key)); } catch { return; }
+    closeSheet();
+    toast("Butikslogin er slået til ✓");
+  });
+}
+
+/** Before anything that uses a household's own store login. False: it could not be opened. */
+async function unlockStores(create = false) {
+  if (!isGuest() || !sealed() || (!create && !state.sealedStores.length)) return true;
+  try {
+    await Vault.unlock({ create });
+    return true;
+  } catch (err) {
+    if (err instanceof Vault.NoKey) {
+      openSheet(`<h2>Denne telefon mangler nøglen</h2>
+        <p style="margin-top:0">Jeres butikslogin er låst, og kun de telefoner, der har nøglen, kan åbne det.</p>
+        <p>Har en anden af jeres telefoner adgang, så slet passkeyen til denne telefon dér under <b>Os</b>, og send et nyt link med
+          <b>Del madplanen med din partner</b>. Ellers kan I begynde forfra og logge ind på butikkerne igen.</p>
+        <button class="btn danger" data-action="vault-clear">Slet butikslogin, og begynd forfra</button>`);
+    } else if (err.status !== 401) toast(err.message || String(err), true);
+    return false;
+  }
+}
+async function loadSealed() {
+  state.sealedStores = sealed() ? (await api("/vault")).stores : [];
 }
 
 function offerPasskeySheet() {
@@ -361,7 +405,8 @@ async function start() {
   const inv = location.hash.match(/(tilmeld|ny)=([^&]+)/);
   if (inv) {
     history.replaceState(null, "", location.pathname);
-    return showInvite(decodeURIComponent(inv[2]), inv[1] === "ny");
+    const [code, key] = inv[2].split("~").map(decodeURIComponent);
+    return showInvite(code, inv[1] === "ny", key);
   }
   const m = location.hash.match(/kode=([^&]+)/);
   if (m) {
@@ -371,6 +416,7 @@ async function start() {
   }
   try {
     state.me = await api("/me");
+    await loadSealed();
     state.profile = await api("/profile");
     setPlans(await api("/plans"));
     state.plan = defaultPlan();
@@ -584,7 +630,7 @@ function purchaseNote(plan) {
   }
   const done = savedCheckout();
   if (!done || weekOver(plan)) return "";
-  return `<div class="note">Kurven er fyldt hos ${esc(storeName(done.store))}. Når I har betalt, ser appen det selv${["nemlig", "bilkatogo"].includes(done.store) ? "" : " ikke"} i jeres ordrer.
+  return `<div class="note">Kurven er fyldt hos ${esc(storeName(done.store))}. Når I har betalt, ser appen det selv${["nemlig", "bilkatogo"].includes(done.store) && !isGuest() ? "" : " ikke"} i jeres ordrer.
     <a href="#" data-action="bought"><b>✓ Jeg har købt</b></a></div>`;
 }
 
@@ -592,7 +638,7 @@ let checkingBought = false;
 async function checkBought() {
   const plan = state.plan;
   const done = savedCheckout();
-  if (!plan || plan.purchase || !done || state.offline || checkingBought) return;
+  if (!plan || plan.purchase || !done || state.offline || checkingBought || isGuest()) return;
   if (!["nemlig", "bilkatogo"].includes(done.store)) return;
   checkingBought = true;
   try {
@@ -1022,6 +1068,7 @@ function renderCta() {
 
 async function order(again = false) {
   if (!state.plan) return newPlanSheet();
+  if (!(await unlockStores())) return;
   if (!again) {
     await loadOrder(); // the other phone may have filled it already
     if (savedCheckout()) { renderCta(); if (state.tab === "indkob") renderShop(); return toast("Kurven er allerede fyldt. Tryk på Gå til betaling."); }
@@ -1029,7 +1076,7 @@ async function order(again = false) {
   if (!state.comparisonLoaded) await busy("Henter priser…", loadComparison);
   if (!state.comparison) {
     await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
-      state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST" });
+      state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST", unlocked: true });
       state.comparisonLoaded = true;
     });
   }
@@ -1054,11 +1101,12 @@ function orderSheet() {
 }
 
 async function fillCart() {
+  if (!(await unlockStores())) return;
   closeSheet();
   const store = state.selectedStore;
   const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
     api(`/plans/${state.plan.id}/checkout`, {
-      method: "POST", body: { store, confirm: true, include_checked: [...state.approvedNow] },
+      method: "POST", unlocked: true, body: { store, confirm: true, include_checked: [...state.approvedNow] },
     }));
   const n = Object.keys(res.added || {}).length;
   await loadOrder();
@@ -1070,7 +1118,7 @@ async function fillCart() {
     ${res.skipped?.length ? `<div class="note">Ikke med: ${esc(res.skipped.map(lineName).join(", "))}</div>` : ""}
     ${res.url ? `<a class="btn primary" href="${esc(res.url)}" target="_blank" rel="noopener">Gå til betaling hos ${esc(storeName(res.store))}</a>
       <p class="muted small center" style="padding:8px 0 0">Vælg leveringstid og betal dér. Log ind med den samme
-        ${esc(storeName(res.store))}-konto, som serveren bruger.</p>` : `<p>${esc(res.message)}</p>`}`);
+        ${esc(storeName(res.store))}-konto som i appen.</p>` : `<p>${esc(res.message)}</p>`}`);
 }
 
 /** Without a store login: the list to shop from, in the store's own app or page. */
@@ -1089,7 +1137,7 @@ async function renderShoppingList(plan) {
   const ticked = tickedItems(plan.id);
   const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
   $("#main").innerHTML = `
-    <div class="note">Åbn butikken, og læg varerne i kurven dér. Appen har ikke jeres butikslogin.</div>
+    <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Os → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div class="stack">${stores.map((s) => `<a class="btn" href="${GUEST_STORES[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
@@ -1260,8 +1308,9 @@ function checkLine(store, l) {
 }
 
 async function compare() {
+  if (!(await unlockStores())) return;
   await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
-    state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST" });
+    state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST", unlocked: true });
     state.comparisonLoaded = true;
     state.approvedNow.clear();
   });
@@ -1412,7 +1461,7 @@ function renderSettings() {
 
     <h3>Butikker</h3>
     <div class="card">
-      ${Object.keys(STORE_NAMES).filter((s) => hasStoreLogin() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
+      ${Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
         <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
         <div data-login-row="${s}"></div>`).join("")}
       <label class="field" style="margin-top:12px"><span>Foretrukken butik, når priserne er næsten ens</span>
@@ -1451,7 +1500,7 @@ function renderSettings() {
 
 // Store logins: typed here, checked by the store, and never saved. Only the session is.
 async function renderStoreLogins() {
-  if (!hasStoreLogin()) return;
+  if (isGuest() && !sealed()) return;
   let logins;
   try { logins = await api("/store-logins"); } catch { return; }
   state.storeLogins = logins;
@@ -1481,16 +1530,20 @@ function storeLoginSheet(store) {
       <button class="btn primary" type="submit">Log ind</button>
     </form>
     <p class="muted small">Kodeordet bruges kun til at logge ind nu og bliver ikke gemt. Appen kan fylde kurven,
-      men aldrig bestille eller betale.</p>`);
+      men aldrig bestille eller betale.</p>
+    ${isGuest() ? `<p class="muted small">🔒 Loginet gemmes låst med jeres passkey, så det ikke kan læses på serveren. Den, der driver
+      serveren, kan dog i princippet ændre appen, så log kun ind, hvis I stoler på vedkommende.</p>` : ""}`);
   $("#store-login").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
     const body = { email: form.email.value.trim(), password: form.password.value };
+    if (!(await unlockStores(true))) return;
     $("#store-login-error").innerHTML = "";
     $("#busy-text").textContent = `Logger ind hos ${name}. Det kan tage et halvt minut…`;
     $("#busy").hidden = false;
     try {
-      await api(`/store-logins/${store}`, { method: "POST", body });
+      await api(`/store-logins/${store}`, { method: "POST", body, unlocked: true });
+      await loadSealed();
     } catch (err) {
       form.password.value = "";
       if (err.status !== 401) $("#store-login-error").innerHTML = `<div class="note red">${esc(err.message)}</div>`;
@@ -1572,7 +1625,7 @@ async function renderHouseholds() {
   if (!list.length && !state.me?.can_invite_households) return;
   el.innerHTML = `<div class="spacer"></div><b>Andre familier</b>
     <p class="muted small" style="margin:4px 0 8px">De får deres egen madplan og kan ikke se jeres plan, kurv eller
-      butikslogin. De har selv intet butikslogin i appen, men får en indkøbsliste.</p>
+      butikslogin. Logger de ind på en butik, bliver deres login låst med deres egen passkey.</p>
     ${list.map((h) => `<div class="line"><div>Oprettet ${esc(new Date(h.created).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }))}
       <div class="p">${h.phones} ${h.phones === 1 ? "passkey" : "passkeys"}</div></div>
       <button class="btn small danger" data-action="household-del" data-id="${esc(h.id)}">Slet</button></div>`).join("")}
@@ -1580,13 +1633,20 @@ async function renderHouseholds() {
 }
 
 async function invite(family = false) {
+  let key = null; // our partner's phone needs it to use our store logins
+  if (!family && isGuest() && sealed()) {
+    try { key = await Vault.unlock({ create: true }); } catch (err) { if (err.status === 401) return; }
+  }
   const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST", body: { new_household: family } }));
+  // After "#", so the key never reaches the server. The link is private and works once.
+  if (key) res.url += "~" + encodeURIComponent(key);
   const until = new Date(res.expires).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
   openSheet(`
     <h2>${family ? "Invitér en anden familie" : "Del madplanen"}</h2>
     <p style="margin-top:0">${family ? "Den, der åbner linket, får sin egen madplan. De kan ikke se jeres plan, kurv eller butikslogin."
       : "Send linket til din partner (eller åbn det på din egen anden telefon). Den, der åbner det, opretter sin egen passkey og ser derefter den samme madplan, de samme tilbud og den samme kurv."}</p>
-    ${!family && state.me?.main ? `<div class="note red">Linket giver også adgang til jeres butikslogin. Send det aldrig til andre end din partner.</div>` : ""}
+    ${!family && (key || !isGuest()) ? `<div class="note red">Linket giver også adgang til jeres butikslogin. Send det aldrig til andre end din partner.</div>` : ""}
+    ${!family && !key && isGuest() && sealed() ? `<div class="note">Linket giver ikke adgang til jeres butikslogin, fordi det ikke blev låst op.</div>` : ""}
     <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til den, der skal med.</div>
     <input type="text" readonly value="${esc(res.url)}" id="invite-url">
     <div class="spacer" style="height:10px"></div>
@@ -1823,10 +1883,18 @@ document.addEventListener("click", async (e) => {
         for (const k of [TOKEN_KEY, "madplan.plan", "madplan.bought"]) localStorage.removeItem(k);
         return location.reload();
       }
+      case "vault-clear":
+        if (!confirm("Slette jeres butikslogin fra serveren? I skal logge ind på butikkerne igen.")) return;
+        await busy("Sletter…", () => api("/vault", { method: "DELETE" }));
+        Vault.lock();
+        await loadSealed();
+        closeSheet();
+        return render();
       case "store-logout":
         if (!confirm(`Log ud af ${storeName(el.dataset.store)}? Så kan appen ikke fylde kurven dér, før I logger ind igen.`)) return;
         await busy("Logger ud…", () => api(`/store-logins/${el.dataset.store}`, { method: "DELETE" }));
         state.offers = null;
+        await loadSealed();
         toast("Login slettet fra serveren ✓");
         return renderStoreLogins();
       case "go-list": return show("indkob");
@@ -1848,6 +1916,7 @@ document.addEventListener("click", async (e) => {
         try { await api("/auth/logout", { method: "POST" }); } catch { /* already logged out */ }
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem("madplan.plan");
+        Vault.lock();
         return showLogin();
     }
   } catch (err) {
