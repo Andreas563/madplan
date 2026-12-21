@@ -1,0 +1,17 @@
+#!/bin/bash
+# Show the app's code as a QR code, so a phone can log in without typing. Run it only where
+# nobody else can see the screen: anyone with the code can open the family's plan and cart.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+code="$(sed -n 's/^MADPLAN_API_TOKEN=//p' .env)"
+domain="$(sed -n 's/^\([^ #]*\) {.*/\1/p' server/proxy/sites/madplan.caddy | head -1)"
+export MADPLAN_LINK="https://$domain/#kode=$code"
+docker compose run --rm -T --no-deps -e MADPLAN_LINK handle-mcp \
+  sh -c 'uvx -q --from segno segno --compact "$MADPLAN_LINK"' </dev/null 2>/dev/null
+echo
+echo "Telefon: scan billedet med kameraet."
+echo "Computer: åbn dette link, så er du logget ind (del det ikke med andre):"
+echo "$MADPLAN_LINK"
+echo
+echo "Eller åbn https://$domain og indsæt koden:"
+echo "$code"

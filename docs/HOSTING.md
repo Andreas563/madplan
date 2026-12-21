@@ -60,7 +60,7 @@ Kodeordet skrives skjult, bruges kun til dette ene login og gemmes ikke. Kun den
 butikken giver tilbage gemmes (i en Docker-volume):
 
 ```sh
-ln -s $PWD/server/madplan-login $PWD/server/docker-overblik /usr/local/bin/   # én gang
+ln -s $PWD/server/madplan-login $PWD/server/madplan-kode $PWD/server/docker-overblik /usr/local/bin/   # én gang
 docker compose build
 madplan-login nemlig
 madplan-login bilkatogo      # virker ikke fra Contabo, se "Hvis noget driller"
@@ -95,7 +95,7 @@ curl -H "Authorization: Bearer $T" -X POST https://<dit-domæne>/plans -H 'conte
 ## 7. Læg appen på telefonen
 
 Sæt `MADPLAN_PUBLIC_URL=https://<dit-domæne>` i `.env` (passkeys er bundet til adressen).
-Åbn `https://<dit-domæne>` på den første telefon, skriv `MADPLAN_API_TOKEN` som kode én gang,
+Åbn `https://<dit-domæne>` på den første telefon, skriv koden fra `madplan-kode` én gang (eller scan QR-koden),
 og opret en passkey. Den næste telefon tilføjes med **Os → Tilføj en telefon**, som giver et
 link, der virker én gang. Læg appen på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
 på Android i Chrome med ⋮ → **Installer app**.
