@@ -17,6 +17,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .guides import GUIDES
+
 FoodGroup = Literal[
     "grønt", "frugt", "fuldkorn", "stivelse", "fisk", "bælgfrugter", "fjerkræ", "rødt kød",
     "mejeri", "æg", "fedt", "smag",
@@ -48,6 +50,10 @@ class Recipe(BaseModel):
     leftovers_ok: bool = Field(False, description="Rester egner sig til madpakken dagen efter.")
     ingredients: list[Ingredient]
     steps: list[str] = Field(default_factory=list)
+    guides: list[str] = Field(
+        default_factory=list,
+        description="Udvidet vejledning til hvert trin, i samme rækkefølge. Vises når et trin åbnes.",
+    )
     kind: Literal["aftensmad", "madpakke"] = "aftensmad"
 
     @property
@@ -629,6 +635,10 @@ MADPAKKER: list[Recipe] = [
         ],
     ),
 ]
+
+
+for _recipe in DINNERS:
+    _recipe.guides = GUIDES.get(_recipe.id, [])
 
 
 def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:

@@ -291,6 +291,10 @@ ol.steps li { counter-increment: s; position: relative; padding: 10px 0 10px 42p
 ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 9px; width: 28px; height: 28px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
 ol.steps li.done { color: var(--muted); text-decoration: line-through; }
 ol.steps li.done::before { content: "✓"; background: var(--green); color: #fff; }
+ol.steps .more { display: flex; align-items: center; min-height: 40px; margin: 0 0 -8px; padding: 0 2px; border: 0; background: none; color: var(--green); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+ol.steps .guide { margin: 8px 0 2px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); color: var(--text); font-size: 15px; line-height: 1.5; cursor: pointer; }
+ol.steps li.done .guide, ol.steps li.done .more { text-decoration: none; }
+.cooking ol.steps .guide { font-size: 17px; }
 .cooking ol.steps li { font-size: 19px; line-height: 1.45; }
 ul.ing { padding-left: 0; list-style: none; margin: 0; }
 ul.ing li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
