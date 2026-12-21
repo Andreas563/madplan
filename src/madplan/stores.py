@@ -53,7 +53,7 @@ def for_the_app(text: str) -> str:
             "Priserne virker stadig."
         )
     name = {"nemlig": "nemlig.com", "bilkatogo": "BilkaToGo"}.get(m[1], m[1])
-    return f"Log ind på {name} under Os → Butikker, og prøv igen."
+    return f"Log ind på {name} under Indstillinger → Butikker, og prøv igen."
 
 
 def _leaf(exc: BaseException) -> BaseException:

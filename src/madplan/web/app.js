@@ -287,7 +287,7 @@ async function showLogin(message) {
       ${supported ? `<div class="card">${nameField("setup-name", "fx Andreas' iPhone")}
         <button class="btn primary" data-action="setup">🔑 Opret passkey og kom i gang</button>
         <p class="muted small" style="margin-bottom:0">Den første passkey låser madplanen til jer. Den næste telefon
-          tilføjer I bagefter med et link fra <b>Os</b>.</p></div>` : noPasskeys}`;
+          tilføjer I bagefter med et link fra <b>Indstillinger</b>.</p></div>` : noPasskeys}`;
     return;
   }
 
@@ -298,7 +298,7 @@ async function showLogin(message) {
     ${supported ? `<button class="btn primary" data-action="passkey-login">🔑 Log ind med passkey</button>
       <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : noPasskeys}
     <details class="card"><summary>Skal du med på din partners madplan?</summary>
-      <p class="muted small" style="margin:0">Bed din partner om at trykke på <b>Os → Del madplanen med din partner</b>
+      <p class="muted small" style="margin:0">Bed din partner om at trykke på <b>Indstillinger → Del madplanen med din partner</b>
         og sende dig linket. Åbn det her, så ser I den samme plan.</p></details>
     <details class="card"><summary>Mistet adgang?</summary>
       <p class="muted small" style="margin-top:0">Brug den genoprettelseskode, I gemte, da madplanen blev sat op.
@@ -375,7 +375,7 @@ async function unlockStores(create = false) {
     if (err instanceof Vault.NoKey) {
       openSheet(`<h2>Denne telefon mangler nøglen</h2>
         <p style="margin-top:0">Jeres butikslogin er låst, og kun de telefoner, der har nøglen, kan åbne det.</p>
-        <p>Har en anden af jeres telefoner adgang, så slet passkeyen til denne telefon dér under <b>Os</b>, og send et nyt link med
+        <p>Har en anden af jeres telefoner adgang, så slet passkeyen til denne telefon dér under <b>Indstillinger</b>, og send et nyt link med
           <b>Del madplanen med din partner</b>. Ellers kan I begynde forfra og logge ind på butikkerne igen.</p>
         <button class="btn danger" data-action="vault-clear">Slet butikslogin, og begynd forfra</button>`);
     } else if (err.status !== 401) toast(err.message || String(err), true);
@@ -460,7 +460,7 @@ function show(tab) {
 
 function render() {
   const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, os: renderSettings };
-  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", os: "Os" };
+  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", os: "Indstillinger" };
   $("#title").textContent = titles[state.tab];
   $("#top-action").innerHTML = state.tab === "uge" && state.plan
     ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
@@ -493,7 +493,7 @@ function renderWeek() {
       ${shareHint()}
       <div class="spacer"></div>
       <p class="muted small center" style="padding:0">Tip: fortæl først om jer under
-        <a href="#os" data-tab-link="os">Os</a>, så planen passer.</p>`;
+        <a href="#os" data-tab-link="os">Indstillinger</a>, så planen passer.</p>`;
     return;
   }
   const today = todayIso();
@@ -1137,7 +1137,7 @@ async function renderShoppingList(plan) {
   const ticked = tickedItems(plan.id);
   const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
   $("#main").innerHTML = `
-    <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Os → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
+    <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div class="stack">${stores.map((s) => `<a class="btn" href="${GUEST_STORES[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
@@ -1259,13 +1259,13 @@ async function renderShop() {
 // "bilkatogo: ... Kør: handle-mcp login bilkatogo" is for a terminal. Here the login is in the app.
 function offerError(err) {
   const m = String(err).match(/handle-mcp login (\w+)/);
-  return m ? `Log ind på ${storeName(m[1])} under Os → Butikker for at se tilbud derfra.` : err;
+  return m ? `Log ind på ${storeName(m[1])} under Indstillinger → Butikker for at se tilbud derfra.` : err;
 }
 
 function friendlyStoreError(err) {
   if (!err) return "Kunne ikke hentes.";
   if (/403|region|forbidden/i.test(err)) return "Butikken afviser vores server lige nu.";
-  if (/login|log ind|auth/i.test(err)) return "Log ind på butikken under Os → Butikker.";
+  if (/login|log ind|auth/i.test(err)) return "Log ind på butikken under Indstillinger → Butikker.";
   return err;
 }
 
@@ -1352,7 +1352,7 @@ async function block(store, item) {
   afterCheckChange();
 }
 
-// Os (indstillinger) ------------------------------------------------------------------------
+// Indstillinger ------------------------------------------------------------------------------
 
 let saveTimer;
 function saveSoon() {

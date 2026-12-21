@@ -392,7 +392,7 @@ def create_app(
             yield home.gw
             return
         if need is not None and need not in logins:
-            raise HTTPException(409, "Log ind på butikken under Os → Butikker først.")
+            raise HTTPException(409, "Log ind på butikken under Indstillinger → Butikker først.")
         if not logins:
             yield home.gw
             return

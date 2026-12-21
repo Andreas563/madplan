@@ -122,7 +122,7 @@ def test_terminal_hints_become_app_hints():
     from madplan.stores import for_the_app
 
     hint = "Intet login til bilkatogo. Kør i en terminal: handle-mcp login bilkatogo."
-    assert for_the_app(hint) == "Log ind på BilkaToGo under Os → Butikker, og prøv igen."
+    assert for_the_app(hint) == "Log ind på BilkaToGo under Indstillinger → Butikker, og prøv igen."
     assert "terminal" not in for_the_app(hint.replace("bilkatogo", "rema1000"))
     assert for_the_app("Udsolgt.") == "Udsolgt."
 

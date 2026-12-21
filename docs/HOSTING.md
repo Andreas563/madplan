@@ -56,7 +56,7 @@ Udfyld `.env`:
 
 ## 5. Log ind i butikkerne (én gang)
 
-Det gør I i appen under **Os → Butikker → Log ind**, når den kører (trin 7). Kodeordet bruges kun til
+Det gør I i appen under **Indstillinger → Butikker → Log ind**, når den kører (trin 7). Kodeordet bruges kun til
 dette ene login og gemmes ikke. Kun den "session", butikken giver tilbage, gemmes (i en
 Docker-volume). `server/madplan-login <butik>` gør det samme fra en terminal.
 
@@ -96,7 +96,7 @@ Sæt `MADPLAN_PUBLIC_URL=https://<dit-domæne>` i `.env` (passkeys er bundet til
 en passkey. Den første passkey låser appen til jer, og I får en genoprettelseskode, som kun vises
 den ene gang: gem den. (Indtil da kan enhver, der kender adressen, sætte appen op. Gør det derfor
 straks, og del ikke adressen før. Er det sket, så slet `auth.json` i volumen `madplan-data` og
-start forfra.) Partnerens telefon tilføjes med **Os → Del madplanen med din partner**, som giver et
+start forfra.) Partnerens telefon tilføjes med **Indstillinger → Del madplanen med din partner**, som giver et
 link, der virker én gang. Læg appen på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
 på Android i Chrome med ⋮ → **Installer app**.
 
