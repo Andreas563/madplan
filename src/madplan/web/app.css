@@ -38,7 +38,15 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Never wider than the phone: a long word, link or error message must wrap, not widen the page
+   (a wider page makes Android zoom out so everything gets tiny). */
+html, body { max-width: 100%; overflow-x: hidden; }
+main, .sheet-box, .toast, .busy-box { overflow-wrap: anywhere; }
+img, svg, video { max-width: 100%; }
+.line > *, .dayrow > *, .store > *, .keep-row > *, .pick > *, .toggle > *, .row > *, .addrow > *,
+.check, .facts, .chips .tag { min-width: 0; }
+input, select, textarea { max-width: 100%; min-width: 0; }
 body {
   margin: 0;
   font: 16px/1.42 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
