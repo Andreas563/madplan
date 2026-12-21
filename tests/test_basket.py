@@ -22,15 +22,16 @@ def line(item, *candidates, sure=True):
     return {"item": item, "sure": sure, "candidates": list(candidates)}
 
 
-def cand(pid, name, total, qty=1, size=None, offer=None):
+def cand(pid, name, total, qty=1, size=None, offer=None, category=None):
     return {
         "id": pid,
         "name": name,
         "line_total": total,
-        "price": total,
+        "price": str(Decimal(total) / qty),
         "quantity": qty,
         "size": size,
         "offer_text": offer,
+        "category": category,
     }
 
 
@@ -99,3 +100,72 @@ def test_recommends_cheapest_complete_store_and_budget():
     assert c.recommended == "nemlig"  # 65 vs 69 with delivery
     assert c.within_budget is False
     assert any(not q.ok for q in c.stores)
+
+
+def pick(item, *candidates):
+    return basket.analyse(raw_quote([line(item, *candidates)]), Profile()).stores[0].lines[0]
+
+
+def test_wrong_food_on_offer_is_never_picked():
+    ln = pick(
+        "cashewnødder 40 g",
+        cand("1", "Yoghurt naturel 3,5% øko.", "7.95", size="150 g", offer="5 for 37 kr"),
+        cand("2", "Cashewnødder", "12.00", size="80 g"),
+    )
+    assert ln.product.id == "2"
+
+
+def test_fresh_before_cans_and_enough_of_it():
+    ln = pick(
+        "tomater 2 stk",
+        cand("1", "Flåede tomater", "6.25", size="400 g", category="Kolonial"),
+        cand("2", "Tomater øko.", "16.00", size="400 g", category="Grønt"),
+    )
+    assert (ln.product.id, ln.product.quantity) == ("2", 1)
+    ln = pick(
+        "kyllingebryst 550 g",
+        cand("1", "Gul kyllingebryst", "52.46", size="2 stk. / 230 g", offer="-25 %"),
+        cand("2", "Kyllingebrystfilet", "82.57", size="1,0 kg / Rose"),
+    )
+    assert ln.product.id == "2"  # three small packs cost more
+
+
+def test_cold_cuts_are_not_plain_meat():
+    ln = pick("kyllingebryst 200 g", cand("1", "Kyllingebryst", "14.03", 2, "130 g", None, "Køl"))
+    assert ln.status == "tjek"
+
+
+def test_herbs_are_one_pack():
+    assert pick("rosmarin 1 stk", cand("1", "Rosmarin", "6.95", size="5 g")).product.quantity == 1
+
+
+def test_nothing_that_fits_is_missing_with_alternatives():
+    ln = pick("rejer 200 g", cand("1", "Edamame bønner", "17.50", size="350 g"))
+    assert ln.status == "mangler" and ln.alternatives[0].id == "1"
+
+
+async def test_second_search_finds_gluten_free_and_long_lists_are_split():
+    calls = []
+
+    class Store:
+        async def call(self, tool, arguments):
+            calls.append(tool)
+            if tool == "search_products":
+                assert arguments["query"] == "glutenfri pasta"
+                found = {"id": "7", "name": "Fusilli øko.", "size": "250 g / glutenfri"}
+                return {"nemlig": [{**found, "price": "24.25", "available": True}]}
+            assert len(arguments["items"]) <= 50
+            lines = [
+                line(i, cand("1", "Pasta radiatori" if "pasta" in i else "Broccoli", "9.00"))
+                for i in arguments["items"]
+            ]
+            return raw_quote(lines)
+
+        async def aclose(self): ...
+
+    names = ["glutenfri pasta 200 g"] + ["broccoli 1 stk"] * 59
+    raw = await basket._raw_comparison(Store(), names, ["nemlig"])
+    await basket._search_again(Store(), raw, Profile())
+    lines = basket.analyse(raw, Profile()).stores[0].lines
+    assert len(lines) == 60 and calls == ["compare_basket"] * 2 + ["search_products"]
+    assert (lines[0].status, lines[0].product.id) == ("ok", "7")

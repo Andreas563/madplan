@@ -1,0 +1,4 @@
+# Copy to madplan.caddy and write your own domain. Caddy gets the HTTPS certificate by itself.
+madplan.example.dk {
+	reverse_proxy madplan-madplan-1:8000
+}

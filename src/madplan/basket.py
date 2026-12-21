@@ -4,13 +4,14 @@ We shop in one store only. For each store we show the total with fees, what is m
 sold out, and which products need a label check. A product that is not in stock is not
 offered by handle-mcp at all, so it shows up as missing.
 
-Gluten: for every line we pick the first candidate that is safe (or approved by the
-household). A line where only uncertain products fit is marked "tjek" and is not put in the
+Gluten: for every line we pick the cheapest candidate that is the right food (see
+``matching.py``) and safe (or approved by the household). A line where only uncertain products fit is marked "tjek" and is not put in the
 cart unless the household says yes. A line where every candidate has gluten is "ikke glutenfri".
 """
 
 from __future__ import annotations
 
+import re
 import statistics
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
@@ -19,12 +20,15 @@ from pydantic import BaseModel, Field
 
 from . import stores as st
 from .gluten import GlutenStatus, GlutenVerdict, classify, product_key
+from .matching import same_food, search_query
 from .profile import Profile
 from .shopping import ShoppingList
-from .units import packs_needed, parse_size
+from .units import PIECE_GRAMS, packs_needed, parse_size
 
 LineStatus = Literal["ok", "tjek", "ikke_glutenfri", "mangler"]
 CENT = Decimal("0.01")
+MAX_LINES = 50  # handle-mcp's limit for compare_basket
+_NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 
 
 class ChosenProduct(BaseModel):
@@ -90,15 +94,25 @@ def _dec(value: Any) -> Decimal | None:
 
 
 def _product(c: dict[str, Any], quantity: int | None = None) -> ChosenProduct:
+    """A candidate as our product. With another ``quantity`` than the store's, the total is
+    without a possible "3 for 20" offer: the store's own cart shows the final price."""
     q = int(c.get("quantity") or 1)
-    total = _dec(c.get("line_total")) or (_dec(c.get("price")) or Decimal(0)) * q
-    if quantity is not None and quantity != q and q > 0:
-        total = (total * quantity / q).quantize(CENT, ROUND_HALF_UP)
+    price = _dec(c.get("price"))
+    total = _dec(c.get("line_total")) or (price or Decimal(0)) * q
+    if quantity is not None and quantity != q:
+        total = (price * quantity if price is not None else total * quantity / q).quantize(
+            CENT, ROUND_HALF_UP
+        )
         q = quantity
     return ChosenProduct(
         id=str(c.get("id")), name=c.get("name", ""), size=c.get("size"),
-        price=_dec(c.get("price")), quantity=q, line_total=total, offer_text=c.get("offer_text"),
+        price=price, quantity=q, line_total=total, offer_text=c.get("offer_text"),
     )  # fmt: skip
+
+
+def item_name(item: str) -> str:
+    """Our list line without the amount: "kartofler 2000 g" -> "kartofler"."""
+    return item.rsplit(" ", 2)[0] if _needed(item) else item
 
 
 def _needed(item: str) -> tuple[float, str] | None:
@@ -112,20 +126,29 @@ def _needed(item: str) -> tuple[float, str] | None:
     return None
 
 
-def _fit_packs(item: str, c: dict[str, Any], tolerance: float) -> tuple[int | None, str | None]:
-    """Fewer packs when the last one would only cover a small rest (pack_tolerance)."""
-    need, size = _needed(item), parse_size(c.get("size"))
-    q = int(c.get("quantity") or 1)
-    if not need or not size or need[1] != size[1] or q <= 1:
-        return None, None
-    fitted = packs_needed(need[0], size[0], tolerance)
-    if fitted < q:
-        return fitted, f"{fitted} pakke(r) i stedet for {q}: resten er så lille, at I klarer jer."
-    return None, None
+def _packs(item: str, c: dict[str, Any], tolerance: float) -> int | None:
+    """Packs to buy for the line. None: the sizes cannot be compared, keep the store's number."""
+    need = _needed(item)
+    if not need:
+        return None
+    amount, unit = need
+    size = parse_size(c.get("size"), unit)
+    if not size:
+        return None
+    if unit == "stk" and size[1] == "g":  # 2 tomatoes against a 400 g tray
+        weight = PIECE_GRAMS.get(item_name(item).split()[0].lower(), 0)
+        if weight < 50:  # herbs and the like: one is one pack
+            return None
+        amount, unit = amount * weight, "g"
+    if {unit, size[1]} == {"g", "ml"}:  # yoghurt and cream are sold by both
+        unit = size[1]
+    return packs_needed(amount, size[0], tolerance) if unit == size[1] else None
 
 
 def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
+    """The cheapest product that is the right food, enough of it, and gluten-free."""
     item = line.get("item", "")
+    name = item_name(item)
     approved, blocked = profile.approved_keys(), set(profile.blocked_products)
     candidates = list(line.get("candidates") or [])
     if not candidates and line.get("product"):
@@ -139,31 +162,49 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
         verdict = (
             GlutenVerdict(status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket.")
             if key in approved
-            else classify(c.get("name", ""), c.get("category"))
+            else classify(c.get("name", ""), c.get("category"), c.get("size"))
         )
         rated.append((c, verdict))
     if not rated:
         return LineChoice(item=item, status="mangler", note="Ikke på lager eller ikke fundet.")
-    safe = [(c, v) for c, v in rated if v.status == GlutenStatus.SAFE]
-    unsure = [(c, v) for c, v in rated if v.status == GlutenStatus.UNCERTAIN]
-    if profile.rules.offers_only:  # among equally safe products, prefer one on offer
-        safe.sort(key=lambda cv: 0 if cv[0].get("offer_text") else 1)
-    pick, status = (safe[0], "ok") if safe else ((unsure[0], "tjek") if unsure else (None, None))
-    if pick is None:
+    fitting = [
+        (c, v)
+        for c, v in rated
+        if same_food(name, c.get("name", "")) and not _NOT_FOOD.search(c.get("category") or "")
+    ]
+    usable = [(c, v) for c, v in fitting if v.status != GlutenStatus.CONTAINS]
+    others = [c for c, v in rated if v.status != GlutenStatus.CONTAINS]
+    if not usable:
+        if fitting or not others:
+            return LineChoice(
+                item=item, status="ikke_glutenfri", gluten=(fitting or rated)[0][1],
+                note="Butikken har den kun med gluten. Prøv en anden butik.",
+            )  # fmt: skip
         return LineChoice(
-            item=item, status="ikke_glutenfri", gluten=rated[0][1],
-            note="Alle varer butikken foreslår indeholder gluten. Søg efter en glutenfri variant.",
+            item=item, status="mangler", alternatives=[_product(c) for c in others[:3]],
+            note="Ingen vare passer sikkert. Se alternativerne.",
         )  # fmt: skip
-    chosen, verdict = pick
-    fitted, fit_note = _fit_packs(item, chosen, profile.rules.pack_tolerance)
-    notes = [n for n in (fit_note, line.get("note") if not line.get("sure", True) else None) if n]
-    if line.get("guess"):
-        status = "tjek"
-        notes.append("Butikken gættede på varen. Tjek at den passer.")
-    alternatives = [_product(c) for c, _ in [*safe, *unsure] if c is not chosen][:3]
+
+    def built(c: dict[str, Any]) -> ChosenProduct:
+        return _product(c, _packs(item, c, profile.rules.pack_tolerance))
+
+    def rank(cv: tuple[dict[str, Any], GlutenVerdict]) -> tuple[bool, bool, Decimal, bool]:
+        c, v = cv
+        fresh = "grønt" in (c.get("category") or "").lower()
+        return (
+            v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
+            not fresh,  # fresh before cans and frozen
+            built(c).line_total,
+            not c.get("offer_text"),
+        )
+
+    usable.sort(key=rank)
+    chosen, verdict = usable[0]
     return LineChoice(
-        item=item, status=status, product=_product(chosen, fitted), gluten=verdict,
-        alternatives=alternatives, note=" ".join(notes) or None,
+        item=item, status="ok" if verdict.status == GlutenStatus.SAFE else "tjek",
+        product=built(chosen), gluten=verdict,
+        alternatives=[built(c) for c, _ in usable[1:4]],
+        note=None if verdict.status == GlutenStatus.SAFE else verdict.reason,
     )  # fmt: skip
 
 
@@ -255,8 +296,53 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     )  # fmt: skip
 
 
+async def _raw_comparison(
+    gw: st.StoreGateway, lines: list[str], stores: list[str]
+) -> dict[str, Any]:
+    """compare_basket for lists of any length (handle-mcp takes at most MAX_LINES at a time)."""
+    merged: dict[str, Any] = {}
+    for start in range(0, len(lines), MAX_LINES):
+        raw = await st.compare_basket(gw, lines[start : start + MAX_LINES], stores)
+        for store, quote in (raw.get("stores") or {}).items():
+            first = merged.get(store)
+            if first is None or "error" in quote:
+                merged[store] = quote
+            elif "error" not in first:
+                first["lines"] = [*first.get("lines", []), *quote.get("lines", [])]
+                first["missing"] = [*first.get("missing", []), *quote.get("missing", [])]
+    return {"stores": merged}
+
+
+async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profile) -> None:
+    """Search by our own words for each line without a safe product, and add what we find.
+
+    compare_basket gives 5 candidates by name only, so it misses e.g. "Fusilli" with
+    "glutenfri" in the size text when we ask for gluten-free pasta.
+    """
+    for store, quote in raw["stores"].items():
+        if "error" in quote:
+            continue
+        lines = [*quote.get("lines", []), *({"item": i} for i in quote.get("missing", []))]
+        for line in lines:
+            if _choose(line, store, profile).status == "ok":
+                continue
+            query = search_query(item_name(line["item"]))
+            try:
+                found = (await st.search_products(gw, query, [store], limit=25)).get(store)
+            except st.StoreError:
+                continue
+            if isinstance(found, list):
+                known = {str(c.get("id")) for c in line.get("candidates") or []}
+                line["candidates"] = [
+                    *(line.get("candidates") or []),
+                    *(p for p in found if str(p.get("id")) not in known),
+                ]
+        quote["lines"], quote["missing"] = lines, []
+
+
 async def compare(gw: st.StoreGateway, shopping: ShoppingList, profile: Profile) -> Comparison:
-    raw = await st.compare_basket(gw, shopping.lines, list(profile.stores))
+    raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
+    await _search_again(gw, raw, profile)
     return analyse(raw, profile, shopping.plan_id)
 
 
@@ -297,7 +383,8 @@ async def fill_cart(
             product = next(
                 (a for a in [ln.product, *ln.alternatives] if a and a.id == swaps[ln.item]), None
             )
-        if product is None or ln.status in ("mangler", "ikke_glutenfri"):
+        chosen_by_us = ln.item in swaps and product is not None
+        if product is None or (ln.status in ("mangler", "ikke_glutenfri") and not chosen_by_us):
             skipped.append(ln.item)
             continue
         if ln.status == "tjek" and ln.item not in include:

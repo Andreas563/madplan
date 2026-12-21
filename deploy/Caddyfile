@@ -1,3 +1,0 @@
-{$MADPLAN_DOMAIN} {
-	reverse_proxy madplan:8000
-}

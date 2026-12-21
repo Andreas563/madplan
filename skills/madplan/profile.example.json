@@ -1,8 +1,8 @@
 {
   "members": [
-    { "name": "Andreas", "age_group": "voksen", "celiac": false, "madpakke": true, "dislikes": [] },
+    { "name": "Far", "age_group": "voksen", "celiac": false, "madpakke": true, "dislikes": [] },
     { "name": "Mor", "age_group": "voksen", "celiac": true, "madpakke": true, "dislikes": [] },
-    { "name": "Baby", "age_group": "baby", "birth_date": "2026-10-21", "celiac": false, "madpakke": false, "dislikes": [] }
+    { "name": "Baby", "age_group": "baby", "birth_date": "2026-01-01", "celiac": false, "madpakke": false, "dislikes": [] }
   ],
   "strict_gluten_free": true,
   "likes": [],

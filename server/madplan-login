@@ -1,0 +1,19 @@
+#!/bin/bash
+# Log in to a store once: madplan-login nemlig | madplan-login bilkatogo
+# The password is typed hidden, used for this one login and never saved. Only the session is.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+store="${1:-}"
+case "$store" in
+  nemlig | bilkatogo) ;;
+  *) echo "Brug: madplan-login nemlig   eller   madplan-login bilkatogo"; exit 1 ;;
+esac
+prefix="HANDLE_$(echo "$store" | tr '[:lower:]' '[:upper:]')"
+read -rp "E-mail hos $store: " email
+read -rsp "Kodeord hos $store (vises ikke): " password; echo
+# "-e NAME" without a value takes it from the environment, so it is not in the process list.
+export "${prefix}_EMAIL=$email" "${prefix}_PASSWORD=$password"
+docker compose run --rm -T --no-deps -e "${prefix}_EMAIL" -e "${prefix}_PASSWORD" \
+  handle-mcp uvx handle-mcp@latest login "$store" --from-env </dev/null
+docker compose restart handle-mcp >/dev/null 2>&1
+echo "Færdig: madplan kan nu se priser hos $store."

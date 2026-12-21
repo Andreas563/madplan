@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from .gluten import GlutenStatus, classify
 from .kostraad import KostraadReport, check_week
-from .offers import OfferProduct, offers_for
+from .offers import OfferProduct, offers_for, price_per_unit
 from .profile import Profile
 from .recipes import DINNERS, MADPAKKER, Ingredient, Recipe
 
@@ -106,7 +106,7 @@ def _offer_hits(recipe: Recipe, offers: list[OfferProduct]) -> list[OfferHit]:
             continue
         found = offers_for(ing, offers)
         if found:
-            best = min(found, key=lambda o: o.price)
+            best = min(found, key=price_per_unit)
             hits.append(OfferHit(
                 ingredient=ing.name, store=best.store, product=best.name, price=str(best.price),
                 offer_text=best.offer_text,

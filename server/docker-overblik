@@ -1,0 +1,13 @@
+#!/bin/sh
+# Overview of every Docker project on this server. Only reads, changes nothing.
+echo "== Projekter"
+docker compose ls -a
+echo
+echo "== Containere"
+docker ps -a --format 'table {{.Label "com.docker.compose.project"}}\t{{.Names}}\t{{.Status}}\t{{.Ports}}'
+echo
+echo "== Hukommelse og CPU"
+docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+echo
+echo "== Diskplads brugt af Docker"
+docker system df

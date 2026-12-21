@@ -1,0 +1,21 @@
+# One shared entry point for every project on the server. Only this one uses ports 80 and 443.
+# Each project joins the "web" network and gets one small file in sites/.
+name: proxy
+
+services:
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - caddy-data:/data
+    networks: [web]
+    restart: unless-stopped
+
+networks:
+  web:
+    external: true
+
+volumes:
+  caddy-data:
