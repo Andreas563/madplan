@@ -1301,6 +1301,51 @@ async function fillCart() {
         ${esc(storeName(res.store))}-konto som i appen.</p>` : `<p>${esc(res.message)}</p>`}`);
 }
 
+// Empty a cart -------------------------------------------------------------------------------
+
+const emptyCartButton = () => (hasStoreLogin() && !state.offline
+  ? `<button class="btn ghost" data-action="empty-pick">🗑️ Tøm en kurv</button>` : "");
+
+function emptyPickSheet() {
+  openSheet(`
+    <h2>Hvilken kurv skal tømmes?</h2>
+    <p class="muted" style="margin-top:0">I ser, hvad der ligger i kurven, før noget bliver fjernet.</p>
+    <div class="stack">${Object.keys(STORE_NAMES).map((s) => (canFill(s)
+      ? `<button class="btn" data-action="empty-show" data-store="${s}">${esc(storeName(s))}</button>`
+      : `<div class="note">${s === "rema1000" ? "REMA 1000 blokerer lige nu login fra apps, så appen kan ikke tømme kurven dér."
+        : `Appen er ikke logget ind på ${esc(storeName(s))}, så den kan ikke tømme kurven dér.`}
+        <a href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>, og tøm den selv.</div>`)).join("")}</div>`);
+}
+
+async function emptyShowSheet(store) {
+  if (!(await unlockStores())) return;
+  const name = esc(storeName(store));
+  const cart = await busy(`Ser i kurven hos ${storeName(store)}…`, () => api(`/carts/${store}`, { unlocked: true }));
+  const n = cart.lines.length;
+  openSheet(n || savedCheckout()?.store === store ? `
+    <h2>Tøm kurven hos ${name}?</h2>
+    ${n ? `<div class="note red"><b>${n} ${n === 1 ? "vare" : "varer"}${cart.total ? ` · ${esc(kr(cart.total))}` : ""}</b> bliver fjernet, også dem I selv har lagt i.
+      Det kan ikke fortrydes.</div>
+    <div class="card" style="box-shadow:none;background:var(--bg)">${cart.lines.map((l) => `<div class="line"><div>${esc(l.name)}${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}</div>
+      <div class="price">${l.line_total ? kr(l.line_total) : ""}</div></div>`).join("")}</div>`
+      : `<p class="muted">Kurven er allerede tom hos butikken. Appen husker den stadig som fyldt.</p>`}
+    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}">${n ? `Ja, tøm kurven hos ${name}` : "Markér kurven som tom"}</button>
+      <button class="btn" data-action="close-sheet">Behold kurven</button></div>`
+    : `<h2>Kurven er tom</h2><p class="muted">Der ligger ingen varer hos ${name}.</p>
+      <button class="btn" data-action="close-sheet">Luk</button>`);
+}
+
+async function emptyCart(store) {
+  if (!(await unlockStores())) return;
+  closeSheet();
+  try {
+    await busy(`Tømmer kurven hos ${storeName(store)}…`, () => api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true } }));
+  } catch { return; } // busy showed the error
+  await loadOrder();
+  toast(`Kurven hos ${storeName(store)} er tom ✓`);
+  render();
+}
+
 /** Without a store login: the list to shop from, in the store's own app or page. */
 async function renderShoppingList(plan) {
   if (state.list?.plan_id !== plan.id || state.listFor !== plan) {
@@ -1365,7 +1410,8 @@ async function renderShop() {
   if (!plan) {
     $("#main").innerHTML = `<div class="hero"><div class="emo">🛒</div><h2>Lav en madplan først</h2>
       <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
-      <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>`;
+      <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
+      ${emptyCartButton()}`;
     return;
   }
   if (!hasStoreLogin()) return renderShoppingList(plan);
@@ -1379,7 +1425,8 @@ async function renderShop() {
   if (!c) {
     $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>Find den billigste butik</h2>
       <p class="sub">Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt.</p></div>
-      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : `<button class="btn" data-action="compare">Sammenlign priser</button>`}`;
+      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : `<button class="btn" data-action="compare">Sammenlign priser</button>`}
+      ${emptyCartButton()}`;
     return;
   }
   const sel = selectedQuote();
@@ -1450,7 +1497,8 @@ async function renderShop() {
     <h3>Butik</h3>
     ${storeCards.join("")}
     ${detail}
-    <button class="btn ghost" data-action="compare">↻ Opdater priser og lager</button>`;
+    <button class="btn ghost" data-action="compare">↻ Opdater priser og lager</button>
+    ${emptyCartButton()}`;
 }
 
 // "bilkatogo: ... Kør: handle-mcp login bilkatogo" is for a terminal. Here the login is in the app.
@@ -2032,6 +2080,9 @@ document.addEventListener("click", async (e) => {
       case "open-offer": return openOffer(el.dataset.store, el.dataset.id);
       case "compare": return await compare();
       case "pick-store": pickStore(el.dataset.store); return render();
+      case "empty-pick": return emptyPickSheet();
+      case "empty-show": return await emptyShowSheet(el.dataset.store);
+      case "empty-yes": return await emptyCart(el.dataset.store);
       case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item);
       case "block": return await block(el.dataset.store, el.dataset.item);

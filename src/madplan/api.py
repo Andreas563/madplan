@@ -39,7 +39,7 @@ from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
 from .config import Settings
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
-from .profile import ApprovedProduct, Profile, merge_profile
+from .profile import ApprovedProduct, Profile, StoreName, merge_profile
 from .recipes import Recipe, all_recipes, find
 from .storage import Storage, household_dir
 from .store_login import LoginRefused, StoreLogin
@@ -164,6 +164,10 @@ class PlanRequest(BaseModel):
 
 class PurchaseRequest(BaseModel):
     store: str | None = Field(None, description="Butikken. Standard: den kurven blev fyldt i.")
+
+
+class EmptyCartRequest(BaseModel):
+    confirm: bool = Field(False, description="Skal være true. Alt i kurven bliver fjernet.")
 
 
 class LeftoversRequest(BaseModel):
@@ -826,14 +830,20 @@ def create_app(
         if plan.purchase is not None:
             return plan
         for order in home.storage.load_orders(plan.week_start.isoformat()).values():
-            if order.plan_id != plan.id or order.store not in ("nemlig", "bilkatogo"):
-                continue
-            found = await find_order(home, order)
-            if found:
-                plan.purchase = found
-                home.storage.save_plan(plan)
+            if order.plan_id == plan.id and await note_purchase(home, plan, order):
                 break
         return plan
+
+    async def note_purchase(
+        home: Home, plan: planner.WeekPlan, order: basket.CartOrder
+    ) -> planner.Purchase | None:
+        if order.store not in ("nemlig", "bilkatogo"):
+            return None
+        found = await find_order(home, order)
+        if found:
+            plan.purchase = found
+            home.storage.save_plan(plan)
+        return found
 
     async def order_ids(gw: st.StoreGateway, store: str) -> list[str] | None:
         """The ids of the latest orders in a store (read only). None if we cannot tell."""
@@ -981,6 +991,34 @@ def create_app(
                 known_orders=await order_ids(gw, store),
             ))  # fmt: skip
         return result
+
+    @app.get("/carts/{store}")
+    async def show_cart(home: InHome, store: StoreName, key: StoreKey = None) -> basket.StoreCart:
+        """What is in the store's cart now, to show before it is emptied."""
+        async with stores_for(home, key, need=store) as gw:
+            return await store_call(basket.read_cart(gw, store))
+
+    @app.post("/carts/{store}/empty")
+    async def empty_cart(
+        home: InHome, store: StoreName, req: EmptyCartRequest, key: StoreKey = None
+    ) -> basket.StoreCart:
+        """Remove everything from the store's cart, also what the app did not put there."""
+        if not req.confirm:
+            raise HTTPException(422, "Sæt confirm=true for at tømme kurven.")
+        async with cart_locks[home.id], stores_for(home, key, need=store) as gw:
+            if home.is_main:  # already paid? Then note the purchase before the cart is forgotten
+                for plan in home.storage.list_plans():
+                    order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
+                    if plan.purchase is None and order is not None and order.plan_id == plan.id:
+                        await note_purchase(home, plan, order)
+            cart = await store_call(basket.empty_cart(gw, store))
+            if cart.lines:
+                names = ", ".join(ln.name for ln in cart.lines[:5])
+                raise HTTPException(
+                    502, f"{len(cart.lines)} vare(r) kunne ikke fjernes: {names}. Tøm resten i butikken."
+                )
+            home.storage.forget_orders(store)
+        return cart
 
     @app.get("/plans/{plan_id}/checkout")
     async def checkout_status(home: InHome, plan_id: str) -> basket.CartOrder:

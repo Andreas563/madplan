@@ -1,0 +1,78 @@
+"""Emptying a store's cart from the app. Always against the demo store, never a real one."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from madplan.api import create_app
+from madplan.config import Settings
+from madplan.demo import DemoGateway
+
+
+@pytest.fixture
+def world(tmp_path):
+    gw = DemoGateway()
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), gw)
+    with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
+        c.gw = gw
+        yield c
+
+
+def fill(c, store="nemlig"):
+    plan = c.post("/plans", json={"seed": 1}).json()["id"]
+    c.post(f"/plans/{plan}/compare")
+    body = {"store": store, "confirm": True}
+    assert c.post(f"/plans/{plan}/checkout", json=body).status_code == 200
+    return plan
+
+
+def test_empties_only_that_store_and_forgets_it(world):
+    plan = fill(world)
+    world.gw.carts["nemlig"]["egen-vare"] = 2  # they added this themselves
+    world.gw.carts["bilkatogo"]["anden"] = 1
+    assert "egen-vare" in {ln["product_id"] for ln in world.get("/carts/nemlig").json()["lines"]}
+
+    assert world.post("/carts/nemlig/empty", json={}).status_code == 422
+    assert world.gw.carts["nemlig"]
+    assert world.post("/carts/nemlig/empty", json={"confirm": True}).json()["lines"] == []
+    assert world.gw.carts["nemlig"] == {}
+    assert world.gw.carts["bilkatogo"] == {"anden": 1}
+    assert world.get(f"/plans/{plan}/checkout").status_code == 404
+
+    # Filling again gives the plan once.
+    body = {"store": "nemlig", "confirm": True}
+    added = world.post(f"/plans/{plan}/checkout", json=body).json()["added"]
+    assert world.gw.carts["nemlig"] == added
+
+
+def test_a_large_cart_is_emptied_in_parts(world):
+    world.gw.carts["nemlig"] = {f"v{n}": 1 for n in range(130)}
+    sizes = []
+    real = world.gw._set_cart_quantities
+    world.gw._set_cart_quantities = lambda store, items: sizes.append(len(items)) or real(
+        store, items
+    )
+    assert world.post("/carts/nemlig/empty", json={"confirm": True}).status_code == 200
+    assert max(sizes) <= 50
+    assert world.gw.carts["nemlig"] == {}
+
+
+def test_still_filled_when_the_store_keeps_something(world):
+    plan = fill(world)
+    world.gw._set_cart_quantities = lambda store, items: {"results": [], "cart": {}}
+    answer = world.post("/carts/nemlig/empty", json={"confirm": True})
+    assert answer.status_code == 502
+    assert "kunne ikke fjernes" in answer.json()["detail"]
+    assert world.get(f"/plans/{plan}/checkout").status_code == 200
+
+
+def test_a_paid_order_is_noted_first(world):
+    plan = fill(world)
+    world.gw.orders["nemlig"] = [
+        {"id": "9", "status": "Bestilt", "total": "500", "delivery_start": "2099-01-01T10:00:00"}
+    ]
+    world.post("/carts/nemlig/empty", json={"confirm": True})
+    assert world.get(f"/plans/{plan}").json()["purchase"]["order_id"] == "9"
+
+
+def test_unknown_store(world):
+    assert world.post("/carts/netto/empty", json={"confirm": True}).status_code == 422
