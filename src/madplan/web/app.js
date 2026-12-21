@@ -428,7 +428,7 @@ function renderWeek() {
   if (!plan) {
     $("#main").innerHTML = `
       <div class="hero"><div class="emo">🍽️</div><h2>Klar til ugens madplan?</h2>
-        <p class="sub">Vi finder ugens tilbud og laver 7 glutenfri aftensmåltider efter kostrådene,
+        <p class="sub">Vi finder ugens tilbud og laver 7 glutenfri aftensmåltider,
           med madpakker hvis I vil.</p></div>
       ${installHint()}
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
@@ -442,8 +442,6 @@ function renderWeek() {
   const today = todayIso();
   const mpByDate = {};
   for (const mp of plan.madpakker || []) mpByDate[mp.date] = mp;
-  const checks = plan.kostraad?.checks || [];
-  const okCount = checks.filter((c) => c.status === "ok").length;
   const todayIdx = plan.dinners.findIndex((d) => d.date === today);
   const tonight = todayIdx >= 0 ? plan.dinners[todayIdx] : null;
   const tomorrowMp = tonight ? mpByDate[addDays(today, 1)] : null;
@@ -480,12 +478,6 @@ function renderWeek() {
     <div class="card days" style="padding:0">${rows.join("")}</div>
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${leftoverCard(plan)}
-    <details class="card">
-      <summary><span class="score"><span class="ring" style="--p:${checks.length ? (okCount / checks.length) * 100 : 0}">${okCount}/${checks.length}</span>
-        <span>Kostrådene<br><span class="muted small" style="font-weight:400">${okCount === checks.length ? "Alle opfyldt" : "Tryk for detaljer"}</span></span></span></summary>
-      ${checks.map((c) => `<div class="line"><div><b>${esc(c.raad)}</b><div class="p">${esc(c.detail)}</div></div>
-        <div>${c.status === "ok" ? `<span class="chip green">✓</span>` : c.status === "obs" ? `<span class="chip yellow">OBS</span>` : `<span class="chip">i</span>`}</div></div>`).join("")}
-    </details>
     <button class="btn ghost" data-action="new-plan">Ikke tilfreds? Lav en ny madplan</button>`;
 }
 
@@ -620,8 +612,8 @@ async function openDinner(day) {
       ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s, n) => {
         const g = recipe.guides?.[n];
         return `<li data-action="tick">${esc(s)}${g ? `
-          <button type="button" class="more" data-action="more" aria-expanded="false">Mere vejledning ▾</button>
-          <div class="guide" data-action="more" hidden>${esc(g)}</div>` : ""}</li>`;
+          <button type="button" class="more" data-action="more" aria-expanded="false">💡 Mere vejledning ▾</button>
+          <div class="guide" data-action="more" hidden>${guideHtml(g)}</div>` : ""}</li>`;
       }).join("")}</ol>
         <div class="spacer"></div>
         <button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>
@@ -947,6 +939,26 @@ function friendlyStoreError(err) {
   if (/403|region|forbidden/i.test(err)) return "Butikken afviser vores server lige nu.";
   if (/login|log ind|auth/i.test(err)) return "Log ind på butikken under Os → Butikker.";
   return err;
+}
+
+// A step's guide: one part per line, each starting with an icon (see src/madplan/guides.py).
+const GUIDE_ICONS = { "🔪": "Sådan gør du", "👀": "Se efter", "💡": "Tip", "🧊": "Opbevaring", "🌾": "Gluten" };
+const GUIDE_CLASS = { "🔪": "how", "👀": "done", "💡": "tip", "🧊": "keep", "🌾": "gluten" };
+
+function guideHtml(text) {
+  const mark = (t) => esc(t)
+    .replace(/(\d+(?:[,-]\d+)*\s*(?:min|sek|timer?)\b)/g, `<span class="g-num">⏱️ $1</span>`)
+    .replace(/((?:ca\.\s*)?\d+\s*°C)/g, `<span class="g-num">🌡️ $1</span>`)
+    .replace(/(\d+(?:[,-]\d+)*\s*(?:cm|mm|dl|spsk|tsk)\b)/g, `<span class="nowrap">$1</span>`);
+  const parts = []; // lines in a row with the same icon share one box
+  for (const line of text.split("\n").filter((l) => l.trim())) {
+    const icon = Object.keys(GUIDE_ICONS).find((i) => line.startsWith(i)) || "🔪";
+    const body = line.startsWith(icon) ? line.slice(icon.length).trim() : line.trim();
+    if (parts.at(-1)?.icon === icon) parts.at(-1).lines.push(body);
+    else parts.push({ icon, lines: [body] });
+  }
+  return parts.map(({ icon, lines }) => `<div class="g-part g-${GUIDE_CLASS[icon]}"><span class="g-ico" aria-hidden="true">${icon}</span>
+    <div><div class="g-label">${GUIDE_ICONS[icon]}</div>${lines.map((l) => `<p>${mark(l)}</p>`).join("")}</div></div>`).join("");
 }
 
 // "Kan indeholde spor af gluten" is fine (Sundhedsstyrelsen), but worth a small note.
@@ -1405,7 +1417,7 @@ document.addEventListener("click", async (e) => {
         const guide = li.querySelector(".guide");
         const btn = li.querySelector(".more");
         guide.hidden = !guide.hidden;
-        btn.textContent = guide.hidden ? "Mere vejledning ▾" : "Mindre ▴";
+        btn.textContent = guide.hidden ? "💡 Mere vejledning ▾" : "Skjul vejledning ▴";
         btn.setAttribute("aria-expanded", String(!guide.hidden));
         return;
       }
