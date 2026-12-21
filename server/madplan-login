@@ -1,12 +1,12 @@
 #!/bin/bash
-# Log in to a store once: madplan-login nemlig | madplan-login bilkatogo
+# Log in to a store once: madplan-login nemlig | bilkatogo | rema1000
 # The password is typed hidden, used for this one login and never saved. Only the session is.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 store="${1:-}"
 case "$store" in
-  nemlig | bilkatogo) ;;
-  *) echo "Brug: madplan-login nemlig   eller   madplan-login bilkatogo"; exit 1 ;;
+  nemlig | bilkatogo | rema1000) ;;
+  *) echo "Brug: madplan-login nemlig | bilkatogo | rema1000"; exit 1 ;;
 esac
 prefix="HANDLE_$(echo "$store" | tr '[:lower:]' '[:upper:]')"
 read -rp "E-mail hos $store: " email

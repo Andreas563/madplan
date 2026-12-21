@@ -3,9 +3,9 @@
 
 const STORE_NAMES = { nemlig: "nemlig.com", bilkatogo: "BilkaToGo", rema1000: "REMA 1000" };
 const STORE_NOTES = {
-  nemlig: "Levering. Virker fra serveren.",
-  bilkatogo: "Levering. Afviser lige nu serveren i Tyskland.",
-  rema1000: "Kun Køb & Hent. Afviser lige nu serveren i Tyskland.",
+  nemlig: "Levering.",
+  bilkatogo: "Levering. Kræver, at I er logget ind.",
+  rema1000: "Kun Køb & Hent. Priser virker uden login.",
 };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [
@@ -693,7 +693,7 @@ async function renderOffers() {
 
   $("#main").innerHTML = `
     <p class="sub">Kun varer, der ikke indeholder gluten. <span class="chip yellow">tjek</span> betyder: læs etiketten.</p>
-    ${(state.offersError || []).map((e) => `<div class="note">${esc(e)}</div>`).join("")}
+    ${(state.offersError || []).map((e) => `<div class="note">${esc(offerError(e))}</div>`).join("")}
     <input type="search" id="offer-search" placeholder="Søg i tilbud" value="${esc(state.offerSearch)}">
     <div class="spacer" style="height:8px"></div>
     ${stores.length > 1 ? `<div class="filters">
@@ -928,10 +928,16 @@ async function renderShop() {
     <button class="btn ghost" data-action="compare">↻ Opdater priser og lager</button>`;
 }
 
+// "bilkatogo: ... Kør: handle-mcp login bilkatogo" is for a terminal. Here the login is in the app.
+function offerError(err) {
+  const m = String(err).match(/handle-mcp login (\w+)/);
+  return m ? `Log ind på ${storeName(m[1])} under Os → Butikker for at se tilbud derfra.` : err;
+}
+
 function friendlyStoreError(err) {
   if (!err) return "Kunne ikke hentes.";
   if (/403|region|forbidden/i.test(err)) return "Butikken afviser vores server lige nu.";
-  if (/login|log ind|auth/i.test(err)) return "Login udløbet. Log ind igen på serveren.";
+  if (/login|log ind|auth/i.test(err)) return "Log ind på butikken under Os → Butikker.";
   return err;
 }
 
@@ -1102,7 +1108,8 @@ function renderSettings() {
     <h3>Butikker</h3>
     <div class="card">
       ${Object.keys(STORE_NAMES).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
-        <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>`).join("")}
+        <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
+        <div data-login-row="${s}"></div>`).join("")}
       <label class="field" style="margin-top:12px"><span>Foretrukken butik, når priserne er næsten ens</span>
         <select data-root="home_store">${p.stores.map((s) =>
           `<option value="${s}" ${p.home_store === s ? "selected" : ""}>${STORE_NAMES[s]}</option>`).join("")}</select></label>
@@ -1134,6 +1141,85 @@ function renderSettings() {
 
   bindSettingsInputs();
   renderPasskeys();
+  renderStoreLogins();
+}
+
+// Store logins: typed here, checked by the store, and never saved. Only the session is.
+async function renderStoreLogins() {
+  let logins;
+  try { logins = await api("/store-logins"); } catch { return; }
+  state.storeLogins = logins;
+  for (const [store, l] of Object.entries(logins)) {
+    const el = document.querySelector(`[data-login-row="${store}"]`);
+    if (!el) continue;
+    el.innerHTML = `<div class="login-row"><span class="${l.logged_in ? "ok" : "muted"}">${l.logged_in
+        ? `✓ Logget ind${l.email ? `<small>${esc(l.email)}</small>` : ""}` : `Ikke logget ind${store === "rema1000" ? "<small>REMA 1000 blokerer lige nu login fra apps, så kurven kan ikke fyldes.</small>" : ""}`}</span>
+      <button class="btn small ${l.logged_in || store === "rema1000" ? "" : "primary"}" data-action="store-login" data-store="${esc(store)}">${l.logged_in ? "Skift login" : store === "rema1000" ? "Prøv login" : "Log ind"}</button>
+      ${store === "rema1000" && l.logged_in ? `<button class="btn small" data-action="rema-pick">${l.pickup_id ? "Skift butik" : "Vælg butik"}</button>` : ""}</div>`;
+  }
+}
+
+function storeLoginSheet(store) {
+  const name = storeName(store);
+  openSheet(`
+    <h2>Log ind på ${esc(name)}</h2>
+    <p class="muted" style="margin-top:0">Brug den e-mail og det kodeord, I bruger på butikkens egen side.</p>
+    <form id="store-login" autocomplete="off">
+      <label class="field"><span>E-mail hos ${esc(name)}</span>
+        <input type="email" name="email" required autocapitalize="none" autocomplete="off" spellcheck="false"
+          value="${esc(state.storeLogins?.[store]?.email || "")}"></label>
+      <label class="field"><span>Kodeord hos ${esc(name)}</span>
+        <input type="password" name="password" required autocomplete="off"></label>
+      <div id="store-login-error"></div>
+      <button class="btn primary" type="submit">Log ind</button>
+    </form>
+    <p class="muted small">Kodeordet bruges kun til at logge ind nu og bliver ikke gemt. Appen kan fylde kurven,
+      men aldrig bestille eller betale.</p>`);
+  $("#store-login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const body = { email: form.email.value.trim(), password: form.password.value };
+    $("#store-login-error").innerHTML = "";
+    $("#busy-text").textContent = `Logger ind hos ${name}. Det kan tage et halvt minut…`;
+    $("#busy").hidden = false;
+    try {
+      await api(`/store-logins/${store}`, { method: "POST", body });
+    } catch (err) {
+      form.password.value = "";
+      if (err.status !== 401) $("#store-login-error").innerHTML = `<div class="note red">${esc(err.message)}</div>`;
+      return;
+    } finally {
+      $("#busy").hidden = true;
+    }
+    closeSheet();
+    const p = state.profile;
+    if (!p.stores.includes(store)) { p.stores.push(store); await saveProfile(); }
+    state.offers = null;
+    state.offersError = null;
+    toast(`Logget ind på ${name} ✓`);
+    if (state.tab === "os") renderSettings();
+    if (store === "rema1000") remaPickSheet();
+  });
+}
+
+function remaPickSheet() {
+  openSheet(`
+    <h2>Hvor vil I hente hos REMA 1000?</h2>
+    <p class="muted" style="margin-top:0">Kun butikker med Køb &amp; Hent bliver vist.</p>
+    <form id="rema-search" class="addrow"><input type="search" name="q" required minlength="2" placeholder="Postnummer eller by">
+      <button class="btn small primary" type="submit">Søg</button></form>
+    <div id="rema-list"></div>`);
+  $("#rema-search").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = e.target.q.value.trim();
+    try {
+      const list = await busy("Finder butikker…", () => api(`/rema-stores?q=${encodeURIComponent(q)}`));
+      $("#rema-list").innerHTML = list.length ? list.map((s) => `
+        <button class="pick" data-action="rema-choose" data-id="${s.id}"><span class="pill">🛒</span>
+          <span><b>${esc(s.name)}</b><br><small>${esc(s.place)}</small></span></button>`).join("")
+        : `<p class="muted center">Ingen butikker med Køb &amp; Hent dér. Prøv et andet postnummer.</p>`;
+    } catch { /* busy showed the error */ }
+  });
 }
 
 async function renderPasskeys() {
@@ -1337,6 +1423,13 @@ document.addEventListener("click", async (e) => {
           await busy("Logger ind…", loginWithPasskey);
         } catch { return; }
         return start();
+      case "store-login": return storeLoginSheet(el.dataset.store);
+      case "rema-pick": return remaPickSheet();
+      case "rema-choose":
+        await busy("Gemmer butikken…", () => api("/rema-store", { method: "PUT", body: { id: Number(el.dataset.id) } }));
+        closeSheet();
+        toast("Butik valgt ✓");
+        return state.tab === "os" ? renderStoreLogins() : undefined;
       case "passkey-offer": return offerPasskeySheet();
       case "setup": {
         const name = ($("#setup-name")?.value || "").trim() || defaultDeviceName();

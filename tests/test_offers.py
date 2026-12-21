@@ -1,5 +1,6 @@
 """Matching and paging, with names from real nemlig offers (December 2026)."""
 
+from madplan.matching import same_food
 from madplan.offers import PAGE, fetch_plan_offers, offers_for, parse_offers, price_per_unit
 from madplan.profile import Profile
 from madplan.recipes import Ingredient
@@ -51,3 +52,9 @@ async def test_every_page_of_offers_is_read():
 
     offers, errors = await fetch_plan_offers(Paged(), Profile(stores=["nemlig"]), ["frost"])
     assert len(offers) == PAGE + 5 and errors == []
+
+
+def test_sweet_potatoes_are_not_potatoes():
+    assert not same_food("kartofler", "SØDE KARTOFLER")
+    assert same_food("søde kartofler", "SØDE KARTOFLER")
+    assert same_food("kokosmælk", "Kokosmælk usødet")

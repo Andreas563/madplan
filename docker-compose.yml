@@ -11,6 +11,10 @@ services:
     environment:
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN:?sæt HANDLE_MCP_TOKEN i .env}
       HANDLE_STORES: ${HANDLE_STORES:-nemlig,bilkatogo}
+      # BilkaToGo and REMA 1000 refuse servers abroad. With HANDLE_PROXY=http://dansk-ip:1055 in
+      # .env their traffic leaves from home; nemlig and downloads always go direct.
+      HTTPS_PROXY: ${HANDLE_PROXY:-}
+      NO_PROXY: localhost,127.0.0.1,handle-mcp,nemlig.com,nemlig.it,pypi.org,pythonhosted.org,handlemcp.dk,umami.is
     volumes:
       - handle-logins:/root/.config/handle-mcp
     networks: [internal]
@@ -24,6 +28,7 @@ services:
     environment:
       MADPLAN_STORE_MODE: url
       HANDLE_MCP_URL: http://handle-mcp:8090/mcp
+      STORE_LOGIN_URL: http://handle-mcp:8091 # store logins from the app
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
       MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}
@@ -35,6 +40,18 @@ services:
       handle-mcp:
         condition: service_healthy
     restart: unless-stopped
+
+  # A way out through a machine at home (a Tailscale exit node). Start: server/dansk-ip
+  dansk-ip:
+    image: tailscale/tailscale:stable
+    entrypoint: [tailscaled, --tun=userspace-networking, --statedir=/var/lib/tailscale,
+                 --socket=/var/run/tailscale/tailscaled.sock, "--outbound-http-proxy-listen=:1055"]
+    hostname: madplan
+    volumes:
+      - dansk-ip:/var/lib/tailscale
+    networks: [internal]
+    restart: unless-stopped
+    profiles: [dansk-ip]
 
   # Tests: docker compose run --rm --build test
   test:
@@ -51,3 +68,4 @@ networks:
 volumes:
   handle-logins:
   madplan-data:
+  dansk-ip:

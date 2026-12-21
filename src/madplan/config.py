@@ -14,6 +14,8 @@ class Settings:
     handle_mcp_url: str | None = None
     handle_mcp_token: str | None = None
     handle_mcp_command: str = "uvx handle-mcp@latest"
+    # The service that logs in to the stores (deploy/store_login.py). Empty: no login in the app.
+    store_login_url: str | None = None
     # Where the profile and plans are saved.
     data_dir: Path = field(default_factory=lambda: Path("data"))
     # Token the app sends as "Authorization: Bearer ...". Empty: no check (only for local use).
@@ -33,6 +35,7 @@ class Settings:
             handle_mcp_url=url,
             handle_mcp_token=os.environ.get("HANDLE_MCP_TOKEN") or None,
             handle_mcp_command=os.environ.get("HANDLE_MCP_COMMAND", "uvx handle-mcp@latest"),
+            store_login_url=os.environ.get("STORE_LOGIN_URL") or None,
             data_dir=Path(os.environ.get("MADPLAN_DATA_DIR", "data")),
             api_token=os.environ.get("MADPLAN_API_TOKEN") or None,
             cors_origins=[o for o in origins if o],

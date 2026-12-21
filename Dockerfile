@@ -9,6 +9,7 @@ COPY src ./src
 FROM base AS test
 RUN uv sync --frozen --no-cache
 COPY tests ./tests
+COPY deploy/store_login.py ./deploy/store_login.py
 CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider"]
 
 FROM base AS app
