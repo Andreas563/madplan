@@ -138,36 +138,170 @@ function setStatus() {
   el.textContent = "Offline";
 }
 
+// Passkeys ----------------------------------------------------------------------------------
+
+const b64ToBuf = (s) => {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0)).buffer;
+};
+const bufToB64 = (buf) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const passkeySupported = () => !!(window.PublicKeyCredential && navigator.credentials);
+
+function credentialJson(cred) {
+  const r = cred.response;
+  const response = { clientDataJSON: bufToB64(r.clientDataJSON) };
+  if (r.attestationObject) {
+    response.attestationObject = bufToB64(r.attestationObject);
+    if (r.getTransports) response.transports = r.getTransports();
+  } else {
+    response.authenticatorData = bufToB64(r.authenticatorData);
+    response.signature = bufToB64(r.signature);
+    if (r.userHandle) response.userHandle = bufToB64(r.userHandle);
+  }
+  return {
+    id: cred.id, rawId: bufToB64(cred.rawId), type: cred.type, response,
+    clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+    authenticatorAttachment: cred.authenticatorAttachment || undefined,
+  };
+}
+
+function passkeyError(err) {
+  if (err && err.name === "NotAllowedError") return "Passkeyen blev afbrudt. Prøv igen.";
+  if (err && err.name === "InvalidStateError") return "Denne telefon har allerede en passkey til Madplan.";
+  return err?.message || String(err);
+}
+
+/** Create a passkey on this phone. Logged in, or with an invitation code. Saves the session. */
+async function createPasskey(name, invite) {
+  const start = await api("/auth/register/options", { method: "POST", body: { name, invite } });
+  const o = start.options;
+  const publicKey = {
+    ...o,
+    challenge: b64ToBuf(o.challenge),
+    user: { ...o.user, id: b64ToBuf(o.user.id) },
+    excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: b64ToBuf(c.id) })),
+  };
+  let cred;
+  try {
+    cred = await navigator.credentials.create({ publicKey });
+  } catch (err) {
+    throw new Error(passkeyError(err));
+  }
+  const res = await api("/auth/register", {
+    method: "POST",
+    body: { challenge_id: start.challenge_id, credential: credentialJson(cred), name, invite },
+  });
+  localStorage.setItem(TOKEN_KEY, res.session); // replaces the long code on this phone
+}
+
+async function loginWithPasskey() {
+  const start = await api("/auth/login/options", { method: "POST" });
+  const o = start.options;
+  const publicKey = {
+    ...o,
+    challenge: b64ToBuf(o.challenge),
+    allowCredentials: (o.allowCredentials || []).map((c) => ({ ...c, id: b64ToBuf(c.id) })),
+  };
+  let cred;
+  try {
+    cred = await navigator.credentials.get({ publicKey });
+  } catch (err) {
+    throw new Error(passkeyError(err));
+  }
+  const res = await api("/auth/login", {
+    method: "POST", body: { challenge_id: start.challenge_id, credential: credentialJson(cred) },
+  });
+  localStorage.setItem(TOKEN_KEY, res.session);
+}
+
+const defaultDeviceName = () => {
+  const ua = navigator.userAgent;
+  if (/iphone/i.test(ua)) return "iPhone";
+  if (/ipad/i.test(ua)) return "iPad";
+  if (/android/i.test(ua)) return "Android";
+  return "Computer";
+};
+
 // Login -------------------------------------------------------------------------------------
 
-function showLogin(message) {
+async function showLogin(message) {
+  $("#toast").hidden = true;
   $("#tabs").hidden = true;
   $("#title").textContent = "Madplan";
+  let status = { passkeys: false };
+  try { status = await api("/auth/status"); } catch { /* offline: show the code form */ }
+  const pk = status.passkeys && passkeySupported();
   $("#main").innerHTML = `
     <div class="hero"><div class="emo">🥗</div><h2>Velkommen</h2>
       <p class="sub">Glutenfri madplan med ugens tilbud.</p></div>
     ${message ? `<div class="note red">${esc(message)}</div>` : ""}
-    <form id="login" class="card">
-      <label class="field"><span>Jeres kode</span>
-        <input type="password" name="kode" autocomplete="current-password" required autofocus
-          placeholder="Indsæt koden her"></label>
-      <button class="btn primary" type="submit">Fortsæt</button>
-      <p class="muted small">Koden er <code>MADPLAN_API_TOKEN</code> fra serverens <code>.env</code>.
-        Den skal kun skrives én gang på hver telefon.</p>
-    </form>`;
+    ${pk ? `<button class="btn primary" data-action="passkey-login">🔑 Log ind med passkey</button>
+      <p class="muted small center" style="padding:8px 0 16px">Face ID, fingeraftryk eller telefonens kode.</p>` : ""}
+    ${pk ? `<details class="card"><summary>Første gang på denne telefon?</summary>` : `<div class="card">`}
+      <p class="muted small" style="margin-top:0">Bed den anden om at lave et link under <b>Os → Tilføj en telefon</b>.
+        Eller brug koden fra serveren én gang:</p>
+      <form id="login">
+        <label class="field"><span>Kode fra serveren</span>
+          <input type="password" name="kode" autocomplete="current-password" required
+            placeholder="Indsæt koden her"></label>
+        <button class="btn ${pk ? "" : "primary"}" type="submit">Fortsæt</button>
+      </form>
+    ${pk ? `</details>` : `</div>`}`;
   $("#login").addEventListener("submit", async (e) => {
     e.preventDefault();
     localStorage.setItem(TOKEN_KEY, new FormData(e.target).get("kode").trim());
+    state.offerPasskey = true;
     start();
   });
+}
+
+function showInvite(code) {
+  $("#tabs").hidden = true;
+  $("#title").textContent = "Madplan";
+  $("#main").innerHTML = `
+    <div class="hero"><div class="emo">🔑</div><h2>Opret en passkey</h2>
+      <p class="sub">Så logger du ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
+    ${passkeySupported() ? `<form id="invite" class="card">
+      <label class="field"><span>Navn på denne telefon</span>
+        <input type="text" name="name" required value="${esc(defaultDeviceName())}" placeholder="fx Maries iPhone"></label>
+      <button class="btn primary" type="submit">Opret passkey</button>
+    </form>` : `<div class="note red">Denne browser kan ikke bruge passkeys. Åbn linket i Safari (iPhone) eller Chrome (Android).</div>`}`;
+  $("#invite")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = new FormData(e.target).get("name").trim();
+    try {
+      await busy("Opretter passkey…", () => createPasskey(name, code));
+      toast("Passkey oprettet ✓");
+      start();
+    } catch { /* busy showed the error */ }
+  });
+}
+
+function offerPasskeySheet() {
+  openSheet(`
+    <h2>Log ind med passkey fremover?</h2>
+    <p>Så skal du aldrig bruge koden igen på denne telefon. Du logger ind med Face ID, fingeraftryk
+      eller telefonens kode.</p>
+    <label class="field"><span>Navn på denne telefon</span>
+      <input type="text" id="pk-name" value="${esc(defaultDeviceName())}" placeholder="fx Andreas' iPhone"></label>
+    <button class="btn primary" data-action="passkey-create">🔑 Opret passkey</button>
+    <div class="spacer" style="height:8px"></div>
+    <button class="btn" data-action="close-sheet">Ikke nu</button>`);
 }
 
 // Start -------------------------------------------------------------------------------------
 
 async function start() {
   // A link like https://madplan.example.dk/#kode=... saves the code, so nobody has to type it.
+  const inv = location.hash.match(/tilmeld=([^&]+)/);
+  if (inv) {
+    history.replaceState(null, "", location.pathname);
+    return showInvite(decodeURIComponent(inv[1]));
+  }
   const m = location.hash.match(/kode=([^&]+)/);
   if (m) {
+    state.offerPasskey = true;
     localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1]));
     history.replaceState(null, "", location.pathname);
   }
@@ -191,6 +325,11 @@ async function start() {
   }
   setStatus();
   $("#tabs").hidden = false;
+  const usingCode = !(localStorage.getItem(TOKEN_KEY) || "").startsWith("s_");
+  if (state.offerPasskey && usingCode && passkeySupported() && !state.offline) {
+    state.offerPasskey = false;
+    setTimeout(offerPasskeySheet, 300);
+  }
   const tab = location.hash.replace("#", "");
   show(["uge", "tilbud", "indkob", "os"].includes(tab) ? tab : "uge");
 }
@@ -754,12 +893,53 @@ function renderSettings() {
           <button class="btn small" data-action="blocked-del" data-i="${i}">Fjern</button></div>`).join("")}` : ""}
     </div>
 
+    <h3>Login</h3>
+    <div class="card" id="passkeys"><p class="muted small">Henter…</p></div>
+
     <div class="spacer"></div>
     ${installHint(true)}
     <button class="btn" data-action="logout">Log ud på denne telefon</button>
     <p class="muted small center">Ændringer gemmes automatisk.</p>`;
 
   bindSettingsInputs();
+  renderPasskeys();
+}
+
+async function renderPasskeys() {
+  let list = [];
+  try { list = await api("/auth/passkeys"); } catch { return; }
+  const el = $("#passkeys");
+  if (!el) return;
+  const usingCode = !(localStorage.getItem(TOKEN_KEY) || "").startsWith("s_");
+  const day = (iso) => new Date(iso).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" });
+  el.innerHTML = `
+    <b>Passkeys</b>
+    <p class="muted small" style="margin:4px 0 0">Hver telefon har sin egen passkey. Log ind med Face ID,
+      fingeraftryk eller telefonens kode.</p>
+    ${list.length ? list.map((p) => `<div class="line"><div>🔑 ${esc(p.name)}
+      <div class="p">Oprettet ${esc(day(p.created))}${p.last_used ? " · brugt " + esc(day(p.last_used)) : ""}</div></div>
+      <button class="btn small danger" data-action="passkey-del" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Slet</button></div>`).join("")
+      : `<p class="muted small">Ingen endnu.</p>`}
+    <div class="stack" style="margin-top:10px">
+      ${usingCode && passkeySupported() ? `<button class="btn primary" data-action="passkey-offer">🔑 Opret passkey på denne telefon</button>` : ""}
+      <button class="btn" data-action="invite">📲 Tilføj en telefon</button>
+    </div>`;
+}
+
+async function invite() {
+  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST" }));
+  const until = new Date(res.expires).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+  openSheet(`
+    <h2>Tilføj en telefon</h2>
+    <p>Send linket til den nye telefon og åbn det dér (i Safari på iPhone, Chrome på Android).
+      Så opretter den sin egen passkey.</p>
+    <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til jer selv.</div>
+    <input type="text" readonly value="${esc(res.url)}" id="invite-url" onclick="this.select()">
+    <div class="spacer" style="height:10px"></div>
+    <div class="stack">
+      ${navigator.share ? `<button class="btn primary" data-action="invite-share">Del linket</button>` : ""}
+      <button class="btn ${navigator.share ? "" : "primary"}" data-action="invite-copy">Kopiér linket</button>
+    </div>`);
 }
 
 function bindSettingsInputs() {
@@ -893,8 +1073,34 @@ document.addEventListener("click", async (e) => {
         if (installEvent) { installEvent.prompt(); installEvent = null; }
         return;
       case "hide-install": localStorage.setItem("madplan.hideInstall", "1"); return render();
+      case "passkey-login":
+        try {
+          await busy("Logger ind…", loginWithPasskey);
+        } catch { return; }
+        return start();
+      case "passkey-offer": return offerPasskeySheet();
+      case "passkey-create": {
+        const name = ($("#pk-name")?.value || "").trim() || defaultDeviceName();
+        closeSheet();
+        await busy("Opretter passkey…", () => createPasskey(name));
+        toast("Passkey oprettet ✓ Næste gang logger du ind med den.");
+        return state.tab === "os" ? renderSettings() : undefined;
+      }
+      case "passkey-del":
+        if (!confirm(`Slet passkeyen "${el.dataset.name}"? Den telefon skal logge ind igen.`)) return;
+        await busy("Sletter…", () => api(`/auth/passkeys/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
+        return renderSettings();
+      case "invite": return await invite();
+      case "invite-share":
+        try { await navigator.share({ title: "Madplan", url: $("#invite-url").value }); } catch { /* cancelled */ }
+        return;
+      case "invite-copy":
+        try { await navigator.clipboard.writeText($("#invite-url").value); toast("Kopieret"); }
+        catch { $("#invite-url").select(); toast("Markér og kopiér linket"); }
+        return;
       case "logout":
-        if (!confirm("Log ud på denne telefon? I skal skrive koden igen.")) return;
+        if (!confirm("Log ud på denne telefon?")) return;
+        try { await api("/auth/logout", { method: "POST" }); } catch { /* already logged out */ }
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem("madplan.plan");
         return showLogin();

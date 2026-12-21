@@ -27,6 +27,7 @@ services:
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
       MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}
+      MADPLAN_PUBLIC_URL: ${MADPLAN_PUBLIC_URL:-}
     volumes:
       - madplan-data:/data
     networks: [internal, web]
