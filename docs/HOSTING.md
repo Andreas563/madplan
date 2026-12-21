@@ -52,7 +52,7 @@ Udfyld `.env`:
 - `MADPLAN_API_TOKEN` og `HANDLE_MCP_TOKEN`: to forskellige lange tilfældige koder.
   Lav dem med `openssl rand -hex 32`.
 - `HANDLE_STORES=nemlig,bilkatogo`. REMA 1000 afviser servere uden for
-  Danmark ("not available in your region"), så den virker ikke fra Contabo i Tyskland.
+  Danmark ("not available in your region"), se "Hvis noget driller".
 
 ## 5. Log ind i butikkerne (én gang)
 
@@ -63,7 +63,7 @@ butikken giver tilbage gemmes (i en Docker-volume):
 ln -s $PWD/server/madplan-login $PWD/server/madplan-kode $PWD/server/docker-overblik /usr/local/bin/   # én gang
 docker compose build
 madplan-login nemlig
-madplan-login bilkatogo      # virker ikke fra Contabo, se "Hvis noget driller"
+madplan-login bilkatogo      # kræver en dansk IP-adresse, se "Hvis noget driller"
 ```
 
 På bilkatogo.dk skal I én gang have valgt **hjemmelevering** (ikke
@@ -135,5 +135,9 @@ Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes n
 - `Kunne ikke nå handle-mcp`: tjek `docker compose logs handle-mcp`, og at de to
   `HANDLE_MCP_TOKEN` er ens (de læses fra samme `.env`).
 - En butik svarer med login-fejl: kør trin 5 igen for den butik.
-- **BilkaToGo og REMA 1000 svarer "403" til vores Contabo-server** (testet december 2026), så
-  login hos BilkaToGo fejler dér, også med rigtigt kodeord. nemlig.com virker fint.
+- **BilkaToGo og REMA 1000 svarer "403" til servere i udlandet** (testet december 2026). nemlig.com
+  virker fint. Løsningen er at sende de to butikkers trafik ud gennem en maskine derhjemme, som er
+  på Tailscale (fx Home Assistant): slå **Advertise exit node** til på den, godkend den i Tailscale
+  (Machines → ⋯ → Edit route settings → Use as exit node), og kør
+  `server/dansk-ip start <maskinens 100.x-adresse>`. nemlig og resten af serveren går stadig direkte.
+  `server/dansk-ip status` viser, om butikkerne svarer; `stop` slår det fra igen.

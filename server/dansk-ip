@@ -1,0 +1,44 @@
+#!/bin/bash
+# BilkaToGo and REMA 1000 refuse servers abroad. Send only their traffic out through a machine at
+# home: a Tailscale exit node, e.g. Home Assistant. The server's own Tailscale is not touched.
+#   dansk-ip start <exit node's name or 100.x address>    dansk-ip status    dansk-ip stop
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+dc() { docker compose --profile dansk-ip "$@"; }
+ts() { dc exec -T dansk-ip tailscale "$@" </dev/null; }
+proxy() { # write HANDLE_PROXY and restart the store part only when it changed
+  grep -qx "HANDLE_PROXY=$1" .env && return
+  sed -i '/^HANDLE_PROXY=/d' .env
+  [ -z "$(tail -c1 .env)" ] || echo >>.env
+  echo "HANDLE_PROXY=$1" >>.env
+  docker compose up -d --wait handle-mcp madplan >/dev/null 2>&1
+}
+check() {
+  dc exec -T handle-mcp python - <<'PY'
+import os, urllib.request as u
+for via, handlers in (("direkte", [u.ProxyHandler({})]),
+                      ("hjemmefra", [u.ProxyHandler({"https": "http://dansk-ip:1055"})])):
+    for name, url in (("BilkaToGo", "https://api.bilkatogo.dk/"),
+                      ("REMA 1000", "https://shop.rema1000.dk/"),
+                      ("land", "https://ipinfo.io/country")):
+        try:
+            r = u.build_opener(*handlers).open(u.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20)
+            answer = r.read(10).decode().strip() if name == "land" else r.status
+        except Exception as e:
+            answer = getattr(e, "code", None) or f"fejl: {e}"
+        print(f"{via:10} {name:10} {answer}")
+PY
+}
+case "${1:-status}" in
+  start)
+    node="${2:?Brug: dansk-ip start <maskinens navn eller 100.x-adresse>}"
+    dc up -d dansk-ip >/dev/null 2>&1
+    ts up --hostname=madplan --shields-up --accept-dns=false # shows a login link the first time
+    ts set --exit-node="$node"
+    proxy http://dansk-ip:1055
+    check
+    ;;
+  status) ts status || true; check ;;
+  stop) proxy ""; dc stop dansk-ip ;;
+  *) echo "Brug: dansk-ip start <maskine> | status | stop"; exit 1 ;;
+esac
