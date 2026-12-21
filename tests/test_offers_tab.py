@@ -1,0 +1,151 @@
+"""The offers tab: real discounts only, and no allergy claims the store did not make."""
+
+from decimal import Decimal
+
+import pytest
+
+from madplan import offers_tab as tab
+from madplan.gluten import classify
+from madplan.offers import HOME_CATEGORIES, PLAN_CATEGORIES, OfferCache, parse_offers
+from madplan.profile import Profile
+from madplan.shopping import ShoppingItem
+
+
+def _offer(name="Vare", price="20", **fields):
+    raw = {"id": name, "name": name, "price": price, **fields}
+    return parse_offers({fields.pop("store", "nemlig"): [raw]}, Profile())[0][0]
+
+
+def _percent(**fields):
+    offer = _offer(**fields)
+    return tab.percent_off(offer, tab.multi_buy(offer))
+
+
+@pytest.mark.parametrize(
+    ("fields", "percent"),
+    [
+        ({"price": "15", "before_price": "20"}, 25),
+        ({"price": "20", "offer_text": "Avisvare"}, None),  # no normal price: no percentage
+        ({"price": "20", "before_price": "20"}, None),
+        ({"price": "0", "before_price": "20", "offer_text": "Gratis"}, None),
+        ({"price": "20", "offer_text": "2 for 30"}, 25),
+        ({"price": "20", "offer_text": "Mix 2 stk. 30,-"}, 25),
+        ({"price": "5", "offer_text": "Mix 10 for 25,00 (avisen: Grønt)"}, 50),
+        ({"price": "18", "before_price": "20", "offer_text": "2 for 30 kr"}, 25),
+        ({"price": "15", "before_price": "20", "offer_text": "Tilbud (max 3 stk.)"}, 25),
+        ({"price": "15", "offer_text": "2 stk. pr. kunde"}, None),
+        ({"price": "10", "offer_text": "2 for 30"}, None),  # dearer than one by one
+    ],
+)
+def test_percent(fields, percent):
+    assert _percent(**fields) == percent
+
+
+@pytest.mark.parametrize(
+    ("name", "title"),
+    [
+        ("SØDE KARTOFLER", "Søde kartofler"),
+        ("GULE LØG 1 KG", "Gule løg"),
+        ("Hakket oksekød 4-7%", "Hakket oksekød 4-7%"),
+        (
+            "Græsk yoghurt 10% med honning, valnødder og et drys kanel",
+            "Græsk yoghurt 10% med honning",
+        ),
+        ("Flødeost m. hvidløg og urter", "Flødeost m. hvidløg og urter"),
+        ("500 g", "500 g"),
+        ("", ""),
+    ],
+)
+def test_short_title(name, title):
+    assert tab.short_title(name) == title
+
+
+@pytest.mark.parametrize(
+    ("name", "size", "label"),
+    [
+        ("Håndsæbe uden parfume", None, "Uden parfume"),
+        ("Opvasketabs", "40 stk / Parfumefri", "Uden parfume"),
+        ("Vaskemiddel uden farve og parfume", None, "Uden parfume"),
+        ("Shampoo", "250 ml / Den Blå Krans", "Den Blå Krans"),
+        ("Bodywash AllergyCertified", None, "AllergyCertified"),
+        ("Toiletpapir Svanemærket", None, None),
+        ("Shampoo sensitive", None, None),
+        ("Hypoallergen sæbe", None, None),
+        ("Håndsæbe med parfume", None, None),
+        ("Vaskemiddel uden farvestoffer, med parfume", None, None),
+    ],
+)
+def test_allergy_is_only_what_the_store_says(name, size, label):
+    assert tab.allergy_label(_offer(name, size=size)) == label
+
+
+def test_household_shows_labelled_goods_first_and_skips_the_rest():
+    offers = [
+        _offer("Toiletpapir", price="10", before_price="40"),
+        _offer("Opvasketabs parfumefri"),
+        _offer("Stearinlys"),
+        _offer("Sæbedispenser"),
+        _offer("Håndsæbe uden parfume", available=False),
+    ]
+    shown = tab.household(offers)
+    assert [(o.name, o.kind) for o in shown] == [
+        ("Opvasketabs parfumefri", "Opvask"),
+        ("Toiletpapir", "Toiletpapir"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "aisle", "kind"),
+    [
+        ("Ekstra jomfru olivenolie", "kolonial", "Olie"),
+        ("Rapsolie", "kolonial", "Olie"),
+        ("Salt", "kolonial", "Salt"),
+        ("Tun i olie", "kolonial", None),
+        ("Chips m. salt", "kolonial", None),
+        ("Olivenolie m. chili", "kolonial", None),
+        ("Olivenolie", "frost", None),
+    ],
+)
+def test_staples_pass_the_gluten_check(name, aisle, kind):
+    assert tab.staple_kind(_offer(name, aisle=aisle)) == kind
+
+
+def test_order_is_plan_then_largest_saving_then_the_rest():
+    offers = [
+        _offer("Skyr naturel", price="18", before_price="20"),
+        _offer("Bananer"),
+        _offer("Broccoli", price="9", before_price="10", size="500 g"),
+        _offer("Broccoli øko", price="30", before_price="60", size="500 g"),
+        _offer("Blåbær", price="10", before_price="20"),
+        _offer("Jordbær", price="1", before_price="20", available=False),
+    ]
+    items = [
+        ShoppingItem(name="broccoli", amount=1, unit="stk", line="broccoli 1 stk",
+                     used_in=["Wok"], gluten=classify("broccoli"))
+    ]  # fmt: skip
+    shown = tab.food(offers, items)
+    assert [o.name for o in shown] == [
+        "Broccoli øko", "Broccoli", "Blåbær", "Skyr naturel", "Bananer", "Jordbær",
+    ]  # fmt: skip
+    assert [o.best_in_store for o in shown[:2]] == [False, True]
+    assert shown[0].dishes == ["Wok"]
+    assert shown[2].percent == 50 and shown[2].price == Decimal(10)
+
+
+async def test_household_goods_wait_for_the_food():
+    asked = []
+
+    class Gateway:
+        async def call(self, tool, arguments):
+            asked.append(arguments["category"])
+            return {s: [] for s in arguments["stores"]}
+
+        async def aclose(self): ...
+
+    cache = OfferCache(Gateway())
+    cache.warm(Profile())
+    cache.warm(Profile())
+    await next(iter(cache._running.values()))
+    assert set(asked[: len(PLAN_CATEGORIES)]) == set(PLAN_CATEGORIES)
+    assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES)
+    await cache.aclose()

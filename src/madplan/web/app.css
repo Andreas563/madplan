@@ -375,3 +375,23 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .line.buy { cursor: pointer; }
 .line.buy input { width: 22px; height: 22px; vertical-align: middle; margin-right: 8px; accent-color: var(--green); }
 .line.buy:has(input:checked) { opacity: .5; text-decoration: line-through; }
+
+/* Offers -------------------------------------------------------------------------------------- */
+
+.card.offers { padding-top: 4px; padding-bottom: 4px; }
+.offers-empty { margin: 0 4px 10px; }
+.offer {
+  display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; width: 100%;
+  padding: 11px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer;
+}
+.offer:last-child { border-bottom: 0; }
+.offer > * { min-width: 0; }
+.offer small { display: block; font-size: 13px; color: var(--muted); }
+.offer .pct { font-size: 15px; font-weight: 750; color: var(--green); white-space: nowrap; }
+.offer .what b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.offer .dish { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.offer .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.offer .tags .chip { font-size: 12px; }
+.offer .price { text-align: right; white-space: nowrap; font-size: 15px; }
+.offer .price .before { text-decoration: line-through; }
+.line.fact { grid-template-columns: 96px 1fr; align-items: start; }

@@ -31,6 +31,10 @@ const state = {
   offersError: null,
   offerStore: "alle",
   offerSearch: "",
+  offersKey: "", // the plan the offers were sorted for
+  offersOpen: new Set(), // sections shown in full
+  homeOffers: null, // soap, toilet paper ...: fetched on their own
+  homeOffersError: false,
   recipes: null,
   storeLogins: null, // which stores we are logged in to. Null: unknown
   approvedNow: new Set(), // "tjek" lines approved in this session, for this checkout
@@ -998,12 +1002,27 @@ async function chooseDinner(day) {
 
 // Tilbud ------------------------------------------------------------------------------------
 
+// The plan's dishes decide what is at the top, so another plan or a swapped dish asks again.
+const offersKey = () => state.plan ? `${state.plan.id}:${(state.plan.dinners || []).map((d) => d.recipe_id).join()}` : "";
+const FIRST_OFFERS = 10;
+
+function forgetOffers() {
+  state.offers = null;
+  state.offersError = null;
+  state.homeOffers = null;
+}
+
 async function renderOffers() {
-  if (!state.offers && !state.offersError) {
+  const key = offersKey();
+  if (!state.offers || state.offersKey !== key) {
     $("#main").innerHTML = `<div class="center"><div class="spinner"></div><p class="muted">Henter ugens tilbud fra butikkerne…</p></div>`;
+    const refresh = !!state.offersRefresh;
+    state.offersRefresh = false;
+    const query = new URLSearchParams();
+    if (state.plan) query.set("plan_id", state.plan.id);
+    if (refresh) query.set("refresh", "true");
     try {
-      const res = await api(state.offersRefresh ? "/offers?refresh=true" : "/offers");
-      state.offersRefresh = false;
+      const res = await api(`/offers/tab?${query}`);
       state.offers = res.offers;
       state.offersError = res.errors?.length ? res.errors : null;
     } catch (err) {
@@ -1011,53 +1030,130 @@ async function renderOffers() {
       state.offersError = [err.message];
       state.offers = [];
     }
+    state.offersKey = key;
+    if (!state.homeOffers) loadHomeOffers(refresh); // not awaited: the food never waits for it
     if (state.tab !== "tilbud") return;
   }
-  const stores = [...new Set(state.offers.map((o) => o.store))];
-  const q = state.offerSearch.trim().toLowerCase();
-  const list = state.offers
-    .filter((o) => state.offerStore === "alle" || o.store === state.offerStore)
-    .filter((o) => !q || o.name.toLowerCase().includes(q));
-  const groups = {};
-  for (const o of list) (groups[o.category || "Andet"] ||= []).push(o);
-
+  const stores = [...new Set([...state.offers, ...(state.homeOffers || [])].map((o) => o.store))];
+  if (!stores.includes(state.offerStore)) state.offerStore = "alle";
   $("#main").innerHTML = `
-    <p class="sub">Kun varer, der ikke indeholder gluten. <span class="chip yellow">tjek</span> betyder: læs etiketten.</p>
     ${(state.offersError || []).map((e) => `<div class="note">${esc(offerError(e))}</div>`).join("")}
-    <input type="search" id="offer-search" placeholder="Søg i tilbud" value="${esc(state.offerSearch)}">
+    <input type="search" id="offer-search" aria-label="Søg i tilbud" placeholder="Søg i tilbud" value="${esc(state.offerSearch)}">
     <div class="spacer" style="height:8px"></div>
     ${stores.length > 1 ? `<div class="filters">
       <button data-action="offer-store" data-store="alle" class="${state.offerStore === "alle" ? "on" : ""}">Alle</button>
       ${stores.map((s) => `<button data-action="offer-store" data-store="${esc(s)}" class="${state.offerStore === s ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}
     </div>` : ""}
-    <div id="offer-list">${offerList(groups, stores.length > 1)}</div>
+    <div id="offer-list">${offerList()}</div>
     <button class="btn" data-action="reload-offers">Hent tilbud igen</button>`;
   $("#offer-search").addEventListener("input", (e) => {
     state.offerSearch = e.target.value;
-    const q2 = state.offerSearch.trim().toLowerCase();
-    const g = {};
-    for (const o of state.offers) {
-      if ((state.offerStore === "alle" || o.store === state.offerStore) && (!q2 || o.name.toLowerCase().includes(q2))) {
-        (g[o.category || "Andet"] ||= []).push(o);
-      }
-    }
-    $("#offer-list").innerHTML = offerList(g, stores.length > 1);
+    $("#offer-list").innerHTML = offerList();
   });
 }
 
-function offerList(groups, showStore) {
-  const names = Object.keys(groups).sort((a, b) => a.localeCompare(b, "da"));
-  if (!names.length) return `<p class="center muted">Ingen tilbud fundet.</p>`;
-  return names.map((cat) => `
-    <h3>${esc(cat.charAt(0).toUpperCase() + cat.slice(1))}</h3>
-    <div class="card">${groups[cat].map((o) => `
-      <div class="line"><div>${esc(o.name)}
-        ${o.gluten?.status === "uncertain" ? ` <span class="chip yellow" title="${esc(o.gluten.reason)}">tjek</span>` : ""}
-        ${traceChip(o.gluten)}
-        ${!o.available ? ` <span class="chip red">udsolgt</span>` : ""}
-        <div class="p">${[o.size, showStore ? storeName(o.store) : "", o.offer_text].filter(Boolean).map(esc).join(" · ")}</div></div>
-        <div class="price"><b>${kr(o.price)}</b>${o.before_price ? `<div class="before">${kr(o.before_price)}</div>` : ""}</div>
-      </div>`).join("")}</div>`).join("");
+async function loadHomeOffers(refresh) {
+  state.homeOffersError = false;
+  try {
+    const res = await api(`/offers/household${refresh ? "?refresh=true" : ""}`);
+    state.homeOffers = res.offers;
+    state.homeOffersError = !!res.errors?.length;
+  } catch {
+    state.homeOffers = [];
+    state.homeOffersError = true;
+  }
+  // Only the list, so a search being typed keeps its focus.
+  if (state.tab === "tilbud" && $("#offer-list")) $("#offer-list").innerHTML = offerList();
+}
+
+function offerList() {
+  const inStore = (o) => state.offerStore === "alle" || o.store === state.offerStore;
+  const food = state.offers.filter(inStore);
+  const home = [...food.filter((o) => o.section === "home"), ...(state.homeOffers || []).filter(inStore)];
+  const q = state.offerSearch.trim().toLowerCase();
+  if (q) {
+    const found = [...food.filter((o) => o.section !== "home"), ...home].filter((o) =>
+      [o.name, o.brand, o.kind, ...o.dishes].some((t) => (t || "").toLowerCase().includes(q)));
+    return found.length ? `<div class="card offers">${found.map(offerRow).join("")}</div>` : `<p class="center muted">Ingen tilbud fundet.</p>`;
+  }
+
+  const plan = food.filter((o) => o.section === "plan");
+  const best = plan.filter((o) => o.best_in_store);
+  const saving = food.filter((o) => o.section === "saving");
+  const other = food.filter((o) => o.section === "other");
+  const labelled = home.filter((o) => o.allergy).sort((a, b) => (b.percent || 0) - (a.percent || 0));
+  const unknown = home.filter((o) => !o.allergy);
+  return `
+    <h3>Til madplanen</h3>
+    ${plan.length ? moreOffers("plan", [...best, ...plan.filter((o) => !o.best_in_store)], best.length)
+      : `<p class="muted small offers-empty">${state.plan ? "Ingen af madplanens varer er på tilbud." : "Lav en madplan, så står dens varer her."}</p>`}
+    ${saving.length ? `<h3>Største besparelser</h3>${moreOffers("saving", saving, FIRST_OFFERS)}` : ""}
+    <h3>Til hjemmet</h3>
+    ${labelled.length ? moreOffers("home", labelled, FIRST_OFFERS) : ""}
+    ${!state.homeOffers ? `<p class="muted small offers-empty">Henter sæbe, papir og opvask…</p>`
+      : state.homeOffersError ? `<p class="muted small offers-empty">Sæbe, papir og opvask kunne ikke hentes fra alle butikker.</p>`
+      : !labelled.length ? `<p class="muted small offers-empty">Ingen varer med allergimærke på tilbud.</p>` : ""}
+    ${foldedOffers("unknown", "Allergi ikke oplyst", unknown, "Butikken oplyser ikke parfume eller allergimærke. Tjek pakken.")}
+    ${other.length ? `<h3>Uden normalpris</h3>${foldedOffers("other", "Andre tilbud", other)}` : ""}`;
+}
+
+/** The first `count` offers, and a button for the rest. */
+function moreOffers(id, list, count) {
+  const all = state.offersOpen.has(id);
+  const rest = list.length - count;
+  return `<div class="card offers">${(all ? list : list.slice(0, count)).map(offerRow).join("")}
+    ${rest > 0 ? `<button class="btn ghost" data-action="offers-more" data-id="${id}">${all ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}</div>`;
+}
+
+function foldedOffers(id, title, list, note = "") {
+  return list.length ? `<details class="card offers" data-offers="${id}" ${state.offersOpen.has(id) ? "open" : ""}>
+    <summary>${title} (${list.length})</summary>
+    ${note ? `<p class="muted small">${note}</p>` : ""}${list.map(offerRow).join("")}</details>` : "";
+}
+
+const perPiece = (o) => Number(o.multi.total) / o.multi.count;
+// REMA's price without an offer, and what one costs outside "2 for 30".
+const normalPrice = (o) => o.before_price ?? (o.multi ? o.price : null);
+
+function offerRow(o) {
+  const chips = [
+    o.section === "home" && o.allergy ? `<span class="chip green">${esc(o.allergy)}</span>` : "",
+    o.section !== "home" && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
+    o.section !== "home" || o.aisle === "kolonial" ? traceChip(o.gluten) : "",
+    !o.available ? `<span class="chip red">udsolgt</span>` : "",
+  ].join(" ").trim();
+  return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
+    <span class="pct">${o.percent ? `-${o.percent}%` : ""}</span>
+    <span class="what"><b>${esc(o.title)}</b>
+      <small>${[o.short_size, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
+      ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
+      ${chips ? `<span class="tags">${chips}</span>` : ""}</span>
+    <span class="price"><b>${o.multi ? `${o.multi.count} for ${kr(o.multi.total)}` : kr(o.price)}</b>
+      ${o.multi ? `<small>1 stk. ${kr(o.price)}</small>` : o.before_price ? `<small class="before">${kr(o.before_price)}</small>` : ""}</span>
+  </button>`;
+}
+
+function openOffer(store, id) {
+  const o = [...state.offers, ...(state.homeOffers || [])].find((x) => x.store === store && x.id === id);
+  if (!o) return;
+  const food = o.section !== "home" || o.aisle === "kolonial";
+  const facts = [
+    ["Butik", storeName(o.store)],
+    ["Mærke", o.brand],
+    ["Størrelse", o.size],
+    ["Pris", o.multi ? `${o.multi.count} for ${kr(o.multi.total)} (${kr(perPiece(o))} pr. stk.)` : kr(o.price)],
+    ["Normalpris", normalPrice(o) == null ? "Ikke oplyst" : kr(normalPrice(o))],
+    ["Du sparer", o.percent ? `${o.percent}%${o.multi ? `, når du køber ${o.multi.count}` : ""}` : ""],
+    ["Højst", o.max_per_order ? `${o.max_per_order} stk.` : ""],
+    ["Gælder til", o.offer_until ? fmtDate(o.offer_until) : ""],
+    ["Til", o.dishes.join(", ")],
+    ["Gluten", food ? o.gluten?.reason : ""],
+    ["Allergi", food ? "" : !o.allergy ? "Butikken oplyser ikke parfume eller allergimærke. Tjek pakken."
+      : o.allergy === "Uden parfume" ? "Uden parfume. Varen kan stadig indeholde andet, man kan være allergisk over for."
+      : `Mærket med ${o.allergy}.`],
+  ];
+  openSheet(`<h2>${esc(o.name)}</h2>
+    ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}`);
 }
 
 // Indkøb ------------------------------------------------------------------------------------
@@ -1710,8 +1806,7 @@ function storeLoginSheet(store) {
     closeSheet();
     const p = state.profile;
     if (!p.stores.includes(store)) { p.stores.push(store); await saveProfile(); }
-    state.offers = null;
-    state.offersError = null;
+    forgetOffers();
     toast(`Logget ind på ${name} ✓`);
     if (state.tab === "os") renderSettings();
     if (store === "rema1000") remaPickSheet();
@@ -1852,7 +1947,7 @@ function bindSettingsInputs() {
       if (!set.size) { el.checked = true; toast("Vælg mindst én butik", true); return; }
       state.profile.stores = Object.keys(STORE_NAMES).filter((x) => set.has(x));
       if (!state.profile.stores.includes(state.profile.home_store)) state.profile.home_store = state.profile.stores[0];
-      state.offers = null; state.offersError = null;
+      forgetOffers();
       resetShop();
       saveSoon();
       renderSettings();
@@ -1927,7 +2022,14 @@ document.addEventListener("click", async (e) => {
       case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe);
       case "choose": return await chooseDinner(Number(el.dataset.day));
       case "offer-store": state.offerStore = el.dataset.store; return render();
-      case "reload-offers": state.offersRefresh = true; state.offers = null; state.offersError = null; return render();
+      case "reload-offers": state.offersRefresh = true; forgetOffers(); return render();
+      case "offers-more": {
+        const { id } = el.dataset;
+        state.offersOpen.has(id) ? state.offersOpen.delete(id) : state.offersOpen.add(id);
+        $("#offer-list").innerHTML = offerList();
+        return;
+      }
+      case "open-offer": return openOffer(el.dataset.store, el.dataset.id);
       case "compare": return await compare();
       case "pick-store": pickStore(el.dataset.store); return render();
       case "store-list": return await storeListSheet(el.dataset.store);
@@ -2051,7 +2153,7 @@ document.addEventListener("click", async (e) => {
       case "store-logout":
         if (!confirm(`Log ud af ${storeName(el.dataset.store)}? Så kan appen ikke fylde kurven dér, før I logger ind igen.`)) return;
         await busy("Logger ud…", () => api(`/store-logins/${el.dataset.store}`, { method: "DELETE" }));
-        state.offers = null;
+        forgetOffers();
         await loadSealed();
         toast("Login slettet fra serveren ✓");
         return renderStoreLogins();
