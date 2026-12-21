@@ -855,7 +855,8 @@ async function renderOffers() {
   if (!state.offers && !state.offersError) {
     $("#main").innerHTML = `<div class="center"><div class="spinner"></div><p class="muted">Henter ugens tilbud fra butikkerne…</p></div>`;
     try {
-      const res = await api("/offers");
+      const res = await api(state.offersRefresh ? "/offers?refresh=true" : "/offers");
+      state.offersRefresh = false;
       state.offers = res.offers;
       state.offersError = res.errors?.length ? res.errors : null;
     } catch (err) {
@@ -1589,7 +1590,7 @@ document.addEventListener("click", async (e) => {
       case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe);
       case "choose": return await chooseDinner(Number(el.dataset.day));
       case "offer-store": state.offerStore = el.dataset.store; return render();
-      case "reload-offers": state.offers = null; state.offersError = null; return render();
+      case "reload-offers": state.offersRefresh = true; state.offers = null; state.offersError = null; return render();
       case "compare": return await compare();
       case "pick-store": state.selectedStore = el.dataset.store; return render();
       case "approve": return await approve(el.dataset.store, el.dataset.item);
