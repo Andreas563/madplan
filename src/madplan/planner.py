@@ -10,8 +10,12 @@ The rules, in order:
    on offer. When too few dishes fit, the rest are picked freely and the plan says so.
 4. Kostråd: at least ``fish_dinners`` fish days and ``vegetarian_dinners`` meat-free days,
    at most ``max_red_meat_dinners`` with red meat; not the same protein two days in a row.
-5. Wishes: "tacos fredag" puts a taco dish on Friday. Likes and favourites score higher.
-6. Madpakker: leftovers from a suitable dinner the evening before (cook extra portions), else a
+5. Variety: never the same cuisine two days in a row while another dish fits (this goes before
+   the offers), also across from the week before. Types of dish and what goes with it (rice,
+   potatoes ...) are spread too. Planned leftovers are the exception.
+6. Wishes: "tacos fredag" puts a taco dish on Friday, and "noget med laks" puts a salmon dish on
+   the day it fits best. Likes and favourites score higher.
+7. Madpakker: leftovers from a suitable dinner the evening before (cook extra portions), else a
    gluten-free madpakke from the library.
 """
 
@@ -140,6 +144,14 @@ def carry_over(previous: WeekPlan | None, start: date) -> list[CarryItem]:
     return out
 
 
+def last_dinners(previous: WeekPlan | None, start: date, days: int = 7) -> dict[int, str]:
+    """The dinners just before ``start``: {-1: recipe id of the day before, -2: ...}."""
+    if previous is None:
+        return {}
+    ago = {(d.date - start).days: d.recipe_id for d in previous.dinners}
+    return {n: rid for n, rid in ago.items() if -days <= n < 0}
+
+
 def next_monday(today: date | None = None) -> date:
     today = today or date.today()
     return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
@@ -185,21 +197,47 @@ def _fits_offers(recipe: Recipe, hits: list[OfferHit]) -> bool:
     return recipe.vegetarian and bool(names)
 
 
-def _pinned_by_wishes(wishes: list[str], recipes: list[Recipe]) -> dict[int, Recipe]:
-    """'tacos fredag' -> {4: the taco recipe}. Only wishes that name a weekday and a dish."""
-    pinned: dict[int, Recipe] = {}
-    for wish in wishes:
-        text = wish.lower()
-        day = next((n for n, d in enumerate(WEEKDAYS) if d in text), None)
-        if day is None:
-            continue
-        words = [w for w in re.findall(r"[a-zæøå]+", text) if w not in WEEKDAYS and len(w) > 2]
-        for recipe in recipes:
-            hay = (recipe.name + " " + " ".join(recipe.tags)).lower()
-            if any(w in hay or w.rstrip("s") in hay for w in words):
-                pinned[day] = recipe
-                break
-    return pinned
+# Words in a wish that do not name food. Without them "noget med laks" would match any "med".
+_FILLER = {
+    "med", "noget", "gerne", "ville", "vil", "have", "til", "den", "det", "der", "som", "for",
+    "fra", "lidt", "mere", "meget", "igen", "mad", "ret", "retter", "aftensmad", "middag",
+    "gang", "uge", "ugen", "denne", "næste", "dag", "hver", "kun", "helst", "måske", "måtte",
+    "kunne", "skal", "lave", "spise", "ønsker", "ønske", "god", "godt", "gode", "dejlig",
+}  # fmt: skip
+_NEGATIVE = {"ikke", "ingen", "uden", "mindre", "undgå", "aldrig"}
+
+
+def _wish(wish: str) -> tuple[int | None, list[str]]:
+    """'Tacos på fredag' -> (4, ["tacos"]). No words: a wish the planner cannot use."""
+    words = re.findall(r"[a-zæøåéü]+", wish.lower())
+    day = next((n for n, d in enumerate(WEEKDAYS) if any(w.startswith(d) for w in words)), None)
+    if _NEGATIVE & set(words):
+        return day, []
+    return day, [
+        w for w in words
+        if len(w) > 2 and w not in _FILLER and not any(w.startswith(d) for d in WEEKDAYS)
+    ]  # fmt: skip
+
+
+def _wish_match(recipe: Recipe, words: list[str]) -> int:
+    """How well a dish fits a wish: 0 not at all. The name and tags count more than what is in it."""
+    hay = " ".join([recipe.name, *recipe.tags, recipe.kitchen or "", recipe.dish or ""]).lower()
+    inside = " ".join(i.name for i in recipe.ingredients).lower()
+    total = 0
+    for w in words:
+        stem = re.escape(w[:-1] if len(w) > 4 and w.endswith("s") else w)
+        if re.search(rf"\b{stem}", hay):
+            total += 4
+        elif len(w) > 3 and re.search(stem, hay):
+            total += 3
+        elif re.search(rf"\b{stem}", inside):
+            total += 1
+    return total
+
+
+def _alike(a: Recipe | None, b: Recipe | None) -> bool:
+    """The same cuisine, e.g. chili sin carne and tacos."""
+    return a is not None and b is not None and a.kitchen is not None and a.kitchen == b.kitchen
 
 
 def _slots(fish: int, veg: int, days: int = 7) -> list[str]:
@@ -227,8 +265,10 @@ def make_plan(
     days: int | None = None,
     leftover_dinners: int | None = None,
     carried: list[CarryItem] | None = None,
+    eaten_before: dict[int, str] | None = None,
 ) -> WeekPlan:
-    """``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
+    """``eaten_before``: {-1: recipe id of the dinner the day before the plan, -2: ...}.
+    ``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
     if nothing else fits (e.g. the dishes of the plan they did not like).
     ``leftover_dinners``: cook double this many times, so the next day's dinner is leftovers."""
     rules = profile.rules
@@ -264,10 +304,29 @@ def make_plan(
         return portions / r.servings
 
     avoided = set(avoid or [])
+    library = {r.id: r for r in [*DINNERS, *(extra_recipes or [])]}
+    before = {d: library[rid] for d, rid in (eaten_before or {}).items() if rid in library}
+
+    def variety(r: Recipe, day: int) -> float:
+        """Below 0 when it is like the other dinners: most for the days next to it."""
+        s = 0.0
+        for d, other in {**before, **chosen}.items():
+            near = abs(d - day) == 1
+            if other.id == r.id:
+                s -= 8
+            if d < -3:
+                continue  # last week: only not the same dish again
+            if r.dish and r.dish == other.dish:
+                s -= 4 if near else 1.5
+            if r.base and r.base == other.base:
+                s -= 3 if near else 0.5
+            if _alike(r, other):
+                s -= 6 if near else 2
+        return s
 
     def score(r: Recipe) -> float:
-        s = rng.random()
-        s += 3 * sum(1 for w in likes if w in _text(r))
+        s = rng.random() + variety(r, current_day[0])
+        s += 5 * sum(1 for w in likes if w in _text(r))
         s += 4 if r.id in profile.favourite_recipes else 0
         s += 2 * len(hits[r.id]) + (4 if r.id in on_offer else 0)
         s += 1 if any(i.group == "fuldkorn" for i in r.ingredients) else 0  # kostråd
@@ -283,19 +342,53 @@ def make_plan(
         return limit is None or r.minutes <= limit
 
     slots = _slots(fish_n, veg_n, days)
-    pinned = {
-        next(d for d in range(days) if weekday(d) == wd): r
-        for wd, r in _pinned_by_wishes(profile.wishes, pool).items()
-        if any(weekday(d) == wd for d in range(days))
-    }
+    chosen: dict[int, Recipe] = {}
+    pinned: dict[int, Recipe] = {}
     kept: set[int] = set()
     by_id = {r.id: r for r in pool}
     for day, rid in (keep or {}).items():
         if 0 <= day < days and rid in by_id:
-            pinned = {d: r for d, r in pinned.items() if r.id != rid}
-            pinned[day] = by_id[rid]
+            chosen[day] = by_id[rid]
             kept.add(day)
-    chosen: dict[int, Recipe] = dict(pinned)
+
+    def fits_day(r: Recipe, day: int) -> bool:
+        slot_ok = slots[day] == "fri" or (
+            r.protein == "fisk" if slots[day] == "fisk" else r.vegetarian
+        )
+        return slot_ok and allowed_time(r, day)
+
+    # Wishes for a weekday first, so the others go on the days that are left.
+    for wish, (wd, words) in sorted(
+        ((w, _wish(w)) for w in profile.wishes), key=lambda x: x[1][0] is None
+    ):
+        if not words:
+            warnings.append(f"Ønsket \"{wish}\" kunne ikke bruges. Skriv en ret eller en råvare, "
+                            "eller brug \"Kan ikke lide\".")  # fmt: skip
+            continue
+        match = {r.id: _wish_match(r, words) for r in pool}
+        best = max(match.values())
+        if not best:
+            warnings.append(f"Ingen af appens retter passer til ønsket \"{wish}\".")
+            continue
+        candidates = [r for r in pool if match[r.id] == best]
+        if any(r in candidates for r in chosen.values()) and wd is None:
+            continue  # already in the plan
+        free = [d for d in range(days) if d not in chosen and (wd is None or weekday(d) == wd)]
+        if wd is not None:
+            free = free[:1]  # in a 14-day plan: once
+        taken = {r.id for r in chosen.values()}
+        options = [(r, d) for r in candidates for d in free if r.id not in taken]
+        if not options:
+            continue
+
+        def wish_score(rd: tuple[Recipe, int]) -> float:
+            r, d = rd
+            beside = [{**before, **chosen}.get(d + k) for k in (-1, 1)]
+            return (score(r) + variety(r, d) + (6 if fits_day(r, d) else 0)
+                    - (20 if any(_alike(r, o) for o in beside) else 0))  # fmt: skip
+
+        pick, day = max(options, key=wish_score)
+        chosen[day] = pinned[day] = pick
     used = {r.id for r in chosen.values()}
     red_meat = sum(1 for r in chosen.values() if r.protein == "rødt kød")
     free_picks = 0
@@ -309,11 +402,13 @@ def make_plan(
     for day in range(days):
         current_day[0] = day
         prev = chosen.get(day - 1)
+        beside = [prev or before.get(day - 1), chosen.get(day + 1)]
         if (
             len(leftover_days) < want_leftovers
             and day not in chosen
             and prev is not None
             and prev.leftovers_ok
+            and not _alike(prev, chosen.get(day + 1))
             and day - 1 not in leftover_days
             and all(abs(day - d) >= spacing for d in leftover_days)
         ):
@@ -327,8 +422,8 @@ def make_plan(
         slot = slots[day]
 
         def ok(
-            r: Recipe, strict: bool, day: int = day, slot: str = slot,
-            prev: Recipe | None = prev, red_meat: int = red_meat,
+            r: Recipe, varied: bool, on_sale: bool, day: int = day, slot: str = slot,
+            beside: list[Recipe | None] = beside, red_meat: int = red_meat,
         ) -> bool:  # fmt: skip
             if r.id in used or not allowed_time(r, day):
                 return False
@@ -338,21 +433,24 @@ def make_plan(
                 return False
             if slot == "fri" and r.protein == "rødt kød" and red_meat >= max_red:
                 return False
-            if strict and prev is not None and prev.protein == r.protein:
+            if any(_alike(r, o) for o in beside):
                 return False
-            return not (strict and use_offers and r.id not in on_offer)
+            if varied and any(o is not None and o.protein == r.protein for o in beside):
+                return False
+            return not (on_sale and use_offers and r.id not in on_offer)
 
         pick = None
-        for strict in (True, False):
-            options = [r for r in pool if ok(r, strict)]
+        for varied, on_sale in ((True, True), (False, True), (True, False), (False, False)):
+            options = [r for r in pool if ok(r, varied, on_sale)]
             if options:
                 pick = max(options, key=score)
-                if use_offers and pick.id not in on_offer:
-                    free_picks += 1
                 break
         if pick is None:  # relax everything but gluten, dislikes and repeats
             options = [r for r in pool if r.id not in used] or pool
+            options = [r for r in options if not any(_alike(r, o) for o in beside)] or options
             pick = max(options, key=score)
+        if use_offers and pick.id not in on_offer:
+            free_picks += 1
         chosen[day] = pick
         reused[day], to_freeze[day] = stock.take(pick, day, scale(pick))
         used.add(pick.id)
@@ -454,6 +552,7 @@ def swap_dinner(
     extra_recipes: list[Recipe] | None = None,
     recipe_id: str | None = None,
     seed: int | None = None,
+    eaten_before: dict[int, str] | None = None,
 ) -> WeekPlan:
     """Change one day's dinner: to ``recipe_id``, or to the best other dish of the same kind."""
     from .recipes import find
@@ -473,8 +572,19 @@ def swap_dinner(
         options = [
             r for r in pool if r.id not in used and is_gluten_free(r) and not _disliked(r, dislikes)
         ]
-        same_kind = [r for r in options if (r.protein == old.protein)]
-        options = same_kind or options
+        if old.leftover:  # it had yesterday's dish: any other kind is better
+            options = [r for r in options if r.protein != old.protein] or options
+        after = day + 1
+        while after < len(plan.dinners) and plan.dinners[after].leftover:
+            after += 1  # the leftovers follow the new dish
+        ids = [
+            plan.dinners[day - 1].recipe_id if day else (eaten_before or {}).get(-1, ""),
+            plan.dinners[after].recipe_id if after < len(plan.dinners) else "",
+        ]
+        near = [find(rid, extra_recipes) for rid in ids]
+        varied = [r for r in options if not any(_alike(r, o) for o in near)]
+        same_kind = [r for r in varied if r.protein == old.protein]
+        options = same_kind or varied or options
         if not options:
             raise ValueError("Der er ikke flere retter at bytte til.")
         # Prefer a dish that uses what the other days leave over.

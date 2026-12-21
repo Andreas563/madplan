@@ -779,6 +779,7 @@ def create_app(
                 extra_recipes=home.storage.load_recipes(), seed=req.seed, offer_errors=errors,
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
+                eaten_before=planner.last_dinners(previous, start),
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -892,6 +893,9 @@ def create_app(
                 profile,
                 extra_recipes=home.storage.load_recipes(),
                 recipe_id=req.recipe_id,
+                eaten_before=planner.last_dinners(
+                    latest_before(home, plan.week_start), plan.week_start
+                ),
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
