@@ -88,3 +88,31 @@ def test_serves_the_app_without_token(tmp_path):
         for icon in manifest["icons"]:
             assert c.get(icon["src"]).status_code == 200
         assert c.get("/profile").status_code == 401  # the data still needs the token
+
+
+def test_filling_the_cart_twice_does_not_double_it(tmp_path):
+    gw = DemoGateway()
+    app = create_app(Settings(data_dir=tmp_path, api_token="t"), gw)
+    with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
+        plan = c.post("/plans", json={"seed": 1, "week_start": "2026-12-28"}).json()
+        c.post(f"/plans/{plan['id']}/compare")
+        assert c.get(f"/plans/{plan['id']}/checkout").status_code == 404
+
+        gw.carts["nemlig"]["egen-vare"] = 2  # something the family put there themselves
+        body = {"store": "nemlig", "confirm": True}
+        first = c.post(f"/plans/{plan['id']}/checkout", json=body).json()
+        cart_once = dict(gw.carts["nemlig"])
+        second = c.post(f"/plans/{plan['id']}/checkout", json=body).json()  # the other phone
+        assert gw.carts["nemlig"] == cart_once
+        assert first["added"] == second["added"]
+        assert gw.carts["nemlig"]["egen-vare"] == 2
+
+        status = c.get(f"/plans/{plan['id']}/checkout").json()
+        assert status["store"] == "nemlig" and status["url"]
+
+        # A new plan for the same week replaces our products instead of adding to them.
+        other = c.post("/plans", json={"seed": 7, "week_start": "2026-12-28"}).json()
+        c.post(f"/plans/{other['id']}/compare")
+        third = c.post(f"/plans/{other['id']}/checkout", json=body).json()
+        expected = {**third["added"], "egen-vare": 2}
+        assert gw.carts["nemlig"] == expected

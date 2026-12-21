@@ -15,9 +15,10 @@ Typical flow in the app:
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -405,24 +406,53 @@ def create_app(settings: Settings | None = None, gateway: st.StoreGateway | None
             raise HTTPException(404, "Ingen sammenligning endnu: kald POST først.")
         return comparison
 
+    cart_lock = asyncio.Lock()  # two phones tapping at once must not both fill the cart
+
     @app.post("/plans/{plan_id}/checkout", dependencies=secured)
     async def checkout(plan_id: str, req: CheckoutRequest) -> basket.CheckoutResult:
-        """Fill one store's cart and return the link. Never orders or pays: you do that."""
+        """Fill one store's cart and return the link. Never orders or pays: you do that.
+
+        Safe to call again, also from another phone: what we added earlier this week is
+        replaced, not added twice.
+        """
         if not req.confirm:
             raise HTTPException(422, "Sæt confirm=true for at lægge varerne i kurven.")
+        plan = get_plan(plan_id)
         comparison = storage.load_comparison(plan_id)
         if comparison is None:
             raise HTTPException(409, "Sammenlign priserne først (POST /plans/{id}/compare).")
         store = req.store or comparison.recommended
         if not store:
             raise HTTPException(422, "Vælg en butik.")
-        try:
-            return await store_call(basket.fill_cart(
-                gw, comparison, store, storage.load_profile(),
-                include_checked=req.include_checked, swaps=req.swaps,
+        week = plan.week_start.isoformat()
+        async with cart_lock:
+            previous = storage.load_orders(week).get(store)
+            try:
+                result = await store_call(basket.fill_cart(
+                    gw, comparison, store, storage.load_profile(),
+                    include_checked=req.include_checked, swaps=req.swaps,
+                    previous=previous.added if previous else None,
+                ))  # fmt: skip
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            storage.save_order(basket.CartOrder(
+                week_start=week, store=store, plan_id=plan_id, added=result.added,
+                url=result.url, cart_total=result.cart_total, skipped=result.skipped,
+                filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
             ))  # fmt: skip
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+        return result
+
+    @app.get("/plans/{plan_id}/checkout", dependencies=secured)
+    async def checkout_status(plan_id: str) -> basket.CartOrder:
+        """Has the cart been filled for this plan? Shared by all phones."""
+        plan = get_plan(plan_id)
+        orders = [
+            o for o in storage.load_orders(plan.week_start.isoformat()).values()
+            if o.plan_id == plan_id
+        ]  # fmt: skip
+        if not orders:
+            raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
+        return max(orders, key=lambda o: o.filled_at)
 
     # The app (PWA) ---------------------------------------------------------------------------
     # Served from the same address as the API, so the phone only needs one link. The files are

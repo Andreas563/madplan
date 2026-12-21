@@ -15,12 +15,13 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from .basket import Comparison
+from .basket import CartOrder, Comparison
 from .planner import WeekPlan
 from .profile import Profile
 from .recipes import Recipe
 
 _recipes = TypeAdapter(list[Recipe])
+_orders = TypeAdapter(dict[str, CartOrder])
 
 
 class Storage:
@@ -28,6 +29,7 @@ class Storage:
         self.root = root
         (root / "plans").mkdir(parents=True, exist_ok=True)
         (root / "comparisons").mkdir(parents=True, exist_ok=True)
+        (root / "orders").mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
 
     def _write(self, path: Path, text: str) -> None:
@@ -82,6 +84,21 @@ class Storage:
             return None
         path = self.root / "comparisons" / f"{plan_id}.json"
         return Comparison.model_validate_json(path.read_text("utf-8")) if path.exists() else None
+
+    def load_orders(self, week_start: str) -> dict[str, CartOrder]:
+        """{store: what we put in its cart} for the week."""
+        path = self.root / "orders" / f"{week_start}.json"
+        if not path.exists():
+            return {}
+        return _orders.validate_json(path.read_text("utf-8"))
+
+    def save_order(self, order: CartOrder) -> None:
+        orders = self.load_orders(order.week_start)
+        orders[order.store] = order
+        self._write(
+            self.root / "orders" / f"{order.week_start}.json",
+            _orders.dump_json(orders, indent=2).decode(),
+        )
 
     def dump(self, obj: object) -> str:
         return json.dumps(obj, ensure_ascii=False, indent=2)

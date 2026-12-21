@@ -355,6 +355,20 @@ class CheckoutResult(BaseModel):
     message: str
 
 
+class CartOrder(BaseModel):
+    """What the app has put in a store's cart for one week. Shared by every phone, so filling
+    the cart twice (or from two phones) never doubles the products."""
+
+    week_start: str
+    store: str
+    plan_id: str
+    added: dict[str, int] = Field(default_factory=dict)
+    url: str | None = None
+    cart_total: Decimal | None = None
+    skipped: list[str] = Field(default_factory=list)
+    filled_at: str
+
+
 async def fill_cart(
     gw: st.StoreGateway,
     comparison: Comparison,
@@ -363,12 +377,15 @@ async def fill_cart(
     *,
     include_checked: list[str] | None = None,
     swaps: dict[str, str] | None = None,
+    previous: dict[str, int] | None = None,
 ) -> CheckoutResult:
     """Put the chosen products in the store's cart. Never orders or pays: handle-mcp cannot.
 
     ``include_checked``: items marked "tjek" whose label the household has checked.
     ``swaps``: {item: product_id} to use one of the alternatives instead.
     Products already in the cart keep their quantity; ours are added on top.
+    ``previous``: what we added earlier this week. It is taken out first, so filling again (from
+    any phone, or after a new plan for the same week) gives the cart this plan, not twice.
     """
     quote = next((q for q in comparison.stores if q.store == store and q.ok), None)
     if quote is None:
@@ -401,7 +418,12 @@ async def fill_cart(
         }
     except st.StoreError:
         pass
-    absolute = {pid: current.get(pid, 0) + qty for pid, qty in wanted.items()}
+    previous = previous or {}
+    base = {pid: max(0, current.get(pid, 0) - previous.get(pid, 0)) for pid in current}
+    absolute = {pid: base.get(pid, 0) + qty for pid, qty in wanted.items()}
+    for pid in previous:  # ours from before, not in this plan: take them out again
+        if pid not in absolute and pid in current:
+            absolute[pid] = base[pid]
     result = await st.set_cart_quantities(gw, store, absolute)
     cart = result.get("cart") or {}
     failed = [r.get("product_id") for r in result.get("results", []) if not r.get("ok", True)]
