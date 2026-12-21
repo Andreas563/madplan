@@ -214,6 +214,8 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 }
 .btn:active { transform: scale(.98); }
 .btn.primary { background: var(--green); color: var(--on-green); }
+/* On a card or sheet a plain button has the same colour as what is behind it. */
+:is(.card, .sheet-box) .btn:not(.primary, .ghost) { background: var(--bg); box-shadow: none; }
 .btn.ghost { background: transparent; box-shadow: none; color: var(--green); }
 .btn.small { min-height: 38px; padding: 6px 14px; width: auto; display: inline-flex; font-size: 14px; border-radius: 99px; background: var(--bg); box-shadow: none; }
 .btn.small.primary { background: var(--green); }

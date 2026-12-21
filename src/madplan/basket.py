@@ -380,6 +380,42 @@ class CartOrder(BaseModel):
     )
 
 
+class CartLine(BaseModel):
+    product_id: str
+    name: str
+    quantity: int
+    line_total: Decimal | None = None
+
+
+class StoreCart(BaseModel):
+    """What is in a store's cart right now, also what the household put there itself."""
+
+    store: str
+    lines: list[CartLine] = Field(default_factory=list)
+    total: Decimal | None = None
+    url: str | None = None
+
+
+async def read_cart(gw: st.StoreGateway, store: str) -> StoreCart:
+    raw = await st.get_cart(gw, store)
+    lines = [
+        CartLine(product_id=str(x["product_id"]), name=str(x.get("name") or ""),
+                 quantity=int(x.get("quantity") or 0), line_total=_dec(x.get("line_total")))
+        for x in raw.get("lines") or [] if x.get("product_id") is not None
+    ]  # fmt: skip
+    return StoreCart(store=store, lines=[ln for ln in lines if ln.quantity > 0],
+                     total=_dec(raw.get("total")), url=raw.get("url"))  # fmt: skip
+
+
+async def empty_cart(gw: st.StoreGateway, store: str) -> StoreCart:
+    """Take everything out of the store's cart, and return the cart as it is afterwards. Never
+    touches an order that is already placed."""
+    ids = list(dict.fromkeys(ln.product_id for ln in (await read_cart(gw, store)).lines))
+    for start in range(0, len(ids), MAX_LINES):
+        await st.set_cart_quantities(gw, store, dict.fromkeys(ids[start : start + MAX_LINES], 0))
+    return await read_cart(gw, store)  # read again: the store may have kept something
+
+
 async def fill_cart(
     gw: st.StoreGateway,
     comparison: Comparison,

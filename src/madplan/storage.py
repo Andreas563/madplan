@@ -111,5 +111,12 @@ class Storage:
             _orders.dump_json(orders, indent=2).decode(),
         )
 
+    def forget_orders(self, store: str) -> None:
+        """The store's cart was emptied: no week has it filled any more."""
+        for path in (self.root / "orders").glob("*.json"):
+            orders = self.load_orders(path.stem)
+            if orders.pop(store, None) is not None:
+                self._write(path, _orders.dump_json(orders, indent=2).decode())
+
     def dump(self, obj: object) -> str:
         return json.dumps(obj, ensure_ascii=False, indent=2)
