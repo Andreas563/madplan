@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -188,3 +188,29 @@ class Profile(BaseModel):
 
     def madpakke_members(self) -> list[Member]:
         return [m for m in self.members if m.madpakke]
+
+
+def _merge(before: Any, after: Any, now: Any) -> Any:
+    if before == after:
+        return now
+    if now == before:
+        return after
+    if isinstance(after, dict):
+        return {k: _merge(before.get(k), v, now.get(k)) for k, v in after.items()}
+    if isinstance(after, list):
+        kept = [x for x in now if x in after or x not in before]
+        return kept + [x for x in after if x not in before and x not in kept]
+    return after
+
+
+def merge_profile(before: Profile, after: Profile, now: Profile) -> Profile:
+    """``now`` with the change from ``before`` to ``after``. When two phones changed the same
+    field, lists keep what both added, and for the rest the last one wins."""
+    b, a, n = before.model_dump(), after.model_dump(), now.model_dump()
+    merged = {k: _merge(b[k], a[k], n[k]) for k in a if k != "members"}
+    # People have no id, so a changed person would look like a new one: the whole list is saved.
+    merged["members"] = n["members"] if b["members"] == a["members"] else a["members"]
+    merged["stores"] = merged["stores"] or a["stores"]
+    if merged["home_store"] not in merged["stores"]:
+        merged["home_store"] = next(iter(merged["stores"]), None)
+    return Profile.model_validate(merged)
