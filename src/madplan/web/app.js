@@ -1435,13 +1435,13 @@ async function emptyShowSheet(store) {
   const cart = await busy(`Ser i kurven hos ${storeName(store)}…`, () => api(`/carts/${store}`, { unlocked: true }));
   const n = cart.lines.length;
   openSheet(n || savedCheckout()?.store === store ? `
-    <h2>Tøm kurven hos ${name}?</h2>
+    <h2>${n ? `Tøm kurven hos ${name}?` : `Kurven hos ${name} er tom`}</h2>
     ${n ? `<div class="note red"><b>${n} ${n === 1 ? "vare" : "varer"}${cart.total ? ` · ${esc(kr(cart.total))}` : ""}</b> bliver fjernet, også dem I selv har lagt i.
       Det kan ikke fortrydes.</div>
     <div class="card" style="box-shadow:none;background:var(--bg)">${cart.lines.map((l) => `<div class="line"><div>${esc(l.name)}${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}</div>
       <div class="price">${l.line_total ? kr(l.line_total) : ""}</div></div>`).join("")}</div>`
-      : `<p class="muted">Kurven er allerede tom hos butikken. Appen husker den stadig som fyldt.</p>`}
-    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}">${n ? `Ja, tøm kurven hos ${name}` : "Markér kurven som tom"}</button>
+      : `<p class="muted">Der er intet at fjerne. Nulstil, så appen glemmer, at den har fyldt kurven. Har I betalt, så tryk "Jeg har købt" i stedet.</p>`}
+    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}">${n ? `Ja, tøm kurven hos ${name}` : "Nulstil"}</button>
       <button class="btn" data-action="close-sheet">Behold kurven</button></div>`
     : `<h2>Kurven er tom</h2><p class="muted">Der ligger ingen varer hos ${name}.</p>
       <button class="btn" data-action="close-sheet">Luk</button>`);
