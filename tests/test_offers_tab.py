@@ -34,6 +34,7 @@ def _percent(**fields):
         ({"price": "18", "before_price": "20", "offer_text": "2 for 30 kr"}, 25),
         ({"price": "15", "before_price": "20", "offer_text": "Tilbud (max 3 stk.)"}, 25),
         ({"price": "15", "offer_text": "2 stk. pr. kunde"}, None),
+        ({"price": "20", "before_price": "39.95", "price_over_limit": "31.95"}, 37),
         ({"price": "10", "offer_text": "2 for 30"}, None),  # dearer than one by one
     ],
 )
@@ -52,6 +53,8 @@ def test_percent(fields, percent):
             "Græsk yoghurt 10% med honning",
         ),
         ("Flødeost m. hvidløg og urter", "Flødeost m. hvidløg og urter"),
+        ("CLEMENTIN LAND SE VARE", "Clementin"),
+        ("FLÆSKESTEG 1200-1500G", "Flæskesteg"),
         ("500 g", "500 g"),
         ("", ""),
     ],
@@ -85,6 +88,8 @@ def test_household_shows_labelled_goods_first_and_skips_the_rest():
         _offer("Opvasketabs parfumefri"),
         _offer("Stearinlys"),
         _offer("Sæbedispenser"),
+        _offer("Kleenex Balsam"),
+        _offer("Plejebalsam t. læber", size="0,03 l / Parfumefri / ApoDerma"),
         _offer("Håndsæbe uden parfume", available=False),
     ]
     shown = tab.household(offers)
@@ -99,6 +104,7 @@ def test_household_shows_labelled_goods_first_and_skips_the_rest():
     [
         ("Ekstra jomfru olivenolie", "kolonial", "Olie"),
         ("Rapsolie", "kolonial", "Olie"),
+        ("Ekstra jomfru olivenolie øko.", "kolonial", "Olie"),
         ("Salt", "kolonial", "Salt"),
         ("Tun i olie", "kolonial", None),
         ("Chips m. salt", "kolonial", None),
@@ -149,3 +155,21 @@ async def test_household_goods_wait_for_the_food():
     assert set(asked[: len(PLAN_CATEGORIES)]) == set(PLAN_CATEGORIES)
     assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES)
     await cache.aclose()
+
+
+@pytest.mark.parametrize(
+    ("store", "size", "brand", "short", "made_by"),
+    [
+        ("nemlig", "44 stk. / All in 1 / Neophos", None, "44 stk.", "Neophos"),
+        ("nemlig", "300 g / glutenfri / frost", None, "300 g", None),
+        ("nemlig", "1,70-2,10 kg / Sidste anv. 31-12-2026", None, "1,70-2,10 kg", None),
+        ("nemlig", "0,25 l / Parfumefri", None, "0,25 l", None),
+        ("rema1000", "1.45 KG.", "REMA 1000, DANSKE", "1,45 kg", None),
+        ("rema1000", "0.5 LTR.", "KAROLINES KØKKEN", "0,5 l", "Karolines Køkken"),
+        ("rema1000", "0.5 LTR.", None, "0,5 l", None),
+        ("rema1000", None, None, None, None),
+    ],
+)
+def test_size_and_brand(store, size, brand, short, made_by):
+    offer = _offer(size=size, brand=brand).model_copy(update={"store": store})
+    assert (tab.short_size(size), tab.maker(offer)) == (short, made_by)

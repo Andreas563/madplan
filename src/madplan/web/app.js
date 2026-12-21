@@ -1112,8 +1112,6 @@ function foldedOffers(id, title, list, note = "") {
 }
 
 const perPiece = (o) => Number(o.multi.total) / o.multi.count;
-// REMA's price without an offer, and what one costs outside "2 for 30".
-const normalPrice = (o) => o.before_price ?? (o.multi ? o.price : null);
 
 function offerRow(o) {
   const chips = [
@@ -1125,11 +1123,11 @@ function offerRow(o) {
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
     <span class="pct">${o.percent ? `-${o.percent}%` : ""}</span>
     <span class="what"><b>${esc(o.title)}</b>
-      <small>${[o.short_size, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
+      <small>${[o.short_size, o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
       ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
       ${chips ? `<span class="tags">${chips}</span>` : ""}</span>
     <span class="price"><b>${o.multi ? `${o.multi.count} for ${kr(o.multi.total)}` : kr(o.price)}</b>
-      ${o.multi ? `<small>1 stk. ${kr(o.price)}</small>` : o.before_price ? `<small class="before">${kr(o.before_price)}</small>` : ""}</span>
+      ${o.multi ? `<small>1 stk. ${kr(o.price)}</small>` : o.normal_price ? `<small class="before">${kr(o.normal_price)}</small>` : ""}</span>
   </button>`;
 }
 
@@ -1142,7 +1140,7 @@ function openOffer(store, id) {
     ["Mærke", o.brand],
     ["Størrelse", o.size],
     ["Pris", o.multi ? `${o.multi.count} for ${kr(o.multi.total)} (${kr(perPiece(o))} pr. stk.)` : kr(o.price)],
-    ["Normalpris", normalPrice(o) == null ? "Ikke oplyst" : kr(normalPrice(o))],
+    ["Normalpris", o.normal_price == null ? "Ikke oplyst" : kr(o.normal_price)],
     ["Du sparer", o.percent ? `${o.percent}%${o.multi ? `, når du køber ${o.multi.count}` : ""}` : ""],
     ["Højst", o.max_per_order ? `${o.max_per_order} stk.` : ""],
     ["Gælder til", o.offer_until ? fmtDate(o.offer_until) : ""],
