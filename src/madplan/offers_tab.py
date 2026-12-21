@@ -43,6 +43,7 @@ class TabOffer(OfferProduct):
     title: str
     short_size: str | None = None
     section: Section
+    normal_price: Decimal | None = None
     percent: int | None = None
     multi: MultiBuy | None = None
     dishes: list[str] = Field(default_factory=list)  # the plan's dishes that use it
@@ -71,11 +72,17 @@ def multi_buy(offer: OfferProduct) -> MultiBuy | None:
     return MultiBuy(count=count, total=total)
 
 
+def normal_price(offer: OfferProduct, multi: MultiBuy | None) -> Decimal | None:
+    """What one costs without the offer. None when the store does not say."""
+    normal = offer.before_price
+    if normal and offer.price_over_limit:  # REMA can give two normal prices: trust the lowest
+        normal = min(normal, offer.price_over_limit)
+    return offer.price if normal is None and multi else normal
+
+
 def percent_off(offer: OfferProduct, multi: MultiBuy | None) -> int | None:
     """Whole percent below the normal price, rounded down. None when the store gives none."""
-    normal = offer.before_price
-    if normal is None and multi:
-        normal = offer.price
+    normal = normal_price(offer, multi)
     pay = multi.total / multi.count if multi else offer.price
     if normal is None or not 0 < pay < normal:
         return None
@@ -89,6 +96,7 @@ _SIZE_AT_END = re.compile(
     r"(?:kg|g|gr|l|ltr|dl|cl|ml|stk|rl|ruller)\.?\)?$",
     re.IGNORECASE,
 )
+_SEE_PACK = re.compile(r"\s+land,? se (?:vare\w*|pakke\w*)$", re.IGNORECASE)
 _SHORT = 40
 
 
@@ -98,6 +106,7 @@ def short_title(name: str) -> str:
     if title.isupper():
         title = title.capitalize()
     title = _SIZE_AT_END.sub("", title) or title
+    title = _SEE_PACK.sub("", title) or title
     # What it is comes first; "m. ..." and the text after a comma describe it. The app shows the
     # whole name when the product is tapped.
     for mark in (", ", " - ", " / ", " med ", " m. "):
@@ -108,7 +117,27 @@ def short_title(name: str) -> str:
 
 def short_size(size: str | None) -> str | None:
     """ "300 g / glutenfri / frost" is "300 g"."""
-    return (size or "").split(" / ")[0].strip() or None
+    text = (size or "").split(" / ")[0].strip()
+    if text.isupper():  # REMA: "1.45 KG."
+        text = re.sub(r"(?<=\d)\.(?=\d)", ",", text.lower()).rstrip(".")
+        text = re.sub(r"\bltr$", "l", re.sub(r"\bgr$", "g", text))
+    return text or None
+
+
+def maker(offer: OfferProduct) -> str | None:
+    """The brand. nemlig writes it last in the size text: "44 stk. / All in 1 / Neophos"."""
+    if offer.store == "rema1000":  # REMA also puts other facts here: "DANMARK KL. 1"
+        brand = (offer.brand or "").split(",")[0].strip()
+        other = re.search(r"rema 1000|\bkl\.|danmark|overflade|saltet|reduceret", brand.lower())
+        return brand.title() if brand and not other else None
+    if offer.brand:
+        return offer.brand
+    if offer.store != "nemlig":
+        return None
+    last = (offer.size or "").split(" / ")[1:][-1:]
+    text = last[0].strip() if last else ""
+    known = re.search(r"\d|frost|glutenfri|parfume|tilsat|^(?:m|u|t)\. ", text.lower())
+    return text if text[:1].isupper() and not known else None
 
 
 # Household goods ---------------------------------------------------------------------------
@@ -124,13 +153,13 @@ _KINDS: list[tuple[str, re.Pattern[str]]] = [
         ("Sæbe", r"sæbe|shower|brusegel|bodywash|body wash"),
         ("Shampoo", r"shampoo|balsam"),
         ("Tandpasta", r"tandpasta"),
-        ("Deodorant", r"deodorant|\bdeo\b"),
+        ("Deodorant", r"deodorant|\bdeo\b|deospray|roll-on"),
         ("Poser og folie", r"affaldspose|fryseposer?|madpapir|bagepapir|alufolie|husholdningsfilm"),
     )
 ]
 # Tools and refills that only share the word.
 _NOT_KIND = re.compile(
-    r"holder|dispenser|børste|stativ|balje|dyse|lego|legetøj|\bhund|\bkat\b|læbe"
+    r"kleenex|læbe|gave|holder|dispenser|børste|stativ|balje|dyse|lego|legetøj|\bhund|\bkat\b|læbe"
 )
 
 _STAPLES = (("Olie", "olie"), ("Salt", "salt"), ("Eddike", "eddike"), ("Sukker", "sukker"))
@@ -168,7 +197,8 @@ def staple_kind(offer: OfferProduct) -> str | None:
     """Oil, salt, vinegar and sugar that pass the gluten check. "Tun i olie" is not oil."""
     if offer.gluten.status != "safe" or offer.aisle != "kolonial":
         return None
-    words = re.findall(r"[^\W\d_]+", _HEAD.split(offer.name.lower())[0])
+    head = re.sub(r"\bøko(?:logisk\w*)?\b", " ", _HEAD.split(offer.name.lower())[0])
+    words = re.findall(r"[^\W\d_]+", head)
     ends = {words[0], words[-1]} if words else set()
     return next((kind for kind, end in _STAPLES if any(w.endswith(end) for w in ends)), None)
 
@@ -179,11 +209,12 @@ def staple_kind(offer: OfferProduct) -> str | None:
 def _view(offer: OfferProduct, section: Section, **extra: object) -> TabOffer:
     multi = multi_buy(offer)
     return TabOffer(
-        **offer.model_dump(),
+        **{**offer.model_dump(), "brand": maker(offer)},
         title=short_title(offer.name),
         short_size=short_size(offer.size),
         section=section,
         multi=multi,
+        normal_price=normal_price(offer, multi),
         percent=percent_off(offer, multi),
         **extra,
     )

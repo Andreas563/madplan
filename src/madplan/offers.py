@@ -43,6 +43,7 @@ class OfferProduct(BaseModel):
     aisle: str | None = None  # the handle-mcp category we asked for; nemlig gives no category
     brand: str | None = None
     max_per_order: int | None = None
+    price_over_limit: Decimal | None = None  # what one costs above the limit
     available: bool = True
     gluten: GlutenVerdict
 
@@ -79,6 +80,7 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
                     aisle=p.get("aisle"),
                     brand=p.get("brand"),
                     max_per_order=p.get("max_per_order"),
+                    price_over_limit=p.get("price_over_limit"),
                     available=p.get("available", True),
                     gluten=verdict,
                 )
