@@ -37,7 +37,6 @@ const state = {
   homeOffersError: false,
   recipes: null,
   storeLogins: null, // which stores we are logged in to. Null: unknown
-  approvedNow: new Set(), // "tjek" lines approved in this session, for this checkout
   offline: false,
   order: null, // the cart filled for this week, from the server
 };
@@ -829,7 +828,6 @@ async function makePlan() {
 function resetShop() {
   state.comparison = null;
   state.comparisonLoaded = false;
-  state.approvedNow.clear();
 }
 
 async function loadRecipes() {
@@ -892,7 +890,7 @@ async function openDinner(day) {
       <h3>Ingredienser · ${portionsText(d.cook_portions)}</h3>
       <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}
         ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
-        ${glutenChip(i)}</span>
+        ${glutenChip(i)}${productLine(chosenLine(i))}</span>
         <span class="muted">${i.group === "smag" ? "efter smag" : esc(amount(i))}</span></li>`).join("")}</ul>
       ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s, n) => {
         const g = recipe.guides?.[n];
@@ -905,8 +903,8 @@ async function openDinner(day) {
         <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort, og på "Mere vejledning" for hjælp.</p>` : ""}
       ${doubled ? reheat : ""}
     ` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
-    ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${esc(o.product)}
-      <div class="p">${esc(storeName(o.store))}${o.offer_text ? " · " + esc(o.offer_text) : ""}</div></div>
+    ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${esc(calm(o.product))}
+      <div class="p">${o.brand && o.brand !== storeName(o.store) ? esc(o.brand) + " · " : ""}${esc(storeName(o.store))}${o.offer_text ? " · " + esc(o.offer_text) : ""}</div></div>
       <div class="price">${kr(o.price)}</div></div>`).join("")}` : ""}`);
 }
 
@@ -927,6 +925,21 @@ async function setLeftovers(day, on) {
   openDinner(on ? day : day + 1);
 }
 
+/** The line in the latest price comparison for an ingredient we buy. */
+const chosenLine = (i) => i.pantry ? null : selectedQuote()?.lines.find((l) => lineName(l.item) === (i.shop_as || i.name));
+
+/** REMA writes names in capitals: "HØNSEBOUILLON" is shown as "Hønsebouillon". */
+const calm = (name) => name && name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name || "";
+
+/** The product chosen for a line, in small text: "Knorr · Hønsebouillon". The name is left out
+    when it only repeats the line. */
+function productLine(l) {
+  if (!l?.product || !["ok", "tjek"].includes(l.status)) return "";
+  const { brand, name } = l.product;
+  const text = [brand, name.toLowerCase() === lineName(l.item).toLowerCase() ? "" : calm(name)].filter(Boolean).join(" · ");
+  return text ? `<small class="made">${esc(text)}</small>` : "";
+}
+
 // What the gluten check found for an ingredient, from the latest price comparison. Says
 // "glutenfri" only when the chosen product passed the check (labelled or approved by you).
 function glutenChip(i) {
@@ -935,11 +948,10 @@ function glutenChip(i) {
       ? ` <span class="chip yellow" title="Appen køber den ikke og kan ikke tjekke den">har I · skal være glutenfri</span>`
       : ` <span class="muted small">(har I)</span>`;
   }
-  const q = selectedQuote();
-  const line = q?.lines.find((l) => lineName(l.item) === (i.shop_as || i.name));
+  const line = chosenLine(i);
   if (!line) return "";
   if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
-    return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri: ${esc(line.product?.name || "")}</span>`;
+    return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri</span>`;
   }
   if (line.status === "tjek") return ` <span class="chip yellow" title="${esc(line.note || "")}">tjek etiketten</span>`;
   if (line.status === "ikke_glutenfri") return ` <span class="chip red">ingen glutenfri fundet</span>`;
@@ -1123,7 +1135,7 @@ function offerRow(o) {
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
     <span class="pct">${o.percent ? `-${o.percent}%` : ""}</span>
     <span class="what"><b>${esc(o.title)}</b>
-      <small>${[o.short_size, o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
+      <small>${[o.short_size, o.brand === storeName(o.store) && state.offerStore === "alle" ? "" : o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
       ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
       ${chips ? `<span class="tags">${chips}</span>` : ""}</span>
     <span class="price"><b>${o.multi ? `${o.multi.count} for ${kr(o.multi.total)}` : kr(o.price)}</b>
@@ -1211,8 +1223,10 @@ const selectedStore = () => selectedQuote()?.store || chosenStore();
 // Whether the app can fill the cart there. Without a login (REMA 1000 blocks it) it is a list.
 const canFill = (store) => (isGuest() ? state.sealedStores.includes(store) : state.storeLogins?.[store]?.logged_in !== false);
 
-const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && state.approvedNow.has(l.item)));
-const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !state.approvedNow.has(l.item));
+// You approve one exact product, never the line: another brand on it must be checked itself.
+const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some((a) => a.store === store && a.product_id === p.id);
+const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && isApproved(q.store, l.product)));
+const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !isApproved(q.store, l.product));
 
 /** The big button above the tabs: fill the cart, or go to payment when it is filled. */
 function renderCta() {
@@ -1284,7 +1298,7 @@ async function fillCart() {
   const { store } = selectedQuote();
   const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
     api(`/plans/${state.plan.id}/checkout`, {
-      method: "POST", unlocked: true, body: { store, confirm: true, include_checked: [...state.approvedNow] },
+      method: "POST", unlocked: true, body: { store, confirm: true },
     }));
   const n = Object.keys(res.added || {}).length;
   pickStore(store);
@@ -1366,13 +1380,21 @@ async function renderShoppingList(plan) {
 
 function listHtml(plan, stores) {
   const ticked = tickedItems(plan.id);
+  // With one store and its prices fetched, the list can say which product we would buy there.
+  const quote = stores.length === 1 && state.plan?.id === plan.id
+    ? state.comparison?.stores.find((q) => q.store === stores[0] && q.ok) : null;
+  const lineFor = (i) => quote?.lines.find((l) => l.item === i.line);
+  const unsure = (i) => {
+    const l = lineFor(i);
+    return l?.product ? l.status === "tjek" && !isApproved(quote.store, l.product) : i.gluten?.status === "uncertain";
+  };
   return `
     <div class="stack">${stores.map((s) => `<a class="btn" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
     <h3>Indkøbsliste</h3>
     <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
-      ${esc(i.name)}${i.gluten?.status === "uncertain" ? ` <span class="chip yellow">tjek etiketten</span>` : ""}</span>
+      ${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${productLine(lineFor(i))}</span>
       <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
     <p class="muted small">Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri.</p>`;
 }
@@ -1472,10 +1494,10 @@ async function renderShop() {
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">gluten</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
-        ${ok.map((l) => `<div class="line"><div>${esc(l.product?.name || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+        ${ok.map((l) => `<div class="line"><div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
           ${traceChip(l.gluten)}
-          <div class="p">${esc([l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div></div>
+          <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div></div>
           <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}
       </details>`;
   }
@@ -1539,10 +1561,11 @@ function traceChip(g) {
 }
 
 function checkLine(store, l) {
-  const approved = state.approvedNow.has(l.item);
+  const approved = isApproved(store, l.product);
   const p = l.product;
   return `<div class="check">
-    <div><b>${esc(p?.name || lineName(l.item))}</b> ${p ? `<span class="muted small">${esc(p.size || "")} · ${kr(p.line_total)}</span>` : ""}</div>
+    <div><b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
+    ${p?.brand || p?.size ? `<div class="muted small">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div>` : ""}
     <div class="muted small">Til ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
@@ -1556,7 +1579,6 @@ async function compare() {
   await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
     state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST", unlocked: true });
     state.comparisonLoaded = true;
-    state.approvedNow.clear();
   });
   render();
 }
@@ -1580,10 +1602,9 @@ async function approve(store, item) {
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
     takeChecked(await api("/profile/approved-products", {
-      method: "POST", body: { store, product_id: l.product.id, name: l.product.name },
+      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand },
     }));
   });
-  state.approvedNow.add(item);
   toast("Godkendt. Appen husker varen.");
   afterCheckChange();
 }
@@ -1771,8 +1792,8 @@ function renderSettings() {
     <h3>Tjekkede varer</h3>
     <div class="card">
       <b>Godkendt som glutenfri</b>
-      ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${esc(a.name)}
-        <div class="p">${esc(storeName(a.store))}</div></div>
+      ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${esc(calm(a.name))}
+        <div class="p">${esc([a.brand, storeName(a.store)].filter(Boolean).join(" · "))}</div></div>
         <button class="btn small" data-action="approved-del" data-i="${i}">Fjern</button></div>`).join("")
         : `<p class="muted small">Ingen endnu. Varer med "tjek" godkender I under Indkøb.</p>`}
       ${p.blocked_products.length ? `<div class="spacer"></div><b>Bruges aldrig</b>

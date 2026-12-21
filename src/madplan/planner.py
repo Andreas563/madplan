@@ -29,6 +29,7 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
+from .brands import maker
 from .gluten import GlutenStatus, classify
 from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
@@ -46,6 +47,7 @@ class OfferHit(BaseModel):
     product: str
     price: str
     offer_text: str | None = None
+    brand: str | None = None
 
 
 class PlannedDinner(BaseModel):
@@ -184,7 +186,7 @@ def _offer_hits(recipe: Recipe, offers: list[OfferProduct]) -> list[OfferHit]:
             best = min(found, key=price_per_unit)
             hits.append(OfferHit(
                 ingredient=ing.name, store=best.store, product=best.name, price=str(best.price),
-                offer_text=best.offer_text,
+                offer_text=best.offer_text, brand=maker(best.store, best.brand, best.size),
             ))  # fmt: skip
     return hits
 

@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from . import stores as st
-from .gluten import GlutenVerdict, classify, product_key
+from .gluten import GlutenVerdict, classify, classify_product, product_key
 from .matching import same_food
 from .profile import Profile
 from .recipes import Ingredient
@@ -61,7 +61,7 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
             key = product_key(store, str(p.get("id")))
             if key in blocked:
                 continue
-            verdict = classify(p.get("name", ""), p.get("category"), p.get("size"))
+            verdict = classify_product(p)
             if key in approved:
                 verdict = GlutenVerdict(
                     status="safe", reason="Godkendt af jer efter tjek af etiket."

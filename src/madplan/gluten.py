@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import re
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -252,6 +253,26 @@ def classify(name: str, category: str | None = None, details: str | None = None)
         note = "Kan indeholde spor af gluten: det er i orden ifølge Sundhedsstyrelsen."
         reason = note if verdict.status == GlutenStatus.SAFE else f"{verdict.reason} {note}"
         return GlutenVerdict(status=verdict.status, reason=reason, trace=True)
+    return verdict
+
+
+def classify_product(product: dict[str, Any]) -> GlutenVerdict:
+    """The gluten status of a product from a store's answer.
+
+    The brand text can only make it stricter: REMA 1000 writes what is added there, such as
+    "REMA 1000 M/KRYDDERI" on a product named just "HAKKEDE TOMATER"."""
+    verdict = classify(product.get("name") or "", product.get("category"), product.get("size"))
+    labelled = _GLUTEN_FREE.search(f"{product.get('name')} {product.get('size')}".lower())
+    if (
+        verdict.status == GlutenStatus.SAFE
+        and not labelled
+        and _WITH.search((product.get("brand") or "").lower())
+    ):
+        return GlutenVerdict(
+            status=GlutenStatus.UNCERTAIN,
+            reason="Forarbejdet vare: tjek etiketten for gluten.",
+            trace=verdict.trace,
+        )
     return verdict
 
 

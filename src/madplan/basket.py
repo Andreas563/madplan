@@ -19,7 +19,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from . import stores as st
-from .gluten import GlutenStatus, GlutenVerdict, classify, product_key
+from .brands import maker
+from .gluten import GlutenStatus, GlutenVerdict, classify_product, product_key
 from .matching import same_food, search_query
 from .profile import Profile
 from .shopping import ShoppingList
@@ -39,6 +40,10 @@ class ChosenProduct(BaseModel):
     quantity: int
     line_total: Decimal
     offer_text: str | None = None
+    brand: str | None = Field(None, description="Mærket, når butikken oplyser det.")
+    check: GlutenStatus | None = Field(
+        None, description="Glutentjekket af netop denne vare, uden jeres godkendelse."
+    )
 
 
 class LineChoice(BaseModel):
@@ -93,7 +98,7 @@ def _dec(value: Any) -> Decimal | None:
         return None
 
 
-def _product(c: dict[str, Any], quantity: int | None = None) -> ChosenProduct:
+def _product(store: str, c: dict[str, Any], quantity: int | None = None) -> ChosenProduct:
     """A candidate as our product. With another ``quantity`` than the store's, the total is
     without a possible "3 for 20" offer: the store's own cart shows the final price."""
     q = int(c.get("quantity") or 1)
@@ -107,6 +112,7 @@ def _product(c: dict[str, Any], quantity: int | None = None) -> ChosenProduct:
     return ChosenProduct(
         id=str(c.get("id")), name=c.get("name", ""), size=c.get("size"),
         price=price, quantity=q, line_total=total, offer_text=c.get("offer_text"),
+        brand=maker(store, c.get("brand"), c.get("size")), check=classify_product(c).status,
     )  # fmt: skip
 
 
@@ -162,7 +168,7 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
         verdict = (
             GlutenVerdict(status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket.")
             if key in approved
-            else classify(c.get("name", ""), c.get("category"), c.get("size"))
+            else classify_product(c)
         )
         rated.append((c, verdict))
     if not rated:
@@ -181,12 +187,12 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
                 note="Butikken har den kun med gluten. Prøv en anden butik.",
             )  # fmt: skip
         return LineChoice(
-            item=item, status="mangler", alternatives=[_product(c) for c in others[:3]],
+            item=item, status="mangler", alternatives=[_product(store, c) for c in others[:3]],
             note="Ingen vare passer sikkert. Se alternativerne.",
         )  # fmt: skip
 
     def built(c: dict[str, Any]) -> ChosenProduct:
-        return _product(c, _packs(item, c, profile.rules.pack_tolerance))
+        return _product(store, c, _packs(item, c, profile.rules.pack_tolerance))
 
     def rank(cv: tuple[dict[str, Any], GlutenVerdict]) -> tuple[bool, bool, Decimal, bool]:
         c, v = cv
@@ -428,7 +434,9 @@ async def fill_cart(
 ) -> CheckoutResult:
     """Put the chosen products in the store's cart. Never orders or pays: handle-mcp cannot.
 
-    ``include_checked``: items marked "tjek" whose label the household has checked.
+    ``include_checked``: ids of products marked "tjek" whose label the household has checked.
+    Products it has approved before are always included. Both count for that exact product only:
+    another brand on the same line must be checked itself.
     ``swaps``: {item: product_id} to use one of the alternatives instead.
     Products already in the cart keep their quantity; ours are added on top.
     ``previous``: what we added earlier this week. It is taken out first, so filling again (from
@@ -438,6 +446,7 @@ async def fill_cart(
     if quote is None:
         raise ValueError(f"{store} er ikke med i sammenligningen.")
     include = set(include_checked or [])
+    approved, blocked = profile.approved_keys(), set(profile.blocked_products)
     swaps = swaps or {}
     wanted: dict[str, int] = {}
     skipped: list[str] = []
@@ -447,11 +456,15 @@ async def fill_cart(
             product = next(
                 (a for a in [ln.product, *ln.alternatives] if a and a.id == swaps[ln.item]), None
             )
+        key = product_key(store, product.id) if product else ""
         chosen_by_us = ln.item in swaps and product is not None
         if product is None or (ln.status in ("mangler", "ikke_glutenfri") and not chosen_by_us):
             skipped.append(ln.item)
             continue
-        if ln.status == "tjek" and ln.item not in include:
+        # A comparison saved before products had their own check: the line's status counts.
+        safe = product.check == GlutenStatus.SAFE if product.check else ln.status == "ok"
+        checked = key in approved or product.id in include
+        if key in blocked or not (safe or checked):
             skipped.append(ln.item)
             continue
         wanted[product.id] = wanted.get(product.id, 0) + product.quantity
