@@ -29,7 +29,7 @@ levering og betaler.
 
 | Fane | Hvad |
 |---|---|
-| **Os** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, budget, kun tilbud, butikker. Gemmes automatisk. |
+| **Indstillinger** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, budget, kun tilbud, butikker. Gemmes automatisk. |
 
 **Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Alt sker i browseren,
 I skal ikke køre noget på serveren:
@@ -37,14 +37,14 @@ I skal ikke køre noget på serveren:
 1. **Første besøg**: Den første, der åbner appen, opretter en passkey. Så er madplanen låst til
    jer, og ingen andre kan sætte den op. I får en **genoprettelseskode**, som kun vises den ene
    gang. Gem den (fx i Noter eller jeres adgangskode-app).
-2. **Din partner**: gå til **Os → Del madplanen med din partner** og send
+2. **Din partner**: gå til **Indstillinger → Del madplanen med din partner** og send
    linket. Det virker én gang og i 30 minutter.
-3. **En anden familie**: tryk på **Os → Andre familier → Invitér en anden familie**. De får deres egen
+3. **En anden familie**: tryk på **Indstillinger → Andre familier → Invitér en anden familie**. De får deres egen
    madplan og deres egen genoprettelseskode og deler intet med jer. Send aldrig partner-linket til dem:
    det giver adgang til jeres butikslogin.
 4. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
-   brugt op, og I får en ny. En ny kode kan også laves under **Os → Login**.
-5. Mister I én telefon, så slet dens passkey under **Os → Login**.
+   brugt op, og I får en ny. En ny kode kan også laves under **Indstillinger → Login**.
+5. Mister I én telefon, så slet dens passkey under **Indstillinger → Login**.
 
 `MADPLAN_API_TOKEN` fra `.env` virker også som genoprettelseskode, hvis alt andet er tabt.
 Appen virker også uden net: den viser den senest hentede plan.
@@ -87,7 +87,7 @@ det på samme server som vores API (fx jeres Contabo-server). Se [docs/HOSTING.m
 ## Butikslogin og andre familier
 
 - **Jeres login** (den første husstand): kodeordet bruges til det ene login og bliver ikke gemt.
-  Butikkens session ligger på serveren, og **Os → Butikker → Log ud** sletter den. Ingen anden husstand
+  Butikkens session ligger på serveren, og **Indstillinger → Butikker → Log ud** sletter den. Ingen anden husstand
   kan nå den: deres kald går gennem en særskilt handle-mcp på sit eget netværk.
 - **Andre familiers login** til nemlig.com og BilkaToGo gemmes krypteret (AES-256-GCM). Nøglen kan kun
   åbnes med en passkey på deres egne telefoner, og serveren gemmer den ikke. Telefonen sender den med,
