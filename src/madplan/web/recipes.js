@@ -9,7 +9,7 @@ const ALLERGEN_ICONS = {
   selleri: "🥬", sennep: "🌭", sesam: "🫓", sulfitter: "🍷", lupin: "🌼", bløddyr: "🐚",
 };
 const SHOWN = 60; // a long list makes a phone slow
-const recipeTab = { q: "", filter: "alle", without: "", areas: new Set(), open: new Set(), dish: null };
+const recipeTab = { q: "", filter: "alle", without: "", areas: new Set(), open: new Set(), undo: null, dish: null };
 
 const retList = (key) => state.profile?.[key] || [];
 const isChosen = (id) => retList("favourite_recipes").includes(id);
@@ -157,9 +157,34 @@ const areaLands = (lands) => lands.map(({ n, dishes }) => {
   return landHtml(n, dishes, open, open ? dishes : [], false);
 }).join("");
 
+const areaBody = (area, lands) => `<div class="area-all" data-area-all="${esc(area)}">${areaAll(area, lands)}</div>${areaLands(lands)}`;
+
+/** Choose or exclude a whole area: only the dishes shown, and never one they decided on before. */
+function areaAll(area, lands) {
+  const { can, hearts, offs, open } = areaPicks(lands);
+  const undo = recipeTab.undo?.area === area ? recipeTab.undo : null;
+  const button = (how, text) => `<button class="btn small" data-action="ret-all" data-area="${esc(area)}" data-how="${how}" ${state.offline ? "disabled" : ""}>${text}</button>`;
+  const some = recipeTab.filter !== "alle" || recipeTab.without;
+  return `${undo ? `<div class="note green" role="status"><span>${esc(undo.text)}</span><button class="btn small" data-action="ret-undo">↩️ Fortryd</button></div>` : ""}
+    <div class="area-buttons">${open.length ? button("favourite_recipes", "❤️ Tilvælg alle") + button("excluded_recipes", "🚫 Fravælg alle") : ""}
+      ${hearts.length + offs.length ? button("clear", "Ryd valg") : ""}</div>
+    <p class="muted small">${open.length ? `Gælder ${some ? "de viste retter, " : ""}${dishCount(open.length)}, I ikke har valgt til eller fra.` : can.length ? "I har valgt til eller fra på alle retterne." : "Ingen af retterne her kan komme i madplanen."}</p>`;
+}
+
+/** The area's dishes that may be in a plan (never gluten or an allergy), by what they chose. */
+function areaPicks(lands) {
+  const [chosen, excluded] = [new Set(retList("favourite_recipes")), new Set(retList("excluded_recipes"))];
+  const can = lands.flatMap(({ dishes }) => dishes).filter((r) => r.gluten !== "only_view" && !clash(r).length).map((r) => r.id);
+  return {
+    can, hearts: can.filter((id) => chosen.has(id)), offs: can.filter((id) => excluded.has(id)),
+    open: can.filter((id) => !chosen.has(id) && !excluded.has(id)),
+  };
+}
+
 function areaHtml(area, lands) {
   const open = recipeTab.areas.has(area);
-  const names = lands.map(({ n }) => state.countries[n].name);
+  // The two with the most dishes say best what is in there.
+  const names = [...lands].sort((a, b) => b.dishes.length - a.dishes.length).map(({ n }) => state.countries[n].name);
   const about = names.length > 3 ? `${names.slice(0, 2).join(", ")} og ${names.length - 2} andre` : listed(names);
   const ids = lands.flatMap(({ dishes }) => dishes.map((r) => r.id));
   return `<section class="area">
@@ -167,7 +192,7 @@ function areaHtml(area, lands) {
         <span class="flag" aria-hidden="true">${areaIcon(area)}</span>
         <span><b>${esc(area)}</b><small>${esc(about)}</small><small>${dishCount(ids.length)}<span data-area-chosen="${esc(area)}">${heartCount(ids)}</span></small></span>
         <span class="chev" aria-hidden="true">›</span></button>
-      <div class="area-body">${open ? areaLands(lands) : ""}</div></section>`;
+      <div class="area-body">${open ? areaBody(area, lands) : ""}</div></section>`;
 }
 
 /** The countries that have dishes to show, in groups: [area or null, [{n, dishes}]]. */
@@ -273,6 +298,7 @@ function pickRet(id, key) {
   state.profile[key] = retList(key).filter((x) => x !== id).concat(on ? [id] : []);
   if (on) state.profile[other] = retList(other).filter((x) => x !== id);
   saveSoon();
+  if (recipeTab.undo?.ids.has(id)) recipeTab.undo.ids.delete(id); // decided by hand now
   redrawRow(id);
   $("#ret-top").innerHTML = chosenCard();
   const fits = new Map(retMatches().map((r) => [r.id, r]));
@@ -281,10 +307,51 @@ function pickRet(id, key) {
     if (!ids.includes(id)) continue;
     const all = area && document.querySelector(`[data-area-chosen="${CSS.escape(area)}"]`);
     if (all) all.textContent = heartCount(ids);
+    const picks = area && document.querySelector(`[data-area-all="${CSS.escape(area)}"]`);
+    if (picks) picks.innerHTML = areaAll(area, lands);
     const land = lands.find(({ dishes }) => dishes.some((r) => r.id === id));
     const el = document.querySelector(`[data-chosen="${land.n}"]`);
     if (el) el.textContent = heartCount(land.dishes.map((r) => r.id));
   }
+}
+
+/** The whole area at once. ``how``: the list to add to, or "clear". */
+function pickArea(area, how) {
+  if (!state.profile || state.offline) return toast("Der er ingen forbindelse lige nu.", true);
+  const group = retGroups(new Map(retMatches().map((r) => [r.id, r]))).find(([a]) => a === area);
+  if (!group) return;
+  const { hearts, offs, open } = areaPicks(group[1]);
+  if (how === "clear") {
+    const gone = new Set([...hearts, ...offs]);
+    for (const key of ["favourite_recipes", "excluded_recipes"]) state.profile[key] = retList(key).filter((id) => !gone.has(id));
+    recipeTab.undo = { area, how, ids: gone, hearts, offs, text: `Valgene er fjernet fra ${dishCount(gone.size)}.` };
+  } else {
+    const kept = how === "favourite_recipes" ? offs.length : hearts.length;
+    const [did, other] = how === "favourite_recipes" ? ["tilvalgt", "fravalgt"] : ["fravalgt", "tilvalgt"];
+    state.profile[how] = [...retList(how), ...open];
+    recipeTab.undo = { area, how, ids: new Set(open), text: `${dishCount(open.length)} er ${did}.${kept ? ` ${dishCount(kept)}, der allerede var ${other}, er ikke ændret.` : ""}` };
+  }
+  afterMany();
+}
+
+/** Back to before the last area choice. Dishes they have changed by hand since are left alone. */
+function undoArea() {
+  const { how, ids, hearts, offs } = recipeTab.undo || {};
+  if (!how || !state.profile || state.offline) return;
+  if (how === "clear") {
+    const back = (list) => list.filter((id) => ids.has(id) && !isChosen(id) && !isExcluded(id));
+    const [on, off] = [back(hearts), back(offs)];
+    state.profile.favourite_recipes = [...retList("favourite_recipes"), ...on];
+    state.profile.excluded_recipes = [...retList("excluded_recipes"), ...off];
+  } else state.profile[how] = retList(how).filter((id) => !ids.has(id));
+  recipeTab.undo = null;
+  afterMany();
+}
+
+function afterMany() {
+  saveSoon();
+  $("#ret-top").innerHTML = chosenCard();
+  drawRecipes();
 }
 
 const toggle = (set, key) => (set.delete(key) ? false : !!set.add(key));
@@ -302,7 +369,7 @@ function toggleArea(head) {
   const open = toggle(recipeTab.areas, area);
   const group = retGroups(new Map(retMatches().map((r) => [r.id, r]))).find(([a]) => a === area);
   head.setAttribute("aria-expanded", String(open));
-  head.nextElementSibling.innerHTML = open && group ? areaLands(group[1]) : "";
+  head.nextElementSibling.innerHTML = open && group ? areaBody(area, group[1]) : "";
 }
 
 /** Clicks whose action starts with "ret-". */
@@ -313,6 +380,8 @@ async function recipeAction(el) {
     case "ret-filter": recipeTab.filter = el.dataset.kind; await renderRecipes(); return;
     case "ret-land": toggleLand(el); return;
     case "ret-area": toggleArea(el); return;
+    case "ret-all": pickArea(el.dataset.area, el.dataset.how); return;
+    case "ret-undo": undoArea(); return;
     case "ret-open": await openRet(id); return;
     case "ret-choose": pickRet(id, "favourite_recipes"); return;
     case "ret-exclude": pickRet(id, "excluded_recipes"); return;

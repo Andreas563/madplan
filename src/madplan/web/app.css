@@ -466,6 +466,12 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .land-head { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; width: 100%; min-height: 62px; padding: 8px 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
 .area-head b { font-size: 19px; }
 .area-body { margin-left: 12px; }
+.area-all { margin: 0 2px 12px; }
+.area-all p { margin: 6px 2px 0; }
+.area-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.area-buttons .btn { width: auto; min-height: 44px; padding: 0 13px; font-size: 14px; background: var(--card); box-shadow: var(--shadow); }
+.area-all .note { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.area-all .note .btn { flex: none; width: auto; min-height: 44px; background: var(--card); }
 .area-body:empty { display: none; }
 .land-head b { font-size: 17px; }
 .land-head small { display: block; color: var(--muted); font-size: 13px; }

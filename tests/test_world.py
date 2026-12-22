@@ -11,7 +11,7 @@ from madplan.api import WEB_DIR, create_app
 from madplan.catalog import catalog
 from madplan.config import Settings
 from madplan.gluten import GlutenStatus, classify
-from madplan.profile import Profile
+from madplan.profile import Member, Profile
 from madplan.recipes import DINNERS, WORLD, find, is_gluten_free
 from madplan.world import COUNTRIES, GOODS
 
@@ -95,6 +95,26 @@ def test_every_country_has_a_flag_and_every_area_a_map():
     size = f"{columns * 100}% {-(-len(flags) // columns) * 100}%"
     assert size in (WEB_DIR / "app.css").read_text(encoding="utf-8")
     assert all(f'  {area}: "M' in places for area in {c.area for c in COUNTRIES})
+
+
+def test_countries_are_in_danish_order_with_denmark_first():
+    europe = [c.name for c in catalog([]).countries if c.area == "Europa"]
+    assert europe[:3] == ["Danmark", "Albanien", "Belgien"] and europe[-1] == "Østrig"
+    areas = [c.area for c in catalog([]).countries]
+    assert len(list(dict.fromkeys(areas))) == 7 and areas == sorted(areas, key=areas.index)
+    italy = next(c for c in COUNTRIES if c.code == "IT")
+    shown = next(c for c in catalog([]).countries if c.code == "IT")
+    assert shown.dishes[: len(italy.ids)] == italy.ids  # the best known first, as before
+
+
+def test_choosing_everything_never_brings_gluten_or_an_allergen():
+    member = Member(name="a", celiac=True, allergies=["mælk", "nødder"])
+    profile = Profile(members=[member], favourite_recipes=[r.id for r in WORLD])
+    for seed in range(5):
+        plan = planner.make_plan(profile, week_start=date(2027, 1, 4), seed=seed, days=14)
+        for d in plan.dinners:
+            dish = find(d.recipe_id)
+            assert is_gluten_free(dish) and not allergens.conflicts(dish, ["mælk", "nødder"])
 
 
 def test_no_meat_in_a_dish_called_vegetarian():
