@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
@@ -191,7 +191,7 @@ class Profile(BaseModel):
     )
     likes: list[str] = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
     dislikes: list[str] = Field(default_factory=list, description='Fx "rosenkål", "lever".')
-    never_buy: list[str] = Field(
+    never_buy: list[Annotated[str, Field(max_length=80)]] = Field(
         default_factory=list, max_length=100,
         description='Ingredienser, der aldrig købes, fx "koriander". Retten kan stadig komme, men '
         "laves uden. Ikke til allergier: de udelukker hele retten.",
