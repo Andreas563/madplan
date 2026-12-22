@@ -548,3 +548,4 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .chips .tag.fixed { padding-right: 12px; opacity: .75; }
 ul.ing li.without { cursor: default; color: var(--muted); }
 .chips .tag { max-width: 100%; }
+.alg-gluten { margin-top: 12px; border-top: 1px solid var(--line); }
