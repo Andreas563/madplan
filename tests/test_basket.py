@@ -231,3 +231,16 @@ def test_added_flavour_in_the_brand_text_needs_a_check():
     assert basket.analyse(raw, Profile()).stores[0].lines[0].status == "tjek"
     raw = raw_quote([line("hakkede tomater 1 stk", spiced, plain)], store="rema1000")
     assert basket.analyse(raw, Profile()).stores[0].lines[0].product.id == "1"
+
+
+def test_fresh_prices_are_not_thrown_away():
+    """ "Chili mix" is only plain because of its aisle. Without the aisle in the saved prices they
+    looked outdated at once, and the cart could not be filled."""
+    fresh = cand("1", "Chili mix øko.", "15", size="100 g", category="Frugt & grønt")
+    comparison = basket.analyse(raw_quote([line("chili 1 stk", fresh)]), Profile())
+    comparison.check = basket.CHECK
+    assert comparison.stores[0].lines[0].status == "ok"
+    saved = basket.Comparison.model_validate_json(comparison.model_dump_json())
+    assert not basket.rules_changed(saved)
+    saved.stores[0].lines[0].product.name = "Chili mix m. brød"
+    assert basket.rules_changed(saved)
