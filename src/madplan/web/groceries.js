@@ -51,7 +51,7 @@ function goodsPriced() {
 /** Find the new goods in the stores. One look at a time; a change meanwhile gives one more. */
 function priceGoods() {
   if (!goodsHere() || !state.comparison || state.offline || state.plan.purchase) return Promise.resolve();
-  if (sealed() && state.sealedStores.length && !Vault.current()) return Promise.resolve(); // asked for at "Bestil"
+  if (sealed() && state.sealedStores.length && !Vault.current()) return Promise.resolve(); // asked for at "Læg i kurv"
   if (goods.pricing) { goods.pricing.again = true; return goods.pricing.promise; }
   const look = { again: false };
   goods.pricing = look;

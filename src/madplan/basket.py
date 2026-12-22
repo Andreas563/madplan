@@ -43,7 +43,7 @@ LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates 
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
 CHECK = 6
-MAX_LINES = 50  # handle-mcp's limit for compare_basket
+MAX_LINES = 50  # handle-mcp's limit for one call
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
 
@@ -608,6 +608,12 @@ class CheckoutResult(BaseModel):
     withdrawn: list[str] = Field(
         default_factory=list, description="Varer, I har godkendt, som nu nævner gluten."
     )
+    failed: list[str] = Field(
+        default_factory=list, description="Varer, butikken ikke tog imod. Antal 0 i added."
+    )
+    kept: list[str] = Field(
+        default_factory=list, description="Varer fra sidst, der ikke kunne tages ud af kurven."
+    )
     cart_total: Decimal | None = None
     message: str
     before: dict[str, int] | None = Field(
@@ -709,6 +715,34 @@ async def empty_cart(gw: st.StoreGateway, store: str) -> StoreCart:
     return await read_cart(gw, store)  # read again: the store may have kept something
 
 
+async def _set_all(
+    gw: st.StoreGateway, store: str, quantities: dict[str, int]
+) -> tuple[dict[str, Any], set[str]]:
+    """Set all quantities, at most MAX_LINES at a time. Returns the cart afterwards and the ids the
+    store refused. If a later part fails, the first is in the cart already: then the rest counts
+    as refused, so we still remember what we added and never add it twice."""
+    cart: dict[str, Any] = {}
+    refused: set[str] = set()
+    order = sorted(quantities, key=lambda pid: quantities[pid] > 0)  # first what must go
+    for start in range(0, len(order), MAX_LINES):
+        part = order[start : start + MAX_LINES]
+        try:
+            result = await st.set_cart_quantities(gw, store, {p: quantities[p] for p in part})
+        except st.StoreError:
+            if start == 0:
+                raise
+            refused.update(order[start:])
+            break
+        cart = result.get("cart") or {}
+        refused.update(
+            str(r.get("product_id")) for r in result.get("results", []) if not r.get("ok", True)
+        )
+    if isinstance(cart.get("lines"), list):  # a store may say yes and not do it
+        here = {str(x.get("product_id")) for x in cart["lines"]}
+        refused.update(pid for pid, qty in quantities.items() if (qty > 0) != (pid in here))
+    return cart, refused
+
+
 async def fill_cart(
     gw: st.StoreGateway,
     comparison: Comparison,
@@ -738,6 +772,7 @@ async def fill_cart(
     approvals, blocked = profile.approvals(), set(profile.blocked_products)
     swaps = swaps or {}
     wanted: dict[str, int] = {}
+    names: dict[str, str] = {}
     skipped: list[str] = []
     for ln in quote.lines:
         product = ln.product
@@ -762,6 +797,7 @@ async def fill_cart(
             skipped.append(ln.item)
             continue
         wanted[product.id] = wanted.get(product.id, 0) + product.quantity
+        names[product.id] = product.name
     if not wanted:
         raise ValueError("Ingen varer at lægge i kurven.")
     current: dict[str, int] = {}
@@ -772,6 +808,8 @@ async def fill_cart(
             str(x.get("product_id")): int(x.get("quantity", 0)) for x in cart.get("lines", [])
         }
         before = current
+        for x in cart.get("lines", []):
+            names.setdefault(str(x.get("product_id")), str(x.get("name") or "en vare"))
     except st.StoreError:
         pass
     previous = previous or {}
@@ -780,16 +818,20 @@ async def fill_cart(
     for pid in previous:  # ours from before, not in this plan: take them out again
         if pid not in absolute and pid in current:
             absolute[pid] = base[pid]
-    result = await st.set_cart_quantities(gw, store, absolute)
-    cart = result.get("cart") or {}
-    failed = [r.get("product_id") for r in result.get("results", []) if not r.get("ok", True)]
+    cart, refused = await _set_all(gw, store, absolute)
+    failed = [pid for pid in wanted if pid in refused]
+    kept = [pid for pid in absolute if pid in refused and pid not in wanted]
     message = "Kurven er klar. Åbn linket, vælg leveringstid og betal."
     if failed:
         message += f" {len(failed)} vare(r) kunne ikke lægges i kurven: se butikken."
+    if kept:
+        message += f" {len(kept)} vare(r) fra sidst kunne ikke fjernes: se butikken."
     if skipped:
         message += f" Ikke lagt i kurven: {', '.join(skipped)}."
     return CheckoutResult(
-        store=store, url=cart.get("url"), added=wanted, skipped=skipped,
+        store=store, url=cart.get("url"), skipped=skipped,
+        added={pid: 0 if pid in failed else qty for pid, qty in wanted.items()},
+        failed=[names[pid] for pid in failed], kept=[names[pid] for pid in kept],
         withdrawn=[ln.withdrawn.name for ln in quote.lines if ln.withdrawn and ln.item in skipped],
         cart_total=_dec(cart.get("total")), message=message, before=before,
     )  # fmt: skip

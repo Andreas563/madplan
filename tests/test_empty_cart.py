@@ -222,3 +222,84 @@ def test_a_strange_answer_is_not_an_empty_cart(world):
     assert look(world, plan)["status"] == "unknown"
     assert world.post("/carts/nemlig/empty", json={"confirm": True}).status_code == 502
     assert world.get(f"/plans/{plan}/checkout").status_code == 200
+
+
+# Filling: everything, or tell what did not make it ------------------------------------------
+
+
+def refill(c, plan):
+    body = {"store": "nemlig", "confirm": True}
+    return c.post(f"/plans/{plan}/checkout", json=body)
+
+
+def test_what_the_store_refuses_is_named_and_counts_as_missing(world):
+    plan = fill(world)
+    first = next(iter(world.gw.carts["nemlig"]))
+    world.gw.carts["nemlig"] = {}
+    real = world.gw._set_cart_quantities
+
+    def refuse(store, items):
+        out = real(store, {p: n for p, n in items.items() if p != first})
+        out["results"].append({"product_id": first, "ok": False, "error": "udsolgt"})
+        return out
+
+    world.gw._set_cart_quantities = refuse
+    res = refill(world, plan).json()
+    assert len(res["failed"]) == 1 and res["failed"][0] not in ("", first)
+    assert res["added"][first] == 0 and res["kept"] == []
+    assert look(world, plan)["missing"] == res["failed"]
+
+
+def test_a_silent_refusal_is_found_in_the_cart(world):
+    plan = fill(world)
+    first = next(iter(world.gw.carts["nemlig"]))
+    world.gw.carts["nemlig"] = {}
+    real = world.gw._set_cart_quantities
+
+    def forget(store, items):
+        real(store, items)
+        world.gw.carts[store].pop(first, None)
+        ok = [{"product_id": p, "ok": True} for p in items]
+        return {"results": ok, "cart": world.gw._cart(store)}
+
+    world.gw._set_cart_quantities = forget
+    assert refill(world, plan).json()["added"][first] == 0
+
+
+def test_an_old_product_that_stays_is_named(world):
+    plan = fill(world)
+    storage = world.app.state.open_home("Bearer t").storage
+    week = world.get(f"/plans/{plan}").json()["week_start"]
+    order = storage.load_orders(week)["nemlig"]
+    storage.save_order(order.model_copy(update={"added": {**order.added, "gammel": 1}}))
+    world.gw.carts["nemlig"]["gammel"] = 1
+    real = world.gw._set_cart_quantities
+    world.gw._set_cart_quantities = lambda store, items: real(
+        store, {p: n for p, n in items.items() if p != "gammel"}
+    )
+    assert len(refill(world, plan).json()["kept"]) == 1
+
+
+def test_a_long_list_is_filled_in_parts_and_never_doubled(world, monkeypatch):
+    monkeypatch.setattr("madplan.basket.MAX_LINES", 5)
+    plan = fill(world)
+    whole = dict(world.gw.carts["nemlig"])
+    assert len(whole) > 10
+    world.post("/carts/nemlig/empty", json={"confirm": True})
+
+    real, calls = world.gw._set_cart_quantities, []
+
+    def breaks(store, items):
+        calls.append(len(items))
+        if len(calls) == 2:
+            raise StoreError("Butikken svarer ikke.")
+        return real(store, items)
+
+    world.gw._set_cart_quantities = breaks
+    res = refill(world, plan).json()
+    assert calls == [5, 5] and len(res["failed"]) == len(whole) - 5
+    assert len(world.gw.carts["nemlig"]) == 5
+
+    world.gw._set_cart_quantities = real  # again: the first five are not added twice
+    assert refill(world, plan).json()["failed"] == []
+    assert world.gw.carts["nemlig"] == whole
