@@ -120,6 +120,18 @@ def _product(store: str, c: dict[str, Any], quantity: int | None = None) -> Chos
     )  # fmt: skip
 
 
+def rules_changed(comparison: Comparison) -> bool:
+    """Saved prices hold a product that was called gluten-free by an older, looser check."""
+    return any(
+        p.check == GlutenStatus.SAFE
+        and classify_product({"name": p.name, "size": p.size}).status != GlutenStatus.SAFE
+        for q in comparison.stores
+        for ln in q.lines
+        for p in [ln.product, *ln.alternatives]
+        if p
+    )
+
+
 def item_name(item: str) -> str:
     """Our list line without the amount: "kartofler 2000 g" -> "kartofler"."""
     return item.rsplit(" ", 2)[0] if _needed(item) else item

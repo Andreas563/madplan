@@ -217,7 +217,7 @@ def _key(item: Good, store: str) -> str:
 
 def _line_key(item: Good, store: str) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"3|{_key(item, store)}"
+    return f"4|{_key(item, store)}"
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -296,6 +296,21 @@ async def _search(
     return {s: raw[s] if isinstance(raw.get(s), list) else None for s in stores}
 
 
+def _ordinary(query: str, products: list[dict[str, Any]]) -> bool:
+    """Is there an ordinary product in stock among them, not only a variant?"""
+    return any(
+        c.get("available") is not False
+        and same_grocery(query, c.get("name") or "", _details(c))
+        and not special(query, c.get("name") or "", _details(c))
+        for c in products
+    )
+
+
+def _join(first: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    known = {str(c.get("id")) for c in first}
+    return [*first, *(c for c in more if str(c.get("id")) not in known)]
+
+
 async def _find(
     gw: st.StoreGateway, item: Grocery, stores: list[str], profile: Profile
 ) -> dict[str, LineChoice]:
@@ -321,12 +336,16 @@ async def _find(
         else:
             lines[store] = choose(item, store, products, profile)
     for query in other_searches(item.query):
-        left = [s for s in free if lines[s].status == "mangler" and found.get(s) is not None]
+        left = [
+            s
+            for s in free
+            if (have := found.get(s)) is not None and not _ordinary(item.query, have)
+        ]
         if not left:
             break
-        for store, products in (await _search(gw, query, left)).items():
-            if products:
-                lines[store] = choose(item, store, products, profile)
+        for store, more in (await _search(gw, query, left)).items():
+            found[store] = _join(found[store] or [], more or [])
+            lines[store] = choose(item, store, found[store] or [], profile)
     return lines
 
 
@@ -405,9 +424,11 @@ async def search(
         answer.failed = {s: st.for_the_app(str(exc)) for s in stores}
         return answer
     for other in other_searches(query):  # nemlig has nothing called "opvasketabs"
-        empty = [s for s in stores if isinstance(raw.get(s), list) and not raw[s]]
-        if empty:
-            raw = {**raw, **{s: v or [] for s, v in (await _search(gw, other, empty)).items()}}
+        left = [s for s in stores if isinstance(raw.get(s), list) and not _ordinary(query, raw[s])]
+        if not left:
+            break
+        more = await _search(gw, other, left)
+        raw = {**raw, **{s: _join(raw[s], more[s] or []) for s in left}}
     blocked = set(profile.blocked_products)
     for store in stores:
         products = raw.get(store)

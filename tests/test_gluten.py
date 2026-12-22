@@ -1,6 +1,6 @@
 import pytest
 
-from madplan.gluten import GlutenStatus, classify
+from madplan.gluten import GlutenStatus, classify, classify_product
 from madplan.recipes import all_recipes
 
 CONTAINS = [
@@ -149,3 +149,59 @@ def test_a_trace_of_nuts_is_not_a_gluten_trace():
     v = classify("Hytteost", None, "Kan indeholde spor af nødder")
     assert v.status == GlutenStatus.SAFE
     assert not v.trace
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Hvidløgssmør",
+        "Smør (hvidløg)",
+        "Persillesmør",
+        "Kryddersmør",
+        "Saltet smør chili",
+        "Flødeost purløg",
+        "Flødeost ananas",
+        "Skyr jordbær",
+        "Feta tern chili",
+        "Kyllingebryst citron",
+        "Kyllingefilet hvidløg timian",
+        "Laks dild",
+        "Rejer hvidløg",
+        "Sild løg",
+        "Marineret kylling",
+        "Olivenolie citron",
+        "Chiliolie",
+        "Hvidløgsolie",
+        "Hvidløgssalt",
+        "Rosmarinsalt",
+        "Kartofler rosmarin",
+        "Hakkede tomater basilikum",
+        "Mandler honning salt",
+    ],
+)
+def test_plain_food_with_something_added_needs_a_label_check(name):
+    assert classify(name).status == GlutenStatus.UNCERTAIN
+    assert classify(f"{name} glutenfri").status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Smør", "Smør (let saltet) øko.", "Flødeost naturel", "Olivenolie", "Kokosmælk",
+        "Vindruekerneolie", "Æbleeddike", "Hvidløg", "Citron", "Persille", "Sukkerærter",
+        "Mandariner", "Hakket grisekød", "Kyllingebryst", "Græskarkerner", "Hakkede tomater",
+    ],
+)  # fmt: skip
+def test_one_plain_food_is_still_safe(name):
+    assert classify(name).status == GlutenStatus.SAFE
+
+
+def test_flavour_in_the_size_or_brand_text_counts():
+    def status(**product):
+        return classify_product(product).status
+
+    assert status(name="Flødeost", size="200 g / purløg / Buko") == GlutenStatus.UNCERTAIN
+    assert status(name="SMØR", brand="LURPAK HVIDLØG") == GlutenStatus.UNCERTAIN
+    assert status(name="Smør", size="200 g / Lurpak", brand="Lurpak") == GlutenStatus.SAFE
+    assert status(name="Persille", size="1 bundt / Danmark") == GlutenStatus.SAFE
+    assert status(name="Flødeost purløg", size="200 g / glutenfri") == GlutenStatus.SAFE

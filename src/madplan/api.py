@@ -1119,7 +1119,7 @@ def create_app(
     def current_comparison(home: Home, plan: planner.WeekPlan) -> basket.Comparison | None:
         """The saved prices, unless the shopping list has changed since (e.g. a dish was swapped)."""
         comparison = home.storage.load_comparison(plan.id)
-        if comparison is None:
+        if comparison is None or (plan.purchase is None and basket.rules_changed(comparison)):
             return None
         items = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
         if comparison.lines is None:  # saved before the list was

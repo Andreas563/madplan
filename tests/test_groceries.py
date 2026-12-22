@@ -1,5 +1,6 @@
 """Everyday goods beside the meal plan. Always against the demo store, never a real one."""
 
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -21,7 +22,7 @@ def world(tmp_path):
     gw = DemoGateway()
     app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), gw)
     with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
-        c.gw = gw
+        c.gw, c.data = gw, tmp_path
         yield c
 
 
@@ -397,3 +398,35 @@ def test_salted_butter_is_plain_butter_but_not_other_salted_food():
     assert pick("smør", [product("Smør (saltet)")]).status == "ok"
     assert pick("smør", [product("Saltet smør med hvidløg")]).status != "ok"
     assert classify("Saltet kød").status == "uncertain"
+
+
+def test_garlic_butter_is_never_put_in_the_cart_unseen():
+    line = pick("hvidløgssmør", [product("Hvidløgssmør")])
+    assert line.status == "tjek" and line.product.check == "uncertain"
+    assert not same_grocery("smør", "Hvidløgssmør")
+
+
+def test_prices_saved_under_a_looser_gluten_check_are_found_again(world):
+    plan = make_plan(world)
+    ok(world.post(f"/plans/{plan}/compare"))
+    path = next((world.data / "comparisons").glob("*.json"))
+    path.write_text(re.sub(r'("product": \{\s*"id": "[^"]+",\s*"name": )"[^"]+"',
+                           r'\1"Hvidløgssmør"', path.read_text("utf-8")), "utf-8")  # fmt: skip
+    assert world.get(f"/plans/{plan}/compare").status_code == 404
+    body = {"store": "nemlig", "confirm": True}
+    assert world.post(f"/plans/{plan}/checkout", json=body).status_code == 409
+    assert world.gw.carts["nemlig"] == {}
+
+
+def test_looks_for_ground_coffee_when_only_beans_are_found(world):
+    beans = product("Kaffe øko.", "1", size="400 g / hele bønner / nemlig basic")
+    ground = product("Qualita Rossa", "2", "63", size="340 g / malet kaffe / Lavazza")
+    world.gw._search_products = lambda query, stores, limit=10: {
+        s: [ground] if query == "malet kaffe" else [beans] for s in stores
+    }
+    plan = make_plan(world)
+    add(world, "kaffe", plan)
+    line = line_of(ok(world.post(f"/plans/{plan}/compare")), "kaffe")
+    assert line["product"]["name"] == "Qualita Rossa"
+    names = [p["name"] for p in ok(world.get("/groceries/search?q=kaffe"))["products"]]
+    assert names[0] == "Qualita Rossa" and "Kaffe øko." in names
