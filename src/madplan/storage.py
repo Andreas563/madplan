@@ -268,6 +268,19 @@ def _plan_infos(root: Path) -> list[PlanInfo]:
     return sorted((i for _, i in now.values()), key=lambda i: i.created, reverse=True)
 
 
+def forget_birth_dates(data_dir: Path) -> None:
+    """Birth dates from before the app stopped asking for them go from the disk, and everything
+    else the household chose stays. Runs before the app answers anyone, so no save is lost."""
+    for root in household_dirs(data_dir):
+        path = root / "profile.json"
+        try:
+            if path.exists() and '"birth_date"' in path.read_text(encoding="utf-8"):
+                storage = Storage(root)
+                storage.save_profile(storage.load_profile())
+        except (OSError, ValueError):  # never with what is in it: it is about a family
+            log.warning("could not remove birth dates in one household")
+
+
 def tidy(data_dir: Path, today: date | None = None) -> int:
     """Pack old prices and drop those that can only be fetched again anyway: the plan was never
     bought and ended more than ``PRICES_KEPT`` ago. Safe to run any time and again. Touches only

@@ -62,7 +62,7 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import PlanInfo, Storage, household_dir, tidy
+from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, tidy
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
 
@@ -441,6 +441,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
+    forget_birth_dates(settings.data_dir)
     main_gw = gateway or make_gateway(settings)
     main_offers = offers_mod.OfferCache(main_gw)
     guest_gw = guest_gateway or make_guest_gateway(settings)

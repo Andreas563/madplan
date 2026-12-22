@@ -16,7 +16,7 @@ const GUIDE_STEPS = {
   household: [
     { title: "Hvem spiser med?", text: "Så passer portionerne. Alt kan ændres senere under Indstillinger.", must: true,
       html: () => settingsPart.people({ food: false }) },
-    { title: "Allergier og cøliaki", text: "Det vigtigste trin. Maden undgår det for hele husstanden, fordi køkken og gryder deles.", must: true,
+    { title: "Allergier", text: "Det vigtigste trin. Cøliaki ligger under gluten. Maden undgår det for hele husstanden, fordi køkken og gryder deles.", must: true,
       html: () => `${settingsPart.people({ about: false })}<div id="allergy-box">${allergyNote()}</div>${settingsPart.glutenFree()}` },
     { title: "Hvad kan I lide?", text: "Skriv flere på én gang med komma imellem.",
       html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}` },
@@ -166,7 +166,7 @@ function guideMe(i) {
   const { members } = state.profile;
   const name = (state.myName || "").replace(/ \([^)]*\)$/, "");
   if (i === "new") {
-    members.push({ name, age_group: "voksen", birth_date: null, celiac: false, allergies: [], avoids: [], madpakke: false, dislikes: [] });
+    members.push({ name, age_group: "voksen", age_checked: null, celiac: false, allergies: [], avoids: [], madpakke: false, dislikes: [] });
     guide.person = members.length - 1;
     guide.added = true;
   } else {
