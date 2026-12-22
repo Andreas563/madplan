@@ -1,17 +1,27 @@
 """Simple JSON storage in a folder, one folder per household (see ``household_dir``).
 
-Files: ``profile.json``, ``recipes.json`` (the household's own recipes), ``plans/<id>.json``
-and ``comparisons/<plan id>.json``. Easy to back up and easy to swap for a database later:
-the API only uses the methods below.
+Files: ``profile.json``, ``recipes.json`` (the household's own recipes), ``plans/<id>.json``,
+``orders/<week>.json`` and ``comparisons/<plan id>.json.gz``. Easy to back up and easy to swap for a
+database later: the API only uses the methods below.
+
+Made for many years of plans. Built-in recipes, icons and offers are never copied here. Prices are
+by far the biggest, so they are packed, and ``tidy`` lets those nobody bought from go. Plans, orders
+and purchases are never deleted.
 """
 
 from __future__ import annotations
 
+import gzip
 import json
+import logging
 import os
 import tempfile
 import threading
+import time
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 from pydantic import TypeAdapter
 
@@ -21,6 +31,11 @@ from .groceries import GroceryBook
 from .planner import WeekPlan
 from .profile import Profile
 from .recipes import Recipe
+
+log = logging.getLogger(__name__)
+
+PRICES_KEPT = timedelta(days=30)  # after the plan's last day, when it was never bought
+STRAY_AFTER = 24 * 3600  # half-written files from a crash
 
 _recipes = TypeAdapter(list[Recipe])
 _orders = TypeAdapter(dict[str, CartOrder])
@@ -36,20 +51,50 @@ def household_dir(data_dir: Path, household: str) -> Path:
     return data_dir / "households" / household
 
 
+def household_dirs(data_dir: Path) -> list[Path]:
+    """Every household's folder, the first one's included."""
+    return [data_dir, *(p for p in sorted((data_dir / "households").glob("*")) if p.is_dir())]
+
+
+class PlanInfo(NamedTuple):
+    """What we need to know to leave a plan on the disk."""
+
+    id: str
+    week_start: date
+    last_day: date
+    created: datetime
+    bought: bool
+
+
+# {plans folder: {file name: (the file's fingerprint, what is in it)}}. Small, so finding the right
+# plans among many years of them does not mean reading them all each time.
+_index: dict[str, dict[str, tuple[tuple[int, int, int], PlanInfo]]] = {}
+# One for all: ``tidy`` and the requests work on the same files.
+_lock = threading.RLock()
+
+
+def _read_packed(path: Path) -> str | None:
+    """``path`` packed (.gz) or as an older version wrote it. After a step back to such a version
+    and forward again there may be both: then the newest."""
+    packed = path.with_name(path.name + ".gz")
+    with _lock:
+        found = [p for p in (packed, path) if p.exists()]
+        if not found:
+            return None
+        newest = max(found, key=lambda p: p.stat().st_mtime_ns)
+        data = newest.read_bytes()
+    return (gzip.decompress(data) if newest is packed else data).decode("utf-8")
+
+
 class Storage:
     def __init__(self, root: Path) -> None:
         self.root = root
         (root / "plans").mkdir(parents=True, exist_ok=True)
         (root / "comparisons").mkdir(parents=True, exist_ok=True)
         (root / "orders").mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
 
     def _write(self, path: Path, text: str) -> None:
-        with self._lock:
-            fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(tmp, path)
+        _write_bytes(path, text.encode())
 
     def load_profile(self) -> Profile:
         path = self.root / "profile.json"
@@ -58,7 +103,7 @@ class Storage:
         return Profile.model_validate_json(path.read_text(encoding="utf-8"))
 
     def save_profile(self, profile: Profile) -> None:
-        self._write(self.root / "profile.json", profile.model_dump_json(indent=2))
+        self._write(self.root / "profile.json", profile.model_dump_json())
 
     def load_recipes(self) -> list[Recipe]:
         path = self.root / "recipes.json"
@@ -67,7 +112,7 @@ class Storage:
         return _recipes.validate_json(path.read_text(encoding="utf-8"))
 
     def save_recipes(self, recipes: list[Recipe]) -> None:
-        self._write(self.root / "recipes.json", _recipes.dump_json(recipes, indent=2).decode())
+        self._write(self.root / "recipes.json", _recipes.dump_json(recipes).decode())
 
     def remove_recipe(self, recipe_id: str) -> None:
         self.save_recipes([r for r in self.load_recipes() if r.id != recipe_id])
@@ -79,10 +124,10 @@ class Storage:
         return GroceryBook.model_validate_json(path.read_text(encoding="utf-8"))
 
     def save_groceries(self, book: GroceryBook) -> None:
-        self._write(self.root / "groceries.json", book.model_dump_json(indent=2))
+        self._write(self.root / "groceries.json", book.model_dump_json())
 
     def save_plan(self, plan: WeekPlan) -> None:
-        self._write(self.root / "plans" / f"{plan.id}.json", plan.model_dump_json(indent=2))
+        self._write(self.root / "plans" / f"{plan.id}.json", plan.model_dump_json())
 
     def load_plan(self, plan_id: str) -> WeekPlan | None:
         if not plan_id.isalnum():
@@ -90,24 +135,36 @@ class Storage:
         path = self.root / "plans" / f"{plan_id}.json"
         return WeekPlan.model_validate_json(path.read_text("utf-8")) if path.exists() else None
 
-    def list_plans(self) -> list[WeekPlan]:
-        plans = [
-            WeekPlan.model_validate_json(p.read_text("utf-8"))
-            for p in (self.root / "plans").glob("*.json")
-        ]
-        return sorted(plans, key=lambda p: p.created, reverse=True)
+    def plan_infos(self) -> list[PlanInfo]:
+        """Every plan, newest first, read from the disk only when its file has changed."""
+        return _plan_infos(self.root)
+
+    def list_plans(self, wanted: Callable[[PlanInfo], bool] | None = None) -> list[WeekPlan]:
+        """The plans, newest first. ``wanted`` picks them before they are read."""
+        found = (self.load_plan(i.id) for i in self.plan_infos() if wanted is None or wanted(i))
+        return [p for p in found if p is not None]
+
+    def periods(self, limit: int, before: date | None = None) -> list[WeekPlan]:
+        """The plan that counts (the newest) for each period, the latest period first."""
+        newest: dict[date, PlanInfo] = {}
+        for i in self.plan_infos():
+            if before is None or i.week_start < before:
+                newest.setdefault(i.week_start, i)
+        plans = (self.load_plan(newest[start].id) for start in sorted(newest, reverse=True)[:limit])
+        return [p for p in plans if p is not None]
 
     def save_comparison(self, comparison: Comparison) -> None:
         name = comparison.plan_id or "latest"
-        self._write(
-            self.root / "comparisons" / f"{name}.json", comparison.model_dump_json(indent=2)
-        )
+        path = self.root / "comparisons" / f"{name}.json"
+        with _lock:
+            _write_packed(path, comparison.model_dump_json().encode())
+            path.unlink(missing_ok=True)  # from before they were packed
 
     def load_comparison(self, plan_id: str) -> Comparison | None:
         if not plan_id.isalnum():
             return None
-        path = self.root / "comparisons" / f"{plan_id}.json"
-        return Comparison.model_validate_json(path.read_text("utf-8")) if path.exists() else None
+        text = _read_packed(self.root / "comparisons" / f"{plan_id}.json")
+        return Comparison.model_validate_json(text) if text is not None else None
 
     def load_orders(self, week_start: str) -> dict[str, CartOrder]:
         """{store: what we put in its cart} for the week."""
@@ -116,12 +173,17 @@ class Storage:
             return {}
         return _orders.validate_json(path.read_text("utf-8"))
 
+    def filled_plans(self, store: str) -> set[str]:
+        """The plans the store's cart was filled for."""
+        weeks = (self.load_orders(p.stem) for p in (self.root / "orders").glob("*.json"))
+        return {o[store].plan_id for o in weeks if store in o}
+
     def save_order(self, order: CartOrder) -> None:
         orders = self.load_orders(order.week_start)
         orders[order.store] = order
         self._write(
             self.root / "orders" / f"{order.week_start}.json",
-            _orders.dump_json(orders, indent=2).decode(),
+            _orders.dump_json(orders).decode(),
         )
 
     def trim_orders(self, store: str, cart: dict[str, int], but_week: str) -> None:
@@ -141,7 +203,89 @@ class Storage:
         for path in (self.root / "orders").glob("*.json"):
             orders = self.load_orders(path.stem)
             if orders.pop(store, None) is not None:
-                self._write(path, _orders.dump_json(orders, indent=2).decode())
+                self._write(path, _orders.dump_json(orders).decode())
 
     def dump(self, obj: object) -> str:
         return json.dumps(obj, ensure_ascii=False, indent=2)
+
+
+def _write_bytes(path: Path, data: bytes) -> None:
+    """All of it or nothing, also when the disk is full."""
+    with _lock:
+        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+
+def _write_packed(path: Path, data: bytes) -> None:
+    _write_bytes(path.with_name(path.name + ".gz"), gzip.compress(data, 6))
+
+
+def _plan_infos(root: Path) -> list[PlanInfo]:
+    folder = root / "plans"
+    with _lock:
+        before = _index.get(str(folder), {})
+        now: dict[str, tuple[tuple[int, int, int], PlanInfo]] = {}
+        for file in os.scandir(folder) if folder.is_dir() else ():
+            if not file.name.endswith(".json"):
+                continue
+            st = file.stat()
+            mark = (st.st_mtime_ns, st.st_size, st.st_ino)
+            known = before.get(file.name)
+            if known is None or known[0] != mark:
+                plan = WeekPlan.model_validate_json(Path(file.path).read_text("utf-8"))
+                days = max(plan.days, len(plan.dinners), 1)
+                known = mark, PlanInfo(
+                    plan.id, plan.week_start, plan.week_start + timedelta(days=days - 1),
+                    plan.created, plan.purchase is not None,
+                )  # fmt: skip
+            now[file.name] = known
+        if now:
+            _index[str(folder)] = now
+        else:
+            _index.pop(str(folder), None)
+    return sorted((i for _, i in now.values()), key=lambda i: i.created, reverse=True)
+
+
+def tidy(data_dir: Path, today: date | None = None) -> int:
+    """Pack old prices and drop those that can only be fetched again anyway: the plan was never
+    bought and ended more than ``PRICES_KEPT`` ago. Safe to run any time and again. Touches only
+    prices and half-written files, never a plan, an order or a wish. Returns the bytes freed."""
+    freed = 0
+    for root in household_dirs(data_dir):
+        try:
+            freed += _tidy_prices(root, today or date.today())
+        except (OSError, ValueError):  # the others still get their turn
+            log.warning("could not tidy up in one household", exc_info=True)
+    return freed
+
+
+def _tidy_prices(root: Path, today: date) -> int:
+    old = {
+        i.id for i in _plan_infos(root) if not i.bought and i.last_day + PRICES_KEPT < today
+    }  # fmt: skip
+    freed = 0
+    for path in sorted((root / "comparisons").glob("*")):
+        with _lock:
+            if not path.exists():
+                continue
+            size = path.stat().st_size
+            if path.suffix == ".tmp":
+                if time.time() - path.stat().st_mtime > STRAY_AFTER:
+                    path.unlink()
+                    freed += size
+            elif path.name.split(".")[0] in old:
+                path.unlink()
+                freed += size
+            elif path.suffix == ".json":
+                packed = path.with_name(path.name + ".gz")
+                if not packed.exists() or packed.stat().st_mtime_ns < path.stat().st_mtime_ns:
+                    _write_packed(path, path.read_bytes())
+                path.unlink()
+                freed += size - packed.stat().st_size
+    return freed

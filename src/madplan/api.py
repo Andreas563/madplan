@@ -19,6 +19,7 @@ import asyncio
 import functools
 import gzip
 import hashlib
+import logging
 import re
 import secrets
 import shutil
@@ -60,9 +61,11 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import Storage, household_dir
+from .storage import PlanInfo, Storage, household_dir, tidy
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
+
+log = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).parent / "web"
 
@@ -81,6 +84,9 @@ def make_gateway(settings: Settings) -> st.StoreGateway:
 
 # The stores that work without a login. The other households also get those they log in to.
 GUEST_STORES = ("nemlig", "rema1000")
+GUEST_CONNECTIONS = 3  # families the stores can answer at once. Few, to be gentle with them.
+TIDY_EVERY = 24 * 3600
+MAX_DAYS = 14  # the longest plan
 
 
 @dataclass
@@ -195,7 +201,7 @@ class PlanRequest(BaseModel):
         default_factory=list, description="Opskrift-id'er der helst ikke skal med (fx sidste plan)."
     )
     days: int | None = Field(
-        None, ge=1, le=14, description="Antal dage. Standard: profilens plan_days (7)."
+        None, ge=1, le=MAX_DAYS, description="Antal dage. Standard: profilens plan_days (7)."
     )
     leftover_dinners: int | None = Field(
         None, ge=0, le=7,
@@ -387,8 +393,21 @@ def _when(text: object) -> datetime | None:
 def make_guest_gateway(settings: Settings) -> st.StoreGateway | None:
     """The stores for the other households. Never the main one: that has our logins."""
     if settings.guest_mcp_url:
-        return st.McpStoreGateway(url=settings.guest_mcp_url)
+        return st.PooledGateway(
+            [st.McpStoreGateway(url=settings.guest_mcp_url) for _ in range(GUEST_CONNECTIONS)]
+        )
     return DemoGateway() if settings.store_mode == "demo" else None
+
+
+async def keep_tidy(data_dir: Path) -> None:
+    """Now and once a day. Never stops the app."""
+    while True:
+        try:
+            if freed := await asyncio.to_thread(tidy, data_dir):
+                log.info("tidied up: %d kB freed", freed // 1000)
+        except Exception:
+            log.warning("tidying up failed", exc_info=True)
+        await asyncio.sleep(TIDY_EVERY)
 
 
 def create_app(
@@ -430,7 +449,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        tidying = asyncio.create_task(keep_tidy(settings.data_dir))
         yield
+        tidying.cancel()
+        await asyncio.gather(tidying, return_exceptions=True)
         await main_offers.aclose()
         await main_gw.aclose()
         if guest_offers and guest_gw:
@@ -958,7 +980,7 @@ def create_app(
     async def delete_own_recipe(home: InHome, recipe_id: str) -> None:
         own_recipe(home, recipe_id)
         today = date.today()
-        for plan in home.storage.list_plans():
+        for plan in home.storage.list_plans(lambda i: i.last_day >= today):
             used = [*plan.dinners, *plan.extras]
             if any(d.recipe_id == recipe_id and d.date >= today for d in used):
                 raise HTTPException(
@@ -1071,10 +1093,10 @@ def create_app(
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=planner.last_dinners(previous, start),
-                eaten=planner.eaten_dishes(home.storage.list_plans(), start),
+                eaten=eaten_near(home, profile, start),
             )  # fmt: skip
             # Made again: what they added themselves stays.
-            old = next((p for p in home.storage.list_plans() if p.week_start == start), None)
+            old = next(iter(home.storage.list_plans(lambda i: i.week_start == start)), None)
             last = start + timedelta(days=plan.days - 1)
             kept = [e for e in old.extras if start <= e.date <= last] if old else []
             own = home.storage.load_recipes()
@@ -1090,7 +1112,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         week = start.isoformat()
-        bought = any(p.purchase for p in home.storage.list_plans() if p.week_start == start)
+        bought = any(i.bought for i in home.storage.plan_infos() if i.week_start == start)
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
         book.begin(week, len(plan.dinners), bought)
@@ -1099,16 +1121,29 @@ def create_app(
 
     def latest_before(home: Home, start: date) -> planner.WeekPlan | None:
         """The newest plan for the period that starts last before ``start``."""
-        earlier = [p for p in home.storage.list_plans() if p.week_start < start]  # newest first
-        if not earlier:
-            return None
-        last_start = max(p.week_start for p in earlier)
-        return next(p for p in earlier if p.week_start == last_start)
+        return next(iter(home.storage.periods(1, before=start)), None)
+
+    def eaten_near(home: Home, profile: Profile, start: date) -> dict[str, date]:
+        """What they ate near ``start``. Only the plans the rule about repeats can reach."""
+        reach = timedelta(days=profile.rules.repeat_after_days + MAX_DAYS)
+
+        def near(i: PlanInfo) -> bool:
+            return i.bought and start - reach <= i.last_day and i.week_start <= start + reach
+
+        return planner.eaten_dishes(home.storage.list_plans(near), start)
 
     @app.get("/plans")
-    async def list_plans(home: InHome) -> list[planner.WeekPlan]:
-        """Every plan, newest first. For one period, the newest plan is the one that counts."""
-        return home.storage.list_plans()
+    async def list_plans(
+        home: InHome,
+        periods: Annotated[int | None, Query(ge=1, le=100)] = None,
+        before: date | None = None,
+    ) -> list[planner.WeekPlan]:
+        """Every plan, newest first. For one period, the newest plan is the one that counts.
+        ``periods``: only the plans that count, for so many periods, the latest first, and with
+        ``before`` only those that start before that day. After years, all is a lot for a phone."""
+        if periods is None:
+            return home.storage.list_plans()
+        return home.storage.periods(periods, before)
 
     @app.put("/plans/{plan_id}/purchase")
     async def mark_bought(home: InHome, plan_id: str, req: PurchaseRequest) -> planner.WeekPlan:
@@ -1187,7 +1222,8 @@ def create_app(
         """Already paid? Note it before what we know about the store's cart changes."""
         if not home.is_main:
             return
-        for plan in home.storage.list_plans():
+        filled = home.storage.filled_plans(store)
+        for plan in home.storage.list_plans(lambda i: not i.bought and i.id in filled):
             if plan.id == but:  # they chose to fill this one again
                 continue
             order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
@@ -1255,7 +1291,7 @@ def create_app(
                 eaten_before=planner.last_dinners(
                     latest_before(home, plan.week_start), plan.week_start
                 ),
-                eaten=planner.eaten_dishes(home.storage.list_plans(), plan.week_start),
+                eaten=eaten_near(home, profile, plan.week_start),
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -1359,9 +1395,10 @@ def create_app(
         return plan.purchase is None and last >= date.today()
 
     def newest_plans(home: Home) -> list[planner.WeekPlan]:
-        """The plan that counts for each period, first period first."""
+        """The plan that counts for each period that may still run, first period first."""
+        recent = date.today() - timedelta(days=MAX_DAYS)
         newest: dict[date, planner.WeekPlan] = {}
-        for plan in home.storage.list_plans():
+        for plan in home.storage.list_plans(lambda i: i.week_start > recent):
             newest.setdefault(plan.week_start, plan)
         return [newest[start] for start in sorted(newest)]
 
