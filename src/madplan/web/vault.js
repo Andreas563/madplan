@@ -36,25 +36,31 @@ const Vault = (() => {
     await api("/vault/key", { method: "PUT", body: { passkey_id: id, locked_key: bufToB64(both) } });
   }
 
+  /** This phone's own passkey. Without it the phone may offer to use the partner's phone instead. */
+  async function mine() {
+    if (state.me?.passkey_id) return [state.me.passkey_id];
+    return (await api("/auth/passkeys")).map((p) => p.id);
+  }
+
   class NoKey extends Error {}
 
   /** Get the key, with Face ID the first time after the app was opened. ``create``: make one if the
       household has none yet. */
   async function unlock({ create = false } = {}) {
     if (key) return key;
-    const [vault, passkeys] = await Promise.all([api("/vault"), api("/auth/passkeys")]);
+    const [vault, ids] = await Promise.all([api("/vault"), mine()]);
     const some = Object.keys(vault.keys).length > 0;
     if (!some && !create) throw new NoKey("Log ind på en butik først.");
-    const mine = await secret(passkeys.map((p) => p.id));
-    const locked = vault.keys[mine.id];
+    const own = await secret(ids);
+    const locked = vault.keys[own.id];
     if (locked) {
       const raw = new Uint8Array(b64ToBuf(locked));
-      key = bufToB64(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, mine.lock, raw.slice(12)));
+      key = bufToB64(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, own.lock, raw.slice(12)));
     } else if (some) {
       throw new NoKey("Denne telefon har ikke nøglen til jeres butikslogin.");
     } else {
       const fresh = bufToB64(crypto.getRandomValues(new Uint8Array(32)));
-      await saveFor(mine, fresh);
+      await saveFor(own, fresh);
       key = fresh;
     }
     return key;
@@ -62,8 +68,7 @@ const Vault = (() => {
 
   /** Let this phone use the key it got in an invitation link. */
   async function join(value) {
-    const passkeys = await api("/auth/passkeys");
-    await saveFor(await secret(passkeys.map((p) => p.id)), value);
+    await saveFor(await secret(await mine()), value);
     key = value;
   }
 

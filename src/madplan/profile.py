@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
@@ -191,6 +191,11 @@ class Profile(BaseModel):
     )
     likes: list[str] = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
     dislikes: list[str] = Field(default_factory=list, description='Fx "rosenkål", "lever".')
+    never_buy: list[Annotated[str, Field(max_length=80)]] = Field(
+        default_factory=list, max_length=100,
+        description='Ingredienser, der aldrig købes, fx "koriander". Retten kan stadig komme, men '
+        "laves uden. Ikke til allergier: de udelukker hele retten.",
+    )  # fmt: skip
     favourite_recipes: list[str] = Field(
         default_factory=list, description="Tilvalgte retter (id'er): dem vil vi gerne have."
     )
@@ -226,6 +231,10 @@ class Profile(BaseModel):
     favourite_products: list[Favourite] = Field(
         default_factory=list, description="Faste valg: mælk er laktosefri fra Arla."
     )
+    guide_step: int | None = Field(
+        None, ge=0, le=20,
+        description="Så langt er husstanden i opstartsguiden. Tom: den er færdig.",
+    )  # fmt: skip
 
     @property
     def gluten_free(self) -> bool:
@@ -279,6 +288,10 @@ class Profile(BaseModel):
         words = [*self.dislikes, *(d for m in self.members for d in m.dislikes)]
         return sorted({w.strip().lower() for w in words if w.strip()})
 
+    def omitted(self) -> list[str]:
+        """What is never bought (see ``omit.py``)."""
+        return sorted({" ".join(w.lower().split()) for w in self.never_buy if w.strip()})
+
     def approved_keys(self) -> set[str]:
         return set(self.approvals())
 
@@ -288,6 +301,12 @@ class Profile(BaseModel):
 
     def madpakke_members(self) -> list[Member]:
         return [m for m in self.members if m.madpakke]
+
+
+def new_household() -> Profile:
+    """Where a new household starts. All food is gluten-free until they have said that they do not
+    need it, so a plan made before the guide is finished is never the unsafe one."""
+    return Profile(members=[Member(name="Voksen 1")], strict_gluten_free=True, guide_step=0)
 
 
 def _merge(before: Any, after: Any, now: Any) -> Any:
@@ -303,13 +322,26 @@ def _merge(before: Any, after: Any, now: Any) -> Any:
     return after
 
 
+def _merge_members(before: list[Any], after: list[Any], now: list[Any]) -> list[Any]:
+    """People have no id, so they are told apart by their place. That is safe when the others only
+    changed something about a person or added one, and then no allergy is lost when two phones save
+    at once. Else the last one wins, as a person's allergies must never end up on another."""
+    if before == after:
+        return now
+    size = len(before)
+    same = [m["name"] for m in before] == [m["name"] for m in now[:size]]
+    if not same or len(after) < size:
+        return after
+    changed = [_merge(b, a, n) for b, a, n in zip(before, after, now, strict=False)]
+    return changed + now[size:] + [m for m in after[size:] if m not in now[size:]]
+
+
 def merge_profile(before: Profile, after: Profile, now: Profile) -> Profile:
     """``now`` with the change from ``before`` to ``after``. When two phones changed the same
     field, lists keep what both added, and for the rest the last one wins."""
     b, a, n = before.model_dump(), after.model_dump(), now.model_dump()
     merged = {k: _merge(b[k], a[k], n[k]) for k in a if k != "members"}
-    # People have no id, so a changed person would look like a new one: the whole list is saved.
-    merged["members"] = n["members"] if b["members"] == a["members"] else a["members"]
+    merged["members"] = _merge_members(b["members"], a["members"], n["members"])
     merged["stores"] = merged["stores"] or a["stores"]
     if merged["home_store"] not in merged["stores"]:
         merged["home_store"] = next(iter(merged["stores"]), None)

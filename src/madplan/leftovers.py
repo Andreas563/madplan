@@ -22,6 +22,7 @@ import math
 from dataclasses import dataclass, field
 
 from .offers import OfferProduct, offers_for
+from .omit import leaves_out
 from .recipes import Ingredient, Recipe
 from .units import parse_size
 
@@ -190,10 +191,16 @@ class Stock:
 
     offers: list[OfferProduct] = field(default_factory=list)
     pantry: set[str] = field(default_factory=set)
+    omit: list[str] = field(default_factory=list)  # never bought, so nothing is left of it
     left: dict[tuple[str, str], Left] = field(default_factory=dict)
 
     def _skip(self, ing: Ingredient) -> bool:
-        return ing.pantry or ing.group == "smag" or ing.shop_name.lower() in self.pantry
+        return (
+            ing.pantry
+            or ing.group == "smag"
+            or ing.shop_name.lower() in self.pantry
+            or leaves_out(ing, self.omit)
+        )
 
     def usable(self, ing: Ingredient, day: int) -> float:
         """How much of the ingredient is left and still good on ``day``."""

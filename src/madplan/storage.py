@@ -29,7 +29,7 @@ from .auth import MAIN
 from .basket import CartOrder, Comparison
 from .groceries import GroceryBook
 from .planner import WeekPlan
-from .profile import Profile
+from .profile import Profile, new_household
 from .recipes import Recipe
 
 log = logging.getLogger(__name__)
@@ -99,7 +99,8 @@ class Storage:
     def load_profile(self) -> Profile:
         path = self.root / "profile.json"
         if not path.exists():
-            return Profile()
+            # One from before the guide has plans, and is never sent through it.
+            return Profile() if any((self.root / "plans").glob("*.json")) else new_household()
         return Profile.model_validate_json(path.read_text(encoding="utf-8"))
 
     def save_profile(self, profile: Profile) -> None:

@@ -30,7 +30,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import webauthn
@@ -44,7 +44,8 @@ from webauthn.helpers.structs import (
 )
 
 SESSION_DAYS = 365
-INVITE_MINUTES = 30
+INVITE_MINUTES = 30  # it opens the whole household, so only while they sit together
+FAMILY_INVITE_DAYS = 7  # it opens nothing of ours, and a friend may first read it tomorrow
 CHALLENGE_SECONDS = 300
 RP_NAME = "Madplan"
 MAIN = "main"
@@ -58,6 +59,9 @@ class Passkey(BaseModel):
     created: datetime
     last_used: datetime | None = None
     household: str = MAIN  # passkeys from before there were households are the owner's
+    # Came with an invitation to a household that others had started: "own" until they have told
+    # about themselves in the short guide, then "done".
+    guide: Literal["own", "done"] | None = None
 
 
 class PasskeyInfo(BaseModel):
@@ -78,10 +82,20 @@ class Invite(BaseModel):
     hash: str
     expires: datetime
     household: str = MAIN
+    by: str = MAIN  # the household that made it, and may take it back
+    label: str | None = None  # who it is for, when it starts a new household
+
+
+class InviteInfo(BaseModel):
+    id: str
+    label: str | None = None
+    new_household: bool
+    expires: datetime
 
 
 class HouseholdInfo(BaseModel):
     id: str
+    label: str | None = Field(None, description="Det navn, ejeren skrev på invitationen.")
     created: datetime
     phones: int
 
@@ -90,6 +104,7 @@ class AuthData(BaseModel):
     passkeys: list[Passkey] = Field(default_factory=list)
     sessions: list[Session] = Field(default_factory=list)
     invites: list[Invite] = Field(default_factory=list)
+    labels: dict[str, str] = Field(default_factory=dict)  # {household: who it was made for}
     recovery_hash: str | None = None  # the main household's
     recovery_hashes: dict[str, str] = Field(default_factory=dict)  # the other households'
 
@@ -202,19 +217,40 @@ class PasskeyAuth:
                 raise AuthError("Det er den sidste passkey. Opret en ny, før du sletter den.")
             data.passkeys = [p for p in data.passkeys if p.id != passkey_id]
             data.sessions = [s for s in data.sessions if s.passkey_id != passkey_id]
+            # Whoever is removed may have made a link to come back with.
+            data.invites = [i for i in data.invites if i.household != household]
             self._save(data)
             return True
+
+    def passkey_of(self, token: str) -> Passkey | None:
+        """The passkey a session was opened with."""
+        data = self._load()
+        h = _hash(token)
+        pid = next((s.passkey_id for s in data.sessions if secrets.compare_digest(s.hash, h)), None)
+        return next((p for p in data.passkeys if p.id == pid), None)
+
+    def finish_guide(self, passkey_id: str) -> None:
+        with self._lock:
+            data = self._load()
+            for p in data.passkeys:
+                if p.id == passkey_id and p.guide:
+                    p.guide = "done"
+            self._save(data)
 
     # Households ------------------------------------------------------------------------------
 
     def households(self) -> list[HouseholdInfo]:
         """The other households, oldest first. Nothing about what is in them."""
         found: dict[str, HouseholdInfo] = {}
-        for p in sorted(self._load().passkeys, key=lambda p: p.created):
+        data = self._load()
+        for p in sorted(data.passkeys, key=lambda p: p.created):
             if p.household == MAIN:
                 continue
             info = found.setdefault(
-                p.household, HouseholdInfo(id=p.household, created=p.created, phones=0)
+                p.household,
+                HouseholdInfo(
+                    id=p.household, label=data.labels.get(p.household), created=p.created, phones=0
+                ),
             )
             info.phones += 1
         return list(found.values())
@@ -230,6 +266,7 @@ class PasskeyAuth:
             data.sessions = [s for s in data.sessions if s.passkey_id not in gone]
             data.invites = [i for i in data.invites if i.household != household]
             data.recovery_hashes.pop(household, None)
+            data.labels.pop(household, None)
             self._save(data)
         return bool(gone)
 
@@ -286,17 +323,42 @@ class PasskeyAuth:
 
     # Invitations -----------------------------------------------------------------------------
 
-    def new_invite(self, household: str | None) -> tuple[str, datetime]:
-        """``household``: the one to join. None: start a new, separate one."""
+    def new_invite(
+        self, household: str | None, by: str | None = None, label: str | None = None
+    ) -> tuple[str, datetime]:
+        """``household``: the one to join. None: start a new, separate one, for ``label``."""
         code = secrets.token_urlsafe(24)
-        expires = _now() + timedelta(minutes=INVITE_MINUTES)
+        lasts = (
+            timedelta(minutes=INVITE_MINUTES) if household else timedelta(days=FAMILY_INVITE_DAYS)
+        )
+        expires = _now() + lasts
         with self._lock:
             data = self._load()
             data.invites.append(Invite(
-                hash=_hash(code), expires=expires, household=household or secrets.token_hex(8)
+                hash=_hash(code), expires=expires, household=household or secrets.token_hex(8),
+                by=household or by or MAIN, label=label,
             ))  # fmt: skip
             self._save(data)
         return code, expires
+
+    def invites(self, by: str) -> list[InviteInfo]:
+        """The household's links that nobody has used yet. Never the code itself."""
+        return [
+            InviteInfo(
+                id=i.hash[:16], label=i.label, new_household=i.household != by, expires=i.expires
+            )
+            for i in self._load().invites
+            if i.by == by and i.expires > _now()
+        ]
+
+    def cancel_invite(self, invite_id: str, by: str) -> bool:
+        with self._lock:
+            data = self._load()
+            kept = [i for i in data.invites if i.by != by or i.hash[:16] != invite_id]
+            gone = len(kept) < len(data.invites)
+            data.invites = kept
+            self._save(data)
+        return gone
 
     def invite_valid(self, code: str) -> bool:
         h = _hash(code)
@@ -377,6 +439,7 @@ class PasskeyAuth:
         with self._lock:
             data = self._load()
             new_code: str | None = None
+            guide: Literal["own"] | None = None
             if setup:
                 if data.passkeys:  # checked again under the lock: only one owner
                     raise AuthError("Madplanen er allerede sat op. Log ind, eller bed om et link.")
@@ -398,8 +461,14 @@ class PasskeyAuth:
                     raise AuthError("Invitationen er udløbet eller brugt. Lav en ny.")
                 data.invites = [i for i in data.invites if i.hash != h]  # once only
                 household = found.household
-                if not any(p.household == household for p in data.passkeys) and household != MAIN:
-                    new_code = self._new_recovery(data, household)  # a new household
+                if any(p.household == household for p in data.passkeys):
+                    guide = "own"
+                elif household != MAIN:  # a new household
+                    if found.by == household:  # it was deleted after the link was made
+                        raise AuthError("Husstanden findes ikke længere.")
+                    new_code = self._new_recovery(data, household)
+                    if found.label:
+                        data.labels[household] = found.label
             pid = bytes_to_base64url(verified.credential_id)
             if any(p.id == pid and p.household != household for p in data.passkeys):
                 raise AuthError("Den passkey hører til en anden madplan.")
@@ -413,6 +482,7 @@ class PasskeyAuth:
                     created=_now(),
                     last_used=_now(),
                     household=household,
+                    guide=guide,
                 )
             )
             token = self._new_session(data, pid)

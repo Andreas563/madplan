@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from .allergens import conflicts, of_ingredient
 from .allergy import words
 from .gluten import GlutenStatus, GlutenVerdict, classify
+from .omit import leaves_out
 from .planner import WeekPlan
 from .profile import Profile
 from .recipes import Recipe, find, is_gluten_free
@@ -36,6 +37,13 @@ class DishConflict(BaseModel):
     allergens: list[str]
 
 
+class LeftOut(BaseModel):
+    """What the household never buys, and the dishes that are made without it."""
+
+    name: str
+    dishes: list[str]
+
+
 class ShoppingList(BaseModel):
     plan_id: str
     items: list[ShoppingItem]
@@ -54,6 +62,10 @@ class ShoppingList(BaseModel):
     conflicts: list[DishConflict] = Field(default_factory=list)
     avoided: list[DishConflict] = Field(
         default_factory=list, description="Retter med noget, husstanden helst vil undgå."
+    )
+
+    left_out: list[LeftOut] = Field(
+        default_factory=list, description="Købes ikke, fordi husstanden undgår det."
     )
 
     @property
@@ -77,6 +89,8 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     avoided: dict[str, DishConflict] = {}
     avoids = profile.avoids()
     maybe: dict[str, set[str]] = defaultdict(set)
+    omit = profile.omitted()
+    without: dict[str, set[str]] = defaultdict(set)
 
     def add(recipe: Recipe, factor: float) -> None:
         if not is_gluten_free(recipe):
@@ -90,6 +104,9 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
                 recipe_id=recipe.id, name=recipe.name, allergens=found
             )  # fmt: skip
         for ing in recipe.ingredients:
+            if leaves_out(ing, omit):
+                without[ing.name].add(recipe.name)
+                continue
             name = ing.shop_name
             holds = set().union(*of_ingredient(ing)) & set(allergies) if allergies else set()
             if name.lower() in _ALWAYS_THERE:
@@ -143,4 +160,5 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
         plan_id=plan.id, items=items, skipped_pantry=sorted(skipped),
         pantry_gluten_check=sorted(unchecked), pantry_allergy_check=sorted(pantry_check),
         conflicts=list(clash.values()), avoided=list(avoided.values()),
+        left_out=[LeftOut(name=n, dishes=sorted(d)) for n, d in sorted(without.items())],
     )  # fmt: skip
