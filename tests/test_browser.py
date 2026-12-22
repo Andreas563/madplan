@@ -282,6 +282,8 @@ def test_one_tap_on_a_choice_saves_it(site, page):
     before = profile()
     # An answer the app does not offer is shown, not replaced.
     after = {**before, "rules": {**before["rules"], "weekend_max_cook_minutes": 50}}
+    after["members"] = [{**before["members"][0], "age_group": "voksen", "madpakke": True}]
+    after["members"] += before["members"][1:]
     body = {"before": before, "after": after}
     before = httpx.patch(f"{site}/profile", headers=auth, json=body).raise_for_status().json()
     page.set_viewport_size({"width": 320, "height": 700})
@@ -304,6 +306,14 @@ def test_one_tap_on_a_choice_saves_it(site, page):
     assert now["rules"]["max_cook_minutes"] is None
     now = saved(lambda: page.click(".choices label:has([name=home_store][value=bilkatogo])"))
     assert now["home_store"] == "bilkatogo"
+    # Past "baby" by mistake and back: the person is as before, and the keyboard keeps its place.
+    people = now["members"]
+    assert people[0]["madpakke"]
+    page.focus("[name=age-0]:checked")
+    page.keyboard.press("ArrowLeft")
+    assert picked("age-0") == "baby"
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("saveProfile()") and profile()["members"] == people
     page.reload()
     page.wait_for_selector(".choices")
     assert picked("max_cook_minutes") == "" and picked("home_store") == "bilkatogo"

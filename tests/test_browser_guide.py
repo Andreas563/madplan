@@ -345,10 +345,10 @@ def test_a_baby_needs_no_birth_date_and_the_app_asks_later(site, phone):
     page.goto(base)
     page.click("[data-tab=os]")
     assert page.locator("input[type=date]").count() == 0
-    page.select_option("[data-member='0'][data-field=age_group]", "baby")
+    page.click(".choices label:has([name=age-0][value=baby])")
     page.evaluate("saveProfile()")
     assert Storage(data).load_profile().members[0].age_checked == date.today()
-    page.select_option("[data-member='0'][data-field=age_group]", "voksen")
+    page.click(".choices label:has([name=age-0][value=voksen])")
     page.evaluate("saveProfile()")
     page.click("[data-tab=uge]")
     page.click("[data-action=new-plan]")

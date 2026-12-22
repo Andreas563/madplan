@@ -12,8 +12,8 @@ const GUEST_STORES = { nemlig: "https://www.nemlig.com", rema1000: "https://shop
 const STORE_URLS = { ...GUEST_STORES, bilkatogo: "https://www.bilkatogo.dk" };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [
-  ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn (4-12 år)"],
-  ["småbarn", "Småbarn (1-3 år)"], ["baby", "Baby (under 1 år)"],
+  ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn 4-12"],
+  ["småbarn", "Småbarn 1-3"], ["baby", "Baby under 1 år"],
 ];
 const TOKEN_KEY = "madplan.kode";
 
@@ -2475,8 +2475,7 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
   return `<div class="member">
     ${about ? `<div class="row"><input type="text" value="${esc(m.name)}" data-member="${i}" data-field="name" maxlength="60" placeholder="Navn" aria-label="Navn">
       ${remove ? `<button class="btn small danger" style="flex:none" data-action="member-del" data-i="${i}" aria-label="Fjern ${esc(m.name)}">✕</button>` : ""}</div>
-    <select data-member="${i}" data-field="age_group" aria-label="Alder">${AGE_GROUPS.map(([v, t]) =>
-      `<option value="${v}" ${m.age_group === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+    ${choices(`age-${i}`, "Alder", AGE_GROUPS, m.age_group, { attrs: `data-member="${i}" data-field="age_group"` })}
     ${m.age_group === "baby" ? `<p class="muted small" style="margin:6px 0 0">Spiser med: en lille portion. ${BABY_FOOD} Vælg <b>Småbarn</b>, når barnet fylder 1 år.</p>` : ""}
     ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
     : `<b>${esc(m.name)}</b>`}
@@ -2805,6 +2804,8 @@ async function invite(family = false, label = null) {
     </div>`);
 }
 
+const lunchBeforeBaby = new Map();
+
 function bindSettingsInputs() {
   const main = $("#main");
   main.querySelectorAll("[data-member]").forEach((el) => {
@@ -2814,10 +2815,17 @@ function bindSettingsInputs() {
       const f = el.dataset.field;
       m[f] = el.type === "checkbox" ? el.checked : el.value || null;
       if (f === "name") m.name = el.value;
-      if (f === "age_group" && m.age_group === "baby") m.madpakke = false;
+      if (f === "age_group") { // a baby has no packed lunch. It comes back if "baby" was a slip.
+        const who = `${el.dataset.member} ${m.name}`;
+        if (m.age_group === "baby") { lunchBeforeBaby.set(who, m.madpakke); m.madpakke = false; }
+        else if (lunchBeforeBaby.has(who)) { m.madpakke = lunchBeforeBaby.get(who); lunchBeforeBaby.delete(who); }
+      }
       if (f === "age_group") m.age_checked = m.age_group === "baby" ? todayIso() : null;
       saveSoon();
-      if (f === "age_group") renderSettings();
+      if (f === "age_group") {
+        renderSettings();
+        main.querySelector(`[data-member="${el.dataset.member}"][data-field=age_group]:checked`)?.focus({ preventScroll: true });
+      }
     });
   });
   main.querySelectorAll("[data-rule]").forEach((el) => {
