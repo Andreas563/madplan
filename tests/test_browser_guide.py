@@ -175,7 +175,7 @@ def test_the_guide_saves_as_it_goes_and_is_only_shown_once(site, phone):
     page.wait_for_selector("#never-hits :text('stødt koriander')")
     assert "blåhval" in page.inner_text("#never-hits")
     go(page)
-    page.select_option("[data-rule=max_cook_minutes]", "30")
+    page.click(".choices label:has([data-rule=max_cook_minutes][value='30'])")
     for _ in range(3):
         go(page)
     page.wait_for_selector("text=I er klar")

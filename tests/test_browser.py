@@ -261,3 +261,67 @@ def test_a_recipe_can_be_changed_from_the_plan(site, page):
     kept = httpx.get(f"{site}/plans/{plan}", headers=auth).json()
     assert kept["variants"]["it-spaghetti-carbonara"] == "valdemarsro2"
     assert broken_by(page) == []
+
+
+def test_one_tap_on_a_choice_saves_it(site, page):
+    auth = {"Authorization": "Bearer t"}
+
+    def profile():
+        return httpx.get(f"{site}/profile", headers=auth).json()
+
+    def saved(change):
+        with page.expect_response(
+            lambda r: r.url.endswith("/profile") and r.request.method == "PATCH"
+        ):
+            change()
+        return profile()
+
+    def picked(group):
+        return page.input_value(f".choices input[name={group}]:checked")
+
+    before = profile()
+    # An answer the app does not offer is shown, not replaced.
+    after = {**before, "rules": {**before["rules"], "weekend_max_cook_minutes": 50}}
+    body = {"before": before, "after": after}
+    before = httpx.patch(f"{site}/profile", headers=auth, json=body).raise_for_status().json()
+    page.set_viewport_size({"width": 320, "height": 700})
+    page.goto("about:blank")
+    page.goto(f"{site}/#os")
+    page.wait_for_selector(".choices")
+    assert picked("weekend_max_cook_minutes") == "50"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    heights = page.eval_on_selector_all(
+        ".choices label", "ls => ls.map(l => l.getBoundingClientRect().height)"
+    )
+    assert min(heights) >= 44
+
+    rule = ".choices label:has([name=max_cook_minutes][value='%s'])"
+    now = saved(lambda: page.click(rule % 20))
+    assert now == {**before, "rules": {**before["rules"], "max_cook_minutes": 20}}
+    now = saved(lambda: page.keyboard.press("ArrowRight"))  # the keyboard goes on from there
+    assert now["rules"]["max_cook_minutes"] == 30
+    now = saved(lambda: page.click(rule % ""))
+    assert now["rules"]["max_cook_minutes"] is None
+    now = saved(lambda: page.click(".choices label:has([name=home_store][value=bilkatogo])"))
+    assert now["home_store"] == "bilkatogo"
+    page.reload()
+    page.wait_for_selector(".choices")
+    assert picked("max_cook_minutes") == "" and picked("home_store") == "bilkatogo"
+    assert broken_by(page) == []
+
+
+def test_a_dish_is_put_on_the_day_they_tap(site, page):
+    page.goto("about:blank")
+    page.goto(f"{site}/#retter")
+    page.fill("#ret-q", "pandekager")
+    page.locator(".ret:has(.ret-pick) [data-action=ret-open]").first.click()
+    page.click("[data-action=ret-plan]")
+    days = page.locator("#dish-day label")
+    days.nth(2).click()
+    day = int(page.input_value("#dish-day input:checked"))
+    plan = page.evaluate("state.plan")
+    assert plan["dinners"][day]["name"] in page.inner_text("#dish-day p")
+    page.click("[data-action=dish-add]")
+    page.wait_for_selector("#sheet", state="hidden")
+    assert page.evaluate("state.plan.extras.at(-1).date") == plan["dinners"][day]["date"]
+    assert broken_by(page) == []
