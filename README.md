@@ -129,6 +129,7 @@ uv sync
 uv run madplan demo            # viser en eksempel-uge med opdigtede priser
 uv run madplan serve           # app på http://127.0.0.1:8000, API-dokumentation på /docs
 uv run pytest                  # tests
+uv run --with playwright pytest tests/test_browser.py   # trykker på alle menuknapper i en rigtig browser
 ```
 
 Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet sendes ud.
