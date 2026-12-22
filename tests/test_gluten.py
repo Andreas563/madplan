@@ -207,3 +207,73 @@ def test_flavour_in_the_size_or_brand_text_counts():
     assert status(name="Smør", size="200 g / Lurpak", brand="Lurpak") == GlutenStatus.SAFE
     assert status(name="Persille", size="1 bundt / Danmark") == GlutenStatus.SAFE
     assert status(name="Flødeost purløg", size="200 g / glutenfri") == GlutenStatus.SAFE
+
+
+# A name made of plain food words is not always the plain food --------------------------------
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Æbleskiver", "Æbleskiver øko.", "ÆBLESKIVER", "Æbleskive", "Æbleskiver vegansk",
+        "Honninghjerter", "Pebernødder", "Vaniljekranse", "Klejner", "Æblekage", "Bananbrød",
+        "Gulerodskage", "Risboller", "Frugttærte", "Risfrikadeller", "Løgbrød", "Kokoskage",
+    ],
+)  # fmt: skip
+def test_cakes_and_bread_named_after_plain_food_are_never_safe(name):
+    assert classify(name).status != GlutenStatus.SAFE
+    assert classify(f"{name} glutenfri").status == GlutenStatus.SAFE
+
+
+def test_aebleskiver_hold_gluten_whatever_the_store_says_about_the_shelf():
+    for shelf in (None, "Frost", "Frost > Brød & kager > Æbleskiver & pandekager > Æbleskiver"):
+        product = {"id": "1", "name": "Æbleskiver", "category": shelf, "size": "560 g / frost"}
+        assert classify_product(product).status == GlutenStatus.CONTAINS
+        free = {**product, "labels": ["Glutenfri"]}
+        assert classify_product(free).status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Kartoffelsalat", "Agurkesalat", "Rødbedesalat", "Bønnesalat", "Kartoffelkroketter",
+        "Løgringe", "Majsnuggets", "Kernestykker", "Mandelstykker", "Honningstykker",
+        "Hvide stykker", "Filet stykker", "Ærtefilet", "Kyllingebøffer", "Kalkunbøf",
+        "Kødbøffer", "Minibøffer", "Mandelskiver", "Kerneskive", "Smørstykker",
+    ],
+)  # fmt: skip
+def test_made_goods_named_after_plain_food_ask_for_the_label(name):
+    assert classify(name).status == GlutenStatus.UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    ("name", "shelf"),
+    [
+        ("GULE ÆRTER", "Køl > Færdigretter"), ("BLÅBÆR", "Mejeri > Yoghurt m.v."),
+        ("PÆRE & BANAN 0,4%", "Mejeri > Yoghurt m.v."), ("Hindbær", "Slik > Bolsjer"),
+        ("Kyllingebryst i skiver", "Mejeri & køl > Pålæg > Kødpålæg > Kyllingepålæg"),
+        ("ROASTBEEF", "Køl > Pålæg"), ("Kartofler", "Kolonial > Chips"),
+        ("Æbler", "Frost > Brød & kager > Kager"), ("Jordbær", "Frost > Is"),
+    ],
+)  # fmt: skip
+def test_on_a_shelf_for_made_goods_the_name_is_only_the_taste(name, shelf):
+    product = {"id": "1", "name": name, "category": shelf}
+    assert classify_product(product).status == GlutenStatus.UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    ("name", "shelf"),
+    [
+        ("GULE ÆRTER", "Kolonial > Ris & pasta, mv"), ("Blåbær", "Frost > Grøntsager, frugt & bær"),
+        ("Yoghurt naturel 3,5%", "Mejeri > Yoghurt m.v."), ("Icebergsalat", "Frugt & grønt > Salat"),
+        ("Rosiner øko", "Slik & snacks > Tørret frugt, frugtsnacks & bars > Tørret frugt"),
+        ("Ekstra jomfruolivenolie", "Kolonial > Olie, eddike, dressing & sauce > Olie"),
+        ("Halloumi", "Mejeri & køl > Ost"), ("Nakkefilet", "Kød & fisk > Grisekød"),
+        ("Passata", "Kolonial > Tomatprodukter"), ("Laksestykker", "Kød & fisk > Laks"),
+        ("Oksebøffer", "Kød & fisk > Oksekød"), ("Ostetern", "Mejeri & køl > Ost"),
+        ("Cashewnødder", "Kolonial > Chips & nødder"), ("Hjertesalat", "Grønt"),
+        ("Honning", "Kolonial > Marmelade & chokolade pålæg m.v."),
+    ],
+)  # fmt: skip
+def test_the_plain_food_itself_is_still_safe(name, shelf):
+    assert classify_product({"id": "1", "name": name, "category": shelf}).status == "safe"
