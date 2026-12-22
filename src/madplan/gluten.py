@@ -78,6 +78,12 @@ _SAFE_COMPOUNDS = [
     "majs tortilla",
     "tamarindpasta",  # a fruit paste. Before "tamari", which it begins with
     "tamari",
+    # Spice pastes, not pasta. Only as one word: "karry pasta" can be a dish with pasta. They
+    # still ask for the label unless the ingredient list is read and has no gluten.
+    "karrypasta",
+    "misopasta",
+    "wasabipasta",
+    "majsrasp",  # crumbs of corn. See _MUST_BE_LABELLED
     "risengrød",
     "polenta",
     "hirseflager",
@@ -108,7 +114,10 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
     (r"brød|bolle|baguette|ciabatta|flute|toast|pita|naan|wrap|tortilla|burgerbolle", "brød"),
     (r"rasp|panko|paneret|paneer?ing", "rasp/panering"),
     (r"(?:^|[\s\-])mel(?:$|[\s\-,])|hvedemel|fuldkornsmel|grahamsmel", "mel"),
-    (r"kiks|knækbrød|kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte", "bagværk"),
+    (
+        r"kiks|digestive|knækbrød|kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte",
+        "bagværk",
+    ),
     (r"malt|(?:^|[\s\-])øl(?:$|[\s\-,])|ølbrød", "malt/øl"),
     (r"soja\s*sauce|sojasovs|ketjap|teriyaki|hoisin|østerssauce|østerssovs", "sojasauce"),
     (r"cornflakes|cheerios|krymmel", "morgenmad med malt/hvede"),
@@ -372,7 +381,7 @@ def _plain_list(text: str) -> bool:
 # Flour, groats, flakes and oats: milled next to wheat, so the ingredient list is not enough.
 # Starch is washed out of the corn or potato, and only a trace warning counts against it.
 _MUST_BE_LABELLED = re.compile(
-    r"(?<!kartoffel)mel(?:$|[\s\-,])|havre|gryn|flager|hirse|boghvede|quinoamel|bagemix|"
+    r"(?<!kartoffel)mel(?:$|[\s\-,])|havre|gryn|flager|hirse|boghvede|quinoamel|bagemix|majsrasp|"
     r"(?:bage|mel|brød|pandekage)blanding"
 )
 

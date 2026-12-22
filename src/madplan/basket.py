@@ -26,12 +26,13 @@ from .gluten import (
     GlutenStatus,
     GlutenVerdict,
     approval_holds,
+    classify,
     classify_product,
     labelled_gluten_free,
     product_key,
     rate_product,
 )
-from .matching import is_fresh, right_aisle, same_food, search_query
+from .matching import is_drink, is_fresh, right_aisle, same_food, search_query
 from .profile import Profile
 from .shopping import ShoppingList
 from .units import PIECE_GRAMS, packs_needed, parse_size
@@ -41,9 +42,10 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 4
+CHECK = 5
 MAX_LINES = 50  # handle-mcp's limit for compare_basket
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
+_FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
 
 
 class ChosenProduct(BaseModel):
@@ -257,9 +259,10 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
     fitting = [
         (c, v)
         for c, v in rated
-        if same_food(name, c.get("name", ""))
+        if is_drink(name, c)
+        or same_food(name, c.get("name", ""))
         and right_aisle(name, c.get("name", ""), c.get("category"))
-        and not _NOT_FOOD.search(c.get("category") or "")
+        and (not _NOT_FOOD.search(c.get("category") or "") or _FLOUR.search(c.get("name") or ""))
     ]
 
     def rank(cv: Rated) -> tuple[bool, bool, bool, Decimal, bool]:
@@ -424,6 +427,17 @@ async def _raw_comparison(
     return {"stores": merged}
 
 
+def _queries(name: str) -> list[str]:
+    """With "glutenfri" nemlig and REMA 1000 mostly give other gluten-free goods, so spice pastes,
+    baking powder and the like are also searched for without it. Never bread or pasta: there the
+    plain word only finds gluten."""
+    query = search_query(name)
+    plain = query.removeprefix("glutenfri ")
+    if plain == query or classify(plain).status == GlutenStatus.CONTAINS:
+        return [query]
+    return [query, plain]
+
+
 async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profile) -> None:
     """Search by our own words for each line without a safe product, and add what we find.
 
@@ -437,17 +451,19 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
         for line in lines:
             if _choose(line, store, profile).status == "ok":
                 continue
-            query = search_query(item_name(line["item"]))
-            try:
-                found = (await st.search_products(gw, query, [store], limit=25)).get(store)
-            except st.StoreError:
-                continue
-            if isinstance(found, list):
-                known = {str(c.get("id")) for c in line.get("candidates") or []}
-                line["candidates"] = [
-                    *(line.get("candidates") or []),
-                    *(p for p in found if str(p.get("id")) not in known),
-                ]
+            for query in _queries(item_name(line["item"])):
+                try:
+                    found = (await st.search_products(gw, query, [store], limit=25)).get(store)
+                except st.StoreError:
+                    break
+                if isinstance(found, list):
+                    known = {str(c.get("id")) for c in line.get("candidates") or []}
+                    line["candidates"] = [
+                        *(line.get("candidates") or []),
+                        *(p for p in found if str(p.get("id")) not in known),
+                    ]
+                if _choose(line, store, profile).status in ("ok", "tjek"):
+                    break
         quote["lines"], quote["missing"] = lines, []
 
 
