@@ -33,6 +33,7 @@ from .gluten import (
     product_key,
 )
 from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query
+from .offers_tab import normal_of
 from .omit import found_in
 from .profile import Profile
 from .shopping import ShoppingList
@@ -43,7 +44,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 6
+CHECK = 7
 MAX_LINES = 50  # handle-mcp's limit for one call
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
@@ -57,6 +58,9 @@ class ChosenProduct(BaseModel):
     quantity: int
     line_total: Decimal
     offer_text: str | None = None
+    normal_price: Decimal | None = Field(
+        None, description="Prisen for én uden tilbuddet, når butikken oplyser den."
+    )
     brand: str | None = Field(None, description="Mærket, når butikken oplyser det.")
     check: GlutenStatus | None = Field(
         None, description="Glutentjekket af netop denne vare, uden jeres godkendelse."
@@ -170,7 +174,7 @@ def _product(
         q = quantity
     return ChosenProduct(
         id=str(c.get("id")), name=c.get("name", ""), size=c.get("size"),
-        price=price, quantity=q, line_total=total, offer_text=c.get("offer_text"),
+        price=price, quantity=q, line_total=total, offer_text=c.get("offer_text"), normal_price=normal_of(c),
         brand=maker(store, c.get("brand"), c.get("size")), **evidence(c, store, profile),
     )  # fmt: skip
 

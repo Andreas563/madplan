@@ -365,12 +365,15 @@ class OfferCache:
                 task.add_done_callback(lambda t, key=key: self._done(key, t))
         return list({id(t): t for t in (self._running[(s, cats)] for s in stores)}.values())
 
+    async def _ask(self, stores: list[str], cats: tuple[str, ...]) -> list[dict[str, Any]]:
+        return await fetch_raw_offers(self._gw, stores, list(cats))
+
     async def _load(
         self, stores: list[str], cats: tuple[str, ...]
     ) -> dict[str, list[dict[str, Any]]]:
         """{store: its answers}. One store that fails does not cost the others theirs."""
         try:
-            answers = await fetch_raw_offers(self._gw, stores, list(cats))
+            answers = await self._ask(stores, cats)
         except Exception:
             log.warning("fetching offers failed", exc_info=True)
             answers = [{"_": {"error": "Tilbuddene kunne ikke hentes."}}]

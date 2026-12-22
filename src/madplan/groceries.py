@@ -39,13 +39,14 @@ from .brands import maker
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, product_key
 from .matching import other_searches, right_aisle, same_grocery, special
-from .offers_tab import allergy_text, kind_of, multi_price, short_title
+from .offers_tab import allergy_text, kind_of, multi_price, normal_of, short_title
 from .omit import found_in
 from .profile import Pin, Profile, StoreName
 
 MAX_ITEMS = 100
 MAX_REGULARS = 60
 MAX_QUANTITY = 20
+MAX_REMOVED = 10  # that can be put back
 MAX_BOUGHT = 12  # purchases to remember of each good
 SOON = 3  # days before it runs out that we say so
 REST = 7  # days without a reminder after "Ikke nu"
@@ -88,10 +89,56 @@ class Regular(Good):
     rest_until: date | None = Field(None, description="Ikke nu: mind først om den igen her.")
 
 
+class Removed(BaseModel):
+    """Taken off a list, and where it was."""
+
+    week: str | None
+    at: int
+    item: Grocery
+
+
 class GroceryBook(BaseModel):
     weeks: dict[str, list[Grocery]] = Field(default_factory=dict)
     waiting: list[Grocery] = Field(default_factory=list, description="Til næste madplan.")
     regulars: list[Regular] = Field(default_factory=list)
+    removed: list[Removed] = Field(default_factory=list, description="Til knappen Fortryd.")
+    forgotten: list[Regular] = Field(default_factory=list, description="Til knappen Fortryd.")
+
+    def take_off(self, week: str | None, item: Grocery) -> None:
+        goods = self.items(week)
+        self.removed.append(Removed(week=week, at=goods.index(item), item=item))
+        self.removed = self.removed[-MAX_REMOVED:]
+        goods.remove(item)
+
+    def put_back(self, week: str | None, grocery_id: str) -> bool:
+        """Undo ``take_off``, at the same place and with the same product. If the good was added
+        again meanwhile, that one stays as it is."""
+        old = next((r for r in self.removed if r.week == week and r.item.id == grocery_id), None)
+        if old is None:
+            return False
+        self.removed.remove(old)
+        goods = self.items(week)
+        if len(goods) < MAX_ITEMS and not any(
+            g.name.casefold() == old.item.name.casefold() for g in goods
+        ):
+            goods.insert(old.at, old.item)
+        return True
+
+    def forget(self, regular_id: str) -> None:
+        gone = [r for r in self.regulars if r.id == regular_id]
+        self.regulars = [r for r in self.regulars if r.id != regular_id]
+        self.forgotten = [*self.forgotten, *gone][-MAX_REMOVED:]
+
+    def remember(self, regular_id: str) -> bool:
+        """Undo ``forget``."""
+        old = next((r for r in self.forgotten if r.id == regular_id), None)
+        if old is None:
+            return False
+        self.forgotten.remove(old)
+        if self.regular(old.name) is None:
+            self.regulars.append(old)
+            self.regulars.sort(key=lambda r: (not r.weekly, -r.used))
+        return True
 
     def items(self, week: str | None) -> list[Grocery]:
         return self.waiting if week is None else self.weeks.setdefault(week, [])
@@ -281,7 +328,7 @@ def _product(store: str, c: dict[str, Any], quantity: int, profile: Profile) -> 
     return ChosenProduct(
         id=str(c.get("id")), name=name, size=c.get("size"), price=price, quantity=quantity,
         line_total=_cost(price, c.get("offer_text"), quantity), offer_text=c.get("offer_text"),
-        brand=maker(store, c.get("brand"), c.get("size")),
+        normal_price=normal_of(c), brand=maker(store, c.get("brand"), c.get("size")),
         **({} if home else evidence(c, store, profile)),
         allergy=allergy_text(store, name, c.get("brand"), c.get("size")) if home else None,
     )  # fmt: skip

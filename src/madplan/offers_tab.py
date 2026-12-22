@@ -19,6 +19,7 @@ import re
 from collections.abc import Iterable
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -79,6 +80,15 @@ def multi_price(offer_text: str | None, price: Decimal) -> MultiBuy | None:
     if count < 2 or not 0 < total < price * count:
         return None
     return MultiBuy(count=count, total=total)
+
+
+def normal_of(product: dict[str, Any]) -> Decimal | None:
+    """``normal_price`` for a product as the store gives it, in a search or a basket."""
+    price, offer_text = Decimal(str(product.get("price") or 0)), product.get("offer_text")
+    given = [Decimal(str(v)) for k in ("before_price", "price_over_limit") if (v := product.get(k))]
+    if not product.get("before_price"):
+        return price if multi_price(offer_text, price) else None
+    return min(given)
 
 
 def normal_price(offer: OfferProduct, multi: MultiBuy | None) -> Decimal | None:

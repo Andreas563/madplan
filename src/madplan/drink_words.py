@@ -1,0 +1,122 @@
+"""What a drink is, from the store's text. For the gluten check and for the list of drinks.
+
+Beer is brewed from barley or wheat, so it holds gluten unless it is labelled gluten-free, also
+when it is without alcohol. The stores often leave the word out ("Guld Tuborg (dåse)", "GOLDEN
+IPA"), so it is known by its kind, its brewery or the store's own shelf.
+
+Soda, water, juice and wine hold no grain. They are only called so when nothing in the text points
+to something else: malt, oats, milk, cocoa, a smoothie, or sweets that taste of cola.
+"""
+
+from __future__ import annotations
+
+import re
+
+_SODA = re.compile(
+    r"sodavand\b|\b(?:coca[\s-]?)?cola\b|\bpepsi\b|\bfanta\b|\bsprite\b|\bfaxe kondi\b|\bsquash\b|"
+    r"\b7[\s-]?up\b|mountain dew|dr\.? pepper|\bschweppes\b|\btonic\b|\bginger (?:ale|beer)\b|"
+    r"\broot beer\b|\blimonade\b|\blemonade\b|\w*brus\b|\bcitronvand\b|\bappelsinvand\b|\bnikoline\b|"
+    r"\bjolly\b|\bsport cola\b"
+)
+_WATER = re.compile(
+    r"danskvand|kildevand|mineralvand|\bramlösa\b|\begekilde\b|\biskilde\b|\bsan pellegrino\b"
+)
+_JUICE = re.compile(r"\w*juice\b|\w*frugtsaft\b|\bsaft\b|\w*(?:æble|pære)most\b|\bnektar\b")
+_WINE = {
+    "red": re.compile(r"\brødvin\b"),
+    "white": re.compile(r"\bhvidvin\b"),
+    "rose": re.compile(r"\bros[eé]\s?vin\b|\bros[eé]\b"),
+    "bubbles": re.compile(
+        r"\bmousserende\b|\bchampagne\b|\bprosecco\b|\bcava\b|\bcr[eé]mant\b|\bsparkling\b|"
+        r"\bsekt\b|\basti\b|\bspumante\b|\bbobler\b"
+    ),
+}
+_CIDER = re.compile(r"cider\b|\bsomersby\b|\bbreezer\b|\bshaker\b|\bsmirnoff ice\b")
+_ENERGY = re.compile(r"energidrik|\benergy\b|\bred bull\b|\bmonster\b|\bbooster\b")
+
+# The kinds of beer. Safe in any of the store's texts.
+_BEER_KIND = re.compile(
+    r"\bøl\b|\b(?:frokost|jule|påske|årgangs|julehvidt|pilsner|special|hvidt|hvede|fad|skibs|guld|sommer|craft)øl\b|"
+    r"\bpilsner\b|\bpils\b|\b[nd]?ipa\b|\bpale ale\b|(?<!ginger )\bale\b|\bstout\b|(?<!trans)porter\b|"
+    r"weissbier|weizen|\bwitbier\b|\bbi[eè]re\b|(?:jule|påske)bryg\b|\bbryghus\b|\bbrewery\b|\bbrewing\b"
+)
+# Breweries. Some of them make soda too, which ``_SODA`` finds first.
+_BREWER = re.compile(
+    r"\bcarls(?:berg| jul| special)\b|\btuborg\b|\bheineken\b|\bguinness\b|\berdinger\b|"
+    r"\bbenediktiner\b|\bcorona\b(?! ris)|\b1664\b|\bkronenbourg\b|\bmikkeller\b|\bjacobsen\b|"
+    r"\balbani\b|\bskovlyst\b|\bbrewdog\b|\bleffe\b|\bgrimbergen\b|\bhoegaarden\b|\bstella artois\b|"
+    r"\bperoni\b|\bbudweiser\b|\bsan miguel\b|\bstaropramen\b|\bkilkenny\b|\bnewcastle brown\b|"
+    r"\broyal (?:export|classic|økologisk|pilsner)\b|\bgrøn tuborg\b"
+)
+# Brewed to be gluten-free. When the store does not say so, the label must be read.
+FREE_BEER = re.compile(r"\bdaura\b")
+# Not a plain drink, whatever else the text says.
+_OTHER = re.compile(
+    r"malt|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
+    r"kakao|mælk|kaffe|latte|cappuccino|espresso|kombucha|kefir|yoghurt|\bris|soja|mandel|grød|kiks|"
+    r"eddike|sauce|sovs|gel[eé]|vingummi|\b(?:is|vandis|softice)\b|ispind|sodavandsis|kylling|okse|gris|svin|\bkød|skinke|laks\b|pølse|gryde|marine|chokolade|slik|haribo|"
+    r"bolsje|pastil|tyggegummi|slush|popcorn|chips|kage|glas\b|flaskehold|\blys\b|bloklys|vodka|\bgin\b|\brom\b|\brum\b|"
+    r"whisky|likør|\bmos\b|marmelade|grapefrugt \d"
+)
+_SHELF = re.compile(r"drikke")
+_BEER_SHELF = re.compile(r"(?:^|>\s*|special)øl\s*$|(?:^|>\s*)øl\s*(?:>|&)")
+_VOLUME = re.compile(r"\d\s*(?:l|cl|ml|dl|ltr)\b", re.IGNORECASE)
+_WEIGHT = re.compile(r"\d\s*(?:g|gr|kg)\b", re.IGNORECASE)
+_NO_SUGAR = re.compile(
+    r"sukkerfri|\bzero\b|\bnul$|\bnul\b(?! alkohol)|\bmax\b|\blight\b|\bdiet\b|(?:uden|nul|0)\s+sukker|\bsugar\s*free\b|"
+    r"\b(?:0|nul)\s+(?:kalorier|kcal|sukker)|\bno sugar\b"
+)
+_NO_ALCOHOL = re.compile(r"alkoholfri|\b0[.,][0-5]\s*%?|\b0\s*%|non[\s-]?alcoholic")
+
+
+def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
+    """beer, soda, water, juice, red, white, rose, bubbles, cider or energy. None: something else,
+    or nothing we are sure of. ``details``: the size and brand text. ``shelf``: the store's
+    category."""
+    name, details, shelf = name.lower(), details.lower(), (shelf or "").lower()
+    text = " ".join(f"{name} {details}".split())
+    in_shelf = bool(_SHELF.search(shelf))
+    if not in_shelf and _WEIGHT.search(details) and not _VOLUME.search(details):
+        return None  # sweets that taste of cola, cheese with beer
+    if _CIDER.search(text) and "eddike" not in text:
+        return "cider"
+    soda = _SODA.search(text)
+    beer = _BEER_KIND.search(text) or _BREWER.search(text) or _BEER_SHELF.search(shelf)
+    if beer and not soda and not _WATER.search(text):
+        return "beer"
+    if _OTHER.search(_VOLUME.sub(" ", text)):
+        return None
+    if shelf and not in_shelf and "juice" not in shelf:
+        return None  # chicken in cola
+    if not in_shelf and not _VOLUME.search(details) and re.search(r"\b(?:i|med|m|på|til)\b", name):
+        return None
+    if _ENERGY.search(text) or "energidrik" in shelf:
+        return "energy"
+    if soda or "sodavand" in shelf and not _WATER.search(text) and _known_soda(text):
+        return "soda"
+    if _WATER.search(text):
+        return "water"
+    if _JUICE.search(text) or in_shelf and re.search(r"> (?:juice|saft)", shelf):
+        return "juice"
+    order = ("bubbles", "rose", "red", "white")
+    for found in order:
+        if _WINE[found].search(text):
+            return found
+    if in_shelf:
+        for found, word in zip(order, ("mousserende", "rosevin", "rødvin", "hvidvin"), strict=True):
+            if word in shelf.replace("é", "e"):
+                return found
+    return None
+
+
+def _known_soda(text: str) -> bool:
+    """On the shelf for soda, water and smoothies: not the iced tea."""
+    return not re.search(r"\bte\b|\btea\b|icetea|iste\b|ingefær", text)
+
+
+def sugar_free(text: str) -> bool:
+    return bool(_NO_SUGAR.search(text.lower()))
+
+
+def without_alcohol(text: str) -> bool:
+    return bool(_NO_ALCOHOL.search(text.lower()))

@@ -447,3 +447,76 @@ def test_a_dish_is_put_on_the_day_they_tap(site, page):
     page.wait_for_selector("#sheet", state="hidden")
     assert page.evaluate("state.plan.extras.at(-1).date") == plan["dinners"][day]["date"]
     assert broken_by(page) == []
+
+
+def shopping(page):
+    press(page, "indkob")
+    page.wait_for_selector("[data-section=daily]")
+
+
+def on_list(page):
+    return page.evaluate("Object.fromEntries(goodsItems().map((g) => [g.name, g.quantity]))")
+
+
+def wait_list(page, name, quantity):
+    page.wait_for_function(
+        "([n, q]) => (goodsItems().find((g) => g.name === n)?.quantity ?? 0) === q",
+        arg=[name, quantity],
+    )
+
+
+def test_a_tap_turns_a_good_on_and_off_and_undo_brings_it_back(site, page):
+    asked = []
+    page.on("dialog", lambda m: (asked.append(m.message), m.accept()))
+    page.goto(f"{site}/")
+    shopping(page)
+    page.click("[data-good=add]")
+    tile = '.good-tap[data-name="Skummetmælk"]'
+    page.click(tile)
+    wait_list(page, "Skummetmælk", 1)
+    more = f".good-tile:has({tile}) [data-good=more]"
+    page.click(more)
+    page.click(more)  # quick taps all count
+    wait_list(page, "Skummetmælk", 3)
+    page.click(tile)
+    wait_list(page, "Skummetmælk", 0)
+    page.click("#toast button")
+    wait_list(page, "Skummetmælk", 3)
+    page.click("#sheet .sheet-x")
+    page.click('.good-bin[aria-label="Fjern Skummetmælk"]')
+    wait_list(page, "Skummetmælk", 0)
+    assert asked == [] and not broken_by(page)
+
+
+def test_drinks_come_from_the_chosen_store(site, page):
+    page.goto(f"{site}/")
+    shopping(page)
+    page.click("[data-section=drinks] > summary")
+    page.click("label:has([value=glutenfri-ol])")
+    page.wait_for_selector(".good-name[data-good=drink]")
+    page.click(".good-name[data-good=drink] >> nth=0")
+    page.wait_for_selector("[data-section=drinks] .good.on")
+    page.click("[data-section=drinks] .good.on .good-name")
+    page.wait_for_selector("[data-section=drinks] .good.on", state="detached")
+    # Before there are prices, the store is chosen in the section itself.
+    page.click("[data-action=pick-store]:not(.sel), [data-good=drink-store]:not(.on)")
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('.good-name[data-good=drink]')]"
+        ".some((e) => e.dataset.store === drinkStore())"
+    )
+    assert not broken_by(page)
+
+
+def test_a_saving_is_a_percentage_or_whole_kroner(site, page):
+    page.goto(f"{site}/")
+    press(page, "indkob")
+    say = "([t, n, c, p]) => savingText(t, n, c, p)"
+    for args, text in [
+        (["Spar 25%", "20", 1, "15"], "−25%"),
+        (["Tilbud", "20", 1, "8.50"], "−12 kr"),
+        ([None, "20", 1, "8"], "−12 kr"),
+        (["2 for 30", "20", 2, "30"], "−10 kr"),
+        (["Tilbud", None, 1, "15"], ""),
+        (["Tilbud", "15", 1, "15"], ""),
+    ]:
+        assert page.evaluate(say, args) == text

@@ -97,15 +97,38 @@ GOODS = {
         ("Solsikkerugbrød", "Kohberg", "950 g", "22.00", "Brød"),
         ("Glutenfri rugbrød", "Schär", "350 g", "34.00", "Brød"),
     ],
+    "øl": [
+        ("Pilsner 4,6%", "Tuborg", "33 cl", "6.00", "Drikkevarer > Øl"),
+        ("Hazy IPA 5,5%", "Mikkeller", "33 cl", "22.00", "Drikkevarer > Specialøl"),
+    ],
+    "glutenfri øl": [
+        ("Pilsner glutenfri 4,6%", "Tuborg", "33 cl", "9.00", "Drikkevarer > Øl"),
+        ("Pilsner glutenfri 4,6%", "Tuborg", "6 x 33 cl", "45.00", "Drikkevarer > Øl"),
+        ("IPA glutenfri 5,0%", "Mikkeller", "33 cl", "24.00", "Drikkevarer > Specialøl"),
+        ("Hvedeøl 5,0%", "Erdinger", "50 cl", "20.00", "Drikkevarer > Specialøl"),
+    ],
+    "daura": [("Estrella Damm 5,4%", "Daura", "33 cl", "15.00", "Drikkevarer > Specialøl")],
+    "sodavand": [
+        ("Cola", "Coca-Cola", "1,5 l", "22.00", "Drikkevarer > Sodavand"),
+        ("Cola zero", "Coca-Cola", "1,5 l", "22.00", "Drikkevarer > Sodavand"),
+        ("Squash", "Tuborg", "1,5 l", "20.00", "Drikkevarer > Sodavand"),
+    ],
+    "rødvin": [("Primitivo 14% rødvin", "Il Capolavoro", "75 cl", "59.00", "Drikkevarer > Rødvin")],
+    "mousserende vin": [("Prosecco brut 11%", "Canti", "75 cl", "69.00", "Drikkevarer > Vin")],
 }
 
 
 def _goods(store: str, query: str) -> list[dict[str, Any]]:
-    key = query.lower().removeprefix("glutenfri ").removeprefix("arla ").replace("letmælk", "mælk")
+    key = query.lower()
+    if key not in GOODS:
+        key = key.removeprefix("glutenfri ")
+    key = key.removeprefix("arla ").replace("letmælk", "mælk")
     key = next((k for k, v in GOODS.items() if key == k or key in {g[0].lower() for g in v}), key)
     return [
         {"store": store, "id": f"{store}-{key}-{n}", "name": name, "brand": brand, "size": size,
          "price": str((Decimal(price) * STORE_FACTOR[store]).quantize(Decimal("0.01"))),
+         "before_price": "30.00" if name == "Cola" else None,
+         "offer_text": "Tilbud" if name == "Cola" else None,
          "category": category, "available": True}
         for n, (name, brand, size, price, category) in enumerate(GOODS.get(key, []))
     ]  # fmt: skip
