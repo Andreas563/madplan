@@ -1,0 +1,199 @@
+# More recipes for the app's dishes. See __init__.py for the format. Amounts are for 4 people.
+# Only facts (what and how much) come from the sources. The steps are written by us.
+# Last line: what we changed to make it gluten-free, or had to estimate. The app shows it.
+
+@it-lasagne
+valdemarsro https://www.valdemarsro.dk/lasagne/ | 180 r
+400 hakket oksekød, 200 glutenfri lasagneplader, 800 hakkede tomater, 50 tomatpuré, 2 løg, 1 hvidløg, 400 gulerødder, 1 bladselleri, 1 squash, 100 rødvin, 300 letmælk, 20 majsstivelse, 30 smør, 250 mozzarella, 5 oregano, 3 tørret timian, 1 muskatnød, 30 olivenolie
+Hak løg og hvidløg, og riv gulerødder, bladselleri og squash. / Brun kødet i olie, og svits grøntsagerne med. Rør tomatpuré, oregano og timian i. / Hæld rødvin og tomater ved, og lad sovsen passe sig selv under låg i mindst 2 timer. Smag til med salt og peber. / Varm mælk og smør op, og jævn med majsstivelse rørt ud i lidt koldt vand. Smelt halvdelen af mozzarellaen i, og smag til med muskatnød. / Læg kødsovs, plader og ostesovs i lag i et fad, og slut med resten af osten. / Bag ved 175 °C varmluft i 20-25 min, til pladerne er møre.
+Lasagnepladerne er glutenfri, og ostesovsen er jævnet med majsstivelse i stedet for hvedemel.
+arla https://www.arla.dk/opskrifter/lasagne/ | 60 r
+500 hakket oksekød, 250 glutenfri lasagneplader, 140 tomatpuré, 1 løg, 1 bouillon, 600 letmælk, 35 majsstivelse, 75 smør, 150 revet ost, 15 glutenfri rasp, 8 tomater, 3 tørret timian, 1 oregano, 1 muskatnød
+Svits hakket løg i en tredjedel af smørret, og brun kødet med. / Rør tomatpuré, timian og oregano i, og hæld 1½ dl bouillon ved. Lad det simre 10 min under låg. / Varm mælken op med endnu en tredjedel af smørret, og jævn med majsstivelse rørt ud i koldt vand. Rør det meste af osten i, og smag til med muskatnød, salt og peber. / Læg kødsovs, plader og ostesovs i lag. Drys med rasp og resten af osten, og fordel resten af smørret i små klatter. / Bag midt i ovnen ved 200 °C i cirka 35 min. Lad den hvile 10 min, og server med tomatsalat.
+Lasagneplader, rasp og bouillon er glutenfri, og ostesovsen er jævnet med majsstivelse i stedet for hvedemel.
+rema https://madogdrikke.rema1000.dk/opskrifter/lasagne | 90 r
+400 hakket oksekød, 250 glutenfri lasagneplader, 400 hakkede tomater, 70 tomatpuré, 300 gulerødder, 1 løg, 1 hvidløg, 1 bouillon, 500 letmælk, 30 majsstivelse, 50 smør, 200 mozzarella, 15 glutenfri rasp, 2 oregano, 1 muskatnød, 15 olivenolie
+Brun kødet i olie, og svits hakket løg, hvidløg og revne gulerødder med. / Tilsæt tomater, tomatpuré, oregano og bouillonterningen, og lad sovsen simre under låg i mindst 30 min. / Varm mælk og smør op, og jævn med majsstivelse rørt ud i koldt vand. Smag til med muskatnød, salt og peber. / Læg kødsovs, plader og hvid sovs i lag, og slut med mozzarella og lidt rasp. / Dæk fadet til, og bag ved 180 °C i 20 min. Tag låget af, og bag 25-30 min mere. Lad den hvile 10 min.
+Lasagneplader, rasp og bouillon er glutenfri, og den hvide sovs er jævnet med majsstivelse i stedet for hvedemel. Pakkernes størrelse er vores skøn, og kildens tørrede basilikum er udeladt.
+
+@pasta-koedsovs
+valdemarsro https://www.valdemarsro.dk/spaghetti-bolognese/ | 75 r
+500 hakket oksekød, 400 glutenfri spaghetti, 800 hakkede tomater, 50 bacon, 100 soltørrede tomater, 2 løg, 1 hvidløg, 100 rødvin, 30 balsamico, 75 parmesan, 3 tørret timian, 30 olivenolie
+Steg baconen sprød i en gryde, og svits hakket løg og hvidløg i fedtet med lidt olie og timian. / Kom kødet i, og brun det godt. / Tilsæt rødvin, hakkede soltørrede tomater, balsamico og tomater. Lad sovsen simre under låg ved svag varme i cirka 1 time, og smag til med salt og peber. / Kog den glutenfri spaghetti efter pakken, og server med parmesan.
+Spaghettien er glutenfri.
+arla https://www.arla.dk/opskrifter/pasta-med-kodsauce/ | 30 r
+400 hakket oksekød, 400 glutenfri pasta, 400 hakkede tomater, 150 gulerødder, 1 squash, 45 tomatpuré, 2 løg, 1 hvidløg, 25 smør, 2 tørret timian
+Svits hakket løg og hvidløg i smørret, og brun kødet med i 3 min. / Kom gulerødder og squash i små tern og tomatpuré ved, og steg 3 min mere. / Tilsæt tomater, 1½ dl vand og timian, og lad sovsen simre under låg i 15 min. Smag til med salt og peber. / Kog imens den glutenfri pasta efter pakken, og server.
+Pastaen er glutenfri. Kilden skriver 300 g blandede grøntsager: vi har valgt gulerødder og squash.
+meny https://meny.dk/opskrift/spaghetti-bolognese-oksekoed-og-groentsager | 60 r
+500 hakket oksekød, 400 glutenfri spaghetti, 800 hakkede tomater, 50 tomatpuré, 2 løg, 1 hvidløg, 1 bladselleri, 1 squash, 200 gulerødder, 100 rødvin, 1 bouillon, 50 parmesan, 1 basilikum, 1 laurbærblade, 15 olivenolie
+Skær grøntsagerne i små tern, og brun dem i olie i 5 min sammen med kødet. / Hæld rødvinen ved, og lad den koge ind i 10 min. / Tilsæt tomatpuré, tomater, laurbærblad og bouillonterningen, og lad sovsen simre i 40 min. Smag til med salt og peber. / Kog den glutenfri spaghetti efter pakken, og server med parmesan og basilikum.
+Spaghetti og bouillon er glutenfri.
+
+@frikadeller-kartoffelmel
+valdemarsro https://www.valdemarsro.dk/frikadeller/ | 45 r
+500 hakket svinekød, 25 kartoffelmel, 100 letmælk, 2 æg, 1 løg, 1 hvidløg, 2 tørret timian, 1 spidskommen, 45 olivenolie, 15 smør, 1000 kartofler, 1 rødkål
+Rør kødet sejt med salt, og pisk mælk, æg, kartoffelmel, finthakket løg, hvidløg, timian og spidskommen i. / Lad farsen hvile i køleskabet i mindst 30 min. / Kog kartoflerne møre, og snit rødkålen fint. / Form frikadellerne med en ske, og steg dem i olie og smør ved middel varme i cirka 5 min på hver side, til de er gennemstegte. / Server med kartofler og rødkål.
+Hvedemel og havregryn er byttet til kartoffelmel. Kartofler og rødkål er vores tilbehør, så det bliver et helt måltid.
+arla https://www.arla.dk/opskrifter/frikadeller/ | 45 r
+600 hakket svinekød, 35 kartoffelmel, 200 letmælk, 2 æg, 2 løg, 50 smør, 1000 kartofler, 400 gulerødder
+Rør kødet med salt, og tilsæt revet løg, æg, kartoffelmel og peber. Spæd med mælken lidt ad gangen. / Lad farsen stå køligt, mens kartoflerne koger. / Brun smørret, og steg frikadellerne ved svag varme i cirka 15 min i alt. Vend dem undervejs, og skru lidt op ved vendingen. / Server med kartofler og revne gulerødder.
+Havregryn er byttet til kartoffelmel, og gris og kalv er byttet til hakket svinekød. Kartofler og gulerødder er vores tilbehør.
+rema https://madogdrikke.rema1000.dk/opskrifter/frikadeller | 90 r
+500 hakket svinekød, 30 kartoffelmel, 15 glutenfri rasp, 250 letmælk, 2 æg, 1 løg, 1 hvidløg, 1 timian, 1 allehånde, 15 olie, 25 smør, 1000 kartofler, 1 spidskål
+Rør kødet med salt, og tilsæt revet løg og hvidløg, æg, rasp, kartoffelmel, timianblade og allehånde. / Rør mælken i lidt ad gangen, og stil farsen i køleskabet i 1 time. / Kog kartoflerne møre, og snit spidskålen. / Steg frikadellerne i olie og smør, til de er gyldne på begge sider og stegt igennem. Tykke frikadeller kan få de sidste minutter i ovnen. / Server med kartofler og spidskål.
+Hvedemel er byttet til kartoffelmel, og raspen er glutenfri. Kartofler og spidskål er vores tilbehør, og tiden er vores skøn.
+
+@boller-i-karry
+valdemarsro https://www.valdemarsro.dk/boller-i-karry/ | 35 r
+400 hakket svinekød, 340 basmatiris, 25 kartoffelmel, 350 letmælk, 1 æg, 1 løg, 1 bouillon, 25 majsstivelse, 30 smør, 1 æbler, 1 mango, 1 persille, 5 karry, 2 spidskommen, 2 stødt koriander
+Rør kødet med salt, peber, finthakket løg, æg, kartoffelmel og ½ dl af mælken, og form små boller. / Smelt smørret, og svits karry, spidskommen og koriander kort. / Hæld 3 dl bouillon og resten af mælken ved, og jævn med majsstivelse rørt ud i koldt vand. / Læg bollerne i sovsen, og lad dem simre under låg ved svag varme i 15 min, til de er kogt igennem. / Kog risene, og server med æble, mango og persille.
+Havregryn er byttet til kartoffelmel, hvedemel til majsstivelse, og bouillonen er glutenfri.
+arla https://www.arla.dk/opskrifter/boller-i-karry/ | 45 r
+300 hakket svinekød, 340 ris, 10 kartoffelmel, 300 letmælk, 1 æg, 2 løg, 1 hvidløg, 1 bouillon, 30 majsstivelse, 20 smør, 3 æbler, 2 salat, 100 sukkerærter, 1 rødløg, 30 jordnødder, 7 karry
+Rør kødet med salt, revet løg, hvidløg, æg, kartoffelmel, peber og 1 dl af mælken. / Form boller med en ske, og kog dem i vand med bouillon i cirka 8 min. Gem 4 dl af suppen. / Svits hakket løg og karry i smørret i 1-2 min, og hæld suppen og resten af mælken ved. / Jævn med majsstivelse rørt ud i koldt vand, kom et æble i tern i, og lad sovsen simre 10 min. Varm bollerne i den. / Kog risene, og server med salat af hjertesalat, æble, sukkerærter, rødløg og jordnødder.
+Hvedemel er byttet til kartoffelmel og majsstivelse, bouillonen er glutenfri, og gris og kalv er byttet til hakket svinekød.
+rema https://madogdrikke.rema1000.dk/opskrifter/boller-i-karry | 70 r
+500 hakket svinekød, 340 ris, 60 kartoffelmel, 200 letmælk, 250 madlavningsfløde, 1 æg, 2 løg, 1 bouillon, 25 majsstivelse, 7 karry, 15 olie, 400 gulerødder
+Rør kødet med salt, peber, æg, kartoffelmel og et finthakket løg, og spæd med 1½ dl vand. Lad farsen hvile koldt i 30 min. / Form boller med en ske dyppet i varmt vand, og kog dem i letsaltet vand i 8-10 min, til de er faste og kogt igennem. / Svits det andet løg med karry i olie. Tilsæt 3 dl bouillon, mælk og fløde, og kog op. / Jævn med majsstivelse rørt ud i koldt vand, smag til, og varm bollerne i sovsen. / Server med ris og gulerødder.
+Hvedemel er byttet til kartoffelmel, og jævner og bouillon er glutenfri. Gulerødderne er vores tilbehør, og tiden er vores skøn.
+
+@dk-moerbradgryde
+valdemarsro https://www.valdemarsro.dk/paprikagryde/ | 45 r
+450 svinemørbrad, 100 bacon, 120 glutenfri pølser, 30 chorizo, 200 champignon, 3 løg, 2 peberfrugt, 75 tomatpuré, 400 hakkede tomater, 250 piskefløde, 10 majsstivelse, 255 basmatiris, 1 persille, 12 paprika, 1 røget paprika, 15 olivenolie
+Steg baconen sprød, og tag den op. Brun mørbraden i skiver i fedtet og lidt olie, og tag den op. / Svits champignon, løg og peberfrugt med begge slags paprika. / Tilsæt tomatpuré, tomater, 1 dl vand, kød, pølser og chorizo, og lad gryden simre under låg i 15 min. / Rør fløden i, jævn med majsstivelse rørt ud i koldt vand, og kog op. / Server med ris, bacon og persille.
+Pølserne er glutenfri. Tjek også chorizoen.
+arla https://www.arla.dk/opskrifter/morbradgryde/ | 40 r
+400 svinemørbrad, 150 bacon, 200 glutenfri pølser, 400 champignon, 2 løg, 1 hvidløg, 300 gulerødder, 30 tomatpuré, 400 hakkede tomater, 250 madlavningsfløde, 500 ris, 5 paprika, 2 tørret timian
+Steg baconen ved middel varme i 5 min. Skru op, og brun mørbraden i stykker i 5 min. / Kom løg, hvidløg og champignon i, og steg 3 min. / Rør tomatpuré, paprika og timian i, og tilsæt tomater, fløde, 1½ dl vand og gulerødder. / Lad det simre under låg i 15 min, og varm pølserne igennem til sidst. / Server med ris.
+Pølserne er glutenfri.
+rema https://madogdrikke.rema1000.dk/opskrifter/morbradgryde | 45 r
+500 svinemørbrad, 200 bacon, 200 glutenfri pølser, 250 champignon, 2 løg, 400 hakkede tomater, 10 majsstivelse, 300 ris, 300 grønne bønner
+Skær mørbraden i skiver, og brun dem 1-2 min på hver side sammen med baconen. / Svits løg og champignon med. / Tilsæt tomater og 1 dl vand, og lad det småkoge i 15-20 min, til kødet er mørt. / Kom pølserne i de sidste 5 min, og jævn med majsstivelse rørt ud i koldt vand. Smag til. / Server med ris og dampede bønner.
+Pølser og jævning er glutenfri. Pakkernes størrelse og tiden er vores skøn, og ris og bønner er vores tilbehør.
+
+@kylling-karry-ris
+valdemarsro https://www.valdemarsro.dk/kylling-karry/ | 30 p
+400 kyllingebryst, 255 basmatiris, 400 letmælk, 50 piskefløde, 20 majsstivelse, 1 bouillon, 1 løg, 1 hvidløg, 2 æbler, 1 bananer, 1 mango, 35 kokosmel, 65 rosiner, 1 persille, 7 karry, 2 spidskommen, 2 kardemomme, 1 gurkemeje, 1 stødt koriander, 30 olivenolie
+Kog kyllingen i 5 dl bouillon i cirka 15 min, til den er helt gennemkogt. Gem 2 dl af suppen, og skær kyllingen i stykker. / Svits løg, hvidløg, krydderier og et æble i tern i olie. / Hæld suppen og 3 dl af mælken ved, og jævn med majsstivelse rørt ud i resten af mælken. Rør fløden i, og lad sovsen simre et par min. / Kom kyllingen i sovsen, og smag til. / Kog risene med lidt kardemomme, og server med æble, banan, mango, kokosmel, rosiner og persille.
+Bouillonen er glutenfri.
+arla https://www.arla.dk/opskrifter/kylling-i-karry/ | 45 p
+300 kyllingebryst, 340 ris, 200 letmælk, 1 bouillon, 15 majsstivelse, 1 blomkål, 150 gulerødder, 3 løg, 2 æbler, 25 smør, 5 karry
+Svits karryen i smørret, og steg hakkede løg og kylling i strimler med i 2 min. / Kom blomkål og gulerødder i små stykker i, og steg 2 min mere. / Hæld 2½ dl bouillon og mælk ved, og lad det simre ved svag varme i 12 min, til kyllingen er gennemstegt. / Jævn med majsstivelse rørt ud i koldt vand, vend æble i tern i, og smag til. / Server med ris.
+Hvedemel er byttet til majsstivelse, og bouillonen er glutenfri. Kyllingeinderfilet er byttet til kyllingebryst.
+rema https://madogdrikke.rema1000.dk/opskrifter/kylling-i-karry | 35 p
+400 kyllingebryst, 300 ris, 400 kokosmælk, 250 champignon, 6 tomater, 150 sukkerærter, 2 rødløg, 1 forårsløg, 1 hvidløg, 30 ingefær, 1 chili, 1 citron, 30 sesamfrø, 15 tamari, 15 dijonsennep, 7 karry, 15 sesamolie
+Skær kyllingen i strimler, og steg den hårdt af i sesamolie. Tag den op. / Svits rødløg, hvidløg, ingefær, chili og champignon med karry. / Tilsæt tomater i tern, kokosmælk, tamari og sennep, og kog op. / Læg kyllingen i igen, og lad det simre, til den er helt gennemstegt. / Vend sukkerærter og forårsløg i, og smag til med citron. / Server med ris og ristede sesamfrø.
+Sojasauce er byttet til glutenfri tamari. Pakkernes størrelse og tiden er vores skøn.
+
+@dal-roede-linser
+valdemarsro https://www.valdemarsro.dk/dhal/ | 60 b
+200 røde linser, 800 hakkede tomater, 300 ris, 1 bouillon, 1 hvidløg, 30 ingefær, 200 græsk yoghurt, 1 agurk, 1 mynte, 1 koriander, 7 karry, 8 spidskommen, 3 stødt koriander, 1 kardemomme, 1 chilipulver, 30 olivenolie
+Svits hvidløg, ingefær og krydderier i olien ved middel varme. / Tilsæt skyllede linser, tomater og 6 dl bouillon, og lad gryden simre under låg i 30-45 min. / Rør raita af yoghurt, halvdelen af agurken revet, mynte, lidt hvidløg, spidskommen og salt. / Kog risene. Server med raita og frisk koriander.
+Bouillonen er glutenfri. Risene er vores tilbehør.
+arla https://www.arla.dk/opskrifter/dhal/ | 45 b
+300 røde linser, 400 hakkede tomater, 100 kokosmælk, 300 ris, 2 bouillon, 3 løg, 1 hvidløg, 30 tomatpuré, 20 ingefær, 7 garam masala, 4 stødt koriander, 3 chilipulver, 2 kardemomme, 15 olie
+Steg løg og hvidløg i olien i 3 min, og steg ingefær og krydderier med i 2 min. / Tilsæt linser og 7½ dl bouillon, og lad det simre ved svag varme i 10 min. / Rør tomater, kokosmælk og tomatpuré i, og kog 5 min mere. / Lad gryden hvile 5 min, så den bliver tykkere, og smag til. / Server med ris.
+Bouillonen er glutenfri. Risene er vores tilbehør.
+rema https://madogdrikke.rema1000.dk/opskrifter/dahl | 35 b
+200 røde linser, 70 tomatpuré, 300 ris, 1 løg, 1 hvidløg, 4 sukker, 2 stødt koriander, 3 spidskommen, 3 gurkemeje, 1 chilipulver, 15 olie, 400 gulerødder
+Svits krydderierne i olien, og steg hakket løg og hvidløg med. / Tilsæt linser, tomatpuré, sukker, salt og 1 liter vand, og lad det koge under låg i 25 min. / Smag til, og server med ris og revne gulerødder.
+Ris og gulerødder er vores tilbehør.
+
+@risotto-svampe-aerter
+valdemarsro https://www.valdemarsro.dk/risotto-med-svampe/ | 40 m
+400 risottoris, 300 champignon, 100 parmesan, 2 bouillon, 1 løg, 1 hvidløg, 1 persille, 15 smør, 30 olivenolie
+Varm 1 liter bouillon op. Svits hakket løg og hvidløg i olien, og rør risene med, til de er blanke. / Hæld bouillon ved lidt ad gangen, og rør jævnligt, til risene er møre med lidt bid. / Steg champignonerne i smørret på en meget varm pande i 2 min. / Rør halvdelen af parmesanen i risottoen, og smag til. Top med svampe, persille og resten af osten.
+Bouillonen er glutenfri.
+arla https://www.arla.dk/opskrifter/risotto-med-svampe/ | 35 m
+320 risottoris, 450 champignon, 150 parmesan, 2 bouillon, 2 løg, 2 persille, 30 smør, 200 glutenfrit brød
+Steg svampene kraftigt i halvdelen af smørret i 5 min, og tag dem op. / Svits løg og ris kort i resten af smørret. / Hæld 8 dl bouillon ved, og lad risottoen koge ved svag varme under låg i 15 min. / Rør svampe, to tredjedele af osten og persillen i, og smag til. / Server med resten af osten og brød.
+Brød og bouillon er glutenfri. Pastaost er byttet til parmesan.
+rema https://madogdrikke.rema1000.dk/opskrifter/risotto-med-svampe | 45 m
+500 risottoris, 250 champignon, 4 tomater, 100 parmesan, 3 bouillon, 2 løg, 1 hvidløg, 1 citron, 30 eddike, 25 smør, 30 olivenolie
+Varm 2 liter bouillon op. Svits løg, hvidløg, svampe og ris i olien, og kom eddiken ved. / Tilsæt bouillon lidt ad gangen, og rør i cirka 25 min. Brug kun så meget, at risene bliver møre. / Rør tomater i tern og parmesan i, og lad det simre 5 min. / Rund af med smør og fintrevet citronskal, og smag til.
+Bouillonen er glutenfri. Kilden bruger oksebouillon: vælg grøntsagsbouillon, hvis retten skal være kødfri. Bakkens størrelse og tiden er vores skøn.
+
+@chili-sin-carne
+valdemarsro https://www.valdemarsro.dk/chili-sin-carne/ | 45 b
+480 kidneybønner, 400 hakkede tomater, 400 ris, 1 squash, 1 aubergine, 1 bladselleri, 40 soltørrede tomater, 2 rødløg, 1 hvidløg, 1 bouillon, 30 mørk chokolade, 125 glutenfri tortillachips, 100 creme fraiche, 100 cheddar, 1 chili, 1 koriander, 1 lime, 4 spidskommen, 2 kanel, 3 stødt koriander, 2 røget paprika, 1 chilipulver, 45 olivenolie
+Rist krydderierne et par min i en varm gryde, til de dufter. / Tilsæt olie, og svits rødløg, hvidløg, squash, bladselleri og aubergine i tern. / Kom soltørrede tomater, tomater og 1 dl bouillon i, og lad det simre under låg i 30 min. / Vend chokolade og skyllede bønner i, og varm igennem i 5 min. Smag til. / Server med ris, tortillachips, creme fraiche, cheddar, chili, koriander og lime.
+Tortillachips og bouillon er glutenfri.
+arla https://www.arla.dk/opskrifter/chili-sin-carne/ | 30 b
+240 kidneybønner, 400 hakkede tomater, 340 basmatiris, 2 peberfrugt, 150 gulerødder, 30 soltørrede tomater, 2 rødløg, 1 hvidløg, 30 mørk chokolade, 200 creme fraiche, 50 glutenfri tortillachips, 1 avocado, 1 lime, 1 chili, 1 koriander, 20 smør, 4 spidskommen, 4 stødt koriander
+Smelt smørret med spidskommen og stødt koriander, og steg rødløg, hvidløg, gulerødder og soltørrede tomater i 2 min. / Tilsæt bønner, tomater og chokolade, og lad det simre under låg ved svag varme i 10 min. / Kom peberfrugt i strimler i, og kog 3 min mere. Smag til. / Server med ris, creme fraiche, tortillachips, avocado, lime, chili og koriander.
+Tortillachipsene er glutenfri.
+rema https://madogdrikke.rema1000.dk/opskrifter/chili-sin-carne | 45 b
+240 kidneybønner, 240 kikærter, 400 hakkede tomater, 1 knoldselleri, 1 peberfrugt, 2 løg, 1 hvidløg, 1 chili, 1 citron, 100 soltørrede tomater, 15 tomatpuré, 15 dijonsennep, 100 piskefløde, 100 smør, 250 creme fraiche, 1 timian, 1 persille, 20 paprika, 15 olivenolie
+Steg løg, hvidløg, chili og peberfrugt i olien i 5 min. / Rør tomatpuré og paprika i, og lad det stege med i 5 min. / Tilsæt tomater, soltørrede tomater, sennep, timian, bønner, kikærter og lidt vand, og lad gryden simre i 15 min. Smag til med citron. / Kog knoldselleri i tern møre på 15 min, og mos dem med fløde og smør. / Server chilien på mosen med creme fraiche og persille.
+Ingen bytter var nødvendige. Glassets størrelse og tiden er vores skøn.
+
+@kyllingefrikasse
+valdemarsro https://www.valdemarsro.dk/hoensefrikasse/ | 120 p
+1 hel kylling, 1000 kartofler, 400 gulerødder, 250 ærter, 2 porrer, 1 løg, 100 hvidvin, 100 piskefløde, 50 smør, 30 majsstivelse, 1 persille, 1 dild, 2 laurbærblade
+Læg kyllingen i en gryde med 1½ liter vand, hvidvin, løg, laurbærblade, persillestilke og lidt af gulerødder og porrer. Lad den simre i 1 time, til kødet slipper benet. / Si suppen, og pluk kødet i stykker. / Kog kartoflerne møre, og kog resten af gulerødderne, porrerne og ærterne i 5 min. / Varm smør og 5 dl suppe op, jævn med majsstivelse rørt ud i koldt vand, og rør fløden i. Lad sovsen koge et par min. / Vend kød, grøntsager og dild i, varm det igennem, og server med kartofler.
+Hvedemel er byttet til majsstivelse, og suppehønen til en hel kylling.
+arla https://www.arla.dk/opskrifter/honsefrikasse-med-korvel-og-arter/ | 125 p
+1 hel kylling, 1000 kartofler, 1 blomkål, 200 ærter, 1 porrer, 100 gulerødder, 1 løg, 75 piskefløde, 45 smør, 25 majsstivelse, 1 dild, 1 timian, 1 laurbærblade
+Kog kyllingen i 3 liter vand med salt, porre, gulerod, løg, timian og laurbærblad i 1-1½ time, til kødet falder af benene. / Pluk kødet, og si suppen. / Kog blomkål i små buketter i 3 min. Kog kartoflerne møre. / Varm smørret med 5 dl suppe, jævn med majsstivelse rørt ud i koldt vand, og kog sovsen i 5 min med fløden. / Vend kylling, blomkål, ærter og dild i, varm igennem, og smag til.
+Hvedemel er byttet til majsstivelse.
+meny https://meny.dk/opskrift/honsefrikasse | 90 p
+1 hel kylling, 400 kartofler, 150 ærter, 200 rosenkål, 300 gulerødder, 2 porrer, 250 piskefløde, 50 smør, 15 majsstivelse, 1 citron, 1 persille, 1 dild
+Kog kyllingen ved svag varme i cirka 1 time, til saften ved lårbenet er klar. Pluk kødet, og gem 3 dl af suppen. Brug halvdelen af kødet her, og gem resten til madpakker. / Kog kartoflerne møre. Giv gulerødder, porrer, rosenkål og ærter et kort opkog i saltet vand. / Varm smør, suppe og fløde op, og jævn med majsstivelse rørt ud i koldt vand. / Vend kød og grøntsager i, og smag til med citronskal, salt og peber. / Drys med persille og dild, og server med kartofler.
+Hvedemel er byttet til majsstivelse. Kilden regner ikke kogningen af hønen med i tiden: det har vi gjort.
+
+@gullasch-kartofler
+valdemarsro https://www.valdemarsro.dk/gullash/ | 180 r
+500 oksekød i tern, 1000 kartofler, 300 gulerødder, 2 løg, 1 hvidløg, 100 tomatpuré, 2 bouillon, 150 letmælk, 90 smør, 1 persille, 7 paprika, 1 kommen
+Svits løg, hvidløg og gulerødder i lidt af smørret i 2 min, og brun kødet med. / Rør paprika, kommen og tomatpuré i, og hæld 1 liter bouillon ved. / Lad gryden simre under låg i cirka 3 timer, til kødet er helt mørt. / Kog kartoflerne, og mos dem med mælk og resten af smørret. / Server gullaschen på mosen med persille.
+Bouillonen er glutenfri.
+arla https://www.arla.dk/opskrifter/gullasch/ | 150 r
+500 oksekød i tern, 400 kartofler, 400 hakkede tomater, 3 løg, 1 hvidløg, 1 peberfrugt, 1 bladselleri, 100 gulerødder, 1 chili, 200 creme fraiche, 240 glutenfrit brød, 20 smør, 9 paprika, 3 kommen
+Svits løg og hvidløg i smørret i 5 min, og brun kødet med paprikaen. / Tilsæt tomater, 3 dl vand, chili og kommen, og lad det simre under låg i 1½ time. / Kom kartofler, peberfrugt, bladselleri og gulerødder i tern i, og kog ½ time mere. / Smag til, og server med creme fraiche og brød.
+Brødet er glutenfrit. Kalvebov er byttet til oksekød i tern.
+meny https://meny.dk/opskrift/gullasch-guleroedder | 120 r
+600 oksekød i tern, 100 bacon, 400 gulerødder, 1000 kartofler, 1 løg, 1 bladselleri, 800 hakkede tomater, 70 tomatpuré, 200 rødvin, 1 bouillon, 10 majsstivelse, 2 tørret timian
+Brun kød og bacon, og steg løg, gulerødder og bladselleri med i 5 min. / Rør tomatpuré og timian i, og hæld rødvin, tomater og 3 dl bouillon ved. / Lad gryden simre i 1½ time, til kødet er mørt. / Jævn med majsstivelse rørt ud i koldt vand, og smag til. / Kog kartoflerne, mos dem, og server til.
+Hvedemel er byttet til majsstivelse, og bouillonen er glutenfri. Kalvebov er byttet til oksekød i tern.
+
+@fiskefrikadeller-kartofler
+valdemarsro https://www.valdemarsro.dk/fiskefrikadeller/ | 75 f
+300 torskefilet, 300 laksefilet, 1000 kartofler, 1 squash, 1 rødløg, 2 æg, 30 kartoffelmel, 100 piskefløde, 1 dild, 100 creme fraiche, 30 mayonnaise, 60 syltede agurker, 300 gulerødder, 2 æbler, 1 citron, 15 honning, 15 solsikkekerner, 20 rosiner, 1 karry, 1 paprika, 15 smør, 30 olivenolie
+Hak fisken, og rør den med salt, æg, kartoffelmel, fløde, revet squash, finthakket rødløg og dild. Stil farsen koldt i 30 min. / Vend kartofler i både med olie, salt og paprika, og bag dem ved 200 °C varmluft i 30-35 min. / Rør creme fraiche, mayonnaise, hakkede syltede agurker og karry til en remoulade. / Riv gulerødder og æbler, og vend dem med citronsaft, honning, solsikkekerner og rosiner. / Steg frikadellerne i smør og olie ved middel varme, til de er gyldne og faste. Server det hele sammen.
+Hvedemel er byttet til kartoffelmel, og pickles til syltede agurker, fordi pickles ofte er jævnet med hvede.
+arla https://www.arla.dk/opskrifter/fiskefrikadeller/ | 30 f
+400 torskefilet, 15 kartoffelmel, 100 letmælk, 1 æg, 1 citron, 1 dild, 25 smør, 20 olie, 1000 kartofler, 300 gulerødder
+Blend fisken groft med saltet, og rør æg, mælk, kartoffelmel, hakket dild og revet citronskal i. Lad farsen hvile koldt i 15 min. / Kog kartoflerne møre imens. / Steg frikadellerne i smør og olie ved jævn varme i cirka 15 min. Vend dem undervejs. / Server med kartofler, revne gulerødder og citron.
+Hvedemel er byttet til kartoffelmel. Kartofler og gulerødder er vores tilbehør.
+rema https://madogdrikke.rema1000.dk/opskrifter/fiskefrikadeller-med-hjemmerort-grov-remoulade | 45 f
+700 torskefilet, 1 æg, 30 kartoffelmel, 2 dild, 100 syltede agurker, 1 agurk, 1 citron, 50 sukkerærter, 1 purløg, 45 mayonnaise, 15 dijonsennep, 8 karry, 30 olie, 1000 kartofler
+Blend fisken med salt, og rør æg, kartoffelmel, dild, peber og halvdelen af karryen i. Lad farsen hvile i 10 min. / Kog kartoflerne møre. / Rør mayonnaise, sennep og resten af karryen sammen, og vend syltede agurker, en halv agurk og sukkerærter i små tern og purløg i. Smag til med citron. / Steg frikadellerne i olie ved middelhøj varme, til de er gyldne og stegt igennem. / Server med remoulade, kartofler og citron.
+Færdig fiskefars er byttet til torsk, æg og kartoffelmel, og pickles til syltede agurker, fordi begge dele ofte har hvede. Karsen er byttet til purløg. Kartofler er vores tilbehør, og tiden er vores skøn.
+
+@hakkeboef-bloede-loeg
+valdemarsro https://www.valdemarsro.dk/hakkeboeffer-med-bloede-loeg/ | 45 r
+500 hakket oksekød, 1000 kartofler, 300 champignon, 3 løg, 1 bouillon, 100 piskefløde, 20 majsstivelse, 200 syltede agurker, 1 timian, 15 balsamico, 30 smør, 5 olivenolie
+Kog kartoflerne, og gem 2 dl af vandet. / Brun champignonerne med timian ved høj varme, og tag dem op. / Steg løg i ringe i smør ved middel varme, til de er bløde, og rør balsamicoen i. Tag dem op. / Form 4 bøffer, krydr dem, og steg dem 2-3 min på hver side. / Hæld 1 dl bouillon, kartoffelvand og fløde på panden, og jævn med majsstivelse rørt ud i koldt vand. Lad bøfferne simre i sovsen, til de er stegt igennem. / Server med løg, svampe, kartofler og syltede agurker.
+Bouillonen er glutenfri. Worcestersauce er udeladt, fordi den ofte har byg, og kantareller er byttet til champignon.
+arla https://www.arla.dk/opskrifter/hakkeboffer-med-blode-log/ | 45 r
+400 hakket oksekød, 1000 kartofler, 4 løg, 250 madlavningsfløde, 5 tamari, 15 majsstivelse, 2 æbler, 100 ærter, 25 smør
+Kog kartoflerne møre. / Steg løg i ringe i lidt smør ved kraftig varme i 5 min, og tag dem op. / Form bøffer, brun dem 1 min på hver side, og steg dem ved jævn varme i cirka 10 min, til kernen er mindst 75 °C. Tag dem op. / Hæld fløde, 3 dl vand og tamari på panden, og jævn med majsstivelse rørt ud i koldt vand. Smag til. / Varm løgene igennem, og server med bøffer, sovs, kartofler, ærter og æble i tern.
+Soja er byttet til glutenfri tamari, og saucejævner til majsstivelse. Kulør er udeladt.
+rema https://madogdrikke.rema1000.dk/opskrifter/krydret-hakkebof-med-blode-log-grovmos-og-ramarinerede-rodbeder | 105 r
+600 hakket oksekød, 750 kartofler, 2 broccoli, 400 rødbeder, 4 løg, 1 chili, 1 timian, 1 persille, 100 letmælk, 1 bouillon, 10 majsstivelse, 40 græskarkerner, 30 tamari, 7 honning, 30 eddike, 20 olivenolie
+Riv rødbederne, og vend dem med eddike, honning, timian og peber. Lad dem trække i 1 time. / Kog kartoflerne i 15-20 min, og kom broccolien i de sidste 5-7 min. Mos det groft med olie og salt. / Rist græskarkernerne på en tør pande, og lad tamarien koge ind omkring dem. / Rør kødet med hakket chili, persille, timian og salt. Form bøffer, og steg dem 3-4 min på hver side, til de er stegt igennem. / Steg løg i ringe bløde på samme pande, tilsæt 3 dl bouillon og mælk, og jævn med majsstivelse rørt ud i koldt vand. Lad det simre 5-10 min. / Server med mos, rødbeder og græskarkerner.
+Soja er byttet til glutenfri tamari, hvedemel til majsstivelse, og bouillonen er glutenfri.
+
+@it-spaghetti-carbonara
+valdemarsro https://www.valdemarsro.dk/italiensk-pasta-carbonara/ | 30 r
+400 glutenfri spaghetti, 200 bacon, 5 æg, 100 parmesan
+Steg baconen i tern på en tør pande ved middel varme, til den er gylden og sprød. / Pisk 4 æggeblommer og 1 helt æg med revet ost og rigeligt peber. / Kog den glutenfri spaghetti med lidt bid, og gem en kop af vandet. / Vend pastaen i baconfedtet, og tag panden af varmen. Rør æg og ost i, og spæd med pastavand, til sovsen er cremet.
+Spaghettien er glutenfri. Guanciale og pecorino er byttet til bacon og parmesan, som er lettere at få.
+arla https://www.arla.dk/opskrifter/spaghetti-carbonara/ | 30 r
+400 glutenfri spaghetti, 150 bacon, 6 æg, 150 parmesan, 1 persille
+Steg baconen sprød ved jævn varme. / Pisk 6 æggeblommer med osten og peber. / Kog den glutenfri spaghetti efter pakken, og gem lidt af vandet. / Rør pasta, bacon og æggemassen sammen ved lav varme, og spæd med pastavand, til sovsen er cremet. Den må ikke koge. / Drys med persille.
+Spaghettien er glutenfri.
+valdemarsro2 https://www.valdemarsro.dk/carbonara_opskrift/ | 25 r
+400 glutenfri spaghetti, 140 bacon, 3 æg, 100 piskefløde, 100 parmesan, 1 løg, 5 smør
+Steg baconen ved middelhøj varme, til den er sprød, men saftig. / Svits hakket løg blødt i smørret på samme pande. / Hæld fløden ved, lad den bruse op, og tag panden af varmen. / Pisk æg med halvdelen af osten og peber. / Kog den glutenfri spaghetti, og vend den hurtigt med fløde, bacon og æg. Server med resten af osten.
+Spaghettien er glutenfri. Det er udgaven med fløde.

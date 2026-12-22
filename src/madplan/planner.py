@@ -49,7 +49,16 @@ from .leftovers import Stock
 from .offers import OfferProduct, offers_for, price_per_unit
 from .omit import leaves_out, spoils
 from .profile import Profile
-from .recipes import DINNERS, MADPAKKER, WORLD, Ingredient, Recipe, is_gluten_free
+from .recipes import (
+    DINNERS,
+    MADPAKKER,
+    WORLD,
+    Ingredient,
+    Recipe,
+    is_gluten_free,
+    not_variants,
+    with_variants,
+)
 
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 MAIN_GROUPS = ("fisk", "fjerkræ", "rødt kød", "bælgfrugter", "æg")
@@ -160,6 +169,10 @@ class WeekPlan(BaseModel):
         default_factory=list, description="Rester fra perioden før, som planen bruger."
     )
     purchase: Purchase | None = Field(None, description="Når varerne er købt.")
+    variants: dict[str, str] = Field(
+        default_factory=dict,
+        description="Hvilken opskrift planens retter er lavet med. Mangler en: appens egen.",
+    )
 
     def skipped_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.skipped}
@@ -241,7 +254,7 @@ def _allowed(
         recipe.kind == kind
         and is_gluten_free(recipe)
         and recipe.id not in profile.excluded_recipes
-        and not _disliked(recipe, dislikes)
+        and not is_disliked(recipe, dislikes)
         and not spoils(recipe, profile.omitted())
         and not conflicts(recipe, profile.allergies())
     )
@@ -274,10 +287,11 @@ def dinner_pool(
     the big collection. ``whole_collection``: also the ones they have not chosen."""
     dislikes = profile.all_dislikes()
     world = [r for r in WORLD if whole_collection or r.id in profile.favourite_recipes]
-    return [r for r in [*DINNERS, *(own or []), *world] if _allowed(r, profile, dislikes)]
+    dishes = with_variants([*DINNERS, *not_variants(own), *world], own)
+    return [r for r in dishes if _allowed(r, profile, dislikes)]
 
 
-def _disliked(recipe: Recipe, dislikes: list[str]) -> bool:
+def is_disliked(recipe: Recipe, dislikes: list[str]) -> bool:
     text = _text(recipe)
     return any(re.search(rf"\b{re.escape(word)}", text) for word in dislikes)
 
@@ -981,6 +995,32 @@ def _settle(plan: WeekPlan, profile: Profile) -> WeekPlan:
         if abs(cook - d.cook_portions) > 0.05:  # else only rounding, and the list must not change
             dinners[n] = d.model_copy(update={"cook_portions": round(cook, 2)})
     return plan.model_copy(update={"dinners": dinners, "madpakker": madpakker})
+
+
+def change_recipe(
+    plan: WeekPlan,
+    recipe: Recipe,
+    profile: Profile,
+    offers: list[OfferProduct] | None = None,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """The same dish by another of its recipes. ``extra_recipes`` must already hold it."""
+    hits = _offer_hits(recipe, offers or [], profile.omitted())
+    facts = {"minutes": recipe.minutes, "protein": recipe.protein}
+    dinners = [
+        d.model_copy(update=facts if d.leftover else {**facts, "offers": hits})
+        if d.recipe_id == recipe.id
+        else d
+        for d in plan.dinners
+    ]
+    extras = [
+        e.model_copy(update={"minutes": recipe.minutes}) if e.recipe_id == recipe.id else e
+        for e in plan.extras
+    ]
+    return _refresh(
+        plan.model_copy(update={"dinners": dinners, "extras": extras}),
+        profile, extra_recipes, offers,
+    )  # fmt: skip
 
 
 MAX_EXTRAS = 30

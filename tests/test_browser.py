@@ -96,6 +96,11 @@ def page(site, browser):
     context.close()
 
 
+def broken_by(page):
+    """A failed fetch is an answer the app shows. Anything else is a mistake."""
+    return [e for e in page.errors if "Failed to load resource" not in e]
+
+
 def press(page, tab):
     page.evaluate("document.querySelector('#main').innerHTML = '<i id=old></i>'")
     page.click(f"[data-tab={tab}]")
@@ -118,7 +123,7 @@ def test_every_button_in_the_menu_opens_its_screen(site, page):
         assert len(text) > 100, text
         assert FAILED not in text
     # A 404 is an answer here: no cart is filled yet.
-    assert [e for e in page.errors if "Failed to load resource" not in e] == []
+    assert broken_by(page) == []
 
 
 def test_older_weeks_are_fetched_when_they_go_back(browser, tmp_path):
@@ -248,3 +253,47 @@ def test_a_day_is_left_out_with_one_tap_and_taken_in_again(browser, tmp_path):
         playwright.expect(rows.nth(1)).to_contain_text("Rester:")
         playwright.expect(rows.nth(0)).not_to_contain_text("Fravalgt")
         page.close()
+
+
+def test_another_recipe_can_be_chosen_under_a_dish(site, page):
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    page.click("[data-tab=retter]")
+    page.fill("#ret-q", "lasagne kødsovs")
+    page.click("[data-action=ret-open][data-id=it-lasagne]")
+    row = "[data-ret=it-lasagne]"
+    assert page.get_attribute(f"{row} .options-now a", "href").startswith("https://www.valdem")
+    for key, source in [("arla", "arla.dk"), ("madplan", None)]:
+        page.click(f"{row} [data-action=ret-options]")
+        page.click(f"{row} [data-key={key}]")
+        page.wait_for_selector(f"{row} [data-key={key}][aria-pressed=true]", state="attached")
+        link = page.query_selector(f"{row} .options-now a")
+        assert (source in link.get_attribute("href")) if source else link is None
+    press(page, "os")
+    page.wait_for_selector("#recipe-source")
+    assert page.input_value("#recipe-source") == "valdemarsro"
+    with page.expect_response(lambda r: r.request.method == "PATCH") as saved:
+        page.select_option("#recipe-source", "arla")
+    assert saved.value.json()["recipe_source"] == "arla"
+    assert broken_by(page) == []
+
+
+def test_a_recipe_can_be_changed_from_the_plan(site, page):
+    auth = {"Authorization": "Bearer t"}
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    plan = page.evaluate("state.plan.id")
+    day = page.evaluate("state.plan.dinners.findIndex(d => !d.leftover && d.date >= todayIso())")
+    url = f"{site}/plans/{plan}/dinners/{day}/swap"
+    body = {"recipe_id": "it-spaghetti-carbonara"}
+    assert httpx.post(url, json=body, headers=auth, timeout=60).is_success
+    page.reload()
+    page.wait_for_selector("#tabs:not([hidden])")
+    page.evaluate(f"openDinner({day})")
+    page.click("#sheet [data-action=ret-options]")
+    page.click("#sheet [data-key=valdemarsro2]")
+    page.wait_for_selector("#sheet [data-key=valdemarsro2][aria-pressed=true]", state="attached")
+    assert "piskefløde" in page.inner_text("#sheet")
+    kept = httpx.get(f"{site}/plans/{plan}", headers=auth).json()
+    assert kept["variants"]["it-spaghetti-carbonara"] == "valdemarsro2"
+    assert broken_by(page) == []

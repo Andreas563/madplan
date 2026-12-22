@@ -42,6 +42,7 @@ from . import (
     ai,
     allergy,
     basket,
+    choices,
     everyday,
     favourites,
     groceries,
@@ -118,6 +119,11 @@ class Home:
 
     def load_profile(self) -> Profile:
         return self.allowed(self.storage.load_profile())
+
+    def recipes(self, plan: planner.WeekPlan | None = None) -> list[Recipe]:
+        """The household's own recipes, and the ones it gets for the app's dishes. For something
+        about a plan: with that plan, so it keeps the recipes it was made with."""
+        return choices.for_household(self.load_profile(), self.storage.load_recipes(), plan)
 
     def offer_profile(self) -> Profile:
         """Offers are shared and fetched without a login, so only from the stores that allow it."""
@@ -242,6 +248,16 @@ class SkipAnswer(BaseModel):
 
 class SwapRequest(BaseModel):
     recipe_id: str | None = Field(None, description="Ønsket ret. Tom: vi vælger en lignende.")
+
+
+class ChoiceRequest(BaseModel):
+    key: str = Field(max_length=40, description="Opskriftens nøgle, fra ``options``.")
+    plan_id: str | None = Field(None, description="Planen, der vises. Skifter også der.")
+
+
+class ChoiceAnswer(BaseModel):
+    recipe_choices: dict[str, str]
+    plan: planner.WeekPlan | None = Field(None, description="Planen, når den er ændret.")
 
 
 class CheckoutRequest(BaseModel):
@@ -381,12 +397,6 @@ class NeverBuy(BaseModel):
 class NeverBuyAnswer(BaseModel):
     words: list[NeverBuy]
     known: list[str] = Field(description="Alle ingredienser i appens retter, til at vælge fra.")
-
-
-class RecipeView(Recipe):
-    left_out: list[str] = Field(
-        default_factory=list, description="Ingredienser, husstanden aldrig køber: laves uden."
-    )
 
 
 class AiStatus(BaseModel):
@@ -967,7 +977,7 @@ def create_app(
 
     @app.get("/recipes")
     async def list_recipes(home: InHome) -> list[Recipe]:
-        return all_recipes(home.storage.load_recipes())
+        return all_recipes(home.recipes())
 
     @app.get("/recipes/index", response_model=Catalog)
     async def recipe_index(home: InHome, request: Request) -> Response:
@@ -975,20 +985,54 @@ def create_app(
 
         Packed, because it is big for a phone. It holds nothing secret and nothing from the
         request, so its size tells nobody anything."""
-        body = catalog(home.storage.load_recipes()).model_dump_json().encode()
+        body = catalog(home.recipes()).model_dump_json().encode()
         headers = {"Vary": "Accept-Encoding", "Cache-Control": "no-store"}
         if "gzip" in request.headers.get("accept-encoding", ""):
             body = gzip.compress(body, 6)
             headers["Content-Encoding"] = "gzip"
         return Response(body, media_type="application/json", headers=headers)
 
+    @app.get("/recipes/sources", dependencies=[Depends(auth)])
+    async def recipe_sources() -> list[choices.Source]:
+        """What the household can prefer its recipes from."""
+        return choices.sources()
+
     @app.get("/recipes/{recipe_id}")
-    async def read_recipe(home: InHome, recipe_id: str) -> RecipeView:
-        recipe = find(recipe_id, home.storage.load_recipes())
+    async def read_recipe(
+        home: InHome, recipe_id: str, plan_id: str | None = None
+    ) -> choices.RecipeView:
+        """The household's recipe for a dish, and the others it can choose. ``plan_id``: the one
+        that plan was made with."""
+        plan = get_plan(home, plan_id) if plan_id else None
+        recipe = find(recipe_id, home.recipes(plan))
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
-        without = omit.left_out(recipe, home.load_profile().omitted())
-        return RecipeView(**recipe.model_dump(), left_out=without)
+        return choices.view(recipe, home.load_profile())
+
+    @app.put("/recipes/{recipe_id}/choice")
+    async def choose_recipe(home: InHome, recipe_id: str, req: ChoiceRequest) -> ChoiceAnswer:
+        """Another recipe for a dish. Kept for next time, and used in the plan if it is not
+        bought yet."""
+        recipe = choices.recipes_of(recipe_id).get(req.key)
+        if recipe is None:
+            raise HTTPException(404, "Opskriften findes ikke.")
+        profile = home.storage.load_profile()
+        try:
+            planner.refuse_allergens(recipe, profile)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        plan = get_plan(home, req.plan_id) if req.plan_id else None
+        profile.recipe_choices[recipe_id] = req.key
+        home.storage.save_profile(profile)
+        dishes = {d.recipe_id for d in [*plan.dinners, *plan.extras]} if plan else set()
+        if plan is None or recipe_id not in dishes or not is_open(plan):
+            return ChoiceAnswer(recipe_choices=profile.recipe_choices)
+        plan = plan.model_copy(update={"variants": {**plan.variants, recipe_id: req.key}})
+        recipes = home.recipes(plan)
+        plan = planner.change_recipe(plan, recipe, home.load_profile(), extra_recipes=recipes)
+        plan = choices.remember(plan, recipes)
+        home.storage.save_plan(plan)
+        return ChoiceAnswer(recipe_choices=profile.recipe_choices, plan=plan)
 
     @app.post("/recipes")
     async def add_recipe(home: InHome, recipe: Recipe) -> Recipe:
@@ -1002,6 +1046,7 @@ def create_app(
             )
         if find(recipe.id) is not None:
             raise HTTPException(409, "Id'et bruges allerede af en indbygget opskrift.")
+        recipe = recipe.model_copy(update={"variant": None})  # only the app's own files make those
         own = [r for r in home.storage.load_recipes() if r.id != recipe.id] + [recipe]
         home.storage.save_recipes(own)
         return recipe
@@ -1105,11 +1150,7 @@ def create_app(
         products, errors = await home.offers.get(profile, refresh=refresh)
         products = [p for p in products if p.gluten.status != "contains"]
         plan = home.storage.load_plan(plan_id) if plan_id else None
-        items = (
-            shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
-            if plan
-            else []
-        )
+        items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
         shown = offers_tab.food(products, items, profile)
         return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
 
@@ -1148,10 +1189,11 @@ def create_app(
                     "regnet med."
                 ),
             ]
+        recipes = home.recipes()
         try:
             plan = planner.make_plan(
                 profile, products, week_start=start, madpakke=req.madpakke, carried=carried,
-                extra_recipes=home.storage.load_recipes(), seed=req.seed, offer_errors=errors,
+                extra_recipes=recipes, seed=req.seed, offer_errors=errors,
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=planner.last_dinners(previous, start),
@@ -1161,24 +1203,24 @@ def create_app(
             old = next(iter(home.storage.list_plans(lambda i: i.week_start == start)), None)
             last = start + timedelta(days=plan.days - 1)
             kept = [e for e in old.extras if start <= e.date <= last] if old else []
-            own = home.storage.load_recipes()
             for e in list(kept):
-                dish = find(e.recipe_id, own)
+                dish = find(e.recipe_id, recipes)
                 if dish and (found := conflicts(dish, profile.allergies())):
                     kept.remove(e)
                     plan.warnings.append(
                         f"{e.name} er taget af planen: retten har {allergy.words(found)}."
                     )
             if kept:
-                plan = planner.set_extras(plan, kept, profile, home.storage.load_recipes())
+                plan = planner.set_extras(plan, kept, profile, recipes)
             off = old.skipped_dates() if old else set()  # they are still out that evening
             for n, d in enumerate(plan.dinners):
                 if d.date in off:
-                    plan, _ = planner.set_skipped(plan, n, True, profile, own)
+                    plan, _ = planner.set_skipped(plan, n, True, profile, recipes)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         week = start.isoformat()
         bought = any(i.bought for i in home.storage.plan_infos() if i.week_start == start)
+        plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
         book.begin(week, len(plan.dinners), bought)
@@ -1349,12 +1391,13 @@ def create_app(
         if plan.dinners[day].skipped:
             raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
         profile = home.load_profile()
+        recipes = home.recipes(plan)
         try:
             plan = planner.swap_dinner(
                 plan,
                 day,
                 profile,
-                extra_recipes=home.storage.load_recipes(),
+                extra_recipes=recipes,
                 recipe_id=req.recipe_id,
                 eaten_before=planner.last_dinners(
                     latest_before(home, plan.week_start), plan.week_start
@@ -1363,6 +1406,7 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
 
@@ -1374,8 +1418,8 @@ def create_app(
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
         if plan.dinners[req.day].skipped:
             raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
-        own = home.storage.load_recipes()
-        recipe = find(req.recipe_id, own)
+        recipes = home.recipes(plan)
+        recipe = find(req.recipe_id, recipes)
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
         try:
@@ -1383,9 +1427,10 @@ def create_app(
                 recipe, plan.dinners[req.day].date, req.portions or plan.portions,
                 home.load_profile(),
             )  # fmt: skip
-            plan = planner.set_extras(plan, [*plan.extras, new], home.load_profile(), own)
+            plan = planner.set_extras(plan, [*plan.extras, new], home.load_profile(), recipes)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
 
@@ -1393,7 +1438,9 @@ def create_app(
     async def remove_extra(home: InHome, plan_id: str, extra_id: str) -> planner.WeekPlan:
         plan = get_plan(home, plan_id)
         left = [e for e in plan.extras if e.id != extra_id]
-        plan = planner.set_extras(plan, left, home.load_profile(), home.storage.load_recipes())
+        recipes = home.recipes(plan)
+        plan = planner.set_extras(plan, left, home.load_profile(), recipes)
+        plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
 
@@ -1404,9 +1451,9 @@ def create_app(
         plan = get_plan(home, plan_id)
         if not 0 <= day < len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
-        plan, notes = planner.set_skipped(
-            plan, day, req.skipped, home.load_profile(), home.storage.load_recipes()
-        )
+        recipes = home.recipes(plan)
+        plan, notes = planner.set_skipped(plan, day, req.skipped, home.load_profile(), recipes)
+        plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return SkipAnswer(plan=plan, notes=notes)
 
@@ -1416,19 +1463,21 @@ def create_app(
     ) -> planner.WeekPlan:
         """Cook double on ``day`` so the next day is leftovers, or give the next day a new dish."""
         plan = get_plan(home, plan_id)
+        recipes = home.recipes(plan)
         try:
             plan = planner.set_leftovers(
-                plan, day, req.on, home.load_profile(), extra_recipes=home.storage.load_recipes()
+                plan, day, req.on, home.load_profile(), extra_recipes=recipes
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
 
     @app.get("/plans/{plan_id}/shopping-list")
     async def shopping_list(home: InHome, plan_id: str) -> dict[str, Any]:
         plan = get_plan(home, plan_id)
-        result = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
+        result = shopping.build(plan, home.load_profile(), home.recipes(plan))
         return {**result.model_dump(mode="json"), "lines": result.lines}
 
     @app.post("/plans/{plan_id}/compare")
@@ -1436,7 +1485,7 @@ def create_app(
         """Price the list in every store. Respects stock and gluten. Saved for checkout."""
         plan = get_plan(home, plan_id)
         profile = home.load_profile()
-        items = shopping.build(plan, profile, home.storage.load_recipes())
+        items = shopping.build(plan, profile, home.recipes(plan))
         async with stores_for(home, key) as gw:
             comparison = await store_call(
                 basket.compare(gw, items, profile, len(plan.dinners), declarations)
@@ -1463,7 +1512,7 @@ def create_app(
             plan.purchase is None and basket.rules_changed(comparison, home.load_profile())
         ):
             return None
-        items = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
+        items = shopping.build(plan, home.load_profile(), home.recipes(plan))
         if comparison.lines is None:  # saved before the list was
             priced = {
                 ln.item for q in comparison.stores if q.ok for ln in q.lines if not ln.grocery
@@ -1501,7 +1550,7 @@ def create_app(
         book = home.storage.load_groceries()
         items = book.items(week_of(plan))
         plan_items = (
-            shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
+            shopping.build(plan, home.load_profile(), home.recipes(plan)).items
             if plan and (items or book.regulars)
             else []
         )
@@ -1606,9 +1655,7 @@ def create_app(
         products = await with_layers(home, products)
         book = home.storage.load_groceries()
         plan_items = (
-            shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
-            if plan
-            else []
+            shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
         )
         shown = await asyncio.to_thread(  # many goods against many offers
             everyday.suggest,
@@ -1802,7 +1849,7 @@ def create_app(
         if not orders:
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
         order = max(orders, key=lambda o: o.filled_at)
-        now = shopping.build(plan, home.load_profile(), home.storage.load_recipes()).lines
+        now = shopping.build(plan, home.load_profile(), home.recipes(plan)).lines
         return order.model_copy(update={"outdated": order.lines is not None and order.lines != now})
 
     @app.post("/plans/{plan_id}/checkout/check")

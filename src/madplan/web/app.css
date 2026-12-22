@@ -536,6 +536,18 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .alg-level button[aria-pressed="true"] { background: var(--red-soft); border-color: var(--red); color: var(--red); font-weight: 600; }
 .alg-level button[data-how="avoids"][aria-pressed="true"] { background: var(--yellow-soft); border-color: var(--yellow); color: var(--yellow); }
 
+/* Another recipe for the same dish */
+.options { margin: 10px 0 4px; }
+.options > p { margin: 6px 0 0; }
+.options-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.options-now a { color: var(--green); font-weight: 600; display: inline-block; padding: 10px 0; }
+.options-now .btn { flex: none; min-height: 44px; }
+.options-list { margin-top: 8px; }
+.options-list button { width: 100%; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; border: 1.5px solid transparent; border-radius: 14px; background: var(--bg); color: var(--text); padding: 8px 14px; margin-bottom: 6px; font-size: 15px; cursor: pointer; }
+.options-list button[aria-pressed="true"] { border-color: var(--green); }
+.options-list button[disabled] { opacity: .55; cursor: default; }
+.options-list small { display: block; color: var(--muted); }
+
 /* The guide for new households */
 .guide-bar { display: flex; gap: 5px; margin: 2px 2px 14px; }
 .guide-bar i { flex: 1; height: 5px; border-radius: 99px; background: var(--line); }

@@ -22,6 +22,7 @@ from .desserts import DESSERTS_DATA
 from .gluten import GlutenStatus, classify
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
 from .more_dinners import MORE_DINNERS
+from .variants import VARIANTS_DATA
 from .world import COUNTRIES, WORLD_DATA
 
 FoodGroup = Literal[
@@ -64,6 +65,14 @@ class OwnDraft(BaseModel):
     steps: str = Field("", max_length=12000, description="Et trin pr. linje.")
 
 
+class RecipeSource(BaseModel):
+    """The page a recipe comes from."""
+
+    name: str = Field(max_length=60)
+    url: str = Field(max_length=300, pattern=r"^https://[^\s\"'<>]+$")
+    changes: str = Field("", max_length=600, description="Det, vi har byttet eller skønnet.")
+
+
 class Recipe(BaseModel):
     id: str
     name: str
@@ -93,6 +102,10 @@ class Recipe(BaseModel):
     country: str | None = Field(None, description="Landekode, for retter fra samlingen.")
     normally_gluten: bool = Field(
         False, description="Retten laves normalt med gluten, men denne udgave er uden."
+    )
+    source: RecipeSource | None = Field(None, description="Siden, opskriften kommer fra.")
+    variant: str | None = Field(
+        None, description="Hvilken af rettens opskrifter det er. Tom: appens egen."
     )
 
     @property
@@ -771,9 +784,49 @@ WORLD: list[Recipe] = [_from_world(d) for d in WORLD_DATA]
 _BUILT_IN = {r.id: r for r in [*DINNERS, *MADPAKKER, *DESSERTS, *WORLD]}
 
 
+def _from_variant(dish: str, key: str, d: dict[str, Any]) -> Recipe:
+    """The same dish by another recipe. Checked here, so one with gluten can never be served."""
+    base = _BUILT_IN[dish]
+    ingredients = [
+        _i(name, amount, unit, group, shop_as=shop, pantry=pantry)
+        for name, amount, unit, group, shop, pantry in d["ingredients"]
+    ]
+    recipe = base.model_copy(update={
+        **d, "ingredients": ingredients, "source": RecipeSource(**d["source"]), "guides": [],
+        "servings": 4, "variant": key,
+    })  # fmt: skip
+    if not is_gluten_free(recipe):
+        raise ValueError(f"retter.txt: {dish}: {key} har gluten")
+    return recipe
+
+
+# {dish: {key: recipe}}, see ``choices.py`` for which one a household gets.
+VARIANTS: dict[str, dict[str, Recipe]] = {
+    dish: {key: _from_variant(dish, key, d) for key, d in found.items()}
+    for dish, found in VARIANTS_DATA.items()
+}
+
+
+def with_variants(recipes: list[Recipe], extra: list[Recipe] | None) -> list[Recipe]:
+    """``recipes`` where the variants in ``extra`` take the place of the app's own."""
+    chosen = {r.id: r for r in extra or [] if r.variant}
+    return [chosen.get(r.id, r) for r in recipes]
+
+
+def not_variants(extra: list[Recipe] | None) -> list[Recipe]:
+    return [r for r in extra or [] if not r.variant]
+
+
+def base_recipe(recipe_id: str) -> Recipe | None:
+    """The app's own recipe for a dish."""
+    return _BUILT_IN.get(recipe_id)
+
+
 def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
-    return [*_BUILT_IN.values(), *(extra or [])]
+    return [*with_variants(list(_BUILT_IN.values()), extra), *not_variants(extra)]
 
 
 def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
-    return _BUILT_IN.get(recipe_id) or next((r for r in extra or [] if r.id == recipe_id), None)
+    own = [r for r in extra or [] if r.id == recipe_id]
+    chosen = next((r for r in own if r.variant), None)
+    return chosen or _BUILT_IN.get(recipe_id) or next(iter(own), None)
