@@ -169,7 +169,7 @@ def test_gluten_never_gets_in_whatever_is_asked():
         with pytest.raises(ValueError):
             planner.swap_dinner(plan, 0, p, recipe_id=rid)
         with pytest.raises(ValueError):
-            planner.new_extra(find(rid), START, 2)
+            planner.new_extra(find(rid), START, 2, Profile())
     # Even a plan file that was changed by hand buys nothing with gluten.
     forged = plan.model_copy(
         update={"dinners": [d.model_copy(update={"recipe_id": ids[0]}) for d in plan.dinners]}

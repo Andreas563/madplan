@@ -183,14 +183,31 @@ def read(
     if vague := _VAGUE.search(body):
         return Reading(Finding.UNSURE, vague[0], trace)
 
+    whole = _reads_as_whole(body, plain_food)
+    return Reading(Finding.CLEAN if whole else Finding.UNREADABLE, trace=trace)
+
+
+def split_warnings(raw: object) -> tuple[str, str]:
+    """The text without its trace warnings, and the warnings, both in small letters."""
+    text = clean_text(raw).lower()
+    if len(text) > MAX_LENGTH:
+        return "", ""
+    return _MAY.sub(" ", text), " ".join(m[0] for m in _MAY.finditer(text))
+
+
+def is_whole(raw: object, plain_food: Callable[[str], bool] = lambda text: False) -> bool:
+    """Whether the text reads as a whole ingredient list, whatever is in it."""
+    body, _ = split_warnings(raw)
+    return bool(body.strip()) and _reads_as_whole(body, plain_food)
+
+
+def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
     body = _HEADING.sub("", body.strip())
     lines = [ln.strip() for ln in body.splitlines() if ln.strip() and not _AFTER.match(ln.strip())]
     kept = "\n".join(lines)
     if not lines or not _balanced(kept) or _CUT_OFF.search(kept):
-        return Reading(Finding.UNREADABLE, trace=trace)
+        return False
     listed = [_ABOUT.sub(" ", ln) for ln in lines]
     if any(len(_items(ln)) >= 3 and _LIST_SIGN.search(ln) for ln in listed):
-        return Reading(Finding.CLEAN, trace=trace)
-    if all(plain_food(re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", ln)) for ln in lines):
-        return Reading(Finding.CLEAN, trace=trace)
-    return Reading(Finding.UNREADABLE, trace=trace)
+        return True
+    return all(plain_food(re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", ln)) for ln in lines)

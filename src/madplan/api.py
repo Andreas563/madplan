@@ -34,9 +34,10 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import ai, basket, groceries, offers_tab, own_recipes, planner, shopping
+from . import ai, allergy, basket, groceries, offers_tab, own_recipes, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
+from .allergens import conflicts
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
 from .catalog import Catalog, catalog
 from .config import Settings
@@ -964,6 +965,14 @@ def create_app(
             old = next((p for p in home.storage.list_plans() if p.week_start == start), None)
             last = start + timedelta(days=plan.days - 1)
             kept = [e for e in old.extras if start <= e.date <= last] if old else []
+            own = home.storage.load_recipes()
+            for e in list(kept):
+                dish = find(e.recipe_id, own)
+                if dish and (found := conflicts(dish, profile.allergies())):
+                    kept.remove(e)
+                    plan.warnings.append(
+                        f"{e.name} er taget af planen: retten har {allergy.words(found)}."
+                    )
             if kept:
                 plan = planner.set_extras(plan, kept, profile, home.storage.load_recipes())
         except ValueError as exc:
@@ -1132,8 +1141,9 @@ def create_app(
             raise HTTPException(404, "Opskriften findes ikke.")
         try:
             new = planner.new_extra(
-                recipe, plan.dinners[req.day].date, req.portions or plan.portions
-            )
+                recipe, plan.dinners[req.day].date, req.portions or plan.portions,
+                home.load_profile(),
+            )  # fmt: skip
             plan = planner.set_extras(plan, [*plan.extras, new], home.load_profile(), own)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -1197,7 +1207,9 @@ def create_app(
     def current_comparison(home: Home, plan: planner.WeekPlan) -> basket.Comparison | None:
         """The saved prices, unless the shopping list has changed since (e.g. a dish was swapped)."""
         comparison = home.storage.load_comparison(plan.id)
-        if comparison is None or (plan.purchase is None and basket.rules_changed(comparison)):
+        if comparison is None or (
+            plan.purchase is None and basket.rules_changed(comparison, home.load_profile())
+        ):
             return None
         items = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
         if comparison.lines is None:  # saved before the list was

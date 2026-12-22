@@ -4,6 +4,8 @@ The rules, in order:
 
 1. Gluten: only recipes from our gluten-free library (and the household's own recipes that pass
    the gluten check). Nothing with gluten is ever picked.
+   The household's other allergens (``Member.allergies``) work the same way for dinners,
+   madpakker, desserts and extra dishes. When too few dishes are left, the plan says so.
 2. Dislikes: a recipe with a disliked word in its name, tags or ingredients is left out.
 3. Offers (``rules.offers_only``, on by default): the main ingredient (fish, meat, legumes)
    should be on offer this week. A vegetarian dish counts when one of its fresh ingredients is
@@ -35,6 +37,8 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
+from .allergens import conflicts
+from .allergy import words as listed
 from .brands import maker
 from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
@@ -208,14 +212,30 @@ def _text(recipe: Recipe) -> str:
     ).lower()
 
 
-def _allowed(recipe: Recipe, profile: Profile, dislikes: list[str]) -> bool:
+def _allowed(
+    recipe: Recipe, profile: Profile, dislikes: list[str], kind: str = "aftensmad"
+) -> bool:
     """Whether a dish may ever be in this household's plan."""
     return (
-        recipe.kind == "aftensmad"
+        recipe.kind == kind
         and is_gluten_free(recipe)
         and recipe.id not in profile.excluded_recipes
         and not _disliked(recipe, dislikes)
+        and not conflicts(recipe, profile.allergies())
     )
+
+
+def _madpakker(profile: Profile) -> list[Recipe]:
+    dislikes = profile.all_dislikes()
+    return [r for r in MADPAKKER if _allowed(r, profile, dislikes, "madpakke")]
+
+
+def refuse_allergens(recipe: Recipe, profile: Profile) -> None:
+    """Stops a dish the household adds by hand. Says what is in it, never who it is about."""
+    if found := conflicts(recipe, profile.allergies()):
+        raise ValueError(
+            f"{recipe.name} har {listed(found)}, som I har valgt at undgå under Indstillinger."
+        )
 
 
 def dinner_pool(
@@ -344,13 +364,23 @@ def make_plan(
     rng = random.Random(seed)
     offers = offers or []
     warnings: list[str] = list(offer_errors or [])
-    dislikes = profile.all_dislikes()
 
     pool = dinner_pool(profile, extra_recipes)
     # Wishes, and dishes kept from the last plan, may come from the whole collection.
     everything = dinner_pool(profile, extra_recipes, whole_collection=True)
     if not pool:
+        if profile.allergies():
+            raise ValueError(
+                "Ingen aftensretter passer til jeres allergier og fravalg. Tilvælg nogle, der "
+                "passer, under Opskrifter, eller fjern nogle fravalg. Appen går ikke på kompromis "
+                "med allergierne."
+            )
         raise ValueError("Ingen opskrifter passer til jeres fravalg. Fjern nogle fravalg.")
+    if profile.allergies() and len(pool) < 2 * days:
+        warnings.append(
+            f"Kun {len(pool)} {'ret' if len(pool) == 1 else 'retter'} passer til jeres allergier "
+            "og fravalg, så ugen bliver mindre varieret. Tilvælg flere under Opskrifter."
+        )
 
     hits: dict[str, list[OfferHit]] = {}
     on_offer: set[str] = set()
@@ -591,11 +621,12 @@ def make_plan(
         mp_members = []
     madpakker: list[PlannedMadpakke] = []
     extra_portions = {d: 0.0 for d in range(days)}
-    mp_library = [
-        r
-        for r in MADPAKKER
-        if is_gluten_free(r) and r.id not in profile.excluded_recipes and not _disliked(r, dislikes)
-    ]
+    mp_library = _madpakker(profile)
+    if mp_members and not mp_library and profile.allergies():
+        warnings.append(
+            "Ingen af appens madpakker passer til jeres allergier, så der er kun madpakker de "
+            "dage, hvor der er rester."
+        )
     mp_recipes: list[Recipe] = []
     if mp_members:
         rotation = list(mp_library)
@@ -692,6 +723,7 @@ def swap_dinner(
             raise ValueError(f"Ukendt opskrift: {recipe_id}")
         if not is_gluten_free(new):
             raise ValueError("Opskriften er ikke glutenfri.")
+        refuse_allergens(new, profile)
     else:
         rng = random.Random(seed)
         used = {d.recipe_id for d in plan.dinners}
@@ -780,12 +812,7 @@ def set_leftovers(
     dinners = list(plan.dinners)
     cook, nxt = dinners[day], dinners[day + 1]
     # A madpakke from tomorrow's dinner gets a dish from the madpakke library instead.
-    dislikes = profile.all_dislikes()
-    library = [
-        r
-        for r in MADPAKKER
-        if is_gluten_free(r) and r.id not in profile.excluded_recipes and not _disliked(r, dislikes)
-    ]
+    library = _madpakker(profile)
     madpakker = []
     for n, m in enumerate(plan.madpakker):
         if m.leftovers_from == nxt.recipe_id and m.date == nxt.date + timedelta(days=1) and library:
@@ -822,11 +849,12 @@ def set_extras(
     return _refresh(plan.model_copy(update={"extras": extras}), profile, extra_recipes, None)
 
 
-def new_extra(recipe: Recipe, on: date, portions: float) -> PlannedExtra:
+def new_extra(recipe: Recipe, on: date, portions: float, profile: Profile) -> PlannedExtra:
     if recipe.kind == "madpakke":
         raise ValueError("Madpakker kan ikke lægges til her.")
     if not is_gluten_free(recipe):
         raise ValueError("Opskriften er ikke glutenfri.")
+    refuse_allergens(recipe, profile)
     return PlannedExtra(
         id=uuid.uuid4().hex[:8], date=on, recipe_id=recipe.id, name=recipe.name,
         minutes=recipe.minutes, kind=recipe.kind, portions=portions,

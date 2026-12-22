@@ -21,11 +21,21 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+from . import allergy
 from . import stores as st
-from .basket import CENT, ChosenProduct, Comparison, LineChoice, evidence, settle, withdrawn
+from .basket import (
+    CENT,
+    ChosenProduct,
+    Comparison,
+    LineChoice,
+    evidence,
+    settle,
+    with_what,
+    withdrawn,
+)
 from .brands import maker
 from .declarations import DeclarationSource, add_to
-from .gluten import GlutenStatus, GlutenVerdict, classify, product_key, rate_product
+from .gluten import GlutenStatus, GlutenVerdict, classify, product_key
 from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
 from .profile import Profile, StoreName
@@ -172,7 +182,7 @@ def rate(store: str, product: dict[str, Any], profile: Profile) -> GlutenVerdict
     """The gluten verdict on one product, or None when it is not food."""
     if not_food(product.get("name") or "", product.get("category")):
         return None
-    return rate_product(store, product, profile.approvals())
+    return allergy.rate(store, product, profile)
 
 
 def rate_name(name: str) -> GlutenVerdict | None:
@@ -198,14 +208,14 @@ def _cost(price: Decimal, offer_text: str | None, quantity: int) -> Decimal:
     return total.quantize(CENT, ROUND_HALF_UP)
 
 
-def _product(store: str, c: dict[str, Any], quantity: int) -> ChosenProduct:
+def _product(store: str, c: dict[str, Any], quantity: int, profile: Profile) -> ChosenProduct:
     name, price = c.get("name") or "", Decimal(str(c.get("price") or 0))
     home = not_food(name, c.get("category"))
     return ChosenProduct(
         id=str(c.get("id")), name=name, size=c.get("size"), price=price, quantity=quantity,
         line_total=_cost(price, c.get("offer_text"), quantity), offer_text=c.get("offer_text"),
         brand=maker(store, c.get("brand"), c.get("size")),
-        **({} if home else evidence(c)),
+        **({} if home else evidence(c, store, profile)),
         allergy=allergy_text(store, name, c.get("brand"), c.get("size")) if home else None,
     )  # fmt: skip
 
@@ -266,7 +276,11 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
     usable = [(c, v) for c, v in fitting if v is None or v.status != GlutenStatus.CONTAINS]
     if not usable:
         why = fitting[0][1]
-        note = f"{why.reason} Vælg en anden vare." if pin else "Butikken har den kun med gluten."
+        note = (
+            f"{why.reason} Vælg en anden vare."
+            if pin
+            else f"Butikken har den kun med {with_what(why)}."
+        )
         return line("ikke_glutenfri", note, gluten=why, withdrawn=stopped)
 
     # The best price per kg, l or piece, but not the giant pack.
@@ -290,7 +304,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
     chosen, verdict = min(usable, key=rank)
     sure = verdict is None or verdict.status == GlutenStatus.SAFE
     return line("ok" if sure else "tjek", None if sure else verdict.reason, gluten=verdict,
-                withdrawn=stopped, product=_product(store, chosen, item.quantity))  # fmt: skip
+                withdrawn=stopped, product=_product(store, chosen, item.quantity, profile))  # fmt: skip
 
 
 async def _search(
@@ -429,7 +443,7 @@ async def price_in(
                 quote.lines.append(fresh[quote.store])
     priced = settle(quotes, profile, comparison.plan_id)
     priced.lines = comparison.lines  # the plan's own list, which has not changed
-    priced.check = comparison.check
+    priced.check, priced.allergies = comparison.check, comparison.allergies
     return priced
 
 
@@ -453,7 +467,9 @@ class Found(BaseModel):
 
 class SearchAnswer(BaseModel):
     products: list[Found] = Field(default_factory=list)
-    hidden: int = Field(0, description="Varer med gluten, som ikke vises.")
+    hidden: int = Field(
+        0, description="Varer med gluten eller husstandens allergener, som ikke vises."
+    )
     failed: dict[str, str] = Field(default_factory=dict, description="{butik: fejl}")
 
 

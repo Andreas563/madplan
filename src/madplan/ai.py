@@ -28,6 +28,7 @@ import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from . import own_recipes
+from .allergens import conflicts
 from .gluten import gluten_word
 from .planner import _disliked, is_gluten_free
 from .profile import Profile
@@ -235,6 +236,7 @@ class Suggestions(BaseModel):
     new: list[Suggestion] = Field(description="Nye opskrifter. Intet er gemt.")
     dropped: int = Field(description="Forslag, der ikke kom gennem glutentjekket.")
     disliked: int = Field(description="Forslag med noget, husstanden ikke kan lide.")
+    allergic: int = Field(0, description="Forslag med et af husstandens allergener.")
     used_percent: int = Field(description="Hvor meget af månedens loft der er brugt.")
 
 
@@ -292,15 +294,24 @@ def read_recipe(raw: Any) -> Suggestion | None:
 _DISEASE = re.compile(
     r"\w*(?:cøliak|coeliac|celiac)\w*|gluten\s*-?\s*(?:allerg|intoleran)\w*", re.IGNORECASE
 )
+# "er allergisk over for nødder" and "nøddeallergi" are health. "Uden nødder" is only a wish.
+_ALLERGIC = re.compile(
+    r"(?:(?:er|har|med|lider\s+af)\s+)?(?:(?:en|meget|svær)\s+)*(?:allerg\w*|intoleran\w*)"
+    r"(?:\s+(?:over\s?for|mod|for|af))?|tåler\s+ikke",
+    re.IGNORECASE,
+)
+_ALLERGY_TO = re.compile(r"(\w{2,}?)-?(?:allerg\w*|intoleran\w*)", re.IGNORECASE)
 _CONTACT = re.compile(r"\S+@\S+|\+?\d[\d\s-]{6,}\d")
 # "Voksen 1" and "Baby" are the app's own words, and useful in a wish.
 _GENERAL = re.compile(r"(?:voksen|baby|barn|teenager|småbarn)(?:\s*\d+)?", re.IGNORECASE)
 
 
 def private_wish(wish: str, profile: Profile) -> str:
-    """The wish without the family's names, the disease and contact details."""
+    """The wish without the family's names, diseases, allergies and contact details."""
     wish = " ".join(wish.split())
-    wish = _CONTACT.sub(" ", _DISEASE.sub("glutenfri", wish))
+    wish = _DISEASE.sub("glutenfri", wish)
+    wish = _ALLERGIC.sub("uden", _ALLERGY_TO.sub(r"uden \1", wish))
+    wish = _CONTACT.sub(" ", wish)
     names = {m.name.strip() for m in profile.members} | {
         part for m in profile.members for part in m.name.split()
     }
@@ -360,10 +371,20 @@ class Suggester:
         new = [s for s in read if s and s.checked.recipe]
         known_ok = [r for r in picked if not _disliked(r, dislikes)]
         new_ok = [s for s in new if s.checked.recipe and not _disliked(s.checked.recipe, dislikes)]
+        disliked = len(picked) - len(known_ok) + len(new) - len(new_ok)
+        # Sorted out here and never asked for: what they are allergic to is not sent.
+        allergies = profile.allergies()
+        safe = [r for r in known_ok if not conflicts(r, allergies)]
+        safe_new = [
+            s for s in new_ok if s.checked.recipe and not conflicts(s.checked.recipe, allergies)
+        ]
+        allergic = len(known_ok) - len(safe) + len(new_ok) - len(safe_new)
+        known_ok, new_ok = safe, safe_new
         return Suggestions(
             known=known_ok[:MAX_KNOWN],
             new=new_ok,
             dropped=len(read) - len(new),
-            disliked=len(picked) - len(known_ok) + len(new) - len(new_ok),
+            disliked=disliked,
+            allergic=allergic,
             used_percent=self.budget.used_percent(),
         )

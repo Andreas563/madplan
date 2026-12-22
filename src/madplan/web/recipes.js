@@ -15,6 +15,52 @@ const recipeTab = { q: "", filter: "alle", without: "", open: new Set(), dish: n
 const flag = (code) => (code ? (code === "HI" ? "🌺" : String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0)))) : "🍽️");
 const retList = (key) => state.profile?.[key] || [];
 const isChosen = (id) => retList("favourite_recipes").includes(id);
+// The household's allergies, for everyone together. The server decides; this only shows it.
+const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} og ${words.at(-1)}` : words[0] || "");
+const allergies = () => Object.keys(ALLERGEN_ICONS).filter((a) => (state.profile?.members || []).some((m) => (m.allergies || []).includes(a)));
+const clash = (r) => allergies().filter((a) => r.allergens?.has.includes(a));
+
+function allergyPicker(m, i) {
+  const mine = m.allergies || [];
+  return `<details class="allergies"><summary><span>Allergier</span><small data-allergy-text="${i}">${esc(allergyText(m))}</small></summary>
+    <p class="muted small" style="margin:0 0 8px">Tryk på det, maden skal være fri for. Det gælder hele husstanden, fordi køkken og gryder deles.</p>
+    <div class="alg-pick">${Object.keys(ALLERGEN_ICONS).map((a) => `<button data-action="member-allergy" data-i="${i}" data-a="${a}" aria-pressed="${mine.includes(a)}">${ALLERGEN_ICONS[a]} ${a}</button>`).join("")}</div>
+    <p class="muted small" style="margin:8px 0 0">Gluten her er til hvede- og glutenallergi, så også spor skal tjekkes. Cøliaki vælges ovenfor.</p></details>`;
+}
+const allergyText = (m) => listed(Object.keys(ALLERGEN_ICONS).filter((a) => (m.allergies || []).includes(a))) || "ingen";
+
+function allergyNote() {
+  return allergies().length ? `<div class="note" id="allergy-note">Nye madplaner undgår <b>${esc(listed(allergies()))}</b> i aftensmad, madpakker og ekstra retter, og varer med det kommer ikke i kurven.
+    Er butikken ikke tydelig, beder appen jer læse etiketten. <b>Etiketten på varen gælder altid.</b> Appen er en hjælp og ingen garanti, især ved svær allergi.</div>` : "";
+}
+
+/** A tap on an allergen. Changed in place, so the list does not close or jump. */
+function pickAllergy(el) {
+  const m = state.profile.members[Number(el.dataset.i)];
+  const a = el.dataset.a;
+  const on = !(m.allergies || []).includes(a);
+  m.allergies = (m.allergies || []).filter((x) => x !== a).concat(on ? [a] : []);
+  el.setAttribute("aria-pressed", on);
+  document.querySelector(`[data-allergy-text="${el.dataset.i}"]`).textContent = allergyText(m);
+  $("#allergy-box").innerHTML = allergyNote();
+  forgetFood();
+  return saveProfile().then(forgetFood); // again: something may have been fetched while it saved
+}
+
+/** Prices, offers and the shopping list were made for other allergies. */
+function forgetFood() {
+  forgetOffers();
+  resetShop();
+  state.list = state.listFor = null;
+}
+
+/** Dishes in the plan from before the allergy was set. */
+function conflictNote() {
+  const found = state.list?.plan_id === state.plan?.id ? state.list?.conflicts || [] : [];
+  return found.length ? `<div class="note red">⚠️ <b>Planen har retter, der ikke passer til jeres allergier:</b>
+    ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. Byt dem, eller lav planen om. Varer med det kommer ikke i kurven.</div>` : "";
+}
+
 const isExcluded = (id) => retList("excluded_recipes").includes(id);
 
 async function renderRecipes() {
@@ -46,7 +92,7 @@ function drawRecipes() {
 }
 
 function chosenCard() {
-  const dinners = state.recipes.filter((r) => r.kind === "aftensmad" && r.gluten !== "only_view" && isChosen(r.id) && !isExcluded(r.id)).length;
+  const dinners = state.recipes.filter((r) => r.kind === "aftensmad" && r.gluten !== "only_view" && !clash(r).length && isChosen(r.id) && !isExcluded(r.id)).length;
   return dinners ? `<div class="card"><b>❤️ ${dinners} ${dinners === 1 ? "ret" : "retter"} tilvalgt til aftensmad</b>
       <p class="muted small" style="margin:4px 0 10px">De kommer først i en ny madplan, også uden tilbud. Fisk, kødfri dage og højst så meget rødt kød gælder stadig.</p>
       <button class="btn primary" data-action="new-plan" ${state.offline ? "disabled" : ""}>Lav ny madplan</button></div>`
@@ -59,7 +105,7 @@ function retMatches() {
   return state.recipes.filter((r) => {
     if (f === "valgt" && !isChosen(r.id)) return false;
     if (f === "fravalgt" && !isExcluded(r.id)) return false;
-    if (f === "plan" && r.gluten === "only_view") return false;
+    if (f === "plan" && (r.gluten === "only_view" || clash(r).length)) return false;
     if (f === "dessert" && r.kind !== "dessert") return false;
     if (recipeTab.without && [...r.allergens.has, ...r.allergens.often].includes(recipeTab.without)) return false;
     return words.every((w) => cardText(r).includes(w));
@@ -96,17 +142,17 @@ function glutenMark(r) {
   if (r.gluten === "swapped") return `<span class="chip yellow">🌾 Byttet til glutenfri</span>`;
   return `<span class="chip green">Uden gluten</span>`;
 }
-const allergenIcons = (r) => r.allergens.has.filter((a) => a !== "gluten").map((a) => `<span class="alg">${ALLERGEN_ICONS[a]} ${esc(a)}</span>`).join("");
+const allergenIcons = (r) => r.allergens.has.filter((a) => a !== "gluten" && !clash(r).includes(a)).map((a) => `<span class="alg">${ALLERGEN_ICONS[a]} ${esc(a)}</span>`).join("");
 
 function retRow(r) {
-  const can = r.gluten !== "only_view";
+  const can = r.gluten !== "only_view" && !clash(r).length;
   const [on, off] = [isChosen(r.id), isExcluded(r.id)];
   const open = recipeTab.dish === r.id;
   return `<article class="ret ${off ? "off" : ""}" data-ret="${esc(r.id)}">
     <div class="ret-row">
       <button class="ret-name" data-action="ret-open" data-id="${esc(r.id)}" aria-expanded="${open}">
         <b>${esc(r.name)}</b>${r.about ? `<small>${esc(r.about)}</small>` : ""}
-        <span class="ret-facts">${glutenMark(r)}<span class="alg">⏱️ ${Number(r.minutes)} min</span>${allergenIcons(r)}</span></button>
+        <span class="ret-facts">${clash(r).length ? `<span class="chip red">⚠️ ${esc(listed(clash(r)))}</span>` : ""}${glutenMark(r)}<span class="alg">⏱️ ${Number(r.minutes)} min</span>${allergenIcons(r)}</span></button>
       ${can ? `<button class="ret-pick" data-action="ret-choose" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="Tilvælg ${esc(r.name)}">${on ? "❤️" : "🤍"}</button>
       <button class="ret-pick" data-action="ret-exclude" data-id="${esc(r.id)}" aria-pressed="${off}" aria-label="Fravælg ${esc(r.name)}">🚫</button>` : ""}
     </div>
@@ -116,12 +162,13 @@ function retRow(r) {
 function retBody(r) {
   const full = state.fullRecipes[r.id];
   if (!full) return `<p class="muted">Henter opskriften…</p>`;
-  const can = r.gluten !== "only_view";
+  const can = r.gluten !== "only_view" && !clash(r).length;
   const { has, often } = r.allergens;
   const names = (list) => list.map((a) => `${ALLERGEN_ICONS[a]} ${esc(a)}`).join(", ");
   const plan = can && state.plan && !state.offline && !weekOver(state.plan);
   return `
-    ${can ? "" : `<div class="note red">🌾 Retten har gluten, og vi kender ikke et godt glutenfrit bytte. Den kan ikke komme i madplanen, på indkøbslisten eller i kurven.</div>`}
+    ${clash(r).length ? `<div class="note red">⚠️ Retten har ${esc(listed(clash(r)))}, som I undgår. Den kan ikke komme i madplanen.</div>` : ""}
+    ${r.gluten !== "only_view" ? "" : `<div class="note red">🌾 Retten har gluten, og vi kender ikke et godt glutenfrit bytte. Den kan ikke komme i madplanen, på indkøbslisten eller i kurven.</div>`}
     ${r.gluten === "swapped" ? `<div class="note">🌾 Retten laves normalt med gluten. Opskriften her er byttet til glutenfri varer.</div>` : ""}
     <p class="small" style="margin:4px 0"><b>Allergener:</b> ${has.length ? names(has) : "ingen af de 14 ud fra ingredienserne"}.
       ${often.length ? `<br><b>Tit i den slags varer:</b> ${names(often)}. Læs etiketten.` : ""}</p>

@@ -37,9 +37,11 @@ import re
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from .ingredients import Finding, read
+from .ingredients import Finding, is_whole, read
+
+PLAIN = "Naturligt glutenfri råvare."
 
 
 class GlutenStatus(StrEnum):
@@ -55,6 +57,9 @@ class GlutenVerdict(BaseModel):
     declared: bool = False  # it rests on the ingredient list on the store's website
     names: str | None = None  # the gluten grain that the ingredient list names
     withdrawn: bool = False  # the household approved it, but the ingredient list names gluten
+    # The household's other allergens that it holds, or that the label must be read for. Only set
+    # by ``allergy.rate``, which can make a verdict stricter and never milder.
+    allergens: list[str] = Field(default_factory=list)
 
 
 # "Glutenfri" on the label: under 20 mg/kg by EU law.
@@ -509,7 +514,7 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
                 status=GlutenStatus.UNCERTAIN,
                 reason="Tilsat smag eller blandet: tjek etiketten for gluten.",
             )
-        return GlutenVerdict(status=GlutenStatus.SAFE, reason="Naturligt glutenfri råvare.")
+        return GlutenVerdict(status=GlutenStatus.SAFE, reason=PLAIN)
     return GlutenVerdict(
         status=GlutenStatus.UNCERTAIN, reason="Ukendt vare: tjek etiketten før den bruges."
     )
@@ -543,6 +548,18 @@ def rate_product(
     again = " Tjek etiketten igen." if verdict.status == GlutenStatus.UNCERTAIN else ""
     reason = f"I har godkendt varen, men butikkens varedeklaration nævner {verdict.names}.{again}"
     return verdict.model_copy(update={"withdrawn": True, "reason": reason})
+
+
+def is_plain_food(product: dict[str, Any]) -> bool:
+    """One plain food with nothing added, judged by its name: carrots, chicken breast, rice."""
+    if labelled_gluten_free(product):
+        product = {**product, "labels": []}
+    return _from_the_name(product).reason == PLAIN
+
+
+def whole_list(declaration: object) -> bool:
+    """Whether a store's text reads as a whole ingredient list."""
+    return is_whole(declaration, _plain_list)
 
 
 def list_finding(text: str, labelled: bool) -> Finding:

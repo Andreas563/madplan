@@ -33,6 +33,7 @@ function aiResult() {
     ${dishPill(r)}<span><b>${esc(r.name)}</b><br><small>${Number(r.minutes)} min · ${kind === "new" ? "Ny opskrift fra AI" : "Fra appen"}</small></span></button>`;
   const left = [
     f.dropped ? `${f.dropped} forslag kom ikke gennem glutentjekket` : "",
+    f.allergic ? `${f.allergic} havde noget, I undgår på grund af allergi` : "",
     f.disliked ? `${f.disliked} havde noget, I ikke kan lide` : "",
   ].filter(Boolean).join(", og ");
   return `
