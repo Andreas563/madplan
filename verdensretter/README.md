@@ -8,7 +8,7 @@ Kun søgninger. Data, der ikke skal merges. Alle detaljer og søgesvar står i i
 | bilkatogo | 68 | 22 | 33 | 9 |
 | rema1000 | 53 | 24 | 45 | 10 |
 
-## Findes ikke i nogen af butikkerne
+## Appen finder ingen vare i nogen af butikkerne
 
 blåmuslinger, blæksprutte, frosne kirsebær, glutenfri boghvedemel, glutenfri butterdej, glutenfri gnocchi, glutenfri gochujang, glutenfri grøn karrypasta, glutenfri hoisinsauce, glutenfri pizzabund, glutenfri rød karrypasta, glutenfri worcestersauce, glutenfri øl, glutenfri østerssauce, gule flækærter, kalveschnitzler, kalveskank, klipfisk, madbananer, mirin, oksebøffer, raclette, rødvin, svineschnitzler, tapiokamel
 
@@ -69,7 +69,7 @@ blåmuslinger, blæksprutte, frosne kirsebær, glutenfri boghvedemel, glutenfri 
 - stegeflæsk: Flæsk i skiver (BilkaToGo)
 - syltede agurker: Cornichoner (nemlig)
 - glutenfri rasp: Majsrasp (nemlig)
-- tapiokamel: Tapiokamel, Dragon Superfoods (BilkaToGo), søgningen finder den, men den bliver ikke valgt (måske ikke på lager)
+- tapiokamel: Tapiokamel, Dragon Superfoods (BilkaToGo), søgningen finder den og har den på lager, men den bliver ikke valgt. Årsagen er ikke fundet
 - vin: butikkerne skriver druen eller navnet, ikke rødvin eller hvidvin
 
 ## Glutentjekket læser 'pasta' og 'mel' forkert
