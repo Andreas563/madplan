@@ -13,11 +13,12 @@ The household can add its own recipes through the API (stored with the profile d
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
+from .more_dinners import MORE_DINNERS
 
 FoodGroup = Literal[
     "grønt", "frugt", "fuldkorn", "stivelse", "fisk", "bælgfrugter", "fjerkræ", "rødt kød",
@@ -29,7 +30,7 @@ Unit = Literal["g", "ml", "stk"]
 
 CUISINES = {
     "asiatisk", "dansk", "fransk", "græsk", "indisk", "italiensk", "japansk", "kinesisk",
-    "mellemøstlig", "mexicansk", "middelhav", "spansk", "thai",
+    "mellemøstlig", "mexicansk", "middelhav", "spansk", "thai", "ungarsk",
 }  # fmt: skip
 
 
@@ -695,3 +696,20 @@ _KINDS: dict[str, tuple[str | None, str, str]] = {
 }
 for _r in DINNERS:
     _r.cuisine, _r.dish, _r.base = _KINDS[_r.id]
+
+
+def _from_data(d: dict[str, Any]) -> Recipe:
+    cuisine, dish, base = d["kind"]
+    ingredients = [
+        _i(name, amount, unit, group, shop_as=shop[0] if shop else None, pantry=shop == [None])
+        for name, amount, unit, group, *shop in d["ingredients"]
+    ]
+    return Recipe(
+        id=d["id"], name=d["name"], minutes=d["minutes"], protein=d["protein"], tags=d["tags"],
+        leftovers_ok=d.get("leftovers_ok", False), ingredients=ingredients,
+        steps=[step for step, _ in d["steps"]], guides=[guide for _, guide in d["steps"]],
+        leftovers_guide=LEFTOVERS_DEFAULT, cuisine=cuisine, dish=dish, base=base,
+    )  # fmt: skip
+
+
+DINNERS += [_from_data(d) for d in MORE_DINNERS]

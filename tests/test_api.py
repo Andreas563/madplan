@@ -267,3 +267,16 @@ def test_home_store_is_always_one_of_the_stores(client):
     saved = client.patch("/profile", json={"before": seen, "after": only_nemlig}).json()
     assert saved["stores"]
     assert saved["home_store"] in saved["stores"]
+
+
+def test_prices_are_found_again_when_the_dishes_change(client):
+    plan = client.post("/plans", json={"seed": 1}).json()
+    url = f"/plans/{plan['id']}"
+    client.post(f"{url}/compare")
+    assert client.get(f"{url}/compare").status_code == 200
+    client.post(f"{url}/dinners/2/swap", json={})
+    assert client.get(f"{url}/compare").status_code == 404
+    # Else the cart would get the old dish's products.
+    assert client.post(f"{url}/checkout", json={"confirm": True}).status_code == 409
+    client.post(f"{url}/compare")
+    assert client.post(f"{url}/checkout", json={"confirm": True}).status_code == 200

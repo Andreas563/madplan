@@ -13,6 +13,8 @@ The rules, in order:
 5. Variety: never the same cuisine two days in a row while another dish fits (this goes before
    the offers), also across from the week before. Types of dish and what goes with it (rice,
    potatoes ...) are spread too. Planned leftovers are the exception.
+   A dish that was bought and eaten less than ``rules.repeat_after_days`` ago is not suggested
+   again (also before the offers). When too few are left, the one eaten longest ago is used.
 6. Wishes: "tacos fredag" puts a taco dish on Friday, and "noget med laks" puts a salmon dish on
    the day it fits best. Likes and favourites score higher.
 7. Madpakker: leftovers from a suitable dinner the evening before (cook extra portions), else a
@@ -154,6 +156,24 @@ def last_dinners(previous: WeekPlan | None, start: date, days: int = 7) -> dict[
     return {n: rid for n, rid in ago.items() if -days <= n < 0}
 
 
+def eaten_dishes(plans: list[WeekPlan], start: date) -> dict[str, date]:
+    """{recipe id: the day closest to ``start`` it was eaten}, from the plans that were bought.
+
+    Planned leftovers are the same dish, not one more time. The plan for the same period does not
+    count: it is the one being made again."""
+    out: dict[str, date] = {}
+    for plan in plans:
+        if plan.purchase is None or plan.week_start == start:
+            continue
+        for d in plan.dinners:
+            if d.leftover:
+                continue
+            old = out.get(d.recipe_id)
+            if old is None or abs((d.date - start).days) < abs((old - start).days):
+                out[d.recipe_id] = d.date
+    return out
+
+
 def next_monday(today: date | None = None) -> date:
     today = today or date.today()
     return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
@@ -268,8 +288,10 @@ def make_plan(
     leftover_dinners: int | None = None,
     carried: list[CarryItem] | None = None,
     eaten_before: dict[int, str] | None = None,
+    eaten: dict[str, date] | None = None,
 ) -> WeekPlan:
     """``eaten_before``: {-1: recipe id of the dinner the day before the plan, -2: ...}.
+    ``eaten``: {recipe id: when it was last eaten} for ``rules.repeat_after_days``.
     ``keep``: {day: recipe id} to keep from the last plan. ``avoid``: recipe ids to use only
     if nothing else fits (e.g. the dishes of the plan they did not like).
     ``leftover_dinners``: cook double this many times, so the next day's dinner is leftovers."""
@@ -306,6 +328,15 @@ def make_plan(
         return portions / r.servings
 
     avoided = set(avoid or [])
+
+    def days_apart(r: Recipe, day: int) -> int | None:
+        """How long since the dish was eaten, when that is too short a time. Else None."""
+        last = (eaten or {}).get(r.id)
+        if last is None:
+            return None
+        gap = abs((start + timedelta(days=day) - last).days)
+        return gap if gap < rules.repeat_after_days else None
+
     library = {r.id: r for r in [*DINNERS, *(extra_recipes or [])]}
     before = {d: library[rid] for d, rid in (eaten_before or {}).items() if rid in library}
 
@@ -387,13 +418,15 @@ def make_plan(
             r, d = rd
             beside = [{**before, **chosen}.get(d + k) for k in (-1, 1)]
             return (score(r) + variety(r, d) + (6 if fits_day(r, d) else 0)
-                    - (20 if any(_alike(r, o) for o in beside) else 0))  # fmt: skip
+                    - (20 if any(_alike(r, o) for o in beside) else 0)
+                    - (30 if days_apart(r, d) is not None else 0))  # fmt: skip
 
         pick, day = max(options, key=wish_score)
         chosen[day] = pinned[day] = pick
     used = {r.id for r in chosen.values()}
     red_meat = sum(1 for r in chosen.values() if r.protein == "rødt kød")
     free_picks = 0
+    repeats: dict[int, Recipe] = {}
 
     reused: dict[int, list[str]] = {}
     to_freeze: dict[int, list[str]] = {}
@@ -442,15 +475,22 @@ def make_plan(
             return not (on_sale and use_offers and r.id not in on_offer)
 
         pick = None
+        # Not eaten lately goes before the offers. The cuisine rule in ``ok`` is never relaxed here.
         for varied, on_sale in ((True, True), (False, True), (True, False), (False, False)):
-            options = [r for r in pool if ok(r, varied, on_sale)]
+            options = [r for r in pool if ok(r, varied, on_sale) and days_apart(r, day) is None]
             if options:
                 pick = max(options, key=score)
                 break
+        if pick is None:  # all that fit were eaten lately: the one longest ago
+            options = [r for r in pool if ok(r, False, False)]
+            if options:
+                pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 0, score(r)))
         if pick is None:  # relax everything but gluten, dislikes and repeats
             options = [r for r in pool if r.id not in used] or pool
             options = [r for r in options if not any(_alike(r, o) for o in beside)] or options
-            pick = max(options, key=score)
+            pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 999, score(r)))
+        if days_apart(pick, day) is not None:
+            repeats[day] = pick
         if use_offers and pick.id not in on_offer:
             free_picks += 1
         chosen[day] = pick
@@ -462,6 +502,14 @@ def make_plan(
         warnings.append(
             f"Kun {days - len(leftover_days) - free_picks} retter passede til ugens tilbud. "
             f"{free_picks} er valgt uden tilbud."
+        )
+
+    if repeats:
+        n = len(repeats)
+        warnings.append(
+            f"{n} {'ret' if n == 1 else 'retter'} er spist for mindre end "
+            f"{rules.repeat_after_days} dage siden, fordi der ikke var flere nye, der passer: "
+            f"{', '.join(r.name for r in repeats.values())}."
         )
 
     # Madpakker
@@ -555,6 +603,7 @@ def swap_dinner(
     recipe_id: str | None = None,
     seed: int | None = None,
     eaten_before: dict[int, str] | None = None,
+    eaten: dict[str, date] | None = None,
 ) -> WeekPlan:
     """Change one day's dinner: to ``recipe_id``, or to the best other dish of the same kind."""
     from .recipes import find
@@ -584,9 +633,17 @@ def swap_dinner(
             plan.dinners[after].recipe_id if after < len(plan.dinners) else "",
         ]
         near = [find(rid, extra_recipes) for rid in ids]
-        varied = [r for r in options if not any(_alike(r, o) for o in near)]
-        same_kind = [r for r in varied if r.protein == old.protein]
-        options = same_kind or varied or options
+        varied = [r for r in options if not any(_alike(r, o) for o in near)] or options
+
+        def gap(r: Recipe) -> int:
+            last = (eaten or {}).get(r.id)
+            limit = profile.rules.repeat_after_days
+            return limit if last is None else min(limit, abs((old.date - last).days))
+
+        fresh = [r for r in varied if gap(r) == profile.rules.repeat_after_days]
+        if not fresh:  # all were eaten lately: the ones longest ago
+            fresh = [r for r in varied if gap(r) == max(map(gap, varied))]
+        options = [r for r in fresh if r.protein == old.protein] or fresh
         if not options:
             raise ValueError("Der er ikke flere retter at bytte til.")
         # Prefer a dish that uses what the other days leave over.

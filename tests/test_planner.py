@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 
 import pytest
@@ -304,9 +304,9 @@ def test_last_dinners_come_from_the_week_before():
 def test_wishes_without_a_weekday_count():
     for seed in range(10):
         plan = planner.make_plan(Profile(wishes=["noget med laks", "suppe"]), seed=seed)
-        ids = [d.recipe_id for d in plan.dinners]
-        assert "ovnlaks-kartofler-broccoli" in ids
-        assert "kyllingesuppe-ris" in ids
+        dishes = recipes_of(plan)
+        assert any("laks" in r.name.lower() for r in dishes)
+        assert any(r.dish == "suppe" for r in dishes)
         assert not plan.warnings or "Tilbud" in plan.warnings[0]
 
 
@@ -327,3 +327,73 @@ def test_last_weeks_dishes_are_not_repeated():
         new = planner.make_plan(Profile(), week_start=date(2026, 12, 28), seed=seed,
                                 eaten_before=seen)  # fmt: skip
         assert len({d.recipe_id for d in new.dinners} & set(seen.values())) <= 1
+
+
+def _bought_weeks(weeks, profile, offers=None, bought=True):
+    plans = []
+    for w in range(weeks):
+        start = MONDAY + timedelta(days=7 * w)
+        plan = planner.make_plan(profile, offers, week_start=start, seed=w,
+                                 eaten=planner.eaten_dishes(plans, start))  # fmt: skip
+        if bought:
+            plan.purchase = planner.Purchase(store="nemlig", at=datetime(2026, 12, 28))
+        plans.append(plan)
+    return plans
+
+
+async def test_a_bought_dish_waits_a_month():
+    profile = Profile()
+    plans = _bought_weeks(5, profile, await demo_offers(profile))
+    last = {}
+    for d in (d for p in plans for d in p.dinners):
+        if d.recipe_id in last:
+            assert (d.date - last[d.recipe_id]).days >= 30, d.name
+        last[d.recipe_id] = d.date
+    assert not any("er spist for" in w for p in plans for w in p.warnings)
+
+
+def test_only_bought_plans_count_and_leftovers_are_one_time():
+    start = MONDAY + timedelta(days=7)
+    plan = planner.make_plan(Profile(), week_start=MONDAY, seed=1, leftover_dinners=2)
+    assert planner.eaten_dishes([plan], start) == {}
+    plan.purchase = planner.Purchase(store="nemlig", at=datetime(2026, 12, 28))
+    eaten = planner.eaten_dishes([plan], start)
+    assert eaten == {d.recipe_id: d.date for d in plan.dinners if not d.leftover}
+    assert planner.eaten_dishes([plan], MONDAY) == {}  # made again: it does not block itself
+
+
+def test_the_one_eaten_longest_ago_is_used_when_there_are_no_others():
+    eaten = {r.id: MONDAY - timedelta(days=1 + n % 9) for n, r in enumerate(DINNERS)}
+    fish = [r for r in DINNERS if r.protein == "fisk"]
+    eaten[fish[3].id] = MONDAY - timedelta(days=20)
+    plan = planner.make_plan(Profile(), week_start=MONDAY, seed=1, eaten=eaten)
+    assert len(plan.dinners) == 7
+    assert fish[3].id in [d.recipe_id for d in plan.dinners]
+    assert any("er spist for mindre end 30 dage siden" in w for w in plan.warnings)
+
+
+def test_wishes_and_the_setting_go_before_the_month():
+    eaten = {"kyllingesuppe-ris": MONDAY - timedelta(days=3),
+             "linsesuppe-gulerod": MONDAY - timedelta(days=3)}  # fmt: skip
+    ids = lambda p: {d.recipe_id for d in p.dinners}
+    asked = planner.make_plan(Profile(wishes=["kyllingesuppe"]), week_start=MONDAY, eaten=eaten)
+    assert "kyllingesuppe-ris" in ids(asked)
+    for seed in range(15):
+        plan = planner.make_plan(Profile(), week_start=MONDAY, seed=seed, eaten=eaten)
+        assert not ids(plan) & set(eaten)
+    free = Profile(rules=PlanRules(repeat_after_days=0))
+    everything = {r.id: MONDAY for r in DINNERS}
+    assert not planner.make_plan(free, week_start=MONDAY, eaten=everything, seed=1).warnings[1:]
+
+
+def test_swap_does_not_suggest_what_was_eaten_lately():
+    plan = planner.make_plan(Profile(), week_start=MONDAY, seed=1)
+    keep = "gullasch-kartofler"
+    eaten = {r.id: MONDAY - timedelta(days=5) for r in DINNERS if r.id != keep}
+    day = next(n for n, d in enumerate(plan.dinners) if d.recipe_id != keep)
+    if keep not in {d.recipe_id for d in plan.dinners}:
+        assert (
+            planner.swap_dinner(plan, day, Profile(), eaten=eaten).dinners[day].recipe_id == keep
+        )
+    chosen = planner.swap_dinner(plan, day, Profile(), recipe_id="shakshuka", eaten=eaten)
+    assert chosen.dinners[day].recipe_id == "shakshuka"  # their own choice is always fine

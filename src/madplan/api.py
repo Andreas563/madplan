@@ -788,6 +788,7 @@ def create_app(
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=planner.last_dinners(previous, start),
+                eaten=planner.eaten_dishes(home.storage.list_plans(), start),
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -931,6 +932,7 @@ def create_app(
                 eaten_before=planner.last_dinners(
                     latest_before(home, plan.week_start), plan.week_start
                 ),
+                eaten=planner.eaten_dishes(home.storage.list_plans(), plan.week_start),
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -969,9 +971,20 @@ def create_app(
         home.storage.save_comparison(comparison)
         return comparison
 
+    def current_comparison(home: Home, plan: planner.WeekPlan) -> basket.Comparison | None:
+        """The saved prices, unless the shopping list has changed since (e.g. a dish was swapped)."""
+        comparison = home.storage.load_comparison(plan.id)
+        if comparison is None:
+            return None
+        items = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
+        if comparison.lines is None:  # saved before the list was
+            priced = {ln.item for q in comparison.stores if q.ok for ln in q.lines}
+            return comparison if priced == set(items.lines) else None
+        return comparison if comparison.lines == items.lines else None
+
     @app.get("/plans/{plan_id}/compare")
     async def last_comparison(home: InHome, plan_id: str) -> basket.Comparison:
-        comparison = home.storage.load_comparison(plan_id)
+        comparison = current_comparison(home, get_plan(home, plan_id))
         if comparison is None:
             raise HTTPException(404, "Ingen sammenligning endnu: kald POST først.")
         return comparison
@@ -992,7 +1005,7 @@ def create_app(
         if not req.confirm:
             raise HTTPException(422, "Sæt confirm=true for at lægge varerne i kurven.")
         plan = get_plan(home, plan_id)
-        comparison = home.storage.load_comparison(plan_id)
+        comparison = current_comparison(home, plan)
         if comparison is None:
             raise HTTPException(409, "Sammenlign priserne først (POST /plans/{id}/compare).")
         store = req.store or comparison.recommended

@@ -87,6 +87,7 @@ class Comparison(BaseModel):
     summary: str
     budget_per_week: Decimal
     within_budget: bool | None = None
+    lines: list[str] | None = Field(None, description="Indkøbslisten, som priserne gælder for.")
 
 
 def _dec(value: Any) -> Decimal | None:
@@ -357,7 +358,7 @@ async def compare(
         profile = profile.model_copy(update={"rules": rules})
     raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
     await _search_again(gw, raw, profile)
-    return analyse(raw, profile, shopping.plan_id)
+    return analyse(raw, profile, shopping.plan_id).model_copy(update={"lines": shopping.lines})
 
 
 class CheckoutResult(BaseModel):
