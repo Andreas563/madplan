@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from madplan import allergens, planner, shopping
-from madplan.api import create_app
+from madplan.api import WEB_DIR, create_app
 from madplan.catalog import catalog
 from madplan.config import Settings
 from madplan.gluten import GlutenStatus, classify
@@ -85,6 +85,16 @@ def test_every_country_is_in_an_area():
              "Marokko": "Afrika", "Mozambique": "Afrika", "Indien": "Asien", "Chile": "Amerika",
              "Hawaii": "Oceanien", "Flere hverdagsretter": None}  # fmt: skip
     assert {k: areas[k] for k in asked} == asked
+
+
+def test_every_country_has_a_flag_and_every_area_a_map():
+    places = (WEB_DIR / "places.js").read_text(encoding="utf-8")
+    flags = re.search(r'const FLAGS = "([A-Z ]+)"', places)[1].split()
+    assert sorted(flags) == sorted(c.code for c in COUNTRIES)
+    columns = int(re.search(r"FLAG_COLUMNS = (\d+)", places)[1])
+    size = f"{columns * 100}% {-(-len(flags) // columns) * 100}%"
+    assert size in (WEB_DIR / "app.css").read_text(encoding="utf-8")
+    assert all(f'  {area}: "M' in places for area in {c.area for c in COUNTRIES})
 
 
 def test_no_meat_in_a_dish_called_vegetarian():

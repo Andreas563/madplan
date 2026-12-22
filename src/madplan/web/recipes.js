@@ -11,8 +11,6 @@ const ALLERGEN_ICONS = {
 const SHOWN = 60; // a long list makes a phone slow
 const recipeTab = { q: "", filter: "alle", without: "", areas: new Set(), open: new Set(), dish: null };
 
-/** 🇩🇰 from "DK": the flag letters are the country code. */
-const flag = (code) => (code ? (code === "HI" ? "🌺" : String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0)))) : "🍽️");
 const retList = (key) => state.profile?.[key] || [];
 const isChosen = (id) => retList("favourite_recipes").includes(id);
 // The household's allergies, for everyone together. The server decides; this only shows it.
@@ -141,14 +139,13 @@ function retMatches() {
 const retNarrow = () => !!recipeTab.q.trim() || ["valgt", "fravalgt"].includes(recipeTab.filter);
 const dishCount = (n) => `${n} ${n === 1 ? "ret" : "retter"}`;
 const heartCount = (ids) => { const n = ids.filter(isChosen).length; return n ? ` · ❤️ ${n}` : ""; };
-const AREA_ICONS = { Asien: "🌏", Oceanien: "🌏", Amerika: "🌎" };
 
 /** One country. ``n`` is its place in state.countries. ``shown``: its dishes when it is open. */
 function landHtml(n, dishes, open, shown, narrow) {
   const c = state.countries[n];
   return `<section class="card land">
       <button class="land-head" data-action="ret-land" data-n="${n}" aria-expanded="${open}" ${narrow ? "disabled" : ""}>
-        <span class="flag" aria-hidden="true">${c.name === "Jeres egne" ? "📝" : flag(c.code)}</span>
+        <span class="flag" aria-hidden="true">${c.name === "Jeres egne" ? "📝" : flagIcon(c.code)}</span>
         <span><b>${esc(c.name)}</b><small>${dishCount(dishes.length)}<span data-chosen="${n}">${heartCount(dishes.map((r) => r.id))}</span></small></span>
         ${narrow ? "" : `<span class="chev" aria-hidden="true">›</span>`}</button>
       <div class="land-body">${shown.map(retRow).join("")}</div></section>`;
@@ -163,12 +160,11 @@ const areaLands = (lands) => lands.map(({ n, dishes }) => {
 function areaHtml(area, lands) {
   const open = recipeTab.areas.has(area);
   const names = lands.map(({ n }) => state.countries[n].name);
-  const more = names.length - 3;
-  const about = more > 0 ? `${names.slice(0, 3).join(", ")} og ${more} ${more === 1 ? "andet" : "andre"}` : listed(names);
+  const about = names.length > 3 ? `${names.slice(0, 2).join(", ")} og ${names.length - 2} andre` : listed(names);
   const ids = lands.flatMap(({ dishes }) => dishes.map((r) => r.id));
   return `<section class="area">
       <button class="card land-head area-head" data-action="ret-area" data-area="${esc(area)}" aria-expanded="${open}">
-        <span class="flag" aria-hidden="true">${AREA_ICONS[area] || "🌍"}</span>
+        <span class="flag" aria-hidden="true">${areaIcon(area)}</span>
         <span><b>${esc(area)}</b><small>${esc(about)}</small><small>${dishCount(ids.length)}<span data-area-chosen="${esc(area)}">${heartCount(ids)}</span></small></span>
         <span class="chev" aria-hidden="true">›</span></button>
       <div class="area-body">${open ? areaLands(lands) : ""}</div></section>`;

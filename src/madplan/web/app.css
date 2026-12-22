@@ -448,7 +448,9 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .land-head b { font-size: 17px; }
 .land-head small { display: block; color: var(--muted); font-size: 13px; }
 .land-head .flag { font-size: 30px; line-height: 1; text-align: center; }
-.land-head.area-head { padding: 10px 14px; min-height: 76px; background: var(--card); }
+.flag-pic { display: block; width: 36px; height: 27px; margin: auto; border-radius: 4px; background: url("/app/icons/flags.webp") 0 0 / 1100% 700%; box-shadow: 0 0 0 1px var(--line); }
+.area-pic { display: block; width: 48px; height: 48px; margin: auto; fill: var(--green); }
+.land-head.area-head { grid-template-columns: 48px 1fr auto; padding: 10px 14px; min-height: 76px; background: var(--card); }
 .land-head .chev { font-size: 24px; color: var(--muted); transform: rotate(90deg); transition: transform .2s; padding: 0 4px; }
 .land-head[aria-expanded="true"] .chev { transform: rotate(-90deg); }
 .ret { border-top: 1px solid var(--line); padding: 6px 0; }

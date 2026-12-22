@@ -178,7 +178,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/stores.py` | Forbindelsen til handle-mcp (hostet URL eller lokalt) |
 | `src/madplan/demo.py` | Falske butiksdata til test og app-udvikling |
 | `src/madplan/api.py` | HTTP API'et, og serverer appen |
-| `src/madplan/web/` | Appen (PWA til iPhone og Android) |
+| `src/madplan/web/` | Appen (PWA til iPhone og Android). Flag og kort: `places.js`, kilder i `icons/LICENSES.txt` |
+| `scripts/make_flags.js` | Tegner flagene i ét billede, når et land kommer til |
 
 ## Vigtigt
 
