@@ -85,6 +85,10 @@ GOODS = {
         ("Minimælk 0,4% fedt", "Arla", "1 l", "11.50", "Mejeri"),
         ("Kokosmælk", "Santa Maria", "400 ml", "14.00", "Kolonial"),
     ],
+    "laktosefri mælk": [
+        ("Laktosefri letmælk 1,5%", "Arla", "1 l", "18.50", "Mejeri"),
+        ("Laktosefri minimælk 0,4%", "Arla", "1 l", "18.00", "Mejeri"),
+    ],
     "toiletpapir": [
         ("Toiletpapir 3-lags", "Lambi", "9 ruller", "45.00", "Husholdning"),
         ("Toiletpapir ekstra blødt", "Neutral", "8 ruller", "49.00", "Husholdning"),
@@ -97,7 +101,7 @@ GOODS = {
 
 
 def _goods(store: str, query: str) -> list[dict[str, Any]]:
-    key = query.lower().removeprefix("glutenfri ").replace("letmælk", "mælk")
+    key = query.lower().removeprefix("glutenfri ").removeprefix("arla ").replace("letmælk", "mælk")
     key = next((k for k, v in GOODS.items() if key == k or key in {g[0].lower() for g in v}), key)
     return [
         {"store": store, "id": f"{store}-{key}-{n}", "name": name, "brand": brand, "size": size,

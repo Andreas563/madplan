@@ -444,6 +444,12 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .good-qty { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .good-qty b { min-width: 20px; text-align: center; }
 .good-qty button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--bg); font-size: 18px; font-weight: 700; color: var(--green); cursor: pointer; }
+.good.due .good-name { cursor: default; }
+.good-qty .btn.small { width: auto; height: 42px; border-radius: 99px; padding: 0 14px; font-size: 14px; }
+.found-row { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); }
+.found-row .offer { border-bottom: 0; }
+.heart { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 24px; cursor: pointer; }
+.heart.on { color: var(--red); }
 .goods > .btn { margin-top: 12px; }
 .add-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .add-chip { border: 0; min-height: 42px; padding: 8px 14px; border-radius: 99px; background: var(--green-soft); color: var(--green); font-size: 14px; font-weight: 600; cursor: pointer; }

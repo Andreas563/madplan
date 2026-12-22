@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from . import allergy
+from . import allergy, favourites
 from . import stores as st
 from .brands import maker
 from .declarations import DeclarationSource, add_to
@@ -98,6 +98,11 @@ class LineChoice(BaseModel):
     withdrawn: Withdrawn | None = Field(
         None, description="Godkendt af jer, men stoppet: varedeklarationen nævner gluten."
     )
+    favourite: bool = Field(False, description="Det er jeres favorit.")
+    favourite_note: str | None = Field(
+        None, description="Jeres favorit blev ikke valgt, og hvorfor."
+    )
+    favourite_key: str | None = Field(None, description="Favoritten, linjen blev valgt ud fra.")
     grocery: str | None = Field(None, description="Id på daglivaren. Tom: linjen er madplanens.")
     grocery_key: str | None = Field(None, description="Det, varen blev fundet ud fra.")
 
@@ -202,6 +207,12 @@ def rules_changed(comparison: Comparison, profile: Profile) -> bool:
         comparison.check < CHECK
         or comparison.allergies != profile.allergies()
         or any(
+            ln.favourite_key != favourites.key_for(item_name(ln.item), profile)
+            for q in comparison.stores
+            for ln in q.lines
+            if not ln.grocery
+        )
+        or any(
             p.check == GlutenStatus.SAFE
             and classify_product(
                 p.model_dump(include={"name", "size", "category", "declaration", "labels"})
@@ -277,13 +288,21 @@ def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
 _LACTOSE_FREE = re.compile(r"la[ck]tose?\s*-?fr(?:i|ee)|lactofree", re.IGNORECASE)
 
 
-def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rated], list[Rated]]:
+def _fitting(
+    item: str, rated: list[Rated], profile: Profile, store: str
+) -> tuple[list[Rated], list[Rated]]:
     """The products that are the right food, and the ones of them we may use, best first."""
     name = item_name(item)
+    wish = favourites.wish_for(name, profile)
+
+    def stands(c: dict[str, Any]) -> int:
+        return favourites.standing(wish, store, c) if wish else favourites.Standing.ALLOWED
+
     fitting = [
         (c, v)
         for c, v in rated
-        if is_drink(name, c)
+        if stands(c) <= favourites.Standing.FAVOURITE
+        or is_drink(name, c)
         or same_food(name, c.get("name", ""))
         and not is_variant(name, c)
         and right_aisle(name, c.get("name", ""), c.get("category"))
@@ -294,10 +313,12 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
     # Lactose-free is still milk, but it is what someone who would rather avoid milk may want.
     ordinary = "mælk" not in avoids and not _LACTOSE_FREE.search(name)
 
-    def rank(cv: Rated) -> tuple[bool, bool, bool, bool, bool, Decimal, bool]:
+    def rank(cv: Rated) -> tuple:
         c, v = cv
         label = " ".join(str(c.get(k) or "") for k in ("name", "brand", "size"))
         return (
+            stands(c),  # their favourite goes before all others. An uncertain one must be checked.
+            stands(c) <= favourites.Standing.FAVOURITE and favourites.closeness(name, c),
             v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
             bool(avoids and allergy.check(c, avoids).has),
             ordinary and bool(_LACTOSE_FREE.search(label)),
@@ -307,25 +328,52 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
             not c.get("offer_text"),
         )
 
-    usable = [(c, v) for c, v in fitting if v.status != GlutenStatus.CONTAINS]
+    usable = [
+        (c, v)
+        for c, v in fitting
+        if v.status != GlutenStatus.CONTAINS and stands(c) <= favourites.Standing.ALLOWED
+    ]
     return fitting, sorted(usable, key=rank)
 
 
 def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
-    """The cheapest product that is the right food, enough of it, and gluten-free."""
+    """The household's favourite, else the cheapest product that is the right food, enough of it,
+    and gluten-free."""
+    choice = _choose_any(line, store, profile)
+    wish = favourites.wish_for(item_name(choice.item), profile)
+    if wish is None:
+        return choice
+    choice.favourite_key = wish.key
+    products = list(line.get("candidates") or [])
+    chosen = next(
+        (c for c in products if choice.product and str(c.get("id")) == choice.product.id), None
+    )
+    choice.favourite = (
+        chosen is not None
+        and favourites.standing(wish, store, chosen) <= favourites.Standing.FAVOURITE
+    )
+    if wish.likes and not choice.favourite:
+        choice.favourite_note = favourites.missing_text(wish, store, products)
+    if wish.rules and choice.product is None and choice.status == "mangler":
+        choice.note = favourites.rule_note(wish, store, products)
+    return choice
+
+
+def _choose_any(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
     item = line.get("item", "")
     rated = _rate(line, store, profile)
     if not rated:
         return LineChoice(item=item, status="mangler", note="Ikke på lager eller ikke fundet.")
-    fitting, usable = _fitting(item, rated, profile)
+    fitting, usable = _fitting(item, rated, profile, store)
     stopped = withdrawn(store, fitting)
     others = [c for c, v in rated if v.status != GlutenStatus.CONTAINS]
     if not usable:
-        if fitting or not others:
+        gluten = [cv for cv in fitting if cv[1].status == GlutenStatus.CONTAINS]
+        if gluten or not others:
             return LineChoice(
-                item=item, status="ikke_glutenfri", gluten=(fitting or rated)[0][1],
+                item=item, status="ikke_glutenfri", gluten=(gluten or rated)[0][1],
                 withdrawn=stopped,
-                note=f"Butikken har den kun med {with_what((fitting or rated)[0][1])}. "
+                note=f"Butikken har den kun med {with_what((gluten or rated)[0][1])}. "
                 "Prøv en anden butik.",
             )  # fmt: skip
         return LineChoice(
@@ -472,6 +520,64 @@ def _queries(name: str) -> list[str]:
     return [query, plain]
 
 
+async def _find_favourites(
+    gw: st.StoreGateway,
+    raw: dict[str, Any],
+    profile: Profile,
+    source: DeclarationSource | None,
+) -> None:
+    """Search for the household's favourites, as compare_basket only gives the usual products."""
+
+    async def one(store: str, line: dict[str, Any]) -> None:
+        wish = favourites.wish_for(item_name(line["item"]), profile)
+        if wish is None:
+            return
+        if not line.get("candidates") and line.get("product"):
+            line["candidates"] = [{**line["product"], "quantity": line.get("quantity"),
+                                   "line_total": line.get("line_total")}]  # fmt: skip
+        found = line["candidates"] = list(line.get("candidates") or [])
+        await find_favourite(gw, wish, store, found, source)
+
+    jobs = []
+    for store, quote in raw["stores"].items():
+        if "error" in quote:
+            continue
+        quote["lines"] = [*quote.get("lines", []), *({"item": i} for i in quote.get("missing", []))]
+        quote["missing"] = []
+        jobs += [one(store, line) for line in quote["lines"]]
+    await asyncio.gather(*jobs)
+
+
+async def find_favourite(
+    gw: st.StoreGateway,
+    wish: favourites.Wish,
+    store: str,
+    products: list[dict[str, Any]],
+    source: DeclarationSource | None,
+) -> None:
+    """Add what the store has of a favourite to ``products``. Stops at the first in stock."""
+    aim = favourites.Standing.FAVOURITE if wish.likes else favourites.Standing.ALLOWED
+
+    async def there() -> bool:
+        await favourites.read_layers(source, wish, store, products)
+        return any(
+            c.get("available") is not False and favourites.standing(wish, store, c) <= aim
+            for c in products
+        )
+
+    for query in favourites.searches(wish, store):
+        if await there():
+            return
+        try:
+            more = (await st.search_products(gw, query, [store], limit=25)).get(store)
+        except st.StoreError:
+            return
+        if isinstance(more, list):
+            known = {str(c.get("id")) for c in products}
+            products += [c for c in more if str(c.get("id")) not in known]
+    await there()
+
+
 async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profile) -> None:
     """Search by our own words for each line without a safe product, and add what we find.
 
@@ -516,7 +622,7 @@ async def read_lists(
             ask: list[dict[str, Any]] = []
             for line in lines:
                 rated = _rate(line, store, profile)
-                _, usable = _fitting(line.get("item", ""), rated, profile)
+                _, usable = _fitting(line.get("item", ""), rated, profile, store)
                 if not usable:
                     continue
                 best, verdict = usable[0]
@@ -555,6 +661,7 @@ async def compare(
     """``days``: the plan's length (see ``for_days``). ``source``: where ingredient lists are."""
     profile = for_days(profile, days)
     raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
+    await _find_favourites(gw, raw, profile, source)
     await read_lists(source, raw, profile)  # it may settle a line without another search
     await _search_again(gw, raw, profile)
     await read_lists(source, raw, profile)

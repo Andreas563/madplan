@@ -17,6 +17,12 @@ const goods = {
   allOffers: false,
 };
 
+const PAPER_RULE = { good: "toiletpapir", needs: ["3-lags"], only: true };
+const wished = () => state.profile?.favourite_products || [];
+const favourites = () => wished().filter((f) => !f.only);
+const paperRule = () => wished().find((f) => f.only && f.good === PAPER_RULE.good && f.needs.includes("3-lags"));
+const favouriteChip = `<span class="chip green">♥ favorit</span>`;
+
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n) => `${n} ${n === 1 ? "vare" : "varer"}`;
 const goodsItems = () => goods.list?.items || [];
@@ -106,6 +112,8 @@ function redrawGoods() {
 
 function goodChips(g, line) {
   const chips = [];
+  if (line?.favourite) chips.push(favouriteChip);
+  if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres favorit</span>`);
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
   if (line?.status === "tjek" && !isApproved(selectedQuote().store, line.product)) chips.push(`<span class="chip yellow">tjek etiketten</span>`);
   if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare passer ikke længere</span>`);
@@ -124,7 +132,7 @@ function goodRow(g) {
   return `<div class="good">
     ${goodsIcon(g.name)}
     <button class="good-name" data-good="open" data-id="${esc(g.id)}"><b>${esc(capital(g.name))}</b>
-      ${made ? `<small>${esc(made)}</small>` : ""}${goodChips(g, line)}</button>
+      ${made ? `<small>${esc(made)}</small>` : line?.status === "mangler" && line.note ? `<small>${esc(line.note)}</small>` : ""}${goodChips(g, line)}</button>
     <span class="good-side"><span class="good-qty">
       <button data-good="less" data-id="${esc(g.id)}" aria-label="${g.quantity > 1 ? "Én færre" : "Fjern"} ${esc(g.name)}">${g.quantity > 1 ? "−" : "🗑️"}</button>
       <b>${g.quantity}</b>
@@ -145,7 +153,7 @@ function goodsHtml() {
   const later = goods.list && !goodsHere();
   const when = later && goods.list.week_start ? `uge ${isoWeek(goods.list.week_start)}` : "jeres næste madplan";
   const chips = againChips(6);
-  return `${goodsOffersHtml()}<h3>Daglivarer</h3>
+  return `${dueHtml()}${goodsOffersHtml()}<h3>Daglivarer</h3>
     <div class="card goods">
       ${later ? `<p class="muted small">${state.plan ? "Denne uge er købt eller slut. " : ""}Varer her kommer med i ${esc(when)}.</p>` : ""}
       ${items.map(goodRow).join("") || `<p class="muted small">Mælk, kaffe, toiletpapir og andet, I mangler ved siden af madplanen.</p>`}
@@ -153,6 +161,63 @@ function goodsHtml() {
       <button class="btn" data-good="add">＋ Tilføj daglivarer</button>
     </div>`;
 }
+
+// Time to buy again, and favourites --------------------------------------------------------------
+
+const days = (n) => `${n} ${n === 1 ? "dag" : "dage"}`;
+
+/** What is about to run out, from how often they have bought it. */
+function dueHtml() {
+  const due = (goods.list?.due || []).filter((d) => !onList(d.name));
+  return due.length ? `<h3>Tid til at købe igen</h3>
+    <div class="card goods">${due.map((d) => `<div class="good due">
+      ${goodsIcon(d.name)}
+      <div class="good-name"><b>${esc(capital(d.name))}</b><small>Købt for ${days(d.days_since)} siden. Holder normalt ca. ${days(d.lasts_days)}.</small></div>
+      <span class="good-qty"><button class="btn small" data-good="later" data-id="${esc(d.id)}" aria-label="Ikke nu: ${esc(d.name)}">Ikke nu</button>
+        <button data-good="again" data-id="${esc(d.id)}" aria-label="Tilføj ${esc(d.name)}">+</button></span></div>`).join("")}</div>` : "";
+}
+
+/** Lines in the shopping where the favourite could not be used, and what is bought instead. */
+function favouritesMissing(quote) {
+  const lines = (quote?.lines || []).filter((l) => l.favourite_note);
+  return lines.length ? `<h3>Ikke jeres favorit</h3>
+    <div class="card">${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(capital(lineName(l.item)))}
+      <div class="p">${esc(l.favourite_note)} ${["ok", "tjek"].includes(l.status) && l.product
+        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div></div>`).join("")}</div>` : "";
+}
+
+/** Under Indstillinger. */
+function favouritesHtml() {
+  const list = favourites();
+  const other = wished().filter((f) => f.only && f !== paperRule());
+  const row = (f) => `<div class="line"><div>${goodsIcon(f.good, "", "s")}${esc(f.name)}
+    <div class="p">Når I køber ${esc(f.good)}${f.only ? ", aldrig andet" : ""}${f.brand || f.needs.length ? "" : `, kun hos ${esc(Object.keys(f.pins).map(storeName).join(" og "))}`}</div></div>
+    <button class="btn small" data-good="unfavourite" data-id="${esc(f.id)}" aria-label="Fjern ${esc(f.name)}">Fjern</button></div>`;
+  return `<h3>Faste favoritter</h3>
+    <div class="card">
+      ${[...list, ...other].map(row).join("") || `<p class="muted small">Ingen endnu.</p>`}
+      <p class="muted small">Appen vælger favoritten først, også når andet er på tilbud. Tryk på ♡ ved en vare, når I søger under Indkøb. Gluten og allergier tjekkes stadig.</p>
+      <label class="toggle"><span>Toiletpapir altid 3-lags<small>Findes det ikke, siger appen til i stedet for at vælge andet</small></span>
+        <input type="checkbox" id="paper-rule" ${paperRule() ? "checked" : ""}></label>
+    </div>`;
+}
+
+async function changeFavourites(path, options) {
+  const { favourite_products } = await api(`/profile/favourite-products${path}`, options);
+  // Only these: other settings may have edits that are not saved yet.
+  for (const p of [state.profile, state.savedProfile]) if (p) p.favourite_products = clone(favourite_products);
+  goods.offersFor = undefined;
+  state.comparisonLoaded = false; // the server knows whether the prices still hold
+  await loadGoods();
+  await loadComparison();
+  priceGoods(); // not awaited
+  if (state.tab === "indkob") renderShop();
+  if (state.tab === "os") renderSettings();
+  renderCta();
+}
+
+const addFavourite = (body) => changeFavourites("", { method: "POST", body });
+const removeFavourite = (id) => changeFavourites(`/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 // On offer --------------------------------------------------------------------------------------
 
@@ -192,8 +257,9 @@ function goodsOffersHtml() {
 function goodsOfferRow(o, withStore) {
   const food = o.section !== "home";
   const chips = [
+    o.favourite ? favouriteChip : "",
     o.percent ? `<span class="chip green">-${o.percent}%</span>` : "",
-    food ? "" : `<span class="chip green">${esc(o.allergy)}</span>`,
+    food || !o.allergy ? "" : `<span class="chip green">${esc(o.allergy)}</span>`,
     food && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
     food ? traceChip(o.gluten) : "",
     o.regular ? `<span class="chip">køber I tit</span>` : "",
@@ -304,8 +370,14 @@ function beforeSearch() {
   });
   const shown = again.slice(0, q ? 5 : 4);
   const folded = again.slice(shown.length);
+  const ours = favourites().filter((f) => fits(f.good) || fits(f.name)).map((f) => `<div class="good">
+      ${goodsIcon(f.good)}
+      <button class="good-name" data-good="name" data-name="${esc(capital(f.good))}"><b>${esc(f.name)}</b>
+        <small>${onList(f.good) ? "✓ på listen · " : ""}${esc(f.good)}</small></button>
+      <span class="good-qty"><button data-good="name" data-name="${esc(capital(f.good))}" aria-label="Tilføj ${esc(f.name)}">+</button></span></div>`);
   const groups = (goods.groups || []).map((g, i) => ({ ...g, i, goods: g.goods.filter(fits) })).filter((g) => g.goods.length);
   return `${q ? `<button class="btn by-name" data-good="search">🔍 Søg efter "${esc(goods.query)}" i butikkerne</button>` : ""}
+    ${ours.length ? `<h3>Jeres favoritter</h3>${ours.join("")}` : ""}
     ${shown.length ? `<h3>Køb igen</h3>${shown.join("")}${folded.length ? `<details class="decl"><summary>Vis ${folded.length} mere</summary>${folded.join("")}</details>` : ""}` : ""}
     ${!q && groups.length ? `<div class="filters good-jump" role="group" aria-label="Gå til">${groups.map((g) => `<button data-good="jump" data-i="${g.i}">${esc(g.name)}</button>`).join("")}</div>` : ""}
     ${groups.map((g) => `<h3 id="good-group-${g.i}">${esc(g.name)}</h3><div class="good-tiles">${g.goods.map(goodTile).join("")}</div>`).join("")}
@@ -345,12 +417,13 @@ function foundHtml() {
   return `${byNameButton()}
     ${products.length && !goods.pick ? `<h3>Eller vælg en bestemt vare</h3>` : ""}
     ${stores.length > 1 ? `<div class="filters">${stores.map((s) => `<button data-good="store" data-store="${esc(s)}" class="${s === goods.store ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
-    ${rows.map(({ p, i }) => `<button class="offer found" data-good="take" data-i="${i}">
+    ${rows.map(({ p, i }) => `<div class="found-row"><button class="offer found" data-good="take" data-i="${i}">
       ${goodsIcon(p.name, p.category)}
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
-        <span class="tags">${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
+        <span class="tags">${p.favourite ? favouriteChip : ""}${p.layers ? `<span class="chip">${p.layers}-lags</span>` : ""}${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
         ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
-      <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>`).join("")
+      <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>
+      <button class="heart ${p.favourite ? "on" : ""}" data-good="heart" data-i="${i}" aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button></div>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
     ${hidden ? `<p class="muted small">${plural(hidden)} med gluten${allergies().length ? " eller jeres allergener" : ""} er skjult.</p>` : ""}
     ${Object.entries(failed).map(([s, e]) => `<div class="note">${s ? `${esc(storeName(s))}: ` : ""}${esc(friendlyStoreError(e))}</div>`).join("")}`;
@@ -367,7 +440,8 @@ function goodSheet(id) {
     const text = p ? [p.brand, calm(p.name), p.size, kr(p.line_total)].filter(Boolean).join(" · ")
       : line?.note || (g.pins[s] ? calm(g.pins[s].name) : "Appen vælger, når priserne hentes");
     return `<div class="line"><div><b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
-      ${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
+      ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
+      ${line?.favourite ? favouriteChip : ""}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
       ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>
       <button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button></div>`;
   }).join("");
@@ -429,6 +503,21 @@ async function onGood(el) {
       const r = goods.list.regulars.find((x) => x.id === id);
       return await addGood(r.name, r.quantity);
     }
+    case "later":
+      await api(`/groceries/regulars/${encodeURIComponent(id)}`, { method: "PUT", body: { later: true } });
+      await loadGoods();
+      return toast("Appen spørger igen om en uge");
+    case "heart": {
+      const p = goods.found.products[Number(el.dataset.i)];
+      if (p.favourite) await removeFavourite(p.favourite);
+      else {
+        const { store, id: pid, name, brand, size } = p;
+        await addFavourite({ good: goods.query, product: { store, id: pid, name, brand, size } });
+      }
+      toast(p.favourite ? "Ikke længere favorit" : `Favorit ♥ Vælges først, når I køber ${favourites().at(-1).good}`);
+      return await searchGoods();
+    }
+    case "unfavourite": await removeFavourite(id); return toast("Fjernet fra favoritterne");
     case "forget": {
       const r = goods.list.regulars.find((x) => x.id === id);
       if (!confirm(`Glem ${r.name}? Den forsvinder fra "Køb igen".`)) return;
@@ -460,7 +549,9 @@ async function onGood(el) {
       closeSheet();
       // The offer is from the store they look at, so a new price must not move them to another.
       if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store);
-      return await addGood(o.title.slice(0, 60), o.multi?.count || 1, { store: o.store, id: o.id, name: o.name });
+      // Under the name they know it by, so "mælk" is one thing to remember.
+      const name = o.favourite || o.regular ? o.good : o.title;
+      return await addGood(name.slice(0, 60), o.multi?.count || 1, { store: o.store, id: o.id, name: o.name });
     }
   }
 }
@@ -480,6 +571,18 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id !== "goods-form") return;
   e.preventDefault();
   if (await unlockStores()) searchGoods();
+});
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "paper-rule") return;
+  const on = e.target.checked;
+  try {
+    if (on) await addFavourite(PAPER_RULE);
+    else await removeFavourite(paperRule().id);
+    toast(on ? "Toiletpapir er altid 3-lags ✓" : "Alt toiletpapir må vælges");
+  } catch (err) {
+    e.target.checked = !on;
+    if (err.status !== 401) toast(err.message, true);
+  }
 });
 document.addEventListener("change", async (e) => {
   if (e.target.id !== "good-weekly") return;

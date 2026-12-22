@@ -34,17 +34,28 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import ai, allergy, basket, everyday, groceries, offers_tab, own_recipes, planner, shopping
+from . import (
+    ai,
+    allergy,
+    basket,
+    everyday,
+    favourites,
+    groceries,
+    offers_tab,
+    own_recipes,
+    planner,
+    shopping,
+)
 from . import offers as offers_mod
 from . import stores as st
 from .allergens import conflicts
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
 from .catalog import Catalog, catalog
 from .config import Settings
-from .declarations import Declarations, DeclarationSource
+from .declarations import Declarations, DeclarationSource, add_to
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
-from .profile import ApprovedProduct, Profile, StoreName, merge_profile
+from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
 from .storage import Storage, household_dir
 from .store_login import LoginRefused, StoreLogin
@@ -223,7 +234,23 @@ class GroceryChange(BaseModel):
 
 
 class RegularChange(BaseModel):
-    weekly: bool = Field(description="Kommer på listen i hver ny madplan.")
+    weekly: bool | None = Field(None, description="Kommer på listen i hver ny madplan.")
+    later: bool = Field(False, description="Ikke nu: mind om den igen om en uge.")
+
+
+class FavouriteProduct(ChosenGood):
+    brand: str | None = Field(None, max_length=100)
+    size: str | None = Field(None, max_length=200)
+
+
+class FavouriteRequest(BaseModel):
+    """A favourite product, or what a good must always be."""
+
+    good: str = Field(min_length=2, max_length=60, description='Det, den gælder for: "mælk".')
+    product: FavouriteProduct | None = Field(None, description="Varen, I har valgt.")
+    brand: str | None = Field(None, max_length=40, description="Uden vare: mærket.")
+    needs: list[Need] = Field(default_factory=list, max_length=6, description="Uden vare: kravene.")
+    only: bool = Field(False, description="Altid: køb hellere intet end noget andet.")
 
 
 class PlanLine(BaseModel):
@@ -242,6 +269,7 @@ class GroceriesAnswer(BaseModel):
     week_start: date | None = None
     items: list[GroceryView]
     regulars: list[groceries.Regular]
+    due: list[groceries.Due] = Field(default_factory=list, description="Tid til at købe igen.")
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
 
 
@@ -769,6 +797,64 @@ def create_app(
         home.storage.save_profile(profile)
         return profile
 
+    @app.post("/profile/favourite-products")
+    async def add_favourite(home: InHome, req: FavouriteRequest) -> Profile:
+        """From now on this is what they mean by the good. Changes nothing else in the profile."""
+        profile = home.load_profile()
+        if req.product:
+            refuse_gluten(req.product)
+            product = req.product.model_dump()
+            if favourites.is_paper(req.product.name) and favourites.layers(product) is None:
+                await add_to(declarations, req.product.store, [product])
+            new = favourites.make(req.good, req.product.store, product)
+            wish = favourites.wish_for(new.good, profile)
+            against = favourites.Standing.AGAINST
+            if wish and favourites.standing(wish, req.product.store, product) == against:
+                raise HTTPException(
+                    422, f"I har valgt, at {new.good} altid er {favourites.rule_text(wish)}."
+                )
+        elif req.brand or req.needs:
+            good = " ".join(req.good.lower().split())
+            name = " ".join(filter(None, [req.brand, *req.needs, good]))
+            new = Favourite(
+                good=good, name=name[:1].upper() + name[1:], brand=req.brand, needs=req.needs,
+                only=req.only,
+            )  # fmt: skip
+        else:
+            raise HTTPException(422, "Vælg en vare, et mærke eller et krav.")
+        kept = favourites.put(profile.favourite_products, new)
+        if len(kept) > favourites.MOST:
+            raise HTTPException(422, "I har for mange favoritter. Fjern en først.")
+        profile.favourite_products = kept
+        home.storage.save_profile(profile)
+        # An older choice for the same good must not go before it.
+        book = home.storage.load_groceries()
+        for item in [*book.waiting, *book.regulars, *(g for w in book.weeks.values() for g in w)]:
+            if favourites.stands_for(new, item.query):
+                item.pins = {}
+        home.storage.save_groceries(book)
+        return profile
+
+    @app.delete("/profile/favourite-products/{favourite_id}")
+    async def remove_favourite(home: InHome, favourite_id: str) -> Profile:
+        profile = home.load_profile()
+        profile.favourite_products = [f for f in profile.favourite_products if f.id != favourite_id]
+        home.storage.save_profile(profile)
+        return profile
+
+    async def with_layers(
+        home: Home, offers: list[offers_mod.OfferProduct]
+    ) -> list[offers_mod.OfferProduct]:
+        """The offers with the number of layers, when a rule needs it."""
+        profile = home.load_profile()
+        products = [(o.store, o.label()) for o in offers]
+        await favourites.read_pages(declarations, profile, products)
+        return [
+            o.model_copy(update={"layers": favourites.layers(p)})
+            if favourites.is_paper(o.name) else o
+            for o, (_, p) in zip(offers, products, strict=True)
+        ]  # fmt: skip
+
     # Recipes ---------------------------------------------------------------------------------
 
     @app.get("/recipes")
@@ -915,7 +1001,7 @@ def create_app(
             if plan
             else []
         )
-        shown = offers_tab.food(products, items)
+        shown = offers_tab.food(products, items, profile)
         return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
 
     @app.get("/offers/household")
@@ -924,7 +1010,8 @@ def create_app(
         products, errors = await home.offers.get(
             home.offer_profile(), offers_mod.HOME_CATEGORIES, refresh
         )
-        shown = offers_tab.household([p for p in products if p.gluten.status != "contains"])
+        products = await with_layers(home, [p for p in products if p.gluten.status != "contains"])
+        shown = offers_tab.household(products, home.load_profile())
         return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
 
     @app.post("/gluten/check", dependencies=[Depends(auth)])
@@ -1008,7 +1095,24 @@ def create_app(
             store=store or "ukendt", at=datetime.now().replace(microsecond=0)
         )
         home.storage.save_plan(plan)
+        remember_goods(home, plan)
         return plan
+
+    def remember_goods(home: Home, plan: planner.WeekPlan) -> None:
+        """Paid for: remember when each everyday good was bought, to say when it is time again."""
+        if plan.purchase is None:
+            return
+        week = plan.week_start.isoformat()
+        book = home.storage.load_groceries()
+        order = home.storage.load_orders(week).get(plan.purchase.store)
+        left_out: set[str] = set()
+        if order and order.plan_id == plan.id:  # the app filled the cart, so it knows what came in
+            left_out = {
+                g.id for g in book.items(week)
+                if g.id not in order.groceries or f"{g.name} {g.quantity} stk" in order.skipped
+            }  # fmt: skip
+        book.note_bought(week, plan.id, plan.purchase.at.date(), left_out)
+        home.storage.save_groceries(book)
 
     @app.delete("/plans/{plan_id}/purchase")
     async def unmark_bought(home: InHome, plan_id: str) -> planner.WeekPlan:
@@ -1021,6 +1125,9 @@ def create_app(
                 home.storage.save_order(order.model_copy(update={"known_orders": known}))
         plan.purchase = None
         home.storage.save_plan(plan)
+        book = home.storage.load_groceries()
+        book.forget_bought(plan.id)
+        home.storage.save_groceries(book)
         return plan
 
     @app.post("/plans/{plan_id}/purchase/check")
@@ -1048,6 +1155,7 @@ def create_app(
             fresh = get_plan(home, plan.id)  # it may have been changed while the store answered
             fresh.purchase = found
             home.storage.save_plan(fresh)
+            remember_goods(home, fresh)
         return found
 
     async def note_purchases(home: Home, store: str, but: str | None = None) -> None:
@@ -1249,7 +1357,7 @@ def create_app(
         items = book.items(week_of(plan))
         plan_items = (
             shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
-            if plan and items
+            if plan and (items or book.regulars)
             else []
         )
         shown = []
@@ -1266,10 +1374,13 @@ def create_app(
             filled = [o for o in orders if o.plan_id == plan.id]
             if filled:
                 order = max(filled, key=lambda o: o.filled_at)
-                outdated = order.groceries != groceries.signature(items, order.store)
+                outdated = order.groceries != groceries.signature(
+                    items, order.store, home.load_profile()
+                )
         return GroceriesAnswer(
             plan_id=plan.id if plan else None, week_start=plan.week_start if plan else None,
-            items=shown, regulars=book.regulars, cart_outdated=outdated,
+            items=shown, regulars=book.regulars,
+            due=groceries.reminders(book, items, plan_items, date.today()), cart_outdated=outdated,
         )  # fmt: skip
 
     def refuse_gluten(product: ChosenGood) -> None:
@@ -1303,8 +1414,15 @@ def create_app(
             name=name[:60], query=known.query if known else groceries.short_query(name)[:60],
             quantity=req.quantity, pins=pins,
         ))  # fmt: skip
+        forget_pins(book.regular(name[:60]), home.load_profile())
         home.storage.save_groceries(book)
         return groceries_answer(home, plan)
+
+    def forget_pins(known: groceries.Regular | None, profile: Profile) -> None:
+        """Another product than the favourite is for this time only, not for the next."""
+        wish = favourites.wish_for(known.query, profile) if known else None
+        if wish and wish.likes:
+            known.pins = {}
 
     @app.get("/groceries/search")
     async def search_groceries(
@@ -1338,6 +1456,7 @@ def create_app(
             found, failed = await home.offers.get(profile, cats)
             products += found
             errors += failed
+        products = await with_layers(home, products)
         book = home.storage.load_groceries()
         plan_items = (
             shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
@@ -1395,6 +1514,7 @@ def create_app(
             item.pins[req.product.store] = pin
             if known:
                 known.pins[req.product.store] = pin
+                forget_pins(known, home.load_profile())
         home.storage.save_groceries(book)
         return groceries_answer(home, plan)
 
@@ -1414,7 +1534,10 @@ def create_app(
         known = next((r for r in book.regulars if r.id == regular_id), None)
         if known is None:
             raise HTTPException(404, "Varen findes ikke.")
-        known.weekly = req.weekly
+        if req.weekly is not None:
+            known.weekly = req.weekly
+        if req.later:
+            known.rest_until = date.today() + timedelta(days=groceries.REST)
         home.storage.save_groceries(book)
         return {"ok": True}
 
@@ -1481,7 +1604,7 @@ def create_app(
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
                 known_orders=await order_ids(gw, store), lines=comparison.lines,
-                groceries=groceries.signature(goods, store),
+                groceries=groceries.signature(goods, store, home.load_profile()),
             ))  # fmt: skip
         return result
 

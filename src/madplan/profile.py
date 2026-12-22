@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, get_args
@@ -91,6 +92,30 @@ class ApprovedProduct(BaseModel):
     checked_for: list[Allergen] = Field(
         default_factory=list, description="Allergener, som etiketten også er tjekket for."
     )
+
+
+Need = Literal["laktosefri", "økologisk", "uden parfume", "koffeinfri", "sukkerfri", "hele bønner",
+               "2-lags", "3-lags", "4-lags", "5-lags"]  # fmt: skip
+
+
+class Pin(BaseModel):
+    """The exact product the household chose in one store."""
+
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class Favourite(BaseModel):
+    """What the household wants when it buys something: "mælk" is lactose-free milk from Arla. See
+    ``favourites.py``. It never goes around the gluten check or the allergies."""
+
+    id: str = Field(default_factory=lambda: secrets.token_hex(4), max_length=40)
+    good: str = Field(min_length=2, max_length=60, description='Det, den gælder for: "mælk".')
+    name: str = Field(min_length=1, max_length=100, description="Det, appen viser.")
+    brand: str | None = Field(None, max_length=40)
+    needs: list[Need] = Field(default_factory=list, max_length=6)
+    pins: dict[StoreName, Pin] = Field(default_factory=dict)
+    only: bool = Field(False, description="Altid: køb hellere intet end noget andet.")
 
 
 class PlanRules(BaseModel):
@@ -196,6 +221,10 @@ class Profile(BaseModel):
     )
     blocked_products: list[str] = Field(
         default_factory=list, description='Varer vi aldrig vil have, som "butik:id".'
+    )
+
+    favourite_products: list[Favourite] = Field(
+        default_factory=list, description="Faste valg: mælk er laktosefri fra Arla."
     )
 
     @property

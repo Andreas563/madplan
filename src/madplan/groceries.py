@@ -12,6 +12,7 @@ plan's food, on the exact product. Only what is surely not food is let off (see 
 from __future__ import annotations
 
 import asyncio
+import itertools
 import re
 import secrets
 import statistics
@@ -21,7 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from . import allergy
+from . import allergy, favourites
 from . import stores as st
 from .basket import (
     CENT,
@@ -29,6 +30,7 @@ from .basket import (
     Comparison,
     LineChoice,
     evidence,
+    find_favourite,
     settle,
     with_what,
     withdrawn,
@@ -38,21 +40,17 @@ from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify, product_key
 from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
-from .profile import Profile, StoreName
+from .profile import Pin, Profile, StoreName
 
 MAX_ITEMS = 100
 MAX_REGULARS = 60
 MAX_QUANTITY = 20
+MAX_BOUGHT = 12  # purchases to remember of each good
+SOON = 3  # days before it runs out that we say so
+REST = 7  # days without a reminder after "Ikke nu"
 SEARCH_LIMIT = 25  # handle-mcp's most
 SEARCH_READ = 8  # ingredient lists to read in each store for one search
 LOOK_UPS = 4  # how many times the choice may move because of an ingredient list
-
-
-class Pin(BaseModel):
-    """The exact product the household chose in one store."""
-
-    id: str = Field(min_length=1, max_length=80)
-    name: str = Field(min_length=1, max_length=200)
 
 
 class Good(BaseModel):
@@ -72,11 +70,21 @@ class Grocery(Good):
     double_ok: bool = Field(False, description="De ved, at madplanen også køber den.")
 
 
+class Bought(BaseModel):
+    plan: str
+    on: date
+    quantity: int
+
+
 class Regular(Good):
     """Something they have bought before."""
 
     weekly: bool = Field(False, description="Kommer på listen i hver ny madplan.")
     used: int = 0
+    bought: list[Bought] = Field(
+        default_factory=list, description="Bekræftede køb, ældste først. Ikke det i kurven."
+    )
+    rest_until: date | None = Field(None, description="Ikke nu: mind først om den igen her.")
 
 
 class GroceryBook(BaseModel):
@@ -110,6 +118,20 @@ class GroceryBook(BaseModel):
             self.regulars.remove(drop)
         return item
 
+    def note_bought(self, week: str, plan: str, on: date, left_out: set[str]) -> None:
+        """The week's shopping is paid for. ``left_out``: ids that never came in the cart."""
+        self.forget_bought(plan)
+        for item in self.weeks.get(week, []):
+            known = self.regular(item.name)
+            if known and item.id not in left_out:
+                known.bought.append(Bought(plan=plan, on=on, quantity=item.quantity))
+                known.bought = sorted(known.bought, key=lambda b: b.on)[-MAX_BOUGHT:]
+                known.rest_until = None
+
+    def forget_bought(self, plan: str) -> None:
+        for known in self.regulars:
+            known.bought = [b for b in known.bought if b.plan != plan]
+
     def begin(self, week: str, days: int, bought: bool) -> None:
         """A plan was made for the week. The weekly goods come on the first time only, so one
         they took off stays off. After the week is bought, a new plan starts with an empty list."""
@@ -129,6 +151,49 @@ class GroceryBook(BaseModel):
         self.waiting = []
         oldest = (date.fromisoformat(week) - timedelta(days=90)).isoformat()
         self.weeks = {w: goods for w, goods in self.weeks.items() if w >= oldest}
+
+
+class Due(BaseModel):
+    """Something it is about time to buy again."""
+
+    id: str = Field(description="Id på varen under Køb igen.")
+    name: str
+    quantity: int
+    days_since: int
+    lasts_days: int = Field(description="Så længe plejer det, de sidst købte, at holde.")
+
+
+def due(regular: Regular, today: date) -> Due | None:
+    """Whether it is about time again, from how fast they used it before. One purchase says
+    nothing about that, so there must be two. Bought every week already, or put off: no."""
+    if regular.weekly or (regular.rest_until and today < regular.rest_until):
+        return None
+    days: dict[date, int] = {}
+    for b in regular.bought:
+        days[b.on] = days.get(b.on, 0) + b.quantity
+    dates = sorted(days)
+    if len(dates) < 2:
+        return None
+    each = [(b - a).days / days[a] for a, b in itertools.pairwise(dates)]
+    lasts = max(1, round(statistics.median(each) * days[dates[-1]]))
+    since = (today - dates[-1]).days
+    # Long overdue: they have stopped buying it, or buy it elsewhere.
+    if not lasts - SOON <= since <= lasts * 3 + REST or since < 1:
+        return None
+    return Due(id=regular.id, name=regular.name, quantity=regular.quantity, days_since=since,
+               lasts_days=lasts)  # fmt: skip
+
+
+def reminders(
+    book: GroceryBook, items: list[Grocery], plan_items: list[Any], today: date
+) -> list[Due]:
+    """What it is about time to buy, that neither the list nor the plan has. Most overdue first."""
+    on_list = {i.name.casefold() for i in items}
+    found = [
+        d for r in book.regulars
+        if r.name.casefold() not in on_list and (d := due(r, today)) and not in_the_plan(r, plan_items)
+    ]  # fmt: skip
+    return sorted(found, key=lambda d: d.lasts_days - d.days_since)
 
 
 def _fresh(regular: Regular, times: int = 1) -> Grocery:
@@ -221,14 +286,15 @@ def _product(store: str, c: dict[str, Any], quantity: int, profile: Profile) -> 
     )  # fmt: skip
 
 
-def _key(item: Good, store: str) -> str:
+def _key(item: Good, store: str, profile: Profile) -> str:
     pin = item.pins.get(store)
-    return f"{item.query}|{pin.id if pin else ''}"
+    wish = favourites.key_for(item.query, profile)
+    return f"{item.query}|{pin.id if pin else ''}" + (f"|{wish}" if wish else "")
 
 
-def _line_key(item: Good, store: str) -> str:
+def _line_key(item: Good, store: str, profile: Profile) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"9|{_key(item, store)}"
+    return f"9|{_key(item, store, profile)}"
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -240,19 +306,29 @@ def _fits(query: str, c: dict[str, Any]) -> bool:
     return same_grocery(query, name, _details(c)) and right_aisle(query, name, c.get("category"))
 
 
-def signature(items: list[Grocery], store: str) -> dict[str, str]:
+def signature(items: list[Grocery], store: str, profile: Profile) -> dict[str, str]:
     """What the goods are in one store: another signature means the cart is out of date."""
-    return {g.id: f"{g.quantity}|{_key(g, store)}" for g in items}
+    return {g.id: f"{g.quantity}|{_key(g, store, profile)}" for g in items}
 
 
 def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Profile) -> LineChoice:
-    """The product for one good in one store. A chosen product is never swapped for another."""
+    """The product for one good in one store. A product chosen for the good is never swapped for
+    another, unless it is known to break one of their rules (``favourites.py``)."""
     blocked = set(profile.blocked_products)
     pin = item.pins.get(store)
+    wish = favourites.wish_for(item.query, profile)
+
+    def stands(c: dict[str, Any]) -> int:
+        return favourites.standing(wish, store, c) if wish else favourites.Standing.ALLOWED
+
+    if pin and any(
+        str(c.get("id")) == pin.id and stands(c) == favourites.Standing.AGAINST for c in found
+    ):
+        pin = None
 
     def line(status: str, note: str | None = None, **more: Any) -> LineChoice:
         return LineChoice(item=f"{item.name} {item.quantity} stk", status=status, note=note,
-                          grocery=item.id, grocery_key=_line_key(item, store), **more)  # fmt: skip
+                          grocery=item.id, grocery_key=_line_key(item, store, profile), **more)  # fmt: skip
 
     rated = [
         (c, rate(store, c, profile))
@@ -269,8 +345,11 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         home = not_food(item.query)
         fitting = [
             (c, v) for c, v in rated
-            if (v is None) == home and _fits(item.query, c)
+            if (v is None) == home and stands(c) <= favourites.Standing.ALLOWED
+            and (_fits(item.query, c) or stands(c) <= favourites.Standing.FAVOURITE)
         ]  # fmt: skip
+        if not fitting and wish and wish.rules:
+            return line("mangler", favourites.rule_note(wish, store, found))
         if not fitting:
             return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
     stopped = withdrawn(store, fitting)
@@ -293,8 +372,11 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         c, v = cv
         price = Decimal(str(c["price"]))
         labelled = v is None and allergy_text(store, c["name"], c.get("brand"), c.get("size"))
+        ours = stands(c) <= favourites.Standing.FAVOURITE
         return (
-            special(item.query, c["name"], _details(c)),
+            stands(c),
+            ours and favourites.closeness(item.query, c),
+            not ours and special(item.query, c["name"], _details(c)),
             v is not None and v.status != GlutenStatus.SAFE,
             v is None and not labelled,  # for the home they prefer allergy-friendly
             price > usual * Decimal("1.5"),
@@ -304,8 +386,12 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
 
     chosen, verdict = min(usable, key=rank)
     sure = verdict is None or verdict.status == GlutenStatus.SAFE
+    ours = stands(chosen) <= favourites.Standing.FAVOURITE
+    other = wish and wish.likes and not ours and not pin
     return line("ok" if sure else "tjek", None if sure else verdict.reason, gluten=verdict,
-                withdrawn=stopped, product=_product(store, chosen, item.quantity, profile))  # fmt: skip
+                withdrawn=stopped, product=_product(store, chosen, item.quantity, profile),
+                favourite=ours,
+                favourite_note=favourites.missing_text(wish, store, found) if other else None)  # fmt: skip
 
 
 async def _search(
@@ -382,6 +468,12 @@ async def _find(
                 if any(str(c.get("id")) == pin.id for c in answer or []):
                     break
         products = found.get(store)
+        wish = favourites.wish_for(item.query, profile)
+        if wish and products is not None:
+            if store in item.pins:  # it may break a rule, and the store may only say so on its page
+                await favourites.read_layers(source, wish, store, products)
+            if store not in item.pins or wish.rules:
+                await find_favourite(gw, wish, store, products, source)
         if products is None:
             lines[store] = LineChoice(
                 item=f"{item.name} {item.quantity} stk", status="mangler", grocery=item.id,
@@ -426,7 +518,7 @@ async def price_in(
             line = known[quote.store].get(item.id)
             if (
                 line is None
-                or line.grocery_key != _line_key(item, quote.store)
+                or line.grocery_key != _line_key(item, quote.store, profile)
                 or (line.product and product_key(quote.store, line.product.id) in blocked)
             ):
                 ask.append(quote.store)
@@ -463,6 +555,8 @@ class Found(BaseModel):
     price: Decimal
     offer_text: str | None = None
     category: str | None = Field(None, description="Butikkens afdeling, til ikonet.")
+    layers: int | None = Field(None, description="Toiletpapir og køkkenrulle: antal lag.")
+    favourite: str | None = Field(None, description="Id på favoritten, som varen er.")
     gluten: GlutenVerdict | None = Field(None, description="Tom: det er ikke mad.")
     allergy: str | None = None
 
@@ -515,6 +609,12 @@ async def search(
         raw = {**raw, **{s: _join(raw[s], more[s] or []) for s in left}}
     blocked = set(profile.blocked_products)
     await asyncio.gather(*(_read_top(source, query, s, raw.get(s), profile) for s in stores))
+    if favourites.is_paper(query) and source is not None:  # nemlig has the layers on another page
+        await asyncio.gather(*(
+            add_to(source, s, [p for p in raw[s] if favourites.is_paper(p.get("name") or "")
+                               and favourites.layers(p) is None][:favourites.READ])
+            for s in stores if isinstance(raw.get(s), list)
+        ))  # fmt: skip
     for store in stores:
         products = raw.get(store)
         if not isinstance(products, list):
@@ -538,10 +638,16 @@ async def search(
                 store=store, id=str(p.get("id")), name=name, title=short_title(name),
                 brand=maker(store, p.get("brand"), p.get("size")), size=p.get("size"), price=price,
                 offer_text=p.get("offer_text"), category=p.get("category"), gluten=verdict,
+                layers=favourites.layers(p) if favourites.is_paper(name) else None,
+                favourite=next(
+                    (f.id for f in profile.favourite_products
+                     if not f.only and favourites.fits(f, store, p)), None,
+                ),
                 allergy=None if verdict else allergy_text(store, name, p.get("brand"), p.get("size")),
             ))  # fmt: skip
     answer.products.sort(
         key=lambda f: (
+            not f.favourite,
             not same_grocery(query, f.name, f"{f.size or ''} {f.brand or ''}"),
             special(query, f.name, f.size),
             f.gluten is None and f.allergy is None,
