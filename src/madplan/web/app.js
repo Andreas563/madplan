@@ -1503,7 +1503,10 @@ const selectedStore = () => selectedQuote()?.store || chosenStore();
 const canFill = (store) => (isGuest() ? state.sealedStores.includes(store) : state.storeLogins?.[store]?.logged_in !== false);
 
 // You approve one exact product, never the line: another brand on it must be checked itself.
-const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some((a) => a.store === store && a.product_id === p.id);
+// Nor does it count when the store's ingredient list names gluten that you did not know of (the
+// server's rule is ``approval_holds``).
+const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some((a) => a.store === store && a.product_id === p.id
+  && (!p.names || (p.check === "uncertain" && a.known_gluten === p.names)));
 const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && isApproved(q.store, l.product)));
 const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !isApproved(q.store, l.product));
 
@@ -1623,6 +1626,7 @@ function orderSheet() {
       Læs etiketten. Står der kun "kan indeholde spor af gluten", er den fin, men mel, brød, bagværk og havre skal være mærket glutenfri. Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle varer er godkendt.</div>`}
+    ${withdrawnHtml(q)}
     ${doublesHtml()}
     <button class="btn primary" data-action="fill">Fyld kurven hos ${esc(storeName(q.store))}</button>
     ${pending.length ? `<p class="muted small center" style="padding:6px 0 0">Varer I ikke godkender, kommer ikke med.</p>` : ""}
@@ -1643,12 +1647,17 @@ async function fillCart() {
   const n = Object.keys(res.added || {}).length;
   pickStore(store);
   await loadOrder();
+  if (res.withdrawn?.length) { // found just now, so the saved prices are new too
+    state.comparisonLoaded = false;
+    await loadComparison();
+  }
   checkCart();
   renderCta();
   if (state.tab === "indkob") renderShop();
   openSheet(`
     <div class="done-hero"><div class="emo">✅</div><h2 style="padding:0">Kurven er klar</h2>
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
+    ${res.withdrawn?.length ? `<div class="note red">⚠️ I har godkendt ${esc(res.withdrawn.map(calm).join(", "))}, men butikkens varedeklaration nævner gluten. Appen har ikke lagt det i kurven. Se det under Indkøb.</div>` : ""}
     ${res.skipped?.length ? `<div class="note">Ikke med: ${esc(res.skipped.map(lineName).join(", "))}</div>` : ""}
     ${res.url ? `<a class="btn primary" href="${esc(res.url)}" target="_blank" rel="noopener">Gå til betaling hos ${esc(storeName(res.store))}</a>
       <p class="muted small center" style="padding:8px 0 0">Vælg leveringstid og betal dér. Log ind med den samme
@@ -1822,7 +1831,7 @@ async function renderShop() {
   if (sel) {
     const tjek = sel.lines.filter((l) => l.status === "tjek");
     const missing = sel.lines.filter((l) => l.status === "mangler");
-    const notGf = sel.lines.filter((l) => l.status === "ikke_glutenfri");
+    const notGf = sel.lines.filter((l) => l.status === "ikke_glutenfri" && !l.withdrawn); // those have their own warning
     const ok = inCart(sel);
     if (state.list?.plan_id !== plan.id) ensureList(plan).then(() => state.tab === "indkob" && renderShop()).catch(() => {});
     detail = `
@@ -1849,6 +1858,7 @@ async function renderShop() {
   const pct = sel && budget ? Math.min(100, (Number(sel.total) / budget) * 100) : 0;
   $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
+    ${withdrawnHtml(sel)}
     <div class="card total-card">
       <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
       <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
@@ -1905,13 +1915,52 @@ function traceChip(g) {
   return g?.trace && g.status === "safe" ? ` <span class="chip" title="${esc(g.reason)}">kan indeholde spor</span>` : "";
 }
 
+/** The cart was filled before the gluten was found, so the product is still in it. */
+function inFilledCart(store, id) {
+  const filled = savedCheckout();
+  return !state.plan?.purchase && filled?.store === store && filled.added?.[id]
+    ? `<div class="note red" style="margin:8px 0"><b>Den ligger i kurven, appen har fyldt.</b> Fyld kurven igen, eller fjern den hos butikken, før I betaler.</div>` : "";
+}
+
+/** Products you have approved that the app stopped, because the ingredient list names gluten. One
+    that needs a new look at the label is shown with the others to check instead. */
+function withdrawnHtml(q) {
+  const lines = (q?.lines || []).filter((l) => l.withdrawn && l.withdrawn.id !== l.product?.id);
+  if (!lines.length) return "";
+  return `<h3>⚠️ Ikke længere godkendt</h3><div class="card">${lines.map((l) => {
+    const w = l.withdrawn;
+    const oldCart = inFilledCart(q.store, w.id);
+    const other = l.product && `${[l.product.brand, calm(l.product.name)].filter(Boolean).join(" · ")}`;
+    return `<div class="check"><div><b>${esc([w.brand, calm(w.name)].filter(Boolean).join(" · "))}</b> <span class="chip red">gluten</span></div>
+      <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w)}
+      ${oldCart}
+      <div class="small">${other ? `Til ${esc(lineName(l.item))} har appen valgt <b>${esc(other)}</b> i stedet.${l.status === "tjek" ? " Tjek dens etiket." : ""}`
+        : `${oldCart ? "" : "Den kommer ikke i kurven. "}${l.grocery ? "Vælg en anden vare." : "Appen fandt ingen anden her, så prøv en anden butik."}`}</div>
+      <div class="btns">${l.grocery ? `<button class="btn small primary" data-good="pick" data-id="${esc(l.grocery)}" data-store="${esc(q.store)}">Vælg en anden</button>` : ""}
+        ${oldCart ? "" : `<button class="btn small" data-action="unapprove" data-store="${esc(q.store)}" data-id="${esc(w.id)}">Fjern godkendelsen</button>`}</div></div>`;
+  }).join("")}</div>`;
+}
+
+async function unapprove(store, id) {
+  await busy("Gemmer…", async () => {
+    takeChecked(await api(`/profile/blocked-products/${encodeURIComponent(store)}/${encodeURIComponent(id)}`, { method: "POST" }));
+  });
+  for (const l of state.comparison?.stores.find((s) => s.store === store)?.lines || []) {
+    if (l.withdrawn?.id === id) l.withdrawn = null;
+  }
+  toast("Godkendelsen er fjernet. Appen køber ikke varen.");
+  afterCheckChange();
+}
+
 function checkLine(store, l) {
   const approved = isApproved(store, l.product);
   const p = l.product;
   return `<div class="check">
     <div><b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
     ${p?.brand || p?.size ? `<div class="muted small">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div>` : ""}
-    <div class="muted small">Til ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>
+    ${l.withdrawn?.id === p?.id && !approved
+      ? `<div class="note red" style="margin:8px 0">⚠️ ${esc(l.gluten?.reason || l.note || "")}</div>${inFilledCart(store, p.id)}`
+      : `<div class="muted small">Til ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>`}
     ${declarationHtml(p)}
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
@@ -1948,7 +1997,7 @@ async function approve(store, item, id) {
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
     takeChecked(await api("/profile/approved-products", {
-      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand },
+      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null },
     }));
   });
   toast("Godkendt. Appen husker varen.");
@@ -2474,6 +2523,7 @@ document.addEventListener("click", async (e) => {
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
       case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item, el.dataset.id);
+      case "unapprove": return await unapprove(el.dataset.store, el.dataset.id);
       case "block": return await block(el.dataset.store, el.dataset.item, el.dataset.id);
       case "order": return await order();
       case "fill": return await fillCart();

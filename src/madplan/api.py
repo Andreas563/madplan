@@ -1346,6 +1346,11 @@ def create_app(
             async with grocery_locks[home.id]:  # the other phone may have added something
                 goods = home.storage.load_groceries().items(week)
                 comparison = await price_groceries(home, plan, comparison, gw)
+                comparison = await basket.check_approved(
+                    declarations, comparison, store,
+                    basket.for_days(home.load_profile(), len(plan.dinners)),
+                )  # fmt: skip
+                home.storage.save_comparison(comparison)
             try:
                 result = await store_call(basket.fill_cart(
                     gw, comparison, store, home.load_profile(),

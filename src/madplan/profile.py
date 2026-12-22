@@ -61,6 +61,10 @@ class ApprovedProduct(BaseModel):
     name: str
     brand: str | None = None
     note: str | None = None
+    known_gluten: str | None = Field(
+        None, max_length=40,
+        description="Det korn, varedeklarationen nævnte, da I tjekkede en vare mærket glutenfri.",
+    )  # fmt: skip
 
 
 class PlanRules(BaseModel):
@@ -194,7 +198,11 @@ class Profile(BaseModel):
         return sorted({w.strip().lower() for w in words if w.strip()})
 
     def approved_keys(self) -> set[str]:
-        return {f"{p.store}:{p.product_id}" for p in self.approved_products}
+        return set(self.approvals())
+
+    def approvals(self) -> dict[str, str | None]:
+        """Approved products, with the gluten word they had seen (see ``known_gluten``)."""
+        return {f"{p.store}:{p.product_id}": p.known_gluten for p in self.approved_products}
 
     def madpakke_members(self) -> list[Member]:
         return [m for m in self.members if m.madpakke]

@@ -23,7 +23,8 @@ from typing import Any, NamedTuple, Protocol
 
 import httpx
 
-from .ingredients import clean_text
+from .gluten import list_finding
+from .ingredients import Finding, clean_text
 
 log = logging.getLogger(__name__)
 
@@ -155,12 +156,16 @@ class Declarations:
         return Declaration(kept[1], kept[2]) if age < (KEEP if kept[1] else KEEP_EMPTY) else None
 
     async def fetch(self, store: str, ids: list[str]) -> dict[str, Declaration]:
-        """The ingredient lists we could get. A product that is left out could not be read."""
+        """The ingredient lists we could get. A product that is left out could not be read.
+
+        A list that named gluten counts until there is a new one to read: a look-up that fails
+        must never make the product fine again."""
         ids = [i for i in dict.fromkeys(ids) if _ID.fullmatch(i)]
         found = {i: d for i in ids if (d := self._known(store, i)) is not None}
         ask = [i for i in ids if i not in found]
+        bad = {i: d for i in ask if (d := self._named_gluten(store, i))}
         if not ask or time.monotonic() < self._resting.get(store, 0):
-            return found
+            return {**found, **bad}
         new: dict[str, Declaration] = {}
         jobs = self._jobs(store, ask, new)
         try:
@@ -173,12 +178,22 @@ class Declarations:
             log.warning("%s: %d ingredient look-ups failed: %r", store, len(failed), failed[0])
         if failed and not new:
             self._resting[store] = time.monotonic() + REST
+        for pid in bad:
+            if pid in new and list_finding(*new[pid]) == Finding.UNREADABLE:
+                del new[pid]
         if new:
             now = int(time.time())
             for pid, d in new.items():
                 self._kept[f"{store}:{pid}"] = [now, d.text, d.gluten_free]
             self._save()
-        return {**found, **new}
+        return {**found, **bad, **new}
+
+    def _named_gluten(self, store: str, pid: str) -> Declaration | None:
+        """The list we have, however old, when it names gluten."""
+        kept = self._kept.get(f"{store}:{pid}")
+        if kept is None or list_finding(kept[1], kept[2]) != Finding.GLUTEN:
+            return None
+        return Declaration(kept[1], kept[2])
 
     def _jobs(self, store: str, ids: list[str], new: dict[str, Declaration]) -> list[Any]:
         if store == "bilkatogo":

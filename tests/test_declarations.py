@@ -281,7 +281,7 @@ async def test_only_what_we_may_choose_is_looked_up():
     ])  # fmt: skip
     own = ApprovedProduct(store="nemlig", product_id="9", name="Leverpostej")
     await basket.read_lists(source, raw, Profile(approved_products=[own]))
-    assert source.asked == ["1"]
+    assert source.asked == ["1", "9"]  # also the approved one: recipes change
 
 
 async def test_saved_prices_keep_their_proof():
