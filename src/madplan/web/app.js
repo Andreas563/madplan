@@ -1528,7 +1528,7 @@ async function saveOwn() {
   const body = readDraft();
   const { id } = state.draft;
   const saved = await busy("Gemmer opskriften…", () => api(id ? `/recipes/own/${encodeURIComponent(id)}` : "/recipes/own", { method: id ? "PUT" : "POST", body }));
-  state.recipes = null;
+  state.recipes = state.taste = null;
   state.draft = null;
   if (id) { resetShop(); state.listFor = null; await loadOrder(); }
   await loadRecipes();
@@ -1540,7 +1540,7 @@ async function saveOwn() {
 async function deleteOwn(id) {
   if (!confirm("Slette opskriften helt?")) return;
   await busy("Sletter…", () => api(`/recipes/own/${encodeURIComponent(id)}`, { method: "DELETE" }));
-  state.recipes = null;
+  state.recipes = state.taste = null;
   await loadRecipes();
   findSheet();
 }

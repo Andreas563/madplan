@@ -264,3 +264,14 @@ def test_two_phones_can_choose_recipes_at_once():
     two = before.model_copy(update={"recipe_choices": {"b": "rema"}})
     assert merge_profile(before, two, one).recipe_choices == {"a": "arla", "b": "rema"}
     assert merge_profile(one, before, one).recipe_choices == {}
+
+
+def test_taste_looks_in_the_recipe_they_have_chosen(tmp_path):
+    c = client(tmp_path)
+    before = c.get("/profile").json()
+    after = {**before, "dislikes": ["rødvin"]}
+    c.patch("/profile", json={"before": before, "after": after})
+    # Another recipe for the dish has no wine, so the dish can still come.
+    assert LASAGNE not in c.get("/profile/taste").json()["hidden"]
+    c.put(f"/recipes/{LASAGNE}/choice", json={"key": "valdemarsro"})
+    assert LASAGNE in c.get("/profile/taste").json()["hidden"]

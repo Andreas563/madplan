@@ -87,7 +87,7 @@ async function useAi(kind, i, how) {
     r = await busy("Gemmer opskriften…", () => api("/recipes/own", { method: "POST", body: aiHelp.found.new[i].draft }));
     aiHelp.found.new.splice(i, 1);
     aiHelp.found.known.unshift(r); // saved now, so it cannot be saved twice
-    state.recipes = null;
+    state.recipes = state.taste = null;
   }
   if (how === "plan") {
     aiFind();
