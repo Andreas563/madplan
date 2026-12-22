@@ -168,6 +168,8 @@ _HAS_FOOD = re.compile(_FOOD)
 def _only_plain_food(text: str) -> bool:
     """Every word is a plain food or a neutral word, and at least one is a food."""
     words = re.findall(r"[^\W\d_]+", text)
+    if "smør" in words:  # only salted butter: other salted food is often seasoned too
+        words = [w for w in words if w != "saltet"]
     return any(_HAS_FOOD.search(w) for w in words) and all(_WORD.fullmatch(w) for w in words)
 
 

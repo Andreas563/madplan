@@ -10,6 +10,7 @@ from madplan import groceries as g
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.gluten import classify
 from madplan.matching import same_grocery
 from madplan.profile import Profile
 from madplan.stores import StoreError
@@ -326,6 +327,14 @@ def test_regulars_never_grow_without_end():
         ("sukker", "Flødeskum", "250 g / uden tilsat sukker", False),
         ("sukker", "Tuborg Squash Sukkerfri", None, False),
         ("sukker", "Vanillesukker", None, False),
+        ("sukker", "Vaniljesukker", None, False),
+        ("sukker", "RØDBEDER U/SUKKER", "370 GR. SAMSØ", False),
+        ("sukker", "COLA NUL SUKKER", None, False),
+        ("sukker", "Rørsukker øko.", "1 kg", True),
+        ("toiletpapir", "TOILETPAPIR", "42 STK. LOTUS FUGTIGT SENSITIVE", False),
+        ("vaskemiddel", "FLYDENDE VASK", "1 LTR. REMA 1000 PARFUMEFRI KULØRT", True),
+        ("æg", "ÆG & BACON SANDWICH", None, False),
+        ("salt", "HJORTETAKSALT", None, False),
         ("salt", "Fint salt", None, True),
         ("salt", "Croutoner m. havsalt", None, False),
         ("salt", "Popcorn salt", None, False),
@@ -372,3 +381,19 @@ def test_searches_again_under_the_stores_own_word(world):
     line = line_of(ok(world.post(f"/plans/{plan}/compare")), "opvasketabs")
     assert line["status"] == "ok" and line["product"]["name"] == "Maskinopvask (tabs)"
     assert asked.count("opvasketabs") == 2 and "opvasketabletter" not in asked
+
+
+def test_ground_coffee_before_whole_beans():
+    found = [
+        product("Hele bønner øko", "1", "139", unit_price="139", unit="kg"),
+        product("Original formalet kaffe", "2", "30", unit_price="75", unit="kg"),
+        product("Instant kaffe", "3", "32", unit_price="320", unit="kg"),
+    ]
+    assert pick("kaffe", found).product.id == "2"
+    assert pick("hele bønner", found).product.id == "1"
+
+
+def test_salted_butter_is_plain_butter_but_not_other_salted_food():
+    assert pick("smør", [product("Smør (saltet)")]).status == "ok"
+    assert pick("smør", [product("Saltet smør med hvidløg")]).status != "ok"
+    assert classify("Saltet kød").status == "uncertain"
