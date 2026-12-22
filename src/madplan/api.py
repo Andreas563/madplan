@@ -923,7 +923,7 @@ def create_app(
     async def taste(home: InHome) -> TasteAnswer:
         """Which dishes the words under "Kan lide" and "Kan ikke lide" are about."""
         profile = home.load_profile()
-        recipes = [dish(r, profile) for r in all_recipes(home.storage.load_recipes())]
+        recipes = [dish(r, profile) for r in all_recipes(home.recipes())]
 
         def look(words: list[str]) -> tuple[list[TasteWord], set[str]]:
             found, ids = [], set()

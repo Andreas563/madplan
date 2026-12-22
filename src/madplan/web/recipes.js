@@ -116,7 +116,7 @@ function forgetFood() {
 
 /** Which recipe a dish gets follows the allergies, what is left out and the preferred source. */
 function forgetRecipes() {
-  state.recipes = null;
+  state.recipes = state.taste = null;
   state.fullRecipes = {};
   if (state.tab === "retter") renderRecipes();
 }
@@ -358,7 +358,7 @@ async function chooseOption(el) {
   delete state.fullRecipes[id];
   if (state.recipes) {
     const full = state.fullRecipes; // the lists show minutes and allergens of the chosen one
-    state.recipes = null;
+    state.recipes = state.taste = null;
     try { await loadRecipes(); state.fullRecipes = full; } catch { /* fetched again when the tab opens */ }
   }
   if (answer.plan) await planChanged(answer.plan);
@@ -387,10 +387,9 @@ async function sourcePicker() {
   }
   if (!$("#source-pick")) return;
   const now = state.profile.recipe_source;
-  $("#source-pick").innerHTML = `<label class="field"><span>Foretrukken opskrift</span><select id="recipe-source" ${state.offline ? "disabled" : ""}>${list.map((s) =>
-    `<option value="${esc(s.key)}" ${s.key === now ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+  $("#source-pick").innerHTML = `${choices("recipe-source", "Foretrukken opskrift", list.map((s) => [s.key, s.name]), now, { attrs: state.offline ? "disabled" : "" })}
     <p class="muted small" style="margin:6px 0 0">Bruges, når en ret har flere opskrifter. Passer den ikke til jeres allergier, tager appen den næste. Under hver ret kan I vælge en anden.</p>`;
-  $("#recipe-source").addEventListener("change", async (e) => {
+  $("#source-pick .choices").addEventListener("change", async (e) => {
     state.profile.recipe_source = e.target.value;
     await saveProfile();
     forgetRecipes();
