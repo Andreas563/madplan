@@ -516,8 +516,8 @@ function renderWeek() {
   const tomorrowMp = tonight ? mpByDate[addDays(today, 1)] : null;
   const favs = new Set(state.profile?.favourite_recipes || []);
   // The list tells which dishes were planned before an allergy was set.
-  if (allergies().length && !weekOver(plan) && !state.offline && state.listFor !== plan) {
-    ensureList(plan).then((l) => l?.conflicts?.length && state.tab === "uge" && state.plan === plan && renderWeek()).catch(() => {});
+  if ((allergies().length || avoids().length) && !weekOver(plan) && !state.offline && state.listFor !== plan) {
+    ensureList(plan).then((l) => (l?.conflicts?.length || l?.avoided?.length) && state.tab === "uge" && state.plan === plan && renderWeek()).catch(() => {});
   }
 
   const rows = plan.dinners.map((d, i) => {
@@ -544,7 +544,7 @@ function renderWeek() {
       <div><h2>${weekTitle(plan)} ${periodChip(plan)}</h2>
       <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · glutenfrit</p></div>
       <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
-    ${weekOver(plan) ? "" : conflictNote()}
+    ${weekOver(plan) ? "" : conflictNote() + avoidedNote()}
     ${purchaseNote(plan)}
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
@@ -1152,14 +1152,14 @@ function findList() {
     // A search shows everything.
     .filter((r) => { const t = cardText(r); return words.length ? words.every((w) => t.includes(w))
       : !dislikes.some((w) => t.includes(w)) && !isExcluded(r.id) && (!r.world || favs.has(r.id)); })
-    .sort((a, b) => (words.length ? inName(b) - inName(a) : 0) || favs.has(b.id) - favs.has(a.id) || a.name.localeCompare(b.name, "da"));
+    .sort((a, b) => (words.length ? inName(b) - inName(a) : 0) || !!unwanted(a).length - !!unwanted(b).length || favs.has(b.id) - favs.has(a.id) || a.name.localeCompare(b.name, "da"));
   if (!list.length) {
     return `<p class="muted center">${words.length ? `Ingen opskrifter passer på "${esc(f.q.trim())}". Skriv den selv ovenfor.`
       : f.filter === "egne" ? "I har ingen egne opskrifter endnu." : "Ingen opskrifter her."}</p>`;
   }
   return list.slice(0, SHOWN).map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
     ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${r.minutes} min · ${
-      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small></span></button>`).join("")
+      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small> ${unwantedChip(r)}</span></button>`).join("")
     + (list.length > SHOWN ? `<p class="muted center">Viser ${SHOWN} af ${list.length}. Skriv et ord mere.</p>` : "");
 }
 
@@ -1175,6 +1175,7 @@ async function dishSheet(id) {
     <button class="btn small" data-action="find-back">‹ Tilbage</button>
     <h2 style="margin-top:10px">${esc(r.name)}</h2>
     <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${r.minutes} min${r.own ? " · jeres egen opskrift" : ""}</p>
+    ${unwanted(card).length ? `<div class="note">Retten har ${esc(listed(unwanted(card)))}, som I helst undgår.</div>` : ""}
     ${readOnly ? "" : `<div class="stack">
       <label class="field"><span>Hvilken dag?</span><select id="dish-day">${days.map(({ d, i }) =>
         `<option value="${i}" ${i === f.day ? "selected" : ""}>${esc(d.weekday)} ${esc(fmtDate(d.date))}: ${esc(d.name)}</option>`).join("")}</select></label>
@@ -2062,10 +2063,10 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const profileDirty = () => !!state.profile && !!state.savedProfile && !sameJson(state.profile, state.savedProfile);
 
 function setProfile(fresh) {
-  const before = state.profile && allergies();
+  const before = state.profile && [allergies(), avoids()];
   state.profile = fresh;
   state.savedProfile = clone(fresh);
-  if (before && !sameJson(before, allergies())) forgetFood(); // the other phone changed them
+  if (before && !sameJson(before, [allergies(), avoids()])) forgetFood(); // the other phone changed them
 }
 
 let saveTimer;

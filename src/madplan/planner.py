@@ -6,6 +6,8 @@ The rules, in order:
    the gluten check). Nothing with gluten is ever picked.
    The household's other allergens (``Member.allergies``) work the same way for dinners,
    madpakker, desserts and extra dishes. When too few dishes are left, the plan says so.
+   What they would rather avoid (``Member.avoids``) goes before everything below, but gives way
+   when no other dish fits, or when they chose the dish themselves.
 2. Dislikes: a recipe with a disliked word in its name, tags or ingredients is left out.
 3. Offers (``rules.offers_only``, on by default): the main ingredient (fish, meat, legumes)
    should be on offer this week. A vegetarian dish counts when one of its fresh ingredients is
@@ -227,7 +229,14 @@ def _allowed(
 
 def _madpakker(profile: Profile) -> list[Recipe]:
     dislikes = profile.all_dislikes()
-    return [r for r in MADPAKKER if _allowed(r, profile, dislikes, "madpakke")]
+    library = [r for r in MADPAKKER if _allowed(r, profile, dislikes, "madpakke")]
+    return _without(library, profile) or library
+
+
+def _without(recipes: list[Recipe], profile: Profile) -> list[Recipe]:
+    """The dishes that also have nothing the household would rather avoid."""
+    avoids = profile.avoids()
+    return [r for r in recipes if not conflicts(r, avoids)] if avoids else recipes
 
 
 def refuse_allergens(recipe: Recipe, profile: Profile) -> None:
@@ -382,6 +391,9 @@ def make_plan(
             "og fravalg, så ugen bliver mindre varieret. Tilvælg flere under Opskrifter."
         )
 
+    avoids = profile.avoids()
+    easy = _without(pool, profile)
+
     hits: dict[str, list[OfferHit]] = {}
     on_offer: set[str] = set()
 
@@ -490,6 +502,7 @@ def make_plan(
             candidates = [r for r in everything if match[r.id] == best]
             named = [r for r in candidates if any(w in r.name.lower() for w in words)]
             candidates = named or candidates
+        candidates = _without(candidates, profile) or candidates
         look_up(candidates)
         if any(r in candidates for r in chosen.values()) and wd is None:
             continue  # already in the plan
@@ -532,6 +545,7 @@ def make_plan(
             and day not in chosen
             and prev is not None
             and prev.leftovers_ok
+            and not conflicts(prev, avoids)
             and not _alike(prev, chosen.get(day + 1))
             and day - 1 not in leftover_days
             and all(abs(day - d) >= spacing for d in leftover_days)
@@ -574,20 +588,27 @@ def make_plan(
                 pick = max(options, key=score)
                 by_choice.add(day)
                 break
-        # Not eaten lately goes before the offers. The cuisine rule in ``ok`` is never relaxed here.
-        for varied, on_sale in ((True, True), (False, True), (True, False), (False, False)):
+        # Without what they would rather avoid, also on a fish or meat-free day. Then all dishes.
+        tiers = [(easy, slot), (easy, "fri"), (pool, slot)] if avoids else [(pool, slot)]
+        for dishes, kind in tiers:
             if pick is not None:
                 break
-            options = [r for r in pool if ok(r, varied, on_sale) and days_apart(r, day) is None]
-            if options:
-                pick = max(options, key=score)
-                break
-        if pick is None:  # all that fit were eaten lately: the one longest ago
-            options = [r for r in pool if ok(r, False, False)]
-            if options:
-                pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 0, score(r)))
-        if pick is None:  # relax everything but gluten, dislikes and repeats
+            # Not eaten lately goes before the offers. The cuisine rule in ``ok`` is never relaxed.
+            for varied, on_sale in ((True, True), (False, True), (True, False), (False, False)):
+                options = [
+                    r for r in dishes
+                    if ok(r, varied, on_sale, slot=kind) and days_apart(r, day) is None
+                ]  # fmt: skip
+                if options:
+                    pick = max(options, key=score)
+                    break
+            else:  # all that fit were eaten lately: the one longest ago
+                options = [r for r in dishes if ok(r, False, False, slot=kind)]
+                if options:
+                    pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 0, score(r)))
+        if pick is None:  # relax everything but gluten, allergies, dislikes and repeats
             options = [r for r in pool if r.id not in used] or pool
+            options = _without(options, profile) or options
             options = [r for r in options if not any(_alike(r, o) for o in beside)] or options
             pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 999, score(r)))
         if days_apart(pick, day) is not None:
@@ -641,6 +662,7 @@ def make_plan(
                 and evening_before
                 and evening_before.leftovers_ok
                 and day - 1 not in leftover_days  # not leftovers of leftovers
+                and not (rotation and conflicts(evening_before, avoids))
             ):
                 extra_portions[day - 1] += len(mp_members)
                 madpakker.append(PlannedMadpakke(
@@ -670,6 +692,8 @@ def make_plan(
             reason = "Jeres ønske."
         elif day in by_choice:
             reason = "I har tilvalgt den."
+        elif found := conflicts(r, avoids):
+            reason = f"Har {listed(found)}. Der var ikke nok andre retter, der passede."
         elif r.id in on_offer:
             reason = "Hovedingrediensen er på tilbud."
         dinners.append(PlannedDinner(
@@ -728,6 +752,7 @@ def swap_dinner(
         rng = random.Random(seed)
         used = {d.recipe_id for d in plan.dinners}
         options = [r for r in dinner_pool(profile, extra_recipes) if r.id not in used]
+        options = _without(options, profile) or options
         if old.leftover:  # it had yesterday's dish: any other kind is better
             options = [r for r in options if r.protein != old.protein] or options
         after = day + 1
