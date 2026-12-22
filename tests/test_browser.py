@@ -367,6 +367,9 @@ def test_one_tap_on_a_choice_saves_it(site, page):
         ".choices label", "ls => ls.map(l => l.getBoundingClientRect().height)"
     )
     assert min(heights) >= 44
+    for box in page.locator(".stepper button").all():  # − and +, also on a narrow phone
+        size = box.bounding_box()
+        assert min(size["width"], size["height"]) >= 44
 
     rule = ".choices label:has([name=max_cook_minutes][value='%s'])"
     now = saved(lambda: page.click(rule % 20))

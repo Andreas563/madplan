@@ -303,10 +303,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); box-shad
 .toggle input:checked::after { left: 22px; }
 .toggle input:disabled { opacity: .6; }
 
-.stepper { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .stepper:last-child { border-bottom: 0; }
-.stepper .ctl { display: flex; align-items: center; gap: 10px; }
-.stepper button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--bg); font-size: 20px; cursor: pointer; color: var(--green); font-weight: 700; }
+.stepper .ctl { display: flex; flex: none; align-items: center; gap: 6px; }
+.stepper button { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--bg); font-size: 24px; line-height: 1; cursor: pointer; color: var(--green); font-weight: 700; }
 .stepper b { min-width: 22px; text-align: center; }
 
 .member { border-radius: 14px; padding: 12px; margin-bottom: 10px; background: var(--bg); }
@@ -458,9 +458,9 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .good-side { text-align: right; }
 .good-qty { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .good-qty b { min-width: 20px; text-align: center; }
-.good-qty button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--bg); font-size: 18px; font-weight: 700; color: var(--green); cursor: pointer; }
+.good-qty button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--bg); font-size: 18px; font-weight: 700; color: var(--green); cursor: pointer; }
 .good.due .good-name { cursor: default; }
-.good-qty .btn.small { width: auto; height: 42px; border-radius: 99px; padding: 0 14px; font-size: 14px; }
+.good-qty .btn.small { width: auto; height: 44px; border-radius: 99px; padding: 0 14px; font-size: 14px; }
 .found-row { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); }
 .found-row .offer { border-bottom: 0; }
 .heart { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 24px; cursor: pointer; }
