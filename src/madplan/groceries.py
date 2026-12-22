@@ -40,6 +40,7 @@ from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify, product_key
 from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
+from .omit import found_in
 from .profile import Pin, Profile, StoreName
 
 MAX_ITEMS = 100
@@ -294,7 +295,8 @@ def _key(item: Good, store: str, profile: Profile) -> str:
 
 def _line_key(item: Good, store: str, profile: Profile) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"9|{_key(item, store, profile)}"
+    omit = ",".join(profile.omitted())
+    return f"9|{_key(item, store, profile)}" + (f"|uden {omit}" if omit else "")
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -309,6 +311,10 @@ def _fits(query: str, c: dict[str, Any]) -> bool:
 def signature(items: list[Grocery], store: str, profile: Profile) -> dict[str, str]:
     """What the goods are in one store: another signature means the cart is out of date."""
     return {g.id: f"{g.quantity}|{_key(g, store, profile)}" for g in items}
+
+
+def never_text(word: str) -> str:
+    return f"I har valgt aldrig at købe {word}. Det kan ændres under Indstillinger → Undgå."
 
 
 def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Profile) -> LineChoice:
@@ -330,10 +336,14 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         return LineChoice(item=f"{item.name} {item.quantity} stk", status=status, note=note,
                           grocery=item.id, grocery_key=_line_key(item, store, profile), **more)  # fmt: skip
 
+    omit = profile.omitted()
+    if word := found_in(item.query, omit):
+        return line("mangler", never_text(word))
     rated = [
         (c, rate(store, c, profile))
         for c in found
         if c.get("available") is not False
+        and not found_in(c.get("name") or "", omit)
         and Decimal(str(c.get("price") or 0)) > 0
         and product_key(store, str(c.get("id"))) not in blocked
     ]
@@ -607,7 +617,7 @@ async def search(
             break
         more = await _search(gw, other, left)
         raw = {**raw, **{s: _join(raw[s], more[s] or []) for s in left}}
-    blocked = set(profile.blocked_products)
+    blocked, omit = set(profile.blocked_products), profile.omitted()
     await asyncio.gather(*(_read_top(source, query, s, raw.get(s), profile) for s in stores))
     if favourites.is_paper(query) and source is not None:  # nemlig has the layers on another page
         await asyncio.gather(*(
@@ -627,6 +637,7 @@ async def search(
                 p.get("available") is False
                 or price <= 0
                 or product_key(store, str(p.get("id"))) in blocked
+                or found_in(p.get("name") or "", omit)
             ):
                 continue
             verdict = rate(store, p, profile)

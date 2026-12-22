@@ -276,6 +276,7 @@ const defaultDeviceName = () => {
 
 async function showLogin(message) {
   $("#toast").hidden = true;
+  guide.kind = null;
   $("#tabs").hidden = true;
   $("#cta").hidden = true;
   $("#top-action").innerHTML = "";
@@ -332,6 +333,8 @@ async function showLogin(message) {
 }
 
 function showInvite(code, fresh = false, key = null) {
+  guide.kind = null;
+  const inside = !!localStorage.getItem(TOKEN_KEY);
   $("#tabs").hidden = true;
   $("#cta").hidden = true;
   $("#top-action").innerHTML = "";
@@ -341,23 +344,36 @@ function showInvite(code, fresh = false, key = null) {
       <p class="sub">${fresh ? "Opret en passkey, så får I jeres egen madplan. Ingen andre kan se den i appen, heller ikke den, der sendte linket."
         : "Opret en passkey, så ser du den samme madplan, de samme tilbud og den samme kurv."}
         Du logger ind med Face ID, fingeraftryk eller telefonens kode. Ingen kodeord.</p></div>
+    ${inside ? `<div class="note">Denne telefon er allerede logget ind på en madplan. Linket er til en anden person. Fortsætter du, skifter telefonen til den madplan, linket er til.
+      <a href="#" data-action="retry">Gå tilbage til min madplan</a></div>` : ""}
     ${passkeySupported() ? `<form id="invite" class="card">
-      <label class="field"><span>Navn på denne passkey</span>
-        <input type="text" name="name" required value="${esc(defaultDeviceName())}" placeholder="fx Maries iPhone"></label>
-      <button class="btn primary" type="submit">Opret passkey</button>
+      <label class="field"><span>Dit navn</span>
+        <input type="text" name="name" required maxlength="40" autocomplete="given-name" placeholder="fx Marie"></label>
+      <button class="btn primary" type="submit">🔑 Opret min passkey</button>
+      <p class="muted small" style="margin-bottom:0">Passkeyen er din egen og bliver på din telefon. Navnet viser jeres husstand, hvem der er med.</p>
     </form>` : `<div class="note red">Denne browser kan ikke bruge passkeys. Åbn linket i Safari (iPhone) eller Chrome (Android).</div>`}`;
   $("#invite")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const name = new FormData(e.target).get("name").trim();
+    const name = `${new FormData(e.target).get("name").trim()} (${defaultDeviceName()})`;
     try {
       const rc = await busy("Opretter passkey…", () => createPasskey(name, { invite: code }));
-      localStorage.removeItem("madplan.plan"); // from another household on this phone
+      forgetHousehold(); // another one may have been used on this phone
       toast("Passkey oprettet ✓");
       await start();
       if (rc) showRecoveryCode(rc, true);
       else if (key) joinKeySheet(key);
     } catch { /* busy showed the error */ }
   });
+}
+
+/** Nothing from the household this phone was in before may be shown in, or used for, the next. */
+function forgetHousehold() {
+  for (const k of ["madplan.plan", "madplan.bought", SENT_KEY]) localStorage.removeItem(k);
+  Vault.lock();
+  Object.assign(state, { profile: null, savedProfile: null, plan: null, periods: [], recipes: null, order: null });
+  goods.list = null;
+  goods.shown = goods.offersFor = undefined;
+  forgetFood();
 }
 
 /** The key came in the link after #, which browsers never send to the server. */
@@ -440,7 +456,11 @@ async function start() {
     await loadOrder();
     await loadComparison();
     checkCart();
-    try { state.passkeyCount = (await api("/auth/passkeys")).length; } catch { state.passkeyCount = null; }
+    try {
+      const all = await api("/auth/passkeys");
+      state.passkeyCount = all.length;
+      state.myName = all.find((k) => k.id === state.me.passkey_id)?.name || "";
+    } catch { state.passkeyCount = null; }
     if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
   } catch (err) {
     if (err.status === 401) return;
@@ -462,12 +482,15 @@ async function start() {
     state.offerPasskey = false;
     setTimeout(offerPasskeySheet, 300);
   }
+  if (guideAtStart()) return;
   const tab = location.hash.replace("#", "");
   show(["uge", "tilbud", "indkob", "retter", "os"].includes(tab) ? tab : "uge");
   backFromStore();
 }
 
 function show(tab) {
+  guide.kind = null;
+  $("#tabs").hidden = false;
   state.tab = tab;
   if (["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
@@ -478,6 +501,7 @@ function show(tab) {
 }
 
 function render() {
+  if (guide.kind) return renderGuide();
   const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings };
   const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger" };
   $("#title").textContent = titles[state.tab];
@@ -521,6 +545,7 @@ function renderWeek() {
       <div class="hero"><div class="emo">🍽️</div><h2>Klar til ugens madplan?</h2>
         <p class="sub">Vi finder ugens tilbud og laver 7 glutenfri aftensmåltider,
           med madpakker hvis I vil.</p></div>
+      ${guideCard()}
       ${installHint()}
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
       <div class="spacer"></div>
@@ -571,6 +596,7 @@ function renderWeek() {
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
       ${currentPeriod() && currentPeriod() !== plan ? `<a href="#" data-action="week-go" data-id="${esc(currentPeriod().id)}"><b>Gå til denne uge</b></a>` : ""}</div>` : ""}
+    ${guideCard()}
     ${shareHint()}
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
@@ -1095,6 +1121,7 @@ async function keepScreenOn(on) {
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products. */
 function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
   const scale = portions / recipe.servings;
+  const without = (i) => (recipe.left_out || []).includes(i.name);
   const amount = (i) => {
     // Our own dinners say "efter smag" for spices. A cake needs the right amount of sugar.
     if (i.to_taste || (i.group === "smag" && !recipe.own && !recipe.country && recipe.kind === "aftensmad")) return "efter smag";
@@ -1105,10 +1132,11 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
   };
   return `
     <h3>Ingredienser · ${portionsText(portions)}</h3>
-    <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}
+    <ul class="ing">${recipe.ingredients.map((i) => `<li ${without(i) ? `class="without"` : `data-action="tick"`}><span>${goodsIcon(i.name, "", "s")}${without(i) ? `<s>${esc(i.name)}</s>` : esc(i.name)}
       ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
-      ${bought ? glutenChip(i) + productLine(chosenLine(i)) : ""}</span>
-      <span class="muted">${esc(amount(i))}</span></li>`).join("")}</ul>
+      ${without(i) ? ` <span class="chip yellow">udelades</span>` : bought ? glutenChip(i) + productLine(chosenLine(i)) : ""}</span>
+      <span class="muted">${without(i) ? "købes ikke" : esc(amount(i))}</span></li>`).join("")}</ul>
+    ${recipe.left_out?.length ? `<div class="note">🌿 I undgår <b>${esc(listed(recipe.left_out))}</b>. Lav retten uden, også når trinnene nævner det.</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((step, n) => {
       const g = recipe.guides?.[n];
       return `<li data-action="tick">${esc(step)}${g ? `
@@ -1236,7 +1264,8 @@ async function ensureList(plan) {
 function pantryNote() {
   const names = state.list?.plan_id === state.plan?.id ? state.list.pantry_gluten_check || [] : [];
   const check = state.list?.plan_id === state.plan?.id ? state.list.pantry_allergy_check || [] : [];
-  return conflictNote() + (check.length ? `<div class="note">⚠️ <b>Har I hjemme, læs etiketten:</b> ${esc(check.join(", "))}.</div>` : "")
+  const out = state.list?.plan_id === state.plan?.id ? state.list.left_out || [] : [];
+  return conflictNote() + (out.length ? `<div class="note green">🌿 <b>Købes ikke, fordi I undgår det:</b> ${out.map((o) => `${esc(o.name)} (${esc(listed(o.dishes))})`).join(", ")}.</div>` : "") + (check.length ? `<div class="note">⚠️ <b>Har I hjemme, læs etiketten:</b> ${esc(check.join(", "))}.</div>` : "")
     + (names.length ? `<div class="note">🌾 <b>Har I hjemme, skal være glutenfri:</b> ${esc(names.join(", "))}.
     Appen køber dem ikke, så den kan ikke tjekke dem for jer.</div>` : "");
 }
@@ -2289,10 +2318,11 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const profileDirty = () => !!state.profile && !!state.savedProfile && !sameJson(state.profile, state.savedProfile);
 
 function setProfile(fresh) {
-  const before = state.profile && [allergies(), avoids()];
+  const food = () => [allergies(), avoids(), state.profile.never_buy];
+  const before = state.profile && food();
   state.profile = fresh;
   state.savedProfile = clone(fresh);
-  if (before && !sameJson(before, [allergies(), avoids()])) forgetFood(); // the other phone changed them
+  if (before && !sameJson(before, food())) forgetFood(); // the other phone changed them
 }
 
 let saveTimer;
@@ -2314,7 +2344,7 @@ function saveProfile(message = "Gemt ✓") {
         setProfile(fresh);
         if (!sameJson(fresh, after)) redrawSettings(); // the other phone changed something too
       } else state.savedProfile = after; // edited again while saving: the next save sends the rest
-      toast(message);
+      if (!guide.kind) toast(message);
       return true;
     } catch (err) {
       if (err.status !== 401) toast("Kunne ikke gemme: " + err.message, true);
@@ -2338,7 +2368,7 @@ async function refreshProfile() {
 }
 function redrawSettings() {
   if (state.tab === "retter" && state.recipes) return void (($("#ret-top").innerHTML = chosenCard()), drawRecipes());
-  if (state.tab !== "os") return;
+  if (state.tab !== "os" && !guide.kind) return;
   if ($("#main").contains(document.activeElement) && document.activeElement.matches("input, select")) return; // typing
   renderSettings();
 }
@@ -2346,14 +2376,51 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (profileDirty()) saveProfile(); } else refreshProfile();
 });
 
-function chipEditor(key, label, placeholder, bad = false) {
-  const items = state.profile[key] || [];
-  return `<div class="card"><b>${label}</b>
-    <div class="chips ${bad ? "bad" : ""}" style="margin-top:8px">${items.map((w, i) => `<span class="tag">${esc(w)}
-      <button data-action="chip-del" data-key="${key}" data-i="${i}" aria-label="Fjern ${esc(w)}">✕</button></span>`).join("")
+/** The list a chip editor changes: "likes", or "members.1.dislikes" for one person's own. */
+const chipOwner = (key) => key.split(".").slice(0, -1).reduce((o, k) => o[k], state.profile);
+const chipField = (key) => key.split(".").at(-1);
+const chipList = (key) => (chipOwner(key)[chipField(key)] ||= []);
+
+/** ``fixed``: words that can be seen but not removed here. ``options``: id of a datalist. */
+function chipEditor(key, label, placeholder, { bad = false, note = "", fixed = [], options = "" } = {}) {
+  return `<div class="card"><b>${label}</b>${note ? `<p class="muted small" style="margin:4px 0 0">${note}</p>` : ""}
+    <div class="chips ${bad ? "bad" : ""}" style="margin-top:8px">${chipList(key).map((w, i) => `<span class="tag ${fixed.includes(w) ? "fixed" : ""}">${esc(w)}
+      ${fixed.includes(w) ? "" : `<button data-action="chip-del" data-key="${key}" data-i="${i}" aria-label="Fjern ${esc(w)}">✕</button>`}</span>`).join("")
       || `<span class="muted small">Ingen endnu</span>`}</div>
-    <form class="addrow" data-chip-add="${key}"><input type="text" placeholder="${esc(placeholder)}" enterkeyhint="done">
+    <form class="addrow" data-chip-add="${key}"><input type="text" placeholder="${esc(placeholder)}" maxlength="80" enterkeyhint="done" aria-label="${esc(label)}" ${options ? `list="${options}"` : ""}>
       <button class="btn small" type="submit">Tilføj</button></form></div>`;
+}
+
+/** Put what is typed in a chip form on its list. False: nothing was typed. */
+function takeChips(form) {
+  const words = form.querySelector("input").value.split(",").map((w) => w.trim()).filter(Boolean);
+  if (!words.length) return false;
+  const key = form.dataset.chipAdd;
+  chipOwner(key)[chipField(key)] = [...new Set([...chipList(key), ...words])];
+  return true;
+}
+
+/** Saved. The list, the prices and the recipes were made with the old words. */
+function chipsChanged(key) {
+  const saved = saveProfile();
+  if (key === "never_buy") { forgetFood(); saved.then(forgetFood); }
+  return saved;
+}
+
+/** What each word under "Undgå" leaves out, so a misspelled one is seen. */
+async function showNeverHits() {
+  if (!$("#never-hits") || state.offline) return;
+  await saving;
+  let res;
+  try { res = await api("/profile/never-buy"); } catch { return; }
+  if (!$("#never-hits")) return;
+  $("#never-known").innerHTML = res.known.map((n) => `<option value="${esc(n)}">`).join("");
+  const none = res.words.filter((w) => !w.hits.length);
+  const more = res.words.filter((w) => w.hits.some((h) => h.toLowerCase() !== w.word.toLowerCase()));
+  const serious = res.words.filter((w) => ALLERGEN_ICONS[w.word.trim().toLowerCase()]);
+  $("#never-hits").innerHTML = (serious.length ? `<div class="note red">⚠️ Er det en allergi? Så vælg ${esc(listed(serious.map((w) => w.word)))} under <b>Allergier</b>. Her bliver kun selve ingrediensen udeladt. Færdige varer bliver ikke tjekket for den.</div>` : "")
+    + (more.length ? `<div class="note green">${more.map((w) => `<b>${esc(w.word)}</b> udelader ${esc(listed(w.hits))}.`).join("<br>")}</div>` : "")
+    + (none.length ? `<div class="note">Ingen af appens opskrifter har ${esc(listed(none.map((w) => `"${w.word}"`)))}. Tjek stavningen.</div>` : "");
 }
 
 function stepper(key, label, max = 7) {
@@ -2376,84 +2443,119 @@ function babyText(m) {
   return `${months} mdr. Spiser med (lille portion, vokser med alderen).`;
 }
 
-function renderSettings() {
-  const p = state.profile;
-  if (!p) {
-    $("#main").innerHTML = `<div class="center muted">Ingen forbindelse til serveren.</div>`;
-    return;
-  }
-  const r = p.rules;
-  const anyCeliac = p.members.some((m) => m.celiac);
-  const timeOpts = [[null, "Ingen grænse"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "1 time"]];
+/** One person: who they are (``about``), and what they cannot or will not eat (``food``). */
+function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
+  return `<div class="member">
+    ${about ? `<div class="row"><input type="text" value="${esc(m.name)}" data-member="${i}" data-field="name" maxlength="60" placeholder="Navn" aria-label="Navn">
+      ${remove ? `<button class="btn small danger" style="flex:none" data-action="member-del" data-i="${i}" aria-label="Fjern ${esc(m.name)}">✕</button>` : ""}</div>
+    <select data-member="${i}" data-field="age_group" aria-label="Alder">${AGE_GROUPS.map(([v, t]) =>
+      `<option value="${v}" ${m.age_group === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+    ${m.age_group === "baby" ? `<label class="field" style="margin:8px 0 0"><span>Født</span>
+      <input type="date" value="${esc(m.birth_date || "")}" data-member="${i}" data-field="birth_date"></label>
+      <p class="muted small" style="margin:6px 0 0">${esc(babyText(m))}</p>` : ""}
+    ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
+    : `<b>${esc(m.name)}</b>`}
+    ${food ? `<label class="toggle"><span>Cøliaki</span><input type="checkbox" data-member="${i}" data-field="celiac" ${m.celiac ? "checked" : ""}></label>
+      ${allergyPicker(m, i)}` : ""}
+  </div>`;
+}
 
-  $("#main").innerHTML = `
-    <h3 style="margin-top:6px">Familien</h3>
-    <div class="card">
-      ${p.members.map((m, i) => `<div class="member">
-        <div class="row"><input type="text" value="${esc(m.name)}" data-member="${i}" data-field="name" aria-label="Navn">
-          <button class="btn small danger" style="flex:none" data-action="member-del" data-i="${i}" aria-label="Fjern ${esc(m.name)}">✕</button></div>
-        <select data-member="${i}" data-field="age_group" aria-label="Alder">${AGE_GROUPS.map(([v, t]) =>
-          `<option value="${v}" ${m.age_group === v ? "selected" : ""}>${t}</option>`).join("")}</select>
-        ${m.age_group === "baby" ? `<label class="field" style="margin:8px 0 0"><span>Født</span>
-          <input type="date" value="${esc(m.birth_date || "")}" data-member="${i}" data-field="birth_date"></label>
-          <p class="muted small" style="margin:6px 0 0">${esc(babyText(m))}</p>` : ""}
-        <label class="toggle"><span>Cøliaki</span><input type="checkbox" data-member="${i}" data-field="celiac" ${m.celiac ? "checked" : ""}></label>
-        ${allergyPicker(m, i)}
-        ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}
-      </div>`).join("")}
-      <button class="btn" data-action="member-add">+ Tilføj person</button>
-    </div>
-    <div id="allergy-box">${allergyNote()}</div>
+/** The parts of the settings. The guide (guide.js) shows the same ones, a few at a time. */
+const settingsPart = {
+  people: (show) => `<div class="card">
+      ${state.profile.members.map((m, i) => memberCard(m, i, show)).join("")}
+      ${show?.about === false ? "" : `<button class="btn" data-action="member-add">+ Tilføj person</button>`}
+    </div>`,
 
-    <h3>Glutenfrit</h3>
-    <div class="card">
+  glutenFree() {
+    const p = state.profile;
+    const anyCeliac = p.members.some((m) => m.celiac);
+    return `<div class="card">
       <label class="toggle"><span>Hele madplanen er glutenfri<small>${anyCeliac
         ? "Altid slået til, fordi én i familien har cøliaki. Køkken og gryder deles."
         : "Alle retter og varer er glutenfri."}</small></span>
         <input type="checkbox" data-rule-root="strict_gluten_free" ${p.strict_gluten_free || anyCeliac ? "checked" : ""} ${anyCeliac ? "disabled" : ""}></label>
-    </div>
+    </div>`;
+  },
 
-    <h3>Smag og ønsker</h3>
-    <p class="muted small" style="margin-top:0">Gælder, næste gang I laver en madplan eller bytter en ret. Den plan, I har, ændrer sig ikke.</p>
-    ${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
-    ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", true)}
-    <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
-    ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
-    ${aiButton()}
+  taste: () => `${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
+    ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}`,
 
-    <h3>Ugen</h3>
-    <div class="card">
+  neverBuy: () => `${chipEditor("never_buy", "Undgå: købes aldrig 🌿", "fx koriander", { bad: true, options: "never-known",
+      note: "Retten kan stadig komme i madplanen, men ingrediensen bliver ikke købt og er streget over i opskriften. Er den rettens hovedingrediens, kommer retten ikke." })}
+    <datalist id="never-known"></datalist><div id="never-hits"></div>`,
+
+  week() {
+    const r = state.profile.rules;
+    const timeOpts = [[null, "Ingen grænse"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "1 time"]];
+    const time = (key, label) => `<label class="field" style="margin-top:12px"><span>${label}</span>
+        <select data-rule="${key}">${timeOpts.map(([v, t]) =>
+          `<option value="${v ?? ""}" ${r[key] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+    return `<div class="card">
+      ${time("max_cook_minutes", "Madlavning på hverdage, højst")}
+      ${time("weekend_max_cook_minutes", "Madlavning i weekenden, højst")}
+      ${stepper("plan_days", "📅 Dage i madplanen", 14)}
+      ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
+      ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
+      ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
       <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
         <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
       <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>
         <input type="checkbox" data-rule="leftovers_for_madpakke" ${r.leftovers_for_madpakke ? "checked" : ""}></label>
-      ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
-      ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
-      ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
-      ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       <label class="field" style="margin-top:12px"><span>Samme ret igen, tidligst efter (når den er købt)</span>
         <select data-rule="repeat_after_days">${[[0, "Ingen grænse"], [14, "2 uger"], [30, "1 måned"], [60, "2 måneder"]].map(([v, t]) =>
           `<option value="${v}" ${(r.repeat_after_days ?? 30) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <label class="field" style="margin-top:12px"><span>Madlavning på hverdage, højst</span>
-        <select data-rule="max_cook_minutes">${timeOpts.map(([v, t]) =>
-          `<option value="${v ?? ""}" ${r.max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-      <label class="field"><span>Madlavning i weekenden, højst</span>
-        <select data-rule="weekend_max_cook_minutes">${timeOpts.map(([v, t]) =>
-          `<option value="${v ?? ""}" ${r.weekend_max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-    </div>
+    </div>`;
+  },
 
-    <h3>Butikker</h3>
-    <div class="card">
+  stores() {
+    const p = state.profile;
+    return `<div class="card">
       ${Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
         <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
         <div data-login-row="${s}"></div>`).join("")}
       <label class="field" style="margin-top:12px"><span>Foretrukken butik, når priserne er næsten ens</span>
         <select data-root="home_store">${p.stores.map((s) =>
           `<option value="${s}" ${p.home_store === s ? "selected" : ""}>${STORE_NAMES[s]}</option>`).join("")}</select></label>
-    </div>
+    </div>`;
+  },
+
+  pantry: () => chipEditor("pantry", "Kommer ikke på indkøbslisten", "fx mel, bouillon"),
+};
+
+function renderSettings() {
+  if (guide.kind) return renderGuide();
+  const p = state.profile;
+  if (!p) {
+    $("#main").innerHTML = `<div class="center muted">Ingen forbindelse til serveren.</div>`;
+    return;
+  }
+
+  $("#main").innerHTML = `
+    <button class="btn" data-action="guide-open" style="margin-top:6px" ${state.offline ? "disabled" : ""}>🧭 Gå opstartsguiden igennem</button>
+    <h3>Familien</h3>
+    ${settingsPart.people()}
+    <div id="allergy-box">${allergyNote()}</div>
+
+    <h3>Glutenfrit</h3>
+    ${settingsPart.glutenFree()}
+
+    <h3>Smag og ønsker</h3>
+    <p class="muted small" style="margin-top:0">Gælder, næste gang I laver en madplan eller bytter en ret. Den plan, I har, beholder sine retter.</p>
+    ${settingsPart.taste()}
+    ${settingsPart.neverBuy()}
+    <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
+    ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
+    ${aiButton()}
+
+    <h3>Ugen</h3>
+    ${settingsPart.week()}
+
+    <h3>Butikker</h3>
+    ${settingsPart.stores()}
 
     <h3>Basisvarer I altid har</h3>
-    ${chipEditor("pantry", "Kommer ikke på indkøbslisten", "fx mel, bouillon")}
+    ${settingsPart.pantry()}
 
     ${favouritesHtml()}
 
@@ -2481,6 +2583,7 @@ function renderSettings() {
   bindSettingsInputs();
   renderPasskeys();
   renderStoreLogins();
+  showNeverHits();
 }
 
 // Store logins: typed here, checked by the store, and never saved. Only the session is.
@@ -2544,7 +2647,7 @@ function storeLoginSheet(store) {
     if (!p.stores.includes(store)) { p.stores.push(store); await saveProfile(); }
     forgetOffers();
     toast(`Logget ind på ${name} ✓`);
-    if (state.tab === "os") renderSettings();
+    if (state.tab === "os" || guide.kind) renderSettings();
     if (store === "rema1000") remaPickSheet();
   });
 }
@@ -2571,20 +2674,21 @@ function remaPickSheet() {
 
 async function renderPasskeys() {
   let list = [];
-  try { list = await api("/auth/passkeys"); } catch { return; }
+  let invites = [];
+  try { [list, invites] = await Promise.all([api("/auth/passkeys"), api("/auth/invites")]); } catch { return; }
   state.passkeyCount = list.length;
   const el = $("#passkeys");
   if (!el) return;
   const usingCode = !(localStorage.getItem(TOKEN_KEY) || "").startsWith("s_");
   const day = (iso) => new Date(iso).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" });
   el.innerHTML = `
-    <b>Passkeys</b>
-    <p class="muted small" style="margin:4px 0 0">Hver telefon har sin egen passkey. Log ind med Face ID,
-      fingeraftryk eller telefonens kode.</p>
-    ${list.length ? list.map((p) => `<div class="line"><div>🔑 ${esc(p.name)}
+    <b>Hvem er med i husstanden</b>
+    <p class="muted small" style="margin:4px 0 0">Hver person logger ind med sin egen passkey på sin egen telefon og ser den samme madplan.</p>
+    ${list.length ? list.map((p) => `<div class="line"><div>🔑 ${esc(p.name)}${p.id === state.me?.passkey_id ? ` <span class="chip green">denne telefon</span>` : ""}
       <div class="p">Oprettet ${esc(day(p.created))}${p.last_used ? " · brugt " + esc(day(p.last_used)) : ""}</div></div>
-      <button class="btn small danger" data-action="passkey-del" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Slet</button></div>`).join("")
+      <button class="btn small danger" data-action="passkey-del" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Fjern</button></div>`).join("")
       : `<p class="muted small">Ingen endnu.</p>`}
+    ${waitingInvites(invites.filter((i) => !i.new_household), "Link, der ikke er brugt endnu")}
     <div class="stack" style="margin-top:10px">
       ${usingCode && passkeySupported() ? `<button class="btn primary" data-action="passkey-offer">🔑 Opret passkey på denne telefon</button>` : ""}
       <button class="btn" data-action="invite">👫 Del madplanen med din partner</button>
@@ -2595,10 +2699,14 @@ async function renderPasskeys() {
       Har I mistet koden, så lav en ny.</p>
     <button class="btn small" data-action="rc-new">Lav ny genoprettelseskode</button>
     <div id="households"></div>`;
-  renderHouseholds();
+  renderHouseholds(invites);
 }
 
-async function renderHouseholds() {
+const waitingInvites = (list, text) => list.map((i) => `<div class="line"><div>🔗 ${esc(i.label || text)}
+  <div class="p">${i.label ? "Linket er ikke brugt endnu. " : ""}Virker til ${esc(new Date(i.expires).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div></div>
+  <button class="btn small danger" data-action="invite-cancel" data-id="${esc(i.id)}">Fortryd</button></div>`).join("");
+
+async function renderHouseholds(invites = []) {
   const el = $("#households");
   if (!el) return;
   if (state.me && !state.me.main) {
@@ -2613,28 +2721,44 @@ async function renderHouseholds() {
   el.innerHTML = `<div class="spacer"></div><b>Andre familier</b>
     <p class="muted small" style="margin:4px 0 8px">De får deres egen madplan og kan ikke se jeres plan, kurv eller
       butikslogin. Logger de ind på en butik, bliver deres login låst med deres egen passkey.</p>
-    ${list.map((h) => `<div class="line"><div>Oprettet ${esc(new Date(h.created).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }))}
-      <div class="p">${h.phones} ${h.phones === 1 ? "passkey" : "passkeys"}</div></div>
-      <button class="btn small danger" data-action="household-del" data-id="${esc(h.id)}">Slet</button></div>`).join("")}
+    ${list.map((h) => `<div class="line"><div>🏠 ${esc(h.label || "Familie")}
+      <div class="p">Oprettet ${esc(new Date(h.created).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }))} · ${h.phones} ${h.phones === 1 ? "passkey" : "passkeys"}</div></div>
+      <button class="btn small danger" data-action="household-del" data-id="${esc(h.id)}" data-name="${esc(h.label || "familien")}">Slet</button></div>`).join("")}
+    ${waitingInvites(invites.filter((i) => i.new_household), "Ny familie")}
     ${state.me?.can_invite_households ? `<button class="btn" data-action="invite-family">🏠 Invitér en anden familie</button>` : ""}`;
 }
 
-async function invite(family = false) {
+/** Who the link is for, so the owner can tell the families apart later. */
+function familySheet() {
+  openSheet(`<h2>Invitér en anden familie</h2>
+    <p style="margin-top:0">De får deres egen madplan og bliver ført gennem en kort opstart. Hver familie skal have sit eget link.</p>
+    <form id="family-form"><label class="field"><span>Hvem er linket til?</span>
+      <input type="text" name="label" required maxlength="60" autocomplete="off" placeholder="fx Familien Hansen"></label>
+      <button class="btn primary" type="submit">Lav link</button></form>
+    <p class="muted small">Navnet er kun til din egen liste.</p>`);
+  $("#family-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    invite(true, e.target.label.value.trim()).catch(() => {}); // busy showed the error
+  });
+}
+
+async function invite(family = false, label = null) {
   let key = null; // our partner's phone needs it to use our store logins
   if (!family && isGuest() && sealed()) {
     try { key = await Vault.unlock({ create: true }); } catch (err) { if (err.status === 401) return; }
   }
-  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST", body: { new_household: family } }));
+  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST", body: { new_household: family, label } }));
   // After "#", so the key never reaches the server. The link is private and works once.
   if (key) res.url += "~" + encodeURIComponent(key);
-  const until = new Date(res.expires).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
+  const until = new Date(res.expires).toLocaleString("da-DK", { ...(family ? { weekday: "long", day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" });
+  if (state.tab === "os") renderPasskeys();
   openSheet(`
     <h2>${family ? "Invitér en anden familie" : "Del madplanen"}</h2>
     <p style="margin-top:0">${family ? "Den, der åbner linket, får sin egen madplan. De kan ikke se jeres plan, kurv eller butikslogin."
-      : "Send linket til din partner (eller åbn det på din egen anden telefon). Den, der åbner det, opretter sin egen passkey og ser derefter den samme madplan, de samme tilbud og den samme kurv."}</p>
+      : "Send linket til din partner. Din partner åbner det på sin egen telefon, opretter sin egen passkey og er derefter med i jeres husstand: samme madplan, samme tilbud og samme kurv."}</p>
     ${!family && (key || !isGuest()) ? `<div class="note red">Linket giver også adgang til jeres butikslogin. Send det aldrig til andre end din partner.</div>` : ""}
     ${!family && !key && isGuest() && sealed() ? `<div class="note">Linket giver ikke adgang til jeres butikslogin, fordi det ikke blev låst op.</div>` : ""}
-    <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til den, der skal med.</div>
+    <div class="note">Linket virker én gang og kun til ${family ? "" : "kl. "}${esc(until)}. Send det kun til den, der skal med.</div>
     <input type="text" readonly value="${esc(res.url)}" id="invite-url">
     <div class="spacer" style="height:10px"></div>
     <div class="stack">
@@ -2692,12 +2816,9 @@ function bindSettingsInputs() {
   main.querySelectorAll("[data-chip-add]").forEach((form) => {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const input = form.querySelector("input");
-      const words = input.value.split(",").map((w) => w.trim()).filter(Boolean);
-      if (!words.length) return;
       const key = form.dataset.chipAdd;
-      state.profile[key] = [...new Set([...(state.profile[key] || []), ...words])];
-      saveProfile();
+      if (!takeChips(form)) return;
+      chipsChanged(key);
       renderSettings();
       main.querySelector(`[data-chip-add="${key}"] input`)?.focus();
     });
@@ -2845,7 +2966,7 @@ document.addEventListener("click", async (e) => {
           $("#sheet-body ol.steps").scrollIntoView({ behavior: "smooth" });
         } else { await keepScreenOn(false); closeSheet(); }
         return;
-      case "chip-del": p[el.dataset.key].splice(Number(el.dataset.i), 1); saveProfile(); return renderSettings();
+      case "chip-del": chipList(el.dataset.key).splice(Number(el.dataset.i), 1); chipsChanged(el.dataset.key); return renderSettings();
       case "step": {
         const r = p.rules, k = el.dataset.key;
         r[k] = Math.min(k === "plan_days" ? 14 : 7, Math.max(k === "plan_days" ? 1 : 0, (r[k] ?? 7) + Number(el.dataset.d)));
@@ -2853,7 +2974,7 @@ document.addEventListener("click", async (e) => {
         return renderSettings();
       }
       case "member-add":
-        p.members.push({ name: `Person ${p.members.length + 1}`, age_group: "voksen", birth_date: null, celiac: false, allergies: [], madpakke: false, dislikes: [] });
+        p.members.push({ name: `Person ${p.members.length + 1}`, age_group: "voksen", birth_date: null, celiac: false, allergies: [], avoids: [], madpakke: false, dislikes: [] });
         saveProfile();
         return renderSettings();
       case "member-allergy": return void (await pickAllergy(el));
@@ -2903,16 +3024,31 @@ document.addEventListener("click", async (e) => {
         return state.tab === "os" ? renderSettings() : undefined;
       }
       case "passkey-del":
-        if (!confirm(`Slet passkeyen "${el.dataset.name}"? Den telefon skal logge ind igen.`)) return;
-        await busy("Sletter…", () => api(`/auth/passkeys/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
-        return renderSettings();
+        if (!confirm(`Fjern "${el.dataset.name}"? Den telefon bliver logget ud og kan ikke længere se jeres madplan.`)) return;
+        await busy("Fjerner…", () => api(`/auth/passkeys/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
+        renderSettings();
+        return openSheet(`<h2>${esc(el.dataset.name)} er fjernet</h2>
+          <p style="margin-top:0">Har personen kendt jeres genoprettelseskode, kan den bruges til at komme ind igen. Lav en ny, så virker den gamle ikke.</p>
+          <div class="stack"><button class="btn primary" data-action="rc-new">Lav ny genoprettelseskode</button>
+          <button class="btn" data-action="close-sheet">Det er ikke nødvendigt</button></div>`);
       case "invite": return await invite();
-      case "invite-family": return await invite(true);
+      case "invite-family": return familySheet();
+      case "invite-cancel":
+        await busy("Sletter linket…", () => api(`/auth/invites/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
+        toast("Linket virker ikke længere");
+        return renderPasskeys();
+      case "guide-open": return openGuide("household");
+      case "guide-next": return await guideNext();
+      case "guide-back": return guideBack();
+      case "guide-skip": return await guideSkip();
+      case "guide-close": return await guideClose();
+      case "guide-me": return guideMe(el.dataset.i);
+      case "guide-plan": show("uge"); return newPlanSheet();
       case "household-del": {
         const own = el.dataset.id === "me";
-        if (!confirm(own ? "Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes." : "Slette familiens madplan og adgang? Det kan ikke fortrydes.")) return;
+        if (!confirm(own ? "Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes." : `Slette madplan og adgang for ${el.dataset.name}? Det kan ikke fortrydes.`)) return;
         await busy("Sletter…", () => api(`/households/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
-        if (!own) return renderHouseholds();
+        if (!own) return renderPasskeys();
         for (const k of [TOKEN_KEY, "madplan.plan", "madplan.bought"]) localStorage.removeItem(k);
         return location.reload();
       }

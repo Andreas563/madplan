@@ -33,6 +33,7 @@ from .gluten import (
     product_key,
 )
 from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query
+from .omit import found_in
 from .profile import Profile
 from .shopping import ShoppingList
 from .units import PIECE_GRAMS, packs_needed, parse_size
@@ -207,6 +208,11 @@ def rules_changed(comparison: Comparison, profile: Profile) -> bool:
         comparison.check < CHECK
         or comparison.allergies != profile.allergies()
         or any(
+            ln.product and found_in(ln.product.name, profile.omitted())
+            for q in comparison.stores
+            for ln in q.lines
+        )
+        or any(
             ln.favourite_key != favourites.key_for(item_name(ln.item), profile)
             for q in comparison.stores
             for ln in q.lines
@@ -271,7 +277,7 @@ def with_what(verdict: GlutenVerdict) -> str:
 
 def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
     """The line's products in stock, each with a gluten verdict."""
-    blocked = set(profile.blocked_products)
+    blocked, omit = set(profile.blocked_products), profile.omitted()
     candidates = list(line.get("candidates") or [])
     if not candidates and line.get("product"):
         candidates = [{**line["product"], "quantity": line.get("quantity"),
@@ -280,6 +286,8 @@ def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
     for c in candidates:
         key = product_key(store, str(c.get("id")))
         if key in blocked or c.get("available") is False:
+            continue
+        if found_in(c.get("name") or "", omit):  # "Tomater m. basilikum"
             continue
         rated.append((c, allergy.rate(store, c, profile)))
     return rated
@@ -889,6 +897,7 @@ async def fill_cart(
         raise ValueError("Jeres allergier er ændret. Hent priserne igen først.")
     include = set(include_checked or [])
     approvals, blocked = profile.approvals(), set(profile.blocked_products)
+    omit = profile.omitted()
     swaps = swaps or {}
     wanted: dict[str, int] = {}
     names: dict[str, str] = {}
@@ -913,6 +922,9 @@ async def fill_cart(
             checked = False
         label_read = product.id in include or set(product.allergens) <= profile.checked_for(key)
         if key in blocked or not (safe or checked) or not label_read:
+            skipped.append(ln.item)
+            continue
+        if found_in(f"{item_name(ln.item)} {product.name}", omit):  # the last stop: never bought
             skipped.append(ln.item)
             continue
         wanted[product.id] = wanted.get(product.id, 0) + product.quantity
