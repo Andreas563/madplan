@@ -156,7 +156,8 @@ _HOME_AISLE = re.compile(
 _HOME_WORD = re.compile(
     r"\bble(?:er)?\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
     r"trusseindlæg|batteri(?:er)?\b|stearinlys|fyrfadslys|lyspære|tændstik|kattegrus|kattemad|"
-    r"kattefoder|hundemad|hundefoder|barberskum|barberblad|tandbørste|karklud|kaffefilt",
+    r"kattefoder|hundemad|hundefoder|barberskum|barberblad|tandbørste|karklud|kaffefilt|"
+    r"tandtråd|mundskyl|bodylotion|håndcreme|solcreme|\bplast(?:er|re)\b",
     re.IGNORECASE,
 )
 # Sold in the same aisles, but swallowed: pills and bars can hold gluten.
@@ -461,6 +462,7 @@ class Found(BaseModel):
     size: str | None = None
     price: Decimal
     offer_text: str | None = None
+    category: str | None = Field(None, description="Butikkens afdeling, til ikonet.")
     gluten: GlutenVerdict | None = Field(None, description="Tom: det er ikke mad.")
     allergy: str | None = None
 
@@ -535,7 +537,7 @@ async def search(
             answer.products.append(Found(
                 store=store, id=str(p.get("id")), name=name, title=short_title(name),
                 brand=maker(store, p.get("brand"), p.get("size")), size=p.get("size"), price=price,
-                offer_text=p.get("offer_text"), gluten=verdict,
+                offer_text=p.get("offer_text"), category=p.get("category"), gluten=verdict,
                 allergy=None if verdict else allergy_text(store, name, p.get("brand"), p.get("size")),
             ))  # fmt: skip
     answer.products.sort(

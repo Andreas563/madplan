@@ -238,10 +238,6 @@ textarea { resize: vertical; line-height: 1.5; }
 /* Shop --------------------------------------------------------------------------------------- */
 
 .total-card .big-total { font-size: 36px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
-.bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 12px 0 6px; }
-.bar > div { height: 100%; border-radius: 99px; background: var(--green); }
-.bar.over > div { background: #d39b1c; }
-.bar-label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
 
 .store { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center; cursor: pointer; }
 .store.sel { box-shadow: 0 0 0 2px var(--green), var(--shadow); }
@@ -414,7 +410,30 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 
 /* Everyday goods ----------------------------------------------------------------------------- */
 
-.good { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+/* One picture holds every icon (web/icons.js). On its own ground, so white goods show on a white card. */
+.goods-pic {
+  display: block; width: 40px; height: 40px; border-radius: 11px; box-sizing: border-box; border: 4px solid var(--bg);
+  background: var(--bg) url("/app/icons/goods.webp") 0 0 / 1200% 1600% no-repeat padding-box;
+}
+.goods-pic.s { display: inline-block; width: 28px; height: 28px; border-width: 2px; border-radius: 8px; margin-right: 8px; vertical-align: middle; }
+.offer .pct .goods-pic { margin-bottom: 2px; }
+.sheet h2 > .goods-pic { display: inline-block; vertical-align: middle; margin-right: 10px; }
+.add-chip .goods-pic.s { margin: -4px 6px -4px -6px; border-color: transparent; background-color: transparent; }
+
+.good-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
+.good-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: 92px;
+  padding: 10px 4px 8px; border: 2px solid transparent; border-radius: 14px; background: var(--bg); color: var(--text); cursor: pointer;
+  font-size: 13px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; hyphens: auto;
+}
+.good-tile.on { border-color: var(--green); }
+.good-count { position: absolute; top: 4px; right: 4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 99px; background: var(--green); color: var(--card); font-weight: 700; line-height: 22px; }
+.good-jump { position: sticky; top: -26px; z-index: 1; margin: 12px -20px 0; padding: 10px 20px; background: var(--card); }
+.good-jump button { background: var(--bg); box-shadow: none; }
+.sheet h3[id^="good-group-"] { scroll-margin-top: 44px; }
+.good-price { white-space: nowrap; }
+
+.good { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .good > * { min-width: 0; }
 .good-name { border: 0; background: none; padding: 4px 0; min-height: 44px; text-align: left; cursor: pointer; }
 .good-name b { font-size: 15px; font-weight: 600; }
@@ -430,7 +449,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .add-chip { border: 0; min-height: 42px; padding: 8px 14px; border-radius: 99px; background: var(--green-soft); color: var(--green); font-size: 14px; font-weight: 600; cursor: pointer; }
 .by-name { margin-top: 12px; }
 .by-name small { display: block; font-weight: 500; font-size: 13px; opacity: .85; }
-.offer.found { grid-template-columns: 1fr auto; }
+.offer.found { grid-template-columns: 40px 1fr auto; }
 
 /* The store's ingredient list, folded together under a product */
 details.decl { margin-top: 4px; font-size: 13px; color: var(--muted); }
