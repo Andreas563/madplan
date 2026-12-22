@@ -128,7 +128,10 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             maybe[name] |= holds
             used[key].add(recipe.name)
 
+    off = plan.skipped_dates()  # nothing is bought for the evenings they left out
     for dinner in plan.dinners:
+        if dinner.skipped:
+            continue
         recipe = find_dish(dinner.recipe_id, extra, profile)
         if recipe:
             add(recipe, dinner.cook_portions / recipe.servings)
@@ -139,6 +142,8 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
                 add(recipe, len(mp.members) / recipe.servings)
 
     for e in plan.extras:
+        if e.date in off:
+            continue
         recipe = find_dish(e.recipe_id, extra, profile)
         if recipe:
             add(recipe, e.portions / recipe.servings)

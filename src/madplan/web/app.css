@@ -176,7 +176,7 @@ h3 { font-size: 13px; margin: 24px 4px 8px; text-transform: uppercase; letter-sp
 .tonight .mp-note { margin-top: 10px; background: rgba(255,255,255,.18); border-radius: 12px; padding: 8px 10px; font-size: 14px; }
 
 /* Day rows */
-.days { padding: 4px 0; }
+.days { padding: 4px 0; overflow: hidden; }
 .dayrow { display: grid; grid-template-columns: 44px 1fr 46px; gap: 12px; align-items: center; padding: 11px 14px; cursor: pointer; }
 .dayrow + .dayrow { border-top: 1px solid var(--line); }
 .dayrow:active { background: color-mix(in srgb, var(--line) 40%, transparent); }
@@ -194,6 +194,19 @@ textarea { resize: vertical; line-height: 1.5; }
 .plain-list { margin: 6px 0 0; padding-left: 18px; }
 .plain-list li { margin: 3px 0; overflow-wrap: anywhere; }
 .dayrow.past { opacity: .55; }
+/* The tick for a day: grey and out of the shopping without it. */
+.days-tip { margin: 0 4px 8px; }
+.dayrow.has-check { grid-template-columns: 38px 1fr 40px 44px; gap: 8px; padding-right: 6px; }
+.has-check .pill { width: 40px; height: 40px; font-size: 21px; }
+.day-check { width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.day-check span { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--muted); display: grid; place-items: center; font-size: 16px; font-weight: 800; line-height: 1; color: transparent; }
+.day-check[aria-checked="true"] span { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.day-check:disabled { opacity: .5; }
+.dayrow.off { background: color-mix(in srgb, var(--line) 45%, transparent); }
+.dayrow.off :is(.wd, .name, .pill, .extra) { opacity: .5; filter: grayscale(1); }
+.dayrow.off .name { font-weight: 500; }
+.day-note { grid-column: 1 / -1; margin-right: 8px; background: var(--yellow-soft); color: var(--yellow); border-radius: 10px; padding: 8px 10px; font-size: 13px; cursor: default; }
+@media (max-width: 350px) { .dayrow.has-check { grid-template-columns: 34px 1fr 44px; } .has-check .pill { display: none; } }
 .pill { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: var(--line); }
 .pill.fisk { background: var(--fish); } .pill.fjerkræ { background: var(--poultry); }
 .pill.rødt { background: var(--meat); } .pill.bælgfrugter { background: var(--legume); } .pill.æg { background: var(--egg); }
@@ -303,10 +316,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); box-shad
 .toggle input:checked::after { left: 22px; }
 .toggle input:disabled { opacity: .6; }
 
-.stepper { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .stepper:last-child { border-bottom: 0; }
-.stepper .ctl { display: flex; align-items: center; gap: 10px; }
-.stepper button { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--bg); font-size: 20px; cursor: pointer; color: var(--green); font-weight: 700; }
+.stepper .ctl { display: flex; flex: none; align-items: center; gap: 6px; }
+.stepper button { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--bg); font-size: 24px; line-height: 1; cursor: pointer; color: var(--green); font-weight: 700; }
 .stepper b { min-width: 22px; text-align: center; }
 
 .member { border-radius: 14px; padding: 12px; margin-bottom: 10px; background: var(--bg); }
@@ -458,9 +471,9 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .good-side { text-align: right; }
 .good-qty { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .good-qty b { min-width: 20px; text-align: center; }
-.good-qty button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--bg); font-size: 18px; font-weight: 700; color: var(--green); cursor: pointer; }
+.good-qty button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--bg); font-size: 18px; font-weight: 700; color: var(--green); cursor: pointer; }
 .good.due .good-name { cursor: default; }
-.good-qty .btn.small { width: auto; height: 42px; border-radius: 99px; padding: 0 14px; font-size: 14px; }
+.good-qty .btn.small { width: auto; height: 44px; border-radius: 99px; padding: 0 14px; font-size: 14px; }
 .found-row { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); }
 .found-row .offer { border-bottom: 0; }
 .heart { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 24px; cursor: pointer; }
