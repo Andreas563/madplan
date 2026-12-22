@@ -1118,7 +1118,7 @@ function hasWord(text, word) {
   if (text.includes(word)) return true;
   const one = word.replace(/rødder(ne)?$/, "rod").replace(/^ænder(ne)?$/, "and");
   const base = one.replace(/(erne|ene|er|en|et|e|r)$/, "");
-  const short = base.replace(/([^aeiouyæøå])\1$/, "$1");
+  const short = base.replace(/([^aeiouyæøå])\1$/, "$1").replace(/([^aeiouyæøål])l$/, "$1"); // kartofler: kartof
   const many = one.replace(/rod$/, "rødder").replace(/([^aeiouyæøå])\1?el$/, "$1l"); // kartoffel: kartofler
   return [one, base, short, many].some((w) => w.length >= (w === one ? 3 : 4) && text.includes(w));
 }
@@ -2437,8 +2437,8 @@ async function showTasteHits() {
   const hits = words.filter((w) => w.dishes), none = words.filter((w) => !w.dishes);
   $("#taste-hits").innerHTML = (hits.length ? `<details class="card"><summary><b>Det finder jeres ord</b></summary>
       <p class="muted small" style="margin:6px 0">Ental, flertal og sammensatte ord tæller med.</p>
-      ${hits.map((w) => `<p class="small" style="margin:6px 0"><b>${esc(w.word)}</b>: ${dishCount(w.dishes)}, fx ${esc(listed(w.examples))}</p>`).join("")}</details>` : "")
-    + (none.length ? `<div class="note">Ingen af appens retter har ${esc(listed(none.map((w) => `"${w.word}"`)))}. Tjek stavningen.</div>` : "");
+      ${hits.map((w) => `<p class="small" style="margin:6px 0"><b>${esc(w.word)}</b>: ${dishCount(w.dishes)}, fx ${esc(w.examples.map((n) => `"${n}"`).join(" og "))}</p>`).join("")}</details>` : "")
+    + (none.length ? `<div class="note">Ingen af appens retter har ${esc(listed(none.map((w) => `"${w.word}"`)))}. Tjek stavningen. Er den rigtig, gælder ordet stadig for nye retter.</div>` : "");
 }
 
 /** What each word under "Undgå" leaves out, so a misspelled one is seen. */
