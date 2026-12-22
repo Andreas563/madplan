@@ -2,10 +2,12 @@
 so it is skipped where there is none: ``uv run --with playwright pytest tests/test_browser.py``."""
 
 import os
+import re
 import socket
 import threading
 import time
-from datetime import date
+from contextlib import contextmanager
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -24,19 +26,30 @@ TABS = {
 FAILED = "Siden kunne ikke vises"
 
 
-@pytest.fixture(scope="module")
-def site(tmp_path_factory):
+@contextmanager
+def serving(app):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    settings = Settings(store_mode="demo", data_dir=tmp_path_factory.mktemp("data"), api_token="t")
-    app = create_app(settings, DemoGateway())
     server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:
         time.sleep(0.05)
-    base = f"http://127.0.0.1:{port}"
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(5)
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    settings = Settings(store_mode="demo", data_dir=tmp_path_factory.mktemp("data"), api_token="t")
+    with serving(create_app(settings, DemoGateway())) as base:
+        fill(base)
+        yield base
+
+
+def fill(base):
     auth = {"Authorization": "Bearer t"}
     with httpx.Client(base_url=base, headers=auth, timeout=60) as c:
 
@@ -51,9 +64,6 @@ def site(tmp_path_factory):
         post(f"/groceries?plan_id={plan}", name="Kaffe", quantity=1)
         post(f"/plans/{plan}/compare")
         post(f"/plans/{plan}/checkout", store="nemlig", confirm=True)
-    yield base
-    server.should_exit = True
-    thread.join(5)
 
 
 @pytest.fixture(scope="module")
@@ -104,6 +114,41 @@ def test_every_button_in_the_menu_opens_its_screen(site, page):
         assert FAILED not in text
     # A 404 is an answer here: no cart is filled yet.
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
+
+
+def test_older_weeks_are_fetched_when_they_go_back(browser, tmp_path):
+    from madplan.storage import Storage
+
+    from .test_storage import add_plan
+
+    monday = date.today() - timedelta(days=date.today().weekday())
+    store = Storage(tmp_path)
+    for n in range(60):
+        add_plan(store, monday - timedelta(weeks=n), f"w{n}")
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        page = browser.new_page()
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        page.wait_for_selector("#tabs:not([hidden])")
+        weeks = page.locator("#sheet .week-line")
+        page.click("[data-action=weeks]")
+        assert weeks.count() == 26
+        page.click("[data-action=older-weeks]")
+        playwright.expect(weeks).to_have_count(52)
+        page.click("[data-action=older-weeks]")
+        playwright.expect(weeks).to_have_count(60)
+        assert page.locator("[data-action=older-weeks]").count() == 0
+        # The arrow back past the ones that were fetched
+        page.reload()
+        page.wait_for_selector("#tabs:not([hidden])")
+        for n in range(1, 30):
+            page.click("[data-action=week-step][data-d='-1']")
+            week = (monday - timedelta(weeks=n)).isocalendar().week
+            title = page.locator(".week-head h2")
+            playwright.expect(title).to_have_text(re.compile(rf"^Uge {week}\b"))
+            assert page.locator("#main .dayrow").count() == 7
+        page.close()
 
 
 def test_a_broken_screen_says_so_and_the_others_still_work(site, page):

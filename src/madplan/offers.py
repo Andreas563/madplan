@@ -150,6 +150,9 @@ async def fetch_plan_offers(
 class OfferCache:
     """Keeps the stores' answers for a while: fetching all offers takes about 25 seconds.
 
+    Each store is kept on its own and shared by every household with this cache, so a store is
+    asked once however many they are and whichever stores they have chosen.
+
     Only the raw answers are kept, so the gluten verdicts always follow the current profile.
     An answer with an error is never kept. After FRESH seconds the old answer is still given, and
     a new one is fetched in the background; after USABLE seconds we wait for the new one.
@@ -166,55 +169,82 @@ class OfferCache:
     async def get(
         self, profile: Profile, categories: list[str] | None = None, refresh: bool = False
     ) -> tuple[list[OfferProduct], list[str]]:
-        key = (tuple(sorted(profile.stores)), tuple(categories or PLAN_CATEGORIES))
-        kept = self._kept.get(key)
-        age = time.monotonic() - kept[0] if kept else self.USABLE
-        if kept and not refresh and age < self.USABLE:
-            if age >= self.FRESH:
-                self._fetch(key)
-            return parse_answers(kept[1], profile)
+        stores, cats = sorted(set(profile.stores)), tuple(categories or PLAN_CATEGORIES)
+        found: dict[str, list[dict[str, Any]]] = {}
+        old = []
+        for store in stores:
+            kept = self._kept.get((store, cats))
+            age = time.monotonic() - kept[0] if kept else self.USABLE
+            if kept and not refresh and age < self.USABLE:
+                found[store] = kept[1]
+                if age >= self.FRESH:
+                    old.append(store)
+        self._fetch(old, cats)
+        missing = [s for s in stores if s not in found]
         # shield: the fetch goes on for the others when one phone gives up waiting
-        return parse_answers(await asyncio.shield(self._fetch(key)), profile)
+        for got in await asyncio.gather(*map(asyncio.shield, self._fetch(missing, cats))):
+            found.update({s: a for s, a in got.items() if s in missing})
+        answers = [raw for s in stores for raw in found[s]]
+        # In a thread: thousands of gluten verdicts must not make the other phones wait.
+        return await asyncio.to_thread(parse_answers, answers, profile)
 
     def warm(self, profile: Profile) -> None:
         """Fetch in the background if needed, so the offers are ready when someone asks.
         Food first: the household goods wait for it, so they never slow down a plan."""
-        stores = tuple(sorted(profile.stores))
+        stores = sorted(set(profile.stores))
         stale = []
         for cats in (PLAN_CATEGORIES, HOME_CATEGORIES, DRINK_CATEGORIES):
-            kept = self._kept.get((stores, tuple(cats)))
-            if kept is None or time.monotonic() - kept[0] >= self.FRESH:
-                stale.append((stores, tuple(cats)))
-        key = ("warm", stores)
+            old = []
+            for store in stores:
+                kept = self._kept.get((store, tuple(cats)))
+                if kept is None or time.monotonic() - kept[0] >= self.FRESH:
+                    old.append(store)
+            if old:
+                stale.append((old, tuple(cats)))
+        key = ("warm", *stores)
         if stale and key not in self._running:
             task = self._running[key] = asyncio.create_task(self._fetch_in_turn(stale))
             task.add_done_callback(lambda t: self._done(key, t))
 
-    async def _fetch_in_turn(self, keys: list[tuple]) -> None:
-        for key in keys:
-            await asyncio.shield(self._fetch(key))
+    async def _fetch_in_turn(self, stale: list[tuple[list[str], tuple[str, ...]]]) -> None:
+        for stores, cats in stale:
+            await asyncio.gather(*map(asyncio.shield, self._fetch(stores, cats)))
 
     async def aclose(self) -> None:
-        tasks = list(self._running.values())
+        tasks = list(set(self._running.values()))
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    def _fetch(self, key: tuple) -> asyncio.Task:
-        """Start a fetch, or join the one that is running."""
-        task = self._running.get(key)
-        if task is None:
-            task = self._running[key] = asyncio.create_task(self._load(key))
-            task.add_done_callback(lambda t: self._done(key, t))
-        return task
+    def _fetch(self, stores: list[str], cats: tuple[str, ...]) -> list[asyncio.Task]:
+        """The fetches that give these stores: those already running, and one for the rest."""
+        rest = [s for s in stores if (s, cats) not in self._running]
+        if rest:
+            task = asyncio.create_task(self._load(rest, cats))
+            for store in rest:
+                key = (store, cats)
+                self._running[key] = task
+                task.add_done_callback(lambda t, key=key: self._done(key, t))
+        return list({id(t): t for t in (self._running[(s, cats)] for s in stores)}.values())
 
-    async def _load(self, key: tuple) -> list[dict[str, Any]]:
-        answers = await fetch_raw_offers(self._gw, list(key[0]), list(key[1]))
-        failed = any(isinstance(v, dict) and "error" in v for raw in answers for v in raw.values())
-        cleared = self._running.get(key) is not asyncio.current_task()
-        if not failed and not cleared:
-            self._kept[key] = (time.monotonic(), answers)
-        return answers
+    async def _load(
+        self, stores: list[str], cats: tuple[str, ...]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """{store: its answers}. One store that fails does not cost the others theirs."""
+        answers = await fetch_raw_offers(self._gw, stores, list(cats))
+        shared = [raw for raw in answers if not raw.keys() & set(stores)]  # an error for them all
+        now = time.monotonic()
+        self._kept = {k: v for k, v in self._kept.items() if now - v[0] < self.USABLE}
+        out = {}
+        for store in stores:
+            out[store] = [{store: raw[store]} for raw in answers if store in raw] + shared
+            failed = any(
+                isinstance(v, dict) and "error" in v for raw in out[store] for v in raw.values()
+            )
+            cleared = self._running.get((store, cats)) is not asyncio.current_task()
+            if not failed and not cleared:
+                self._kept[(store, cats)] = (time.monotonic(), out[store])
+        return out
 
     def _done(self, key: tuple, task: asyncio.Task) -> None:
         if self._running.get(key) is task:

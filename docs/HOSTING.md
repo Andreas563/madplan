@@ -146,6 +146,11 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
   opdaget, før den ser jeres login.
 - **Andre familier** bruger containeren `handle-mcp-guest`, som ikke kan nå jeres butikslogin. Deres data
   ligger i `households/` i volumen `madplan-data`, og deres egne butikslogin (`vault.json`) er krypteret.
+- **Plads**: en familie fylder ca. 2 MB om året. Opskrifter, ikoner, tilbud og varedeklarationer ligger
+  ét sted for alle. Hver dag pakker appen selv gemte priser og sletter dem, der hører til en madplan, som
+  ikke blev købt og sluttede for over 30 dage siden. Madplaner, ønsker og køb slettes aldrig af sig selv.
+  Det, der vokser, er Dockers byggefiler efter hver opdatering. De deles med serverens andre projekter,
+  så ryd kun op i hånden: `docker builder prune --filter until=168h` (næste bygning tager lidt længere).
 - **Logs**: `docker compose logs -f madplan handle-mcp`.
 - **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
   hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`
