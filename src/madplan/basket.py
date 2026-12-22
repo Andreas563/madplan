@@ -764,6 +764,9 @@ class StoreCart(BaseModel):
     lines: list[CartLine] = Field(default_factory=list)
     total: Decimal | None = None
     url: str | None = None
+    own: list[str] = Field(
+        default_factory=list, description="Varer, appen ikke har lagt i og derfor ikke har tjekket."
+    )
 
 
 class CartCheck(BaseModel):
@@ -776,6 +779,14 @@ class CartCheck(BaseModel):
     missing: list[str] = Field(default_factory=list, description="Navne på varer, der er væk.")
     expected: int = 0
     total: Decimal | None = None
+    count: int = Field(0, description="Varer i kurven i alt.")
+    own: list[str] = Field(default_factory=list, description="Som i StoreCart.")
+
+
+def own_products(cart: StoreCart, ours: dict[str, int]) -> list[str]:
+    """Names of what the household put in the cart itself. ``ours``: what the app put there. One
+    more of a product the app added counts too."""
+    return [ln.name or "en vare" for ln in cart.lines if ln.quantity > ours.get(ln.product_id, 0)]
 
 
 def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None) -> CartCheck:
@@ -796,6 +807,7 @@ def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None)
     )
     return CartCheck(
         store=order.store, status=status, expected=len(order.added), total=cart.total,
+        count=len(cart.lines), own=cart.own,
         missing=[names.get(pid, "en vare") for pid in gone] if status == "partial" else [],
     )  # fmt: skip
 
@@ -907,25 +919,19 @@ async def fill_cart(
         names[product.id] = product.name
     if not wanted:
         raise ValueError("Ingen varer at lægge i kurven.")
-    current: dict[str, int] = {}
-    before: dict[str, int] | None = None
-    try:
-        cart = await st.get_cart(gw, store)
-        current = {
-            str(x.get("product_id")): int(x.get("quantity", 0)) for x in cart.get("lines", [])
-        }
-        before = current
-        for x in cart.get("lines", []):
-            names.setdefault(str(x.get("product_id")), str(x.get("name") or "en vare"))
-    except st.StoreError:
-        pass
+    # Never without knowing what is there: their own products must stay as they are.
+    cart = await read_cart(gw, store)
+    current = {ln.product_id: ln.quantity for ln in cart.lines}
+    before = current
+    for ln in cart.lines:
+        names.setdefault(ln.product_id, ln.name or "en vare")
     previous = previous or {}
     base = {pid: max(0, current.get(pid, 0) - previous.get(pid, 0)) for pid in current}
     absolute = {pid: base.get(pid, 0) + qty for pid, qty in wanted.items()}
     for pid in previous:  # ours from before, not in this plan: take them out again
         if pid not in absolute and pid in current:
             absolute[pid] = base[pid]
-    cart, refused = await _set_all(gw, store, absolute)
+    after, refused = await _set_all(gw, store, absolute)
     failed = [pid for pid in wanted if pid in refused]
     kept = [pid for pid in absolute if pid in refused and pid not in wanted]
     message = "Kurven er klar. Åbn linket, vælg leveringstid og betal."
@@ -936,9 +942,9 @@ async def fill_cart(
     if skipped:
         message += f" Ikke lagt i kurven: {', '.join(skipped)}."
     return CheckoutResult(
-        store=store, url=cart.get("url"), skipped=skipped,
+        store=store, url=after.get("url"), skipped=skipped,
         added={pid: 0 if pid in failed else qty for pid, qty in wanted.items()},
         failed=[names[pid] for pid in failed], kept=[names[pid] for pid in kept],
         withdrawn=[ln.withdrawn.name for ln in quote.lines if ln.withdrawn and ln.item in skipped],
-        cart_total=_dec(cart.get("total")), message=message, before=before,
+        cart_total=_dec(after.get("total")), message=message, before=before,
     )  # fmt: skip

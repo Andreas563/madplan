@@ -392,8 +392,6 @@ def test_swap_does_not_suggest_what_was_eaten_lately():
     eaten = {r.id: MONDAY - timedelta(days=5) for r in DINNERS if r.id != keep}
     day = next(n for n, d in enumerate(plan.dinners) if d.recipe_id != keep)
     if keep not in {d.recipe_id for d in plan.dinners}:
-        assert (
-            planner.swap_dinner(plan, day, Profile(), eaten=eaten).dinners[day].recipe_id == keep
-        )
+        assert planner.swap_dinner(plan, day, Profile(), eaten=eaten).dinners[day].recipe_id == keep
     chosen = planner.swap_dinner(plan, day, Profile(), recipe_id="shakshuka", eaten=eaten)
     assert chosen.dinners[day].recipe_id == "shakshuka"  # their own choice is always fine

@@ -303,3 +303,49 @@ def test_a_long_list_is_filled_in_parts_and_never_doubled(world, monkeypatch):
     world.gw._set_cart_quantities = real  # again: the first five are not added twice
     assert refill(world, plan).json()["failed"] == []
     assert world.gw.carts["nemlig"] == whole
+
+
+# What they put in the cart themselves --------------------------------------------------------
+
+
+def test_their_own_goods_are_told_apart_and_left_alone(world):
+    world.gw.carts["nemlig"] = {"egen-vare": 2}
+    seen = world.get("/carts/nemlig").json()
+    assert len(seen["own"]) == len(seen["lines"]) == 1
+
+    plan = fill(world)
+    cart = world.gw.carts["nemlig"]
+    assert cart["egen-vare"] == 2
+    seen = look(world, plan)
+    assert (seen["status"], seen["count"], len(seen["own"])) == ("filled", len(cart), 1)
+    refill(world, plan)
+    assert world.gw.carts["nemlig"] == cart
+    first = next(p for p in cart if p != "egen-vare")
+    cart[first] += 1  # one more of ours is theirs too
+    assert len(look(world, plan)["own"]) == 2
+
+
+def test_a_cart_they_filled_is_not_a_purchase(world):
+    plan = fill(world)
+    world.gw.carts["nemlig"] = {"egen-vare": 1}
+    seen = look(world, plan)
+    assert (seen["status"], seen["count"], len(seen["own"])) == ("empty", 1, 1)
+    assert world.get(f"/plans/{plan}").json()["purchase"] is None
+
+
+def test_after_a_purchase_the_same_product_is_their_own(world):
+    plan = fill(world)
+    first = next(iter(world.gw.carts["nemlig"]))
+    world.put(f"/plans/{plan}/purchase", json={"store": "nemlig"})
+    world.gw.carts["nemlig"] = {first: 1}
+    assert len(world.get("/carts/nemlig").json()["own"]) == 1
+    wanted = refill(world, plan).json()["added"][first]
+    assert world.gw.carts["nemlig"][first] == 1 + wanted
+
+
+def test_nothing_is_put_in_a_cart_that_cannot_be_read(world):
+    plan = fill(world)
+    cart = dict(world.gw.carts["nemlig"])
+    world.gw._get_cart = lambda store=None: {}
+    assert refill(world, plan).status_code == 502
+    assert world.gw.carts["nemlig"] == cart
