@@ -62,6 +62,7 @@ class ChosenProduct(BaseModel):
         None, description="Butikkens varedeklaration, når den afgjorde glutentjekket."
     )
     names: str | None = Field(None, description="Det korn, varedeklarationen nævner.")
+    category: str | None = Field(None, description="Butikkens afdeling. Glutentjekket bruger den.")
     labels: list[str] = Field(
         default_factory=list, description="Glutenfri, når butikken siger det."
     )
@@ -163,6 +164,7 @@ def evidence(c: dict[str, Any]) -> dict[str, Any]:
         "check": verdict.status,
         "declaration": c.get("declaration") if verdict.declared else None,
         "names": verdict.names,
+        "category": c.get("category"),  # the check reads it, so it is needed to check again
         "labels": ["Glutenfri"] if labelled_gluten_free(c) else [],
     }
 
@@ -185,7 +187,7 @@ def rules_changed(comparison: Comparison) -> bool:
     return comparison.check < CHECK or any(
         p.check == GlutenStatus.SAFE
         and classify_product(
-            {"name": p.name, "size": p.size, "declaration": p.declaration, "labels": p.labels}
+            p.model_dump(include={"name", "size", "category", "declaration", "labels"})
         ).status
         != GlutenStatus.SAFE
         for q in comparison.stores
@@ -519,7 +521,7 @@ async def check_approved(
     approvals = profile.approvals()
     comparison = comparison.model_copy(deep=True)
     lines = [
-        (ln, ln.product.model_dump(include={"id", "name", "size", "brand", "labels"}))
+        (ln, ln.product.model_dump(include={"id", "name", "size", "brand", "category", "labels"}))
         for q in comparison.stores if q.store == store and q.ok
         for ln in q.lines if ln.product and product_key(store, ln.product.id) in approvals
     ]  # fmt: skip
