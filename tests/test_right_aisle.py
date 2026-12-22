@@ -1,0 +1,81 @@
+"""Fresh food and spices are not ready food named after them. Real products from REMA 1000."""
+
+import pytest
+
+from madplan import basket
+from madplan.gluten import classify_product
+from madplan.matching import right_aisle, same_food
+from madplan.profile import Profile
+from tests.test_basket import cand, line, raw_quote
+
+GREENS = "Frugt & grønt > Krydderurter & smagsforstærkere"
+SHELF = "Kolonial > Saucer & nem mad"
+
+
+def fits(wanted, name, category):
+    return same_food(wanted, name) and right_aisle(wanted, name, category)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "name", "category"),
+    [
+        ("chili", "CHILI CON CARNE MIX", SHELF),
+        ("chili", "CHILI CON CARNE", "Frost > Grøntsager, frugt & bær"),
+        ("chili", "CHILI FLAGER", "Kolonial > Krydderier"),
+        ("chili", "SWEET CHILI", "Kolonial > Dressing"),
+        ("tomater", "TOMAT PASTA", "Kolonial > Konserves & survarer"),
+        ("tomater", "TOMAT KETCHUP", "Kolonial > Ketchup, remoulade, mayonnaise m.v."),
+        ("dild", "DILD DIP", "Kolonial > Chips & snacks"),
+        ("hvidløg", "HVIDLØG KRYDDEROLIE", "Kolonial > Konserves & survarer"),
+        ("hvidløg", "HVIDLØGS SPEGEPØLSE", "Køl > Pålæg"),
+        ("blåbær", "BLÅBÆR", "Mejeri > Yoghurt m.v."),
+        ("jordbær", "JORDBÆR", "Drikkevarer > Saft m.v."),
+        ("æbler", "ÆBLE, LIME, MYNTE", "Nemt & hurtigt > Shots, juice & smoothies"),
+        ("gulerødder", "ÆRTER & GULERØDDER", "Frost > Grøntsager, frugt & bær"),
+        ("majs", "POPCORN MAJS", "Kolonial > Chips & snacks"),
+        ("champignon", "SKY M/CHAMPIGNON", "Køl > Pålæg"),
+        ("karry", "KARRY SILD", "Køl > Fisk, sild & skaldyr"),
+        ("rejer", "REJE SALAT", "Køl > Pålægssalater"),
+        ("kyllingebryst", "KYLLINGEBRYST", "Køl > Pålæg"),
+        ("smør", "LAKSEFILETER M/SMØR", "Kød, fisk & fjerkræ > Fisk & Skaldyr"),
+        ("æg", "LASAGNEPLADER UDEN ÆG", "Kolonial > Ris & pasta, mv"),
+    ],
+)
+def test_ready_food_is_not_the_ingredient(wanted, name, category):
+    assert not fits(wanted, name, category)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "name", "category"),
+    [
+        ("chili", "ØKO. CHILI MIX", GREENS),
+        ("chili", "Chili rød", "Grønt"),
+        ("chili", "Chili rød", None),
+        ("timian", "TIMIAN", "Kolonial > Krydderier"),
+        ("hindbær", "HINDBÆR", "Frost > Grøntsager, frugt & bær"),
+        ("majs", "MAJS", "Kolonial > Konserves & survarer"),
+        ("hakkede tomater", "Hakkede tomater", "Kolonial"),
+        ("rejer", "REJER I LAGE", "Køl > Fisk, sild & skaldyr"),
+        ("karry", "MADRAS KARRY", "Kolonial > Krydderier"),
+        ("kyllingebryst", "KYLLINGEBRYSTFILET", "Kød, fisk & fjerkræ > Kylling"),
+        ("laksefilet", "Laksefilet", "Frost"),
+        ("rødkål", "RØDKÅL U/SUKKER", "Kolonial > Konserves & survarer"),
+    ],
+)
+def test_the_food_itself_still_fits(wanted, name, category):
+    assert fits(wanted, name, category)
+
+
+def test_a_recipe_gets_fresh_chili_and_not_a_spice_mix():
+    mix = cand("1", "CHILI CON CARNE MIX", "7.01", category=SHELF)
+    mix["declaration"] = "majsstivelse, salt, sukker, chili 10%, løgpulver"
+    fresh = cand("2", "ØKO. CHILI MIX", "14.00", category=GREENS)
+    ln = basket.analyse(raw_quote([line("chili 1 stk", mix, fresh)]), Profile()).stores[0].lines[0]
+    assert ln.status == "ok" and ln.product.id == "2"
+    alone = basket.analyse(raw_quote([line("chili 1 stk", mix)]), Profile()).stores[0].lines[0]
+    assert alone.status == "mangler"
+
+
+def test_a_mix_is_only_plain_in_the_vegetable_aisle():
+    assert classify_product({"name": "Chili mix", "category": GREENS}).status == "safe"
+    assert classify_product({"name": "Chili mix", "category": SHELF}).status == "uncertain"

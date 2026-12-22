@@ -37,7 +37,7 @@ _SEARCH = {
     "majstortilla": "tacoskaller",
     "brød": "glutenfrit rugbrød",
 }
-_EXTRA = re.compile(r"\s(?:m\.|med\s).*")
+_EXTRA = re.compile(r"\s(?:[mu]\.|[mu]/|med\s|uden\s).*")
 _IN = re.compile(r"\si\s.*")  # what the food lies in
 _PREFIX = (
     "frilands", "skrabe", "mørk", "skal", "koldtvands", "koldvands", "split", "grøntsags",
@@ -91,8 +91,10 @@ def same_food(wanted: str, product: str) -> bool:
     words, tokens = _wanted(wanted), _tokens(head)
     if not words:
         return False
-    mix = " og " in product.lower() and not re.search(r"skind og ben|- og ", product.lower())
-    if mix and " og " not in wanted.lower():
+    mix = re.search(r" og |&", product.lower()) and not re.search(
+        r"skind og ben|- og ", product.lower()
+    )
+    if mix and not re.search(r" og |&", wanted.lower()):
         return False  # such as "Ærter og gulerødder"
     found = {f for t in tokens for f in _forms(t)}
     joined = {_stem(a + b) for a, b in pairwise(tokens)}
@@ -106,6 +108,120 @@ def same_food(wanted: str, product: str) -> bool:
     asked = set(_OTHER_FORM.findall(wanted.lower()))
     asked |= {_SAME_ANIMAL[a] for a in asked if a in _SAME_ANIMAL}
     return set(_OTHER_FORM.findall(product.lower())) <= asked
+
+
+# The right aisle ----------------------------------------------------------------------------
+
+# Vegetables, fruit, herbs and spices also give their name to ready food: "Chili con carne mix",
+# "Tomat pasta", "Dild dip" and "Karry sild". Found with real answers from REMA 1000.
+_PRODUCE = {
+    _stem(w)
+    for w in [
+        "agurk",
+        "appelsiner",
+        "aubergine",
+        "avocado",
+        "babyspinat",
+        "bananer",
+        "basilikum",
+        "bladselleri",
+        "blomkål",
+        "blåbær",
+        "broccoli",
+        "cashewnødder",
+        "champignon",
+        "cherrytomater",
+        "chili",
+        "citron",
+        "dild",
+        "forårsløg",
+        "gulerod",
+        "gulerødder",
+        "hindbær",
+        "hjertesalat",
+        "hvidløg",
+        "icebergsalat",
+        "ingefær",
+        "jordbær",
+        "kartofler",
+        "bagekartofler",
+        "kirsebær",
+        "klementiner",
+        "koriander",
+        "lime",
+        "løg",
+        "majs",
+        "mandler",
+        "mynte",
+        "pastinak",
+        "peberfrugt",
+        "persille",
+        "porrer",
+        "purløg",
+        "pærer",
+        "radiser",
+        "rosmarin",
+        "rødbeder",
+        "rødkål",
+        "rødløg",
+        "spidskål",
+        "squash",
+        "sukkerærter",
+        "timian",
+        "tomater",
+        "vindruer",
+        "æbler",
+        "ærter",
+    ]
+}
+_NOT_READY = {
+    _stem(w) for w in ["gurkemeje", "kanel", "karry", "oregano", "paprika", "spidskommen", "rejer"]
+}
+_RAW_MEAT = {
+    _stem(w)
+    for w in [
+        "kyllingebryst",
+        "kyllingeoverlår",
+        "oksekød",
+        "svinekød",
+        "svinemørbrad",
+        "laksefilet",
+        "torskefilet",
+        "sejfilet",
+    ]
+}
+_READY_FOOD = re.compile(
+    r"con carne|\bmix\b|mayo|\bdip|relish|pasta\b|passata|puré|ketchup|\bsild|salat\b|chips|shot|"
+    r"\bgum\b|kiks|sauce|sovs|crouton|grissini|brød|bagel|bolle|gifflar|runda|olie\b|marmelade|"
+    r"syltetøj|puffs|pizza|suppe|farsere|fyldt|peanut|cheese|flager|franske|popcorn|topping|salsa|"
+    r"pesto|pickles|lakrids|sirup|\bte\b|saft|eddike|pølse|chorizo|postej|gryde|dressing|sandwich|"
+    r"yoghurt|skyr|\bost\b|krydderi|gele|grød|\bmos\b|fromage|lasagne|\btaco|tortilla|sweet|\w*box\b|choko|\bis\b"
+)
+_NOT_PRODUCE_AISLE = re.compile(
+    r"^(?:mejeri|ost|slik|køl|pålæg|baby|kød|brød|drikke|husholdning|pleje|personlig)"
+    r"|juice|shots|dessert|marmelade|chips|sandwich|færdigret|saucer|dressing"
+)
+_MEAT_AISLE = re.compile(r"kød|fisk|frost|slagter|fjerkræ")
+
+
+def is_fresh(category: str | None) -> bool:
+    """The fruit and vegetable aisle itself, not "Frost > Grøntsager"."""
+    return "grønt" in (category or "").lower().split(">")[0]
+
+
+def right_aisle(wanted: str, product: str, category: str | None) -> bool:
+    """Whether a product with the right name can be the food itself, and not ready food named
+    after it. In the fruit and vegetable aisle a "chili mix" is fresh chilies."""
+    stems = {_stem(w) for w in _wanted(wanted)}
+    aisle, name = (category or "").lower(), product.lower()
+    if aisle and stems & _RAW_MEAT:
+        return bool(_MEAT_AISLE.search(aisle.split(">")[0]))
+    if not stems & (_PRODUCE | _NOT_READY) or is_fresh(category):
+        return True
+    if stems & _PRODUCE and _NOT_PRODUCE_AISLE.search(aisle):
+        return False
+    asked = set(_READY_FOOD.findall(wanted.lower()))
+    return set(_READY_FOOD.findall(name)) <= asked
 
 
 # Everyday goods -----------------------------------------------------------------------------

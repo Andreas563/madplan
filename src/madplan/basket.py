@@ -29,7 +29,7 @@ from .gluten import (
     labelled_gluten_free,
     product_key,
 )
-from .matching import same_food, search_query
+from .matching import is_fresh, right_aisle, same_food, search_query
 from .profile import Profile
 from .shopping import ShoppingList
 from .units import PIECE_GRAMS, packs_needed, parse_size
@@ -38,7 +38,9 @@ LineStatus = Literal["ok", "tjek", "ikke_glutenfri", "mangler"]
 CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
-CHECK = 1  # raise it when the gluten check learns something, so saved prices are found again
+CHECK = (
+    2  # raise it when the gluten check or the choice gets better, so saved prices are found again
+)
 MAX_LINES = 50  # handle-mcp's limit for compare_basket
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 
@@ -229,7 +231,9 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
     fitting = [
         (c, v)
         for c, v in rated
-        if same_food(name, c.get("name", "")) and not _NOT_FOOD.search(c.get("category") or "")
+        if same_food(name, c.get("name", ""))
+        and right_aisle(name, c.get("name", ""), c.get("category"))
+        and not _NOT_FOOD.search(c.get("category") or "")
     ]
 
     def rank(cv: Rated) -> tuple[bool, bool, bool, Decimal, bool]:
@@ -237,17 +241,13 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
         return (
             v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
             v.declared,  # the pack's own mark is better proof than the text on a website
-            not _is_fresh(c),  # fresh before cans and frozen
+            not is_fresh(c.get("category")),  # fresh before cans and frozen
             _product("", c, _packs(item, c, profile.rules.pack_tolerance)).line_total,
             not c.get("offer_text"),
         )
 
     usable = [(c, v) for c, v in fitting if v.status != GlutenStatus.CONTAINS]
     return fitting, sorted(usable, key=rank)
-
-
-def _is_fresh(c: dict[str, Any]) -> bool:
-    return "grønt" in (c.get("category") or "").lower()
 
 
 def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
@@ -445,7 +445,9 @@ async def read_lists(
                 if product_key(store, str(best.get("id"))) in approved:
                     continue  # they have read the label themselves
                 if verdict.status == GlutenStatus.SAFE:
-                    unread = [] if _is_fresh(best) or "declaration" in best else [best]
+                    unread = (
+                        [] if is_fresh(best.get("category")) or "declaration" in best else [best]
+                    )
                 else:
                     unread = [c for c, _ in usable if "declaration" not in c][:LOOK_UP]
                 ask += unread

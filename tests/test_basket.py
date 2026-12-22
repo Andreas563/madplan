@@ -135,7 +135,7 @@ def test_fresh_before_cans_and_enough_of_it():
 
 def test_cold_cuts_are_not_plain_meat():
     ln = pick("kyllingebryst 200 g", cand("1", "Kyllingebryst", "14.03", 2, "130 g", None, "Køl"))
-    assert ln.status == "tjek"
+    assert ln.status == "mangler"  # not the raw meat the recipe needs, whatever its label says
 
 
 def test_herbs_are_one_pack():

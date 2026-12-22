@@ -26,7 +26,7 @@ from .basket import CENT, ChosenProduct, Comparison, LineChoice, evidence, settl
 from .brands import maker
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify, classify_product, product_key
-from .matching import other_searches, same_grocery, special
+from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
 from .profile import Profile, StoreName
 
@@ -221,11 +221,16 @@ def _key(item: Good, store: str) -> str:
 
 def _line_key(item: Good, store: str) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"5|{_key(item, store)}"
+    return f"6|{_key(item, store)}"
 
 
 def _details(c: dict[str, Any]) -> str:
     return f"{c.get('size') or ''} {c.get('brand') or ''}"
+
+
+def _fits(query: str, c: dict[str, Any]) -> bool:
+    name = c.get("name") or ""
+    return same_grocery(query, name, _details(c)) and right_aisle(query, name, c.get("category"))
 
 
 def signature(items: list[Grocery], store: str) -> dict[str, str]:
@@ -257,7 +262,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         home = not_food(item.query)
         fitting = [
             (c, v) for c, v in rated
-            if (v is None) == home and same_grocery(item.query, c.get("name") or "", _details(c))
+            if (v is None) == home and _fits(item.query, c)
         ]  # fmt: skip
         if not fitting:
             return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
@@ -306,7 +311,7 @@ def _ordinary(query: str, products: list[dict[str, Any]]) -> bool:
     """Is there an ordinary product in stock among them, not only a variant?"""
     return any(
         c.get("available") is not False
-        and same_grocery(query, c.get("name") or "", _details(c))
+        and _fits(query, c)
         and not special(query, c.get("name") or "", _details(c))
         for c in products
     )
@@ -338,7 +343,7 @@ async def _choose_and_read(
             chosen += [
                 c for c in products
                 if c not in chosen and "declaration" not in c and c.get("available") is not False
-                and same_grocery(item.query, c.get("name") or "", _details(c))
+                and _fits(item.query, c)
                 and (v := rate(store, c, profile)) and v.status == GlutenStatus.UNCERTAIN
             ][:3]  # fmt: skip
         if all("declaration" in c for c in chosen):
