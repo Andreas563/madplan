@@ -1,4 +1,4 @@
-// The recipes tab: every dish by country, to choose for the next plan or never see again.
+// The recipes tab: every dish by area and country, to choose for the next plan or never see again.
 // Loaded before app.js, whose helpers (state, api, esc, openSheet ...) are used here only after
 // both are loaded. A dish's ingredients and steps are fetched when it is opened.
 "use strict";
@@ -9,7 +9,7 @@ const ALLERGEN_ICONS = {
   selleri: "🥬", sennep: "🌭", sesam: "🫓", sulfitter: "🍷", lupin: "🌼", bløddyr: "🐚",
 };
 const SHOWN = 60; // a long list makes a phone slow
-const recipeTab = { q: "", filter: "alle", without: "", open: new Set(), dish: null };
+const recipeTab = { q: "", filter: "alle", without: "", areas: new Set(), open: new Set(), dish: null };
 
 /** 🇩🇰 from "DK": the flag letters are the country code. */
 const flag = (code) => (code ? (code === "HI" ? "🌺" : String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0)))) : "🍽️");
@@ -101,7 +101,7 @@ async function renderRecipes() {
   const allergens = Object.keys(ALLERGEN_ICONS).filter((a) => a !== "gluten");
   $("#main").innerHTML = `
     <div id="ret-top">${chosenCard()}</div>
-    <input type="search" id="ret-q" aria-label="Søg i opskrifter" placeholder="Søg: ret, land eller ingrediens" maxlength="60" value="${esc(recipeTab.q)}">
+    <input type="search" id="ret-q" aria-label="Søg i opskrifter" placeholder="Søg: ret, land, område eller ingrediens" maxlength="60" value="${esc(recipeTab.q)}">
     <div class="filters" style="margin-top:8px">${Object.entries(RET_FILTERS).map(([k, t]) =>
       `<button data-action="ret-filter" data-kind="${k}" class="${recipeTab.filter === k ? "on" : ""}" aria-pressed="${recipeTab.filter === k}">${t}</button>`).join("")}</div>
     <label class="ret-without"><span>Skjul retter med</span><select id="ret-without">
@@ -138,23 +138,66 @@ function retMatches() {
   });
 }
 
-function retListHtml() {
-  const fits = new Map(retMatches().map((r) => [r.id, r]));
-  const narrow = recipeTab.q.trim() || ["valgt", "fravalgt"].includes(recipeTab.filter);
-  let left = SHOWN;
-  const html = state.countries.map((c, n) => {
-    const dishes = c.dishes.map((id) => fits.get(id)).filter(Boolean);
-    if (!dishes.length) return "";
-    const open = narrow ? left > 0 : recipeTab.open.has(n);
-    const shown = open ? (narrow ? dishes.slice(0, left) : dishes) : [];
-    if (narrow) left -= shown.length;
-    const chosen = dishes.filter((r) => isChosen(r.id)).length;
-    return `<section class="card land">
+const retNarrow = () => !!recipeTab.q.trim() || ["valgt", "fravalgt"].includes(recipeTab.filter);
+const dishCount = (n) => `${n} ${n === 1 ? "ret" : "retter"}`;
+const heartCount = (ids) => { const n = ids.filter(isChosen).length; return n ? ` · ❤️ ${n}` : ""; };
+const AREA_ICONS = { Asien: "🌏", Oceanien: "🌏", Amerika: "🌎" };
+
+/** One country. ``n`` is its place in state.countries. ``shown``: its dishes when it is open. */
+function landHtml(n, dishes, open, shown, narrow) {
+  const c = state.countries[n];
+  return `<section class="card land">
       <button class="land-head" data-action="ret-land" data-n="${n}" aria-expanded="${open}" ${narrow ? "disabled" : ""}>
         <span class="flag" aria-hidden="true">${c.name === "Jeres egne" ? "📝" : flag(c.code)}</span>
-        <span><b>${esc(c.name)}</b><small>${dishes.length} ${dishes.length === 1 ? "ret" : "retter"}<span data-chosen="${n}">${chosen ? ` · ❤️ ${chosen}` : ""}</span></small></span>
+        <span><b>${esc(c.name)}</b><small>${dishCount(dishes.length)}<span data-chosen="${n}">${heartCount(dishes.map((r) => r.id))}</span></small></span>
         ${narrow ? "" : `<span class="chev" aria-hidden="true">›</span>`}</button>
       <div class="land-body">${shown.map(retRow).join("")}</div></section>`;
+}
+
+/** The countries of an area, for when it is open and nothing is searched for. */
+const areaLands = (lands) => lands.map(({ n, dishes }) => {
+  const open = recipeTab.open.has(state.countries[n].name);
+  return landHtml(n, dishes, open, open ? dishes : [], false);
+}).join("");
+
+function areaHtml(area, lands) {
+  const open = recipeTab.areas.has(area);
+  const names = lands.map(({ n }) => state.countries[n].name);
+  const more = names.length - 3;
+  const about = more > 0 ? `${names.slice(0, 3).join(", ")} og ${more} ${more === 1 ? "andet" : "andre"}` : listed(names);
+  const ids = lands.flatMap(({ dishes }) => dishes.map((r) => r.id));
+  return `<section class="area">
+      <button class="card land-head area-head" data-action="ret-area" data-area="${esc(area)}" aria-expanded="${open}">
+        <span class="flag" aria-hidden="true">${AREA_ICONS[area] || "🌍"}</span>
+        <span><b>${esc(area)}</b><small>${esc(about)}</small><small>${dishCount(ids.length)}<span data-area-chosen="${esc(area)}">${heartCount(ids)}</span></small></span>
+        <span class="chev" aria-hidden="true">›</span></button>
+      <div class="area-body">${open ? areaLands(lands) : ""}</div></section>`;
+}
+
+/** The countries that have dishes to show, in groups: [area or null, [{n, dishes}]]. */
+function retGroups(fits) {
+  const groups = [];
+  state.countries.forEach((c, n) => {
+    const dishes = c.dishes.map((id) => fits.get(id)).filter(Boolean);
+    if (!dishes.length) return;
+    if (!c.area || groups.at(-1)?.[0] !== c.area) groups.push([c.area, []]);
+    groups.at(-1)[1].push({ n, dishes });
+  });
+  return groups;
+}
+
+function retListHtml() {
+  const fits = new Map(retMatches().map((r) => [r.id, r]));
+  const narrow = retNarrow();
+  let left = SHOWN;
+  const html = retGroups(fits).map(([area, lands]) => {
+    if (!narrow) return area ? areaHtml(area, lands) : areaLands(lands);
+    // A search or "Tilvalgt" shows the dishes at once, under the name of the area.
+    return (area ? `<h3>${esc(area)}</h3>` : "") + lands.map(({ n, dishes }) => {
+      const shown = dishes.slice(0, left);
+      left -= shown.length;
+      return landHtml(n, dishes, shown.length > 0, shown, true);
+    }).join("");
   }).join("");
   if (!html) {
     const empty = { valgt: "I har ikke tilvalgt nogen retter endnu.", fravalgt: "I har ikke fravalgt nogen retter." }[recipeTab.filter];
@@ -236,20 +279,34 @@ function pickRet(id, key) {
   saveSoon();
   redrawRow(id);
   $("#ret-top").innerHTML = chosenCard();
-  state.countries.forEach((c, n) => {
-    const el = c.dishes.includes(id) && document.querySelector(`[data-chosen="${n}"]`);
-    const count = c.dishes.filter(isChosen).length;
-    if (el) el.textContent = count ? ` · ❤️ ${count}` : "";
-  });
+  const fits = new Map(retMatches().map((r) => [r.id, r]));
+  for (const [area, lands] of retGroups(fits)) {
+    const ids = lands.flatMap(({ dishes }) => dishes.map((r) => r.id));
+    if (!ids.includes(id)) continue;
+    const all = area && document.querySelector(`[data-area-chosen="${CSS.escape(area)}"]`);
+    if (all) all.textContent = heartCount(ids);
+    const land = lands.find(({ dishes }) => dishes.some((r) => r.id === id));
+    const el = document.querySelector(`[data-chosen="${land.n}"]`);
+    if (el) el.textContent = heartCount(land.dishes.map((r) => r.id));
+  }
 }
 
-function toggleLand(n) {
-  recipeTab.open.has(n) ? recipeTab.open.delete(n) : recipeTab.open.add(n);
-  const head = document.querySelector(`[data-action="ret-land"][data-n="${n}"]`);
-  const open = recipeTab.open.has(n);
+const toggle = (set, key) => (set.delete(key) ? false : !!set.add(key));
+
+function toggleLand(head) {
+  const c = state.countries[Number(head.dataset.n)];
+  const open = toggle(recipeTab.open, c.name);
   const fits = new Map(retMatches().map((r) => [r.id, r]));
   head.setAttribute("aria-expanded", String(open));
-  head.nextElementSibling.innerHTML = open ? state.countries[n].dishes.map((id) => fits.get(id)).filter(Boolean).map(retRow).join("") : "";
+  head.nextElementSibling.innerHTML = open ? c.dishes.map((id) => fits.get(id)).filter(Boolean).map(retRow).join("") : "";
+}
+
+function toggleArea(head) {
+  const { area } = head.dataset;
+  const open = toggle(recipeTab.areas, area);
+  const group = retGroups(new Map(retMatches().map((r) => [r.id, r]))).find(([a]) => a === area);
+  head.setAttribute("aria-expanded", String(open));
+  head.nextElementSibling.innerHTML = open && group ? areaLands(group[1]) : "";
 }
 
 /** Clicks whose action starts with "ret-". */
@@ -258,7 +315,8 @@ async function recipeAction(el) {
   switch (el.dataset.action) {
     case "ret-retry": await renderRecipes(); return;
     case "ret-filter": recipeTab.filter = el.dataset.kind; await renderRecipes(); return;
-    case "ret-land": toggleLand(Number(el.dataset.n)); return;
+    case "ret-land": toggleLand(el); return;
+    case "ret-area": toggleArea(el); return;
     case "ret-open": await openRet(id); return;
     case "ret-choose": pickRet(id, "favourite_recipes"); return;
     case "ret-exclude": pickRet(id, "excluded_recipes"); return;

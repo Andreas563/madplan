@@ -1,3 +1,4 @@
+=== Mellemøsten
 == TR Tyrkiet | tyrkisk
 Döner kebab: Krydret kød med salat og yoghurt | 35 r g panderet/brød
 600 oksekød i strimler, 8 majstortillas, 200 yoghurt, 2 hvidløg, 1 icebergsalat, 0.25 rødkål, 4 tomater, 1 rødløg, spidskommen, paprika, oregano, 30 olie
@@ -106,6 +107,7 @@ Brun kyllingen, og svits løg, hvidløg og krydderier. / Tilsæt tomat, gulerod 
 Mandi: Møre lammestykker på ris | 150 r ovnret/ris
 1000 lammekød i tern, 400 basmatiris, 2 løg, gurkemeje, spidskommen, kardemomme, nelliker, 50 rosiner, 5 tomater, 1 chili, 1 koriander
 Gnid kødet med krydderier, og bag det tildækket med løg og vand ved 160 °C i 2 timer. / Kog risene i skyen. / Blend tomat, chili og koriander til en frisk sovs, og server med rosiner på risene.
+=== Afrika
 == MA Marokko | marokkansk
 Kyllingetagine med citron og oliven: Langsomt simret gryde | 65 p gryderet/ris
 800 kyllingeoverlår, 2 løg, 2 hvidløg, 20 ingefær, gurkemeje, kanel, safran, 1 citron, 120 grønne oliven, 400 gulerødder, 1 koriander, 300 quinoa

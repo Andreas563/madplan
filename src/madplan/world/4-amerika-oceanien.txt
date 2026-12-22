@@ -1,3 +1,4 @@
+=== Amerika
 == US USA | amerikansk
 Cheeseburger: Bøf, ost og sprød salat i bolle | 30 r g grill/brød
 600 hakket oksekød, 4 glutenfri burgerboller, 120 cheddar, 1 icebergsalat, 3 tomater, 1 rødløg, 100 syltede agurker, 60 mayonnaise, 40 ketchup, 800 bagekartofler, 30 olie
@@ -172,6 +173,7 @@ Brun kød og løg med krydderier, og læg det i et fad med kogt kylling, oliven,
 Cazuela: Suppe med kylling, søde kartofler og majs | 60 p suppe/kartofler
 800 kyllingeoverlår, 600 kartofler, 400 søde kartofler, 300 majs, 200 grønne bønner, 300 gulerødder, 1 løg, 80 ris, 1 bouillon, 1 koriander
 Brun kylling og løg. / Hæld 1,7 liter bouillon på, og kog 20 min. / Kom kartofler, søde kartofler, gulerod og ris i, og kog 20 min. / Tilsæt majs og bønner de sidste 6 min, og drys med koriander.
+=== Oceanien
 == AU Australien | australsk
 Meat pie: Kødtærte med sprødt låg | 75 r g ovnret/tærte
 600 oksekød i tern, 200 glutenfri melblanding, 125 smør, 2 løg, 1 bouillon, 15 tamari, 40 tomatpuré, 25 majsstivelse, 2 æg, 800 kartofler, 400 ærter

@@ -1,4 +1,5 @@
-# == code name | cuisine.  @id places one of the app's other recipes.  See world.py for the format.
+# === area, for the countries below it. == code name | cuisine.  @id places one of the app's other recipes.  See world.py for the format.
+=== Europa
 == DK Danmark | dansk
 @frikadeller-kartoffelmel
 Stegt flæsk med persillesovs: Danmarks nationalret | 45 r g ovnret/kartofler
