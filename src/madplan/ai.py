@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 from . import own_recipes
 from .allergens import conflicts
 from .gluten import gluten_word
-from .planner import _disliked, is_gluten_free
+from .planner import is_disliked, is_gluten_free
 from .profile import Profile
 from .recipes import OwnDraft, Recipe
 
@@ -373,8 +373,10 @@ class Suggester:
                   if 0 <= n < len(catalogue)]  # fmt: skip
         read = [read_recipe(raw) for raw in raws[:MAX_NEW]]
         new = [s for s in read if s and s.checked.recipe]
-        known_ok = [r for r in picked if not _disliked(r, dislikes)]
-        new_ok = [s for s in new if s.checked.recipe and not _disliked(s.checked.recipe, dislikes)]
+        known_ok = [r for r in picked if not is_disliked(r, dislikes)]
+        new_ok = [
+            s for s in new if s.checked.recipe and not is_disliked(s.checked.recipe, dislikes)
+        ]
         disliked = len(picked) - len(known_ok) + len(new) - len(new_ok)
         # Sorted out here and never asked for: what they are allergic to is not sent.
         allergies = profile.allergies()
