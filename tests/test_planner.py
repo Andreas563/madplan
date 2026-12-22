@@ -311,8 +311,8 @@ def test_wishes_without_a_weekday_count():
 
 
 def test_wishes_the_app_cannot_use_are_said():
-    plan = planner.make_plan(Profile(wishes=["pizza fredag", "ikke fisk"]), seed=1)
-    assert any("pizza fredag" in w for w in plan.warnings)
+    plan = planner.make_plan(Profile(wishes=["rumraket fredag", "ikke fisk"]), seed=1)
+    assert any("rumraket fredag" in w for w in plan.warnings)
     assert any("ikke fisk" in w for w in plan.warnings)
 
 

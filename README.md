@@ -15,13 +15,14 @@ Android, skriv jeres kode én gang, og læg den på hjemmeskærmen:
 - **iPhone**: tryk på Del-knappen og vælg **Føj til hjemmeskærm**.
 - **Android**: tryk på ⋮ og vælg **Installer app**.
 
-Så åbner den som en almindelig app. Fire faner:
+Så åbner den som en almindelig app. Fem faner:
 
 | Fane | Hvad |
 |---|---|
 | **Madplan** | Vælg selv antal dage (1-14, standard 7): flere dage, mere af pakkerne bliver brugt. Planen bruger resten af en pakke (fx 700 g kartofler efter mandag) i senere retter, sætter retter med frisk grønt først og siger, hvad der skal fryses ved levering. "I aften" øverst, ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, vælg selv, eller tryk **Ny plan** og behold de retter, I kan lide. ❤️ favoritter kommer oftere. "Start madlavning" giver stor tekst og holder skærmen tændt. |
 | **Tilbud** | Madplanens varer øverst, derefter de største besparelser i procent, og så ting til hjemmet (olie, salt, sæbe, toiletpapir). Procenten vises kun, når butikken oplyser en normalpris; ved "2 for 30" er den for prisen pr. stk. Ting til hjemmet foreslås kun, når butikken skriver Den Blå Krans, AllergyCertified eller uden parfume, eller når mærket er Neutral. Resten er foldet sammen under "Allergi ikke oplyst". "tjek gluten" betyder: læs etiketten. Tryk på en vare for detaljer. |
 | **Indkøb** | Pris i hver butik inkl. levering, budget-bjælke, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. En godkendelse gælder kun den præcise vare i den butik, ikke samme vare fra et andet mærke. Mærket står med småt under varen, når butikken oplyser det. |
+| **Opskrifter** | Over 400 retter fra 77 lande og områder, de mest kendte øverst (vores egen vurdering). ❤️ tilvælg: retten kommer først i næste madplan, også uden tilbud. 🚫 fravælg: den kommer aldrig. Tryk på navnet for ingredienser, opskrift og allergener. Retter med gluten, vi ikke kan bytte, kan kun ses. Nye retter tilføjes som tekst i `src/madplan/world/`. |
 
 Den store grønne knap **Bestil hos nemlig.com** (over fanerne) finder priserne, fylder kurven og
 bliver derefter til **Gå til betaling**, som åbner nemlig.com med kurven klar. Der vælger I

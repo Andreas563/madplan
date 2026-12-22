@@ -72,7 +72,7 @@ async function openAi(kind, i) {
     ${fresh && state.plan ? `<div class="spacer"></div><button class="btn" data-action="ai-edit" data-i="${i}">✏️ Ret opskriften først</button>` : ""}`);
 }
 
-const aiFind = () => { state.find ||= { q: "", filter: "alle", day: Math.max(0, state.plan.dinners.findIndex((d) => d.date >= todayIso())), instead: false, portions: Math.max(1, Math.round(state.plan.portions)) }; };
+const aiFind = () => { if (!state.find) newFind(); };
 
 function editAi(i) {
   aiFind();

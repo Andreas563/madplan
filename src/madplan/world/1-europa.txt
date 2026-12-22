@@ -1,0 +1,556 @@
+# == code name | cuisine.  @id places one of the app's other recipes.  See world.py for the format.
+== DK Danmark | dansk
+@frikadeller-kartoffelmel
+Stegt flæsk med persillesovs: Danmarks nationalret | 45 r g ovnret/kartofler
+800 stegeflæsk, 1200 kartofler, 500 letmælk, 30 majsstivelse, 2 persille, 300 rødbeder
+Bag flæsket på rist ved 200 °C i 30-35 min, til det er sprødt. Vend det undervejs. / Kog kartoflerne møre. / Kog mælken op, og jævn den med majsstivelse rørt ud i koldt vand. Lad sovsen koge 2 min, og vend hakket persille, salt og peber i. / Server med rødbeder.
+Smørrebrød: Rugbrød med laks, æg og skinke | 25 f g koldt/brød
+500 glutenfrit rugbrød, 200 røget laks, 4 æg, 150 kogt skinke, 1 agurk, 200 radiser, 60 mayonnaise, 1 purløg, 1 dild
+Kog æggene i 9 min, og køl dem af. / Smør brødet med mayonnaise, og læg laks, æg og skinke på hver sit stykke. / Pynt med agurk, radiser, purløg og dild.
+@boller-i-karry
+@hakkeboef-bloede-loeg
+Mørbradgryde: Med cocktailpølser, bacon og svampe | 45 r gryderet/ris
+600 svinemørbrad, 100 bacon, 200 glutenfri pølser, 250 champignon, 2 løg, 250 madlavningsfløde, 400 hakkede tomater, paprika, 300 ris, 300 grønne bønner
+Brun bacon og mørbrad i tern i en gryde. / Tilsæt løg, svampe og paprika, og steg 5 min. / Hæld tomat og fløde i, og lad det simre 20 min. Kom pølserne i de sidste 5 min. / Server med ris og dampede bønner.
+Flæskesteg med brun sovs: Julens store ret | 120 r g ovnret/kartofler
+1500 flæskesteg, 1200 kartofler, 1 rødkål, 2 løg, 2 æbler, 4 laurbærblade, 1 bouillon, 200 madlavningsfløde, 30 majsstivelse, 40 sukker, 60 eddike
+Gnid sværen med salt, og stik laurbærblade ned i ridserne. Steg ved 200 °C i ca. 80 min med løg og lidt vand i fadet. / Snit rødkålen, og lad den simre med æble, eddike og sukker i 45 min. / Kog kartoflerne. / Si skyen, spæd med bouillon og fløde, og jævn med majsstivelse. / Lad stegen hvile 15 min. Den skal være 65 °C i midten.
+Tarteletter med høns i asparges: Laves i skåle af butterdej | 60 p g gryderet/brød
+600 kyllingebryst, 300 asparges, 300 gulerødder, 300 glutenfri butterdej, 500 letmælk, 30 majsstivelse, 40 smør, 1 bouillon, 1 persille
+Kog kyllingen mør i bouillon i 20 min, og skær den i tern. / Tryk butterdejen ned i muffinforme, og bag skålene gyldne ved 200 °C i ca. 15 min. / Kog mælk og smør op, jævn med majsstivelse, og vend kylling, asparges og kogte gulerødder i. / Fyld skålene, og drys med persille.
+@fiskefrikadeller-kartofler
+Stegt rødspætte med remoulade: Sprød fisk med kartofler | 35 f g panderet/kartofler
+700 rødspættefilet, 100 glutenfri rasp, 2 æg, 60 smør, 1000 kartofler, 100 mayonnaise, 60 syltede agurker, 1 citron, 400 gulerødder, karry
+Kog kartoflerne. / Vend fisken i pisket æg og rasp, og steg den i smør 2-3 min på hver side. / Rør mayonnaise med hakkede agurker, lidt karry og citronsaft. / Server med citron og revne gulerødder.
+Biksemad: Stegte kartofler, kød og spejlæg | 30 r panderet/kartofler
+400 oksekød i tern, 1000 kartofler, 3 løg, 4 æg, 400 rødbeder, 40 smør, 30 glutenfri worcestersauce
+Kog kartoflerne i små tern i 6 min, og lad dem dampe tørre. / Steg kød og løg gyldne, og steg kartoflerne sprøde for sig. / Bland det hele, og smag til med worcestersauce. / Server med spejlæg og rødbeder.
+Brændende kærlighed: Kartoffelmos med bacon og løg | 40 r panderet/kartofler
+1200 kartofler, 300 bacon, 4 løg, 200 letmælk, 40 smør, 400 rødbeder, 1 persille
+Kog kartoflerne møre, og mos dem med varm mælk og smør. / Steg bacon sprødt, og steg løgene bløde i fedtet. / Læg bacon og løg på mosen, og server med rødbeder og persille.
+Forloren hare: Farsbrød med bacon og ribsagtig sovs | 70 r g ovnret/kartofler
+500 hakket svinekød, 300 hakket oksekød, 150 bacon, 1 løg, 1 æg, 60 glutenfri rasp, 200 letmælk, 1000 kartofler, 200 madlavningsfløde, 50 tranebærsauce, 400 grønne bønner
+Rør kød, revet løg, æg, rasp og mælk til en fars, og form den aflangt i et fad. / Dæk med bacon, og bag ved 180 °C i 50 min. / Rør fløde og tranebær i skyen, og kog den igennem. / Server med kogte kartofler og bønner.
+Gule ærter: Suppe af flækærter med flæsk og medister | 100 r suppe/kartofler
+500 gule flækærter, 500 hamburgerryg, 300 glutenfri medister, 400 gulerødder, 2 porrer, 0.5 knoldselleri, 500 kartofler, 3 timian, 40 dijonsennep
+Kog ærterne møre i vand i ca. 60 min, og blend dem. / Kog hamburgerryg og urter i en anden gryde i 45 min, og medisteren med de sidste 20 min. / Rør urterne og lidt af kogevandet i ærterne. / Server kødet til med sennep.
+Hønsesalat: Kold salat til brød | 20 t g koldt/brød
+400 kyllingebryst, 100 mayonnaise, 100 creme fraiche, 200 asparges, 200 champignon, 100 bacon, 300 glutenfrit rugbrød
+Kog kyllingen mør, køl den af, og skær den i tern. / Rør mayonnaise og creme fraiche, og vend kylling, asparges og stegte svampe i. / Pynt med sprød bacon, og server på brød.
+Æbleskiver: Små runde pandekager til jul | 40 d g
+250 glutenfri melblanding, 400 kærnemælk, 3 æg, 60 smør, 20 sukker, 8 bagepulver, kardemomme, 60 hindbærmarmelade, 30 flormelis
+Rør mel, kærnemælk, æggeblommer, sukker, bagepulver og kardemomme til en dej. / Pisk hviderne stive, og vend dem i. / Bag i smør på en æbleskivepande, og vend dem lidt ad gangen. / Server med marmelade og flormelis.
+@dessert-risalamande
+Rødgrød med fløde: Tyk grød af røde bær | 25 d
+600 hindbær, 300 jordbær, 100 sukker, 40 majsstivelse, 200 piskefløde
+Kog bærrene med sukker og 3 dl vand i 5 min. / Jævn med majsstivelse rørt ud i koldt vand, og lad det boble 2 min. / Køl af, og server med fløde.
+Wienerbrød: Sprødt, smørrigt bagværk med remonce | 180 t
+500 hvedemel, 300 smør, 20 tørgær, 200 letmælk, 1 æg, 100 sukker, 100 marcipan
+Rør en kold gærdej af mel, mælk, æg og gær. / Rul smørret ind i dejen ad tre gange, og lad den hvile koldt imellem. / Fyld med remonce af marcipan, smør og sukker, og bag ved 220 °C i 15 min.
+== IT Italien | italiensk
+Pizza Margherita: Tomat, mozzarella og basilikum | 30 m g ovnret/pizza
+4 glutenfri pizzabund, 400 hakkede tomater, 400 mozzarella, 1 basilikum, 1 hvidløg, olivenolie, 1 salat, 250 cherrytomater
+Varm ovnen op til 230 °C. / Kog tomaterne ind med hvidløg og olie i 10 min. / Fordel sovs og mozzarella på bundene, og bag dem i ca. 10 min. / Drys med basilikum, og server med salat og cherrytomater.
+Spaghetti carbonara: Æg, ost og sprødt flæsk uden fløde | 25 r g pastaret/pasta
+400 glutenfri spaghetti, 200 bacon, 4 æg, 100 parmesan, 200 ærter, 1 salat
+Kog pastaen, og gem lidt af vandet. / Steg bacon sprødt. / Pisk æg med ost og peber. / Tag gryden af varmen, og vend pasta, bacon, æggeblanding og lidt pastavand, til sovsen er cremet. / Server med ærter og salat.
+@pasta-koedsovs
+Lasagne: Kødsovs, bechamel og plader i lag | 75 r g ovnret/pasta
+500 hakket oksekød, 250 glutenfri lasagneplader, 800 hakkede tomater, 300 gulerødder, 2 løg, 2 hvidløg, 700 letmælk, 40 majsstivelse, 40 smør, 100 parmesan, 150 revet ost, oregano
+Brun kødet, og lad det simre med løg, gulerod, hvidløg, tomat og oregano i 25 min. / Kog mælk og smør op, jævn med majsstivelse, og rør parmesan i. / Læg sovs, plader og bechamel i lag, og slut med ost. / Bag ved 190 °C i 35 min, og lad den hvile 10 min.
+@risotto-svampe-aerter
+@groentsagslasagne-linser
+Pesto alla genovese: Pasta med hjemmerørt basilikumpesto | 20 m g pastaret/pasta
+400 glutenfri pasta, 3 basilikum, 50 pinjekerner, 80 parmesan, 1 hvidløg, 80 olivenolie, 300 grønne bønner, 250 cherrytomater
+Blend basilikum, pinjekerner, ost, hvidløg og olie til pesto. / Kog pastaen, og kom bønnerne i de sidste 5 min. / Vend pasta og bønner med pesto og lidt pastavand, og top med tomat.
+Spaghetti aglio e olio: Hvidløg, chili og olie | 20 m g pastaret/pasta
+400 glutenfri spaghetti, 2 hvidløg, 1 chili, 80 olivenolie, 1 persille, 60 parmesan, 2 broccoli
+Kog pastaen, og kom broccoli i buketter i de sidste 3 min. / Lad hvidløg i skiver og chili trække i olien ved lav varme, uden at det bliver mørkt. / Vend pastaen i olien med lidt pastavand, persille og ost.
+Osso buco: Braiseret kalveskank med gremolata | 150 r gryderet/ris
+1200 kalveskank, 2 løg, 300 gulerødder, 2 bladselleri, 250 hvidvin, 400 hakkede tomater, 1 bouillon, 1 citron, 1 persille, 1 hvidløg, 300 risottoris, safran, 50 parmesan
+Brun kødet, og svits grøntsagerne i samme gryde. / Tilsæt vin, tomat og bouillon, og lad det simre under låg i 2 timer. / Kog risene som risotto med safran og bouillon. / Hak persille, citronskal og hvidløg, og drys det over.
+Saltimbocca: Kalv med skinke og salvie | 25 r g panderet/kartofler
+500 kalveschnitzler, 100 parmaskinke, 1 salvie, 150 hvidvin, 50 smør, 20 majsstivelse, 800 kartofler, 300 grønne bønner
+Fæst skinke og salvie på kødet med en tandstik, og vend det let i majsstivelse. / Steg det 2 min på hver side i smør. / Kog vinen ind på panden til sovs. / Server med kogte kartofler og bønner.
+Gnocchi alla sorrentina: Gnocchi bagt med tomat og mozzarella | 30 m g ovnret/gnocchi
+800 glutenfri gnocchi, 800 hakkede tomater, 250 mozzarella, 60 parmesan, 1 basilikum, 1 hvidløg, 200 spinat, olivenolie
+Kog tomaterne ind med hvidløg og olie i 10 min. / Kog gnocchierne, til de flyder ovenpå, og vend dem i sovsen med spinat. / Hæld i et fad, top med ost, og bag ved 220 °C i 10 min.
+Parmigiana di melanzane: Aubergine i lag med tomat og ost | 70 m ovnret
+3 aubergine, 800 hakkede tomater, 300 mozzarella, 100 parmesan, 1 basilikum, 1 løg, 2 hvidløg, 60 olivenolie, 1 salat
+Skær auberginerne i skiver, pensl med olie, og bag dem møre ved 220 °C i 20 min. / Kog tomat, løg og hvidløg til sovs. / Læg aubergine, sovs og ost i lag, og bag ved 190 °C i 30 min. / Server med salat.
+Minestrone: Grøntsagssuppe med bønner og pasta | 40 b g suppe/pasta
+400 hvide bønner, 150 glutenfri pasta, 400 hakkede tomater, 300 gulerødder, 2 bladselleri, 1 squash, 1 løg, 1 bouillon, 60 parmesan, olivenolie
+Svits løg, gulerod og selleri i olie. / Tilsæt tomat, bouillon og 1 liter vand, og kog 15 min. / Kom squash, bønner og pasta i, og kog, til pastaen er mør. / Server med parmesan.
+Pollo alla cacciatora: Jægerens kylling i tomat | 50 p gryderet/polenta
+800 kyllingeoverlår, 800 hakkede tomater, 250 champignon, 2 peberfrugt, 1 løg, 2 hvidløg, 100 sorte oliven, 100 rødvin, 2 rosmarin, 200 polenta
+Brun kyllingen, og tag den op. / Svits løg, peberfrugt og svampe, og tilsæt vin, tomat, rosmarin og oliven. / Læg kyllingen i, og lad det simre 30 min. / Kog polentaen, og server til.
+Insalata caprese: Tomat, mozzarella og basilikum | 10 t
+6 tomater, 300 mozzarella, 1 basilikum, 40 olivenolie, 15 balsamico
+Skær tomat og mozzarella i skiver, og læg dem skiftevis på et fad. / Drys med basilikum, olie, balsamico, salt og peber.
+Focaccia: Luftigt brød med rosmarin | 120 t
+500 hvedemel, 7 tørgær, 60 olivenolie, 2 rosmarin
+Rør mel, gær, salt og 4 dl vand til en våd dej, og lad den hæve 1 time. / Tryk den ud i en olieret bradepande, prik huller, og drys med rosmarin. / Hæv 30 min, og bag ved 220 °C i 20 min.
+Tiramisu: Kaffe, mascarpone og kakao | 30 d g
+250 mascarpone, 3 æg, 80 sukker, 150 glutenfri kiks, 200 kaffe, 15 kakaopulver
+Pisk æggeblommer og sukker hvidt, og rør mascarpone i. Brug pasteuriserede æg, hvis gravide eller små børn spiser med. / Pisk hviderne stive, og vend dem i. / Læg kiks dyppet i kold kaffe og creme i lag, og stil på køl i 4 timer. / Drys med kakao.
+@dessert-pannacotta
+== FR Frankrig | fransk
+Boeuf bourguignon: Okse i rødvin med svampe og bacon | 150 r gryderet/kartofler
+800 oksekød i tern, 150 bacon, 500 rødvin, 400 gulerødder, 250 champignon, 3 løg, 2 hvidløg, 30 tomatpuré, 1 bouillon, 3 timian, 2 laurbærblade, 20 majsstivelse, 1000 kartofler
+Brun bacon og kød i en gryde. / Svits løg, hvidløg, gulerod og tomatpuré, og hæld vin og bouillon på. / Lad det simre med timian og laurbær i 2 timer. / Tilsæt stegte svampe, og jævn med majsstivelse. / Server med kogte kartofler.
+Coq au vin: Kylling i rødvin | 80 p gryderet/kartofler
+1000 kyllingeoverlår, 150 bacon, 400 rødvin, 250 champignon, 300 gulerødder, 2 løg, 2 hvidløg, 1 bouillon, 3 timian, 20 majsstivelse, 1000 kartofler
+Brun bacon og kylling, og tag det op. / Svits løg, gulerod og svampe, og hæld vin og bouillon på. / Læg kyllingen i med timian, og lad det simre 45 min. / Jævn sovsen, og server med kartofler.
+@ratatouille-boenner-ris
+Quiche lorraine: Tærte med bacon og ost | 60 r g ovnret/tærte
+250 glutenfri melblanding, 125 smør, 5 æg, 200 bacon, 250 madlavningsfløde, 150 emmentaler, 1 løg, 1 salat, 4 tomater
+Smuldr mel og smør, saml dejen med et æg, og tryk den ud i en tærteform. / Forbag bunden ved 190 °C i 12 min. / Steg bacon og løg, og fordel det med osten i bunden. / Hæld 4 æg pisket med fløde over, og bag 30 min. / Server med salat og tomat.
+Steak frites: Bøf med pommes frites og kryddersmør | 45 r panderet/kartofler
+600 oksebøffer, 1200 bagekartofler, 60 smør, 1 persille, 1 hvidløg, 30 olie, 1 salat, 15 dijonsennep
+Skær kartoflerne i stave, vend dem i olie, og bag dem sprøde ved 220 °C i 35 min. / Rør smør med persille og hvidløg. / Steg bøfferne 2-3 min på hver side, og lad dem hvile 5 min. / Server med smør og salat vendt med sennep.
+Soupe à l'oignon: Løgsuppe med gratineret ostebrød | 70 m g suppe/brød
+8 løg, 50 smør, 200 hvidvin, 2 bouillon, 3 timian, 200 glutenfrit brød, 200 emmentaler
+Steg løg i tynde skiver i smør ved lav varme i 40 min, til de er mørkegyldne. / Hæld vin, bouillon, timian og 1 liter vand på, og kog 15 min. / Fordel i ovnfaste skåle, læg brød og ost på, og gratinér ved 230 °C i 8 min.
+@nicoise-tun
+Blanquette de veau: Kalv i lys flødesovs | 110 r gryderet/ris
+800 kalveskank, 400 gulerødder, 2 porrer, 250 champignon, 1 løg, 1 bouillon, 200 piskefløde, 30 majsstivelse, 1 citron, 300 ris
+Kog kødet mørt med løg og bouillon i ca. 80 min, og skær det i stykker. / Kom gulerod, porre og svampe i de sidste 20 min. / Jævn lagen med majsstivelse og fløde, og smag til med citron. / Server med ris.
+Cassoulet: Bønnegryde med and og pølse | 120 p ovnret
+800 hvide bønner, 500 andebryst, 300 glutenfri pølser, 150 bacon, 2 løg, 300 gulerødder, 400 hakkede tomater, 2 hvidløg, 3 timian, 60 glutenfri rasp
+Brun and, pølser og bacon. / Svits løg, gulerod og hvidløg, og tilsæt tomat, bønner og timian. / Læg kødet i et fad med bønnerne, og drys med rasp. / Bag ved 160 °C i 75 min.
+Moules marinières: Dampede muslinger i hvidvin | 25 f gryderet/brød
+1500 blåmuslinger, 250 hvidvin, 2 løg, 2 hvidløg, 1 persille, 100 piskefløde, 40 smør, 300 glutenfrit brød
+Skyl muslingerne, og kassér dem, der ikke lukker sig, når du banker på dem. / Svits løg og hvidløg i smør, og hæld vinen på. / Damp muslingerne under låg i 5 min, og kassér dem, der ikke har åbnet sig. / Rør fløde og persille i, og server med brød.
+Gratin dauphinois: Flødekartofler | 75 t
+1000 kartofler, 300 piskefløde, 200 letmælk, 2 hvidløg, muskatnød
+Skær kartoflerne i meget tynde skiver, og læg dem i et fad. / Varm fløde, mælk, hvidløg, muskat og salt, og hæld det over. / Bag ved 170 °C i 60 min, til de er møre og gyldne.
+Croque monsieur: Varm toast med skinke og ost | 20 r g ovnret/brød
+400 glutenfrit brød, 200 kogt skinke, 200 emmentaler, 200 letmælk, 15 majsstivelse, 20 smør, 15 dijonsennep, 1 salat, 4 tomater
+Kog mælk og smør, og jævn med majsstivelse til en tyk sovs. / Læg brødet sammen med sennep, skinke og ost, og smør sovs på toppen. / Bag ved 220 °C i 10 min, og server med salat og tomat.
+Galettes bretonnes: Boghvedepandekager med æg og skinke | 40 r panderet/pandekager
+250 boghvedemel, 5 æg, 200 kogt skinke, 200 emmentaler, 250 champignon, 40 smør, 1 salat
+Rør mel, 1 æg, salt og 6 dl vand til en tynd dej, og lad den hvile 20 min. / Bag tynde pandekager i smør. / Læg ost, skinke, stegte svampe og et æg på hver, fold kanterne ind, og steg, til ægget er fast. / Server med salat.
+Croissant: Sprøde smørhorn | 240 t
+500 hvedemel, 280 smør, 10 tørgær, 50 sukker, 300 letmælk, 1 æg
+Ælt mel, mælk, sukker, gær og salt til en dej, og stil den koldt. / Fold smørret ind i dejen ad tre gange med 30 min på køl imellem. / Rul trekanter til horn, lad dem hæve 2 timer, pensl med æg, og bag ved 200 °C i 18 min.
+Baguette: Sprødt, langt brød | 180 t
+500 hvedemel, 5 tørgær
+Rør mel, gær, salt og 3,5 dl vand til en dej, og lad den hæve 2 timer. / Form lange brød, rids dem, og lad dem hæve 45 min. / Bag på en varm sten ved 240 °C i 22 min med lidt damp.
+Tarte tatin: Omvendt æbletærte med karamel | 60 d g
+275 glutenfri butterdej, 6 æbler, 100 sukker, 60 smør, 200 creme fraiche
+Smelt sukker til karamel i en ovnfast pande, og rør smør i. / Læg æblebåde tæt i karamellen, og steg dem 10 min. / Læg dejen over, og bag ved 200 °C i 30 min. / Vend tærten ud, og server med creme fraiche.
+Crème brûlée: Vaniljecreme med sprødt låg | 60 d
+500 piskefløde, 6 æg, 100 sukker, 1 vaniljestang
+Varm fløden med vanilje. / Pisk æggeblommer med 70 g sukker, og hæld fløden i under omrøring. / Bag i små forme i vandbad ved 110 °C i 45 min, og stil dem på køl. / Drys med sukker, og brænd det gyldent.
+@dessert-chokolademousse
+== ES Spanien | spansk
+Paella: Ris med kylling, rejer og safran | 50 p risret/ris
+400 kyllingeoverlår, 300 rejer, 350 risottoris, 2 peberfrugt, 200 ærter, 1 løg, 2 hvidløg, 200 hakkede tomater, 1 bouillon, safran, røget paprika, 1 citron, olivenolie
+Brun kyllingen i en bred pande. / Svits løg, hvidløg, peberfrugt og paprika, og rør ris og tomat i. / Hæld varm bouillon med safran på, og lad det simre uden at røre i 18 min. / Læg rejer og ærter på de sidste 5 min, og server med citron.
+@tortilla-espanola
+Gazpacho: Kold tomatsuppe | 20 m suppe
+10 tomater, 1 agurk, 2 peberfrugt, 1 rødløg, 1 hvidløg, 60 olivenolie, 20 eddike, 4 æg
+Blend tomat, agurk, peberfrugt, løg og hvidløg fint. / Blend olien i, og smag til med eddike og salt. / Stil suppen koldt i 2 timer, og server med hårdkogte æg.
+Albóndigas: Kødboller i tomatsovs | 40 r gryderet/ris
+500 hakket oksekød, 1 æg, 30 glutenfri rasp, 1 løg, 2 hvidløg, 800 hakkede tomater, røget paprika, 1 persille, 300 ris, 300 grønne bønner
+Rør kød, æg, rasp og persille, og form små boller. / Brun dem i en gryde, og tag dem op. / Svits løg og hvidløg, tilsæt tomat og paprika, og lad bollerne simre 15 min. / Server med ris og bønner.
+Fabada: Bønnegryde med chorizo | 50 r gryderet
+800 hvide bønner, 200 chorizo, 200 bacon, 1 løg, 2 hvidløg, røget paprika, safran, 1 bouillon, 300 gulerødder, 200 spinat
+Steg chorizo og bacon, og tag det op. / Svits løg, gulerod og hvidløg med paprika. / Tilsæt bønner, bouillon og kød, og lad det simre 30 min. / Vend spinat i.
+Gambas al ajillo: Rejer i hvidløg og chili | 15 f panderet/brød
+500 rejer, 3 hvidløg, 1 chili, 100 olivenolie, 1 persille, 1 citron, 300 glutenfrit brød, 1 salat
+Varm olien svagt med hvidløg i skiver og chili i 3 min. / Skru op, og steg rejerne 2 min. / Vend persille og citron i, og server med brød og salat.
+Pollo al chilindrón: Kylling med peberfrugt | 50 p gryderet/kartofler
+800 kyllingeoverlår, 4 peberfrugt, 2 løg, 2 hvidløg, 400 hakkede tomater, 100 parmaskinke, 100 hvidvin, røget paprika, 800 kartofler
+Brun kyllingen. / Svits løg, peberfrugt, hvidløg og skinke, og tilsæt paprika, vin og tomat. / Lad kyllingen simre i sovsen i 35 min, og server med kartofler.
+Patatas bravas: Sprøde kartofler med stærk sovs | 45 t
+1000 kartofler, 400 hakkede tomater, 1 løg, 1 hvidløg, 1 chili, røget paprika, 40 olivenolie, 80 mayonnaise
+Vend kartofler i tern i olie, og bag dem ved 220 °C i 35 min. / Kog tomat, løg, hvidløg, chili og paprika til en tyk sovs, og blend den. / Server med sovs og mayonnaise.
+Pisto manchego: Spansk grøntsagsgryde med æg | 40 m gryderet/brød
+2 squash, 1 aubergine, 2 peberfrugt, 2 løg, 2 hvidløg, 800 hakkede tomater, 6 æg, 50 olivenolie, 200 glutenfrit brød
+Svits løg, peberfrugt, squash og aubergine i olie i 10 min. / Tilsæt hvidløg og tomat, og lad det simre 20 min. / Server med spejlæg og brød.
+Churros: Friturestegte stænger med chokolade | 35 d g
+250 glutenfri melblanding, 60 smør, 2 æg, 50 sukker, 500 olie, kanel, 150 mørk chokolade, 100 piskefløde
+Kog 2,5 dl vand og smør op, rør melet i, og køl dejen lidt af. / Rør æggene i, et ad gangen. / Sprøjt strimler i 180 °C varm olie, og steg dem gyldne. / Vend dem i sukker og kanel, og server med chokolade smeltet i fløde.
+Crema catalana: Creme med citron, kanel og karamel | 30 d
+600 sødmælk, 5 æg, 110 sukker, 30 majsstivelse, 1 citron, kanel
+Varm mælken med citronskal og kanel. / Pisk æggeblommer, 80 g sukker og majsstivelse, og hæld mælken i. / Varm under omrøring, til cremen er tyk, og stil den koldt. / Drys med sukker, og brænd det.
+== GR Grækenland | græsk
+Moussaka: Aubergine, kød og cremet topping | 90 r g ovnret/kartofler
+3 aubergine, 400 kartofler, 500 hakket oksekød, 400 hakkede tomater, 1 løg, 2 hvidløg, kanel, 600 letmælk, 50 majsstivelse, 40 smør, 2 æg, 80 parmesan, 50 olivenolie
+Bag skiver af aubergine og kartoffel med olie ved 220 °C i 20 min. / Brun kød, løg og hvidløg, og kog det ind med tomat og kanel i 15 min. / Kog mælk og smør, jævn med majsstivelse, og rør æg og ost i uden for varmen. / Læg det i lag, slut med sovsen, og bag ved 180 °C i 40 min.
+Souvlaki: Grillspyd med tzatziki | 35 r grill/kartofler
+600 svinemørbrad, 1 citron, 2 hvidløg, oregano, 300 græsk yoghurt, 1 agurk, 800 kartofler, 4 tomater, 1 rødløg, olivenolie
+Vend kødet i tern i olie, citron, oregano og halvdelen af hvidløget. / Bag kartoflerne i både ved 210 °C i 35 min. / Rør yoghurt med revet, presset agurk og hvidløg. / Grill spyddene 10 min, og server med tomat og løg.
+Gyros: Krydret kød med brød, salat og tzatziki | 35 p g panderet/brød
+600 kyllingeoverlår, 8 majstortillas, 300 græsk yoghurt, 1 agurk, 1 hvidløg, 4 tomater, 1 rødløg, 1 icebergsalat, oregano, paprika, 1 citron, olivenolie
+Vend kylling i strimler med olie, citron, oregano og paprika, og steg den sprød. / Rør yoghurt med revet agurk og hvidløg. / Varm tortillaerne, og fyld dem med kød, salat, tomat, løg og tzatziki.
+@graesk-kylling-tzatziki
+@graeske-koedboller
+Horiatiki: Græsk salat | 15 m salat
+6 tomater, 1 agurk, 1 rødløg, 1 peberfrugt, 200 feta, 100 sorte oliven, oregano, 60 olivenolie, 300 glutenfrit brød, 240 kikærter
+Skær tomat, agurk, peberfrugt og løg i grove stykker. / Vend med oliven, kikærter, olie og oregano. / Læg fetaen på i ét stykke, og server med brød.
+Stifado: Oksegryde med små løg og kanel | 140 r gryderet/kartofler
+800 oksekød i tern, 8 løg, 2 hvidløg, 400 hakkede tomater, 150 rødvin, 20 eddike, kanel, nelliker, 2 laurbærblade, 800 kartofler, 300 grønne bønner
+Brun kødet. / Svits løg og hvidløg, og tilsæt vin, eddike, tomat og krydderier. / Lad det simre under låg i 2 timer, og server med kartofler og bønner.
+@rejer-tomat-feta
+@bagte-boenner-feta
+Gemista: Fyldte tomater og peberfrugter | 75 m ovnret/ris
+6 tomater, 4 peberfrugt, 250 ris, 2 løg, 1 mynte, 1 persille, 60 pinjekerner, 150 feta, 50 olivenolie, 500 kartofler
+Udhul tomater og peberfrugter, og hak tomatkødet. / Svits løg, og rør ris, tomatkød, urter og pinjekerner i. / Fyld grøntsagerne trekvart, læg kartoffelbåde imellem, og hæld olie og lidt vand i fadet. / Bag ved 180 °C i 60 min, og smuldr feta over.
+Avgolemono: Kyllingesuppe med æg og citron | 45 p suppe/ris
+600 kyllingebryst, 200 ris, 3 æg, 2 citron, 300 gulerødder, 1 løg, 1 bouillon, 1 dild
+Kog kylling, gulerod, løg og bouillon i 1,5 liter vand i 25 min, og træk kødet i stykker. / Kog risene møre i suppen. / Pisk æg og citronsaft, og rør langsomt varm suppe i. / Hæld det tilbage uden at koge, og server med dild.
+Tzatziki: Yoghurtdip med agurk | 10 t
+400 græsk yoghurt, 1 agurk, 1 hvidløg, 20 olivenolie, 1 dild
+Riv agurken, drys med salt, og pres vandet fra. / Rør den med yoghurt, hvidløg, olie og dild.
+Spanakopita: Spinattærte i filodej | 70 m
+400 filodej, 600 spinat, 300 feta, 3 æg, 4 forårsløg, 1 dild, 80 olivenolie
+Damp spinaten, og pres væden ud. / Rør den med feta, æg, forårsløg og dild. / Læg lag af olieret filodej under og over fyldet, og bag ved 180 °C i 45 min.
+Baklava: Filodej med nødder og sirup | 90 d
+400 filodej, 300 valnødder, 200 smør, 200 sukker, 100 honning, 1 citron, kanel
+Læg smurte lag filodej og hakkede nødder med kanel skiftevis i et fad. / Skær i ruder, og bag ved 170 °C i 45 min. / Kog sukker, honning, citron og 2 dl vand, og hæld siruppen over den varme kage.
+== GB Storbritannien | britisk
+Fish and chips: Sprød fisk med pommes frites | 45 f g panderet/kartofler
+700 torskefilet, 1200 bagekartofler, 200 rismel, 10 bagepulver, 250 glutenfri øl, 500 olie, 400 ærter, 80 mayonnaise, 1 citron
+Skær kartoflerne i stave, og bag dem med olie ved 220 °C i 35 min. / Rør rismel, bagepulver, salt og kold øl til en tyk dej. / Dyp fisken i dejen, og steg den i 180 °C varm olie i 5 min. / Mos ærterne let, og server med citron og mayonnaise.
+Shepherd's pie: Lammekød under kartoffelmos | 60 r ovnret/kartofler
+600 hakket lammekød, 1200 kartofler, 300 gulerødder, 200 ærter, 1 løg, 30 tomatpuré, 20 glutenfri worcestersauce, 1 bouillon, 150 letmælk, 40 smør, 3 timian
+Brun kød, løg og gulerod. / Tilsæt tomatpuré, worcestersauce, timian og 3 dl bouillon, og lad det simre 20 min. Vend ærter i. / Mos kogte kartofler med mælk og smør. / Bred mosen over kødet, og bag ved 210 °C i 20 min.
+Chicken tikka masala: Britisk-indisk klassiker | 40 p gryderet/ris
+600 kyllingebryst, 150 yoghurt, 400 hakkede tomater, 200 madlavningsfløde, 2 løg, 2 hvidløg, 20 ingefær, garam masala, paprika, gurkemeje, 300 basmatiris, 200 spinat
+Mariner kyllingen i yoghurt og halvdelen af krydderierne i 15 min. / Steg den gylden på en varm pande. / Svits løg, hvidløg, ingefær og resten af krydderierne, og kog dem med tomat og fløde i 10 min. / Vend kylling og spinat i, og server med ris.
+Sunday roast: Oksesteg med rodfrugter og sovs | 100 r ovnret/kartofler
+1000 roastbeef, 1000 kartofler, 500 gulerødder, 300 pastinak, 2 broccoli, 1 bouillon, 25 majsstivelse, 3 rosmarin, 40 olie, 30 peberrod
+Brun kødet, og steg det ved 160 °C, til det er 58 °C i midten, ca. 60 min. / Bag kartofler og rodfrugter med olie og rosmarin ved 210 °C i 45 min. / Kog bouillon og stegesky, og jævn med majsstivelse. / Lad kødet hvile 15 min, og server med broccoli og peberrod.
+Bangers and mash: Pølser, kartoffelmos og løgsovs | 40 r panderet/kartofler
+600 glutenfri pølser, 1200 kartofler, 3 løg, 1 bouillon, 20 majsstivelse, 20 glutenfri worcestersauce, 150 letmælk, 40 smør, 400 ærter
+Kog kartoflerne, og mos dem med mælk og smør. / Steg pølserne, og tag dem af panden. / Steg løgene bløde, hæld bouillon og worcestersauce på, og jævn. / Server med ærter.
+Full English breakfast: Stort morgenbord | 25 r panderet/brød
+6 æg, 200 bacon, 300 glutenfri pølser, 400 hvide bønner, 200 hakkede tomater, 250 champignon, 4 tomater, 300 glutenfrit brød
+Varm bønnerne med hakket tomat, og smag til. / Steg pølser og bacon, og derefter svampe og halve tomater. / Steg æggene til sidst, og server med ristet brød.
+Toad in the hole: Pølser bagt i pandekagedej | 50 r g ovnret
+600 glutenfri pølser, 150 glutenfri melblanding, 3 æg, 300 letmælk, 2 løg, 30 olie, 400 ærter, 300 gulerødder
+Pisk mel, æg, mælk og salt til en glat dej, og lad den hvile. / Brun pølser og løg i et fad med olie ved 220 °C i 15 min. / Hæld dejen i det rygende varme fad, og bag 25 min uden at åbne ovnen. / Server med ærter og gulerødder.
+Cornish pasty: Indbagt tærte med oksekød og rod | 90 r ovnret
+500 hvedemel, 250 smør, 400 oksekød i tern, 400 kartofler, 200 pastinak, 1 løg, 1 æg
+Smuldr mel og smør, og saml dejen med koldt vand. / Fyld runde stykker med kød, kartoffel, pastinak og løg i små tern, og fold dem sammen. / Pensl med æg, og bag ved 180 °C i 50 min.
+Scones: Tebrød med marmelade og fløde | 30 d g
+350 glutenfri melblanding, 15 bagepulver, 80 smør, 40 sukker, 2 æg, 120 kærnemælk, 100 hindbærmarmelade, 200 piskefløde
+Smuldr mel, bagepulver, sukker og smør. / Saml dejen med æg og kærnemælk, og tryk den ud 3 cm tyk. / Stik runde boller ud, og bag dem ved 210 °C i 14 min. / Server med marmelade og flødeskum.
+Eton mess: Jordbær, marengs og flødeskum | 15 d
+500 jordbær, 300 piskefløde, 3 æg, 150 sukker
+Pisk æggehvider og sukker til stiv marengs, og bag den i små toppe ved 100 °C i 90 min. / Pisk fløden, og mos en tredjedel af bærrene. / Vend knust marengs, fløde og bær sammen lige før servering.
+Sticky toffee pudding: Dadelkage med karamelsovs | 50 d g
+200 dadler, 180 glutenfri melblanding, 100 smør, 180 brun farin, 2 æg, 8 bagepulver, 200 piskefløde
+Kog dadlerne i 2 dl vand, og mos dem. / Rør halvdelen af smør og farin med æg, mel, bagepulver og dadler. / Bag ved 180 °C i 30 min. / Kog resten af smør og farin med fløden til karamel, og hæld den over.
+== IE Irland | irsk
+Irish stew: Lammegryde med rodfrugter | 110 r gryderet/kartofler
+800 lammekød i tern, 1000 kartofler, 500 gulerødder, 3 løg, 2 porrer, 1 bouillon, 3 timian, 1 persille
+Brun kødet let. / Læg kød, løg, gulerod, porre og halvdelen af kartoflerne i lag i en gryde med timian og bouillon. / Lad det simre 60 min, tilsæt resten af kartoflerne, og kog 30 min mere. / Drys med persille.
+Colcannon: Kartoffelmos med kål | 35 m kartofler/kartofler
+1200 kartofler, 300 grønkål, 4 forårsløg, 200 letmælk, 60 smør, 4 æg, 400 gulerødder
+Kog kartoflerne møre. / Damp grønkålen 5 min, og hak den. / Mos kartoflerne med varm mælk og smør, og vend kål og forårsløg i. / Server med spejlæg og kogte gulerødder.
+Boxty: Irske kartoffelpandekager med laks | 40 f g panderet/kartofler
+800 kartofler, 100 glutenfri melblanding, 150 kærnemælk, 1 æg, 40 smør, 200 røget laks, 200 creme fraiche, 1 purløg, 1 agurk
+Mos halvdelen af kartoflerne kogte, riv resten rå, og pres væden ud. / Rør det hele med mel, æg og kærnemælk. / Steg små pandekager gyldne i smør. / Server med laks, creme fraiche, purløg og agurk.
+Soda bread: Hurtigt brød med natron | 50 t
+450 grahamsmel, 400 kærnemælk, natron
+Rør mel, natron og salt, og hæld kærnemælken i. / Saml dejen hurtigt, form et rundt brød, og skær et kryds i toppen. / Bag ved 200 °C i 40 min.
+== DE Tyskland | tysk
+Currywurst: Pølse i krydret tomatsovs | 35 r panderet/kartofler
+600 glutenfri pølser, 1000 bagekartofler, 200 ketchup, 30 tomatpuré, 1 løg, karry, paprika, 0.5 hvidkål, 30 olie
+Bag kartofler i stave med olie ved 220 °C i 35 min. / Svits løg og karry, tilsæt ketchup, tomatpuré og lidt vand, og kog 10 min. / Steg pølserne, skær dem i skiver, og hæld sovsen over. / Server med fintsnittet kål.
+Sauerbraten: Marineret oksesteg i syrlig sovs | 180 r gryderet/kartofler
+1000 oksekød i tern, 300 rødvin, 100 eddike, 2 løg, 300 gulerødder, nelliker, 3 laurbærblade, 50 rosiner, 40 glutenfri kiks, 1 rødkål, 1000 kartofler
+Mariner kødet i vin, eddike, løg og krydderier i køleskabet natten over. / Dup det tørt, brun det, og lad det simre i marinaden med gulerod i 2 timer. / Jævn med knuste kiks, og rør rosiner i. / Server med kogte kartofler og dampet rødkål.
+Rouladen: Okseruller med bacon, agurk og sennep | 100 r gryderet/kartofler
+600 oksebøffer, 100 bacon, 100 syltede agurker, 2 løg, 40 dijonsennep, 1 bouillon, 100 rødvin, 20 majsstivelse, 1000 kartofler, 400 rosenkål
+Bank bøfferne flade, smør dem med sennep, og rul bacon, løg og agurk ind. / Brun rullerne, hæld vin og bouillon på, og lad dem simre 75 min. / Jævn sovsen, og server med kartofler og rosenkål.
+Kartoffelpuffer: Kartoffelpandekager med æblemos | 40 m panderet/kartofler
+1200 kartofler, 1 løg, 2 æg, 30 kartoffelmel, 60 olie, 5 æbler, 200 creme fraiche, 300 gulerødder
+Kog æblerne til mos med lidt vand. / Riv kartofler og løg, og pres væden godt ud. / Rør med æg, kartoffelmel og salt, og steg tynde pandekager sprøde. / Server med æblemos, creme fraiche og revne gulerødder.
+Königsberger Klopse: Kødboller i kaperssovs | 45 r g gryderet/kartofler
+600 hakket svinekød, 1 æg, 40 glutenfri rasp, 1 løg, 1 bouillon, 200 madlavningsfløde, 30 majsstivelse, 40 kapers, 1 citron, 1000 kartofler, 300 rødbeder
+Rør kød, æg, rasp og hakket løg, og form boller. / Kog dem i bouillon i 12 min, og tag dem op. / Jævn 5 dl af suppen med majsstivelse og fløde, og rør kapers og citron i. / Server med kartofler og rødbeder.
+Linseneintopf: Linsegryde med pølse | 45 r gryderet
+350 grønne linser, 300 glutenfri pølser, 300 gulerødder, 300 kartofler, 0.5 knoldselleri, 1 løg, 1 bouillon, 20 eddike, 20 dijonsennep
+Svits løg og rodfrugter i tern. / Tilsæt linser, bouillon og 1,2 liter vand, og kog 25 min. / Kom kartofler i, og kog 15 min mere. / Varm pølserne i gryden, og smag til med eddike og sennep.
+Schweinshaxe med surkål: Langtidsstegt svinekød | 150 r ovnret/kartofler
+1500 flæskesteg, 800 surkål, 1000 kartofler, 2 løg, 2 æbler, 330 glutenfri øl, kommen, 1 bouillon
+Gnid kødet med salt og kommen, og steg det på løg ved 160 °C i 2 timer. Hæld øl over undervejs. / Skru op til 230 °C de sidste 15 min, så sværen bliver sprød. / Varm surkålen med æble og lidt bouillon, og server med kartofler.
+Käsespätzle: Friske ægnudler med ost og løg | 40 m g ovnret/pasta
+350 glutenfri melblanding, 5 æg, 250 emmentaler, 4 løg, 50 smør, 1 purløg, 1 salat
+Pisk mel, æg, salt og 1,5 dl vand til en tyk, sej dej. / Steg løgene mørkegyldne i smør. / Pres dejen gennem en grov si ned i kogende vand, og tag nudlerne op, når de flyder. / Bland med ost, top med løg og purløg, og server med salat.
+Brezel: Saltkringler | 90 t
+500 hvedemel, 7 tørgær, 30 smør, natron
+Ælt mel, gær, smør, salt og 3 dl vand til en fast dej, og lad den hæve 45 min. / Form kringler, og kog dem 30 sekunder i vand med natron. / Drys med groft salt, og bag ved 220 °C i 14 min.
+Schwarzwälder Kirschtorte: Chokoladelagkage med kirsebær | 75 d g
+6 æg, 200 sukker, 120 glutenfri melblanding, 50 kakaopulver, 8 bagepulver, 600 piskefløde, 400 frosne kirsebær, 50 mørk chokolade
+Pisk æg og sukker tykt, vend mel, kakao og bagepulver i, og bag bunden ved 180 °C i 30 min. / Kog kirsebærrene med lidt sukker, og køl dem af. / Del bunden i tre, og læg flødeskum og bær imellem. / Pynt med fløde og hakket chokolade.
+== AT Østrig | østrigsk
+Wiener schnitzel: Tynd, paneret kalv | 35 r g panderet/kartofler
+600 kalveschnitzler, 150 glutenfri rasp, 2 æg, 50 majsstivelse, 80 smør, 1000 kartofler, 1 citron, 1 agurk, 400 ærter
+Bank kødet tyndt. / Vend det i majsstivelse, pisket æg og rasp. / Steg det i rigeligt smør 2-3 min på hver side. / Server med kogte kartofler, ærter, agurk og citron.
+Tafelspitz: Kogt okse med peberrod | 150 r suppe/kartofler
+1000 oksekød i tern, 400 gulerødder, 0.5 knoldselleri, 2 porrer, 1 løg, 2 laurbærblade, 1000 kartofler, 40 peberrod, 200 creme fraiche, 1 purløg
+Kog kødet i vand med løg og laurbær ved svag varme i 2 timer, og skum af. / Kom urterne i de sidste 25 min. / Rør creme fraiche med peberrod. / Server med kartofler, purløg og lidt af suppen.
+Wiener gulasch: Oksegryde med lige så mange løg som kød | 150 r gryderet/kartofler
+800 oksekød i tern, 8 løg, 2 hvidløg, 25 paprika, 40 tomatpuré, kommen, 20 eddike, 1 bouillon, 1000 kartofler, 200 syltede agurker
+Steg løgene langsomt gyldne i 20 min. / Rør paprika, tomatpuré og eddike i, og kom kød, kommen og bouillon i. / Lad det simre 2 timer, og server med kartofler og syltede agurker.
+Kaiserschmarrn: Revet, luftig pandekage | 30 d g
+180 glutenfri melblanding, 4 æg, 300 letmælk, 40 sukker, 50 rosiner, 40 smør, 20 flormelis, 3 æbler
+Pisk mel, mælk, æggeblommer og sukker, og vend stive hvider i. / Steg dejen i smør på en stor pande, drys med rosiner, og vend den. / Riv den i stykker, og steg dem gyldne. / Server med flormelis og æblemos kogt af æblerne.
+Sachertorte: Chokoladekage med marmelade | 70 d g
+150 mørk chokolade, 150 smør, 6 æg, 150 sukker, 140 glutenfri melblanding, 150 hindbærmarmelade, 150 piskefløde
+Smelt halvdelen af chokoladen med smørret, og rør blommer og sukker i. / Vend mel og stive hvider i, og bag ved 170 °C i 45 min. / Flæk den kolde kage, og smør marmelade på. / Smelt resten af chokoladen i lidt varm fløde, og hæld den over.
+Apfelstrudel: Æble i papirtynd dej | 80 d
+300 hvedemel, 6 æbler, 80 rosiner, 80 sukker, 100 smør, 60 mandler, kanel
+Ælt mel, 1,5 dl vand og lidt smør, og lad dejen hvile 30 min. / Træk den papirtynd på et klæde, og pensl med smør. / Fordel æble, rosiner, mandler, sukker og kanel, rul sammen, og bag ved 190 °C i 40 min.
+== CH Schweiz | schweizisk
+Ostefondue: Smeltet ost til at dyppe i | 25 m g gryderet/brød
+500 emmentaler, 200 revet ost, 300 hvidvin, 1 hvidløg, 20 majsstivelse, muskatnød, 500 glutenfrit brød, 2 æbler, 2 broccoli, 300 cherrytomater
+Gnid gryden med hvidløg, og varm vinen. / Vend osten i majsstivelse, og rør den i lidt ad gangen, til den er glat. / Smag til med muskat og peber. / Dyp brød, æble, tomat og dampet broccoli.
+Rösti: Stor, sprød kartoffelpandekage | 40 m panderet/kartofler
+1200 kartofler, 1 løg, 60 smør, 4 æg, 150 emmentaler, 1 salat, 4 tomater
+Kog kartoflerne halvmøre, køl dem af, og riv dem groft med løget. / Tryk dem ud på en pande med smør, og steg dem 12 min på hver side. / Drys med ost, og server med spejlæg, salat og tomat.
+Raclette: Smeltet ost med kartofler og tilbehør | 35 r kartofler/kartofler
+600 raclette, 1200 kartofler, 200 syltede agurker, 2 peberfrugt, 250 champignon, 1 broccoli, 100 parmaskinke
+Kog kartoflerne møre med skræl. / Skær grøntsagerne ud, og damp broccolien. / Smelt osten under grillen, og skrab den over kartofler og grønt.
+Zürcher Geschnetzeltes: Kalv i flødesovs med svampe | 30 r g panderet/kartofler
+600 kalveschnitzler, 300 champignon, 1 løg, 150 hvidvin, 250 madlavningsfløde, 20 majsstivelse, 40 smør, 1 persille, 1000 kartofler, 300 grønne bønner
+Steg kødet i tynde strimler hurtigt i smør, og tag det op. / Svits løg og svampe, og kog vinen halvt ind. / Tilsæt fløde og udrørt majsstivelse, og vend kødet i. / Server med kartofler og bønner.
+== SE Sverige | svensk
+Köttbullar: Kødboller med flødesovs og tyttebær | 45 r g panderet/kartofler
+350 hakket oksekød, 250 hakket svinekød, 1 løg, 1 æg, 50 glutenfri rasp, 250 letmælk, 1 bouillon, 200 madlavningsfløde, 20 majsstivelse, allehånde, 1000 kartofler, 100 tranebærsauce, 1 agurk
+Lad rasp trække i 1 dl mælk, og rør kød, æg, løg og allehånde i. / Form små boller, og steg dem gyldne. / Kog resten af mælken, bouillon og fløde op på panden, og jævn sovsen. / Server med kartoffelmos eller kogte kartofler, tranebær og agurk.
+Janssons frestelse: Kartoffelgratin med ansjoser | 70 f ovnret/kartofler
+1200 kartofler, 3 løg, 125 ansjoser, 400 madlavningsfløde, 30 glutenfri rasp, 30 smør, 400 gulerødder
+Steg løgene bløde i smør. / Læg kartofler i tynde stave, løg og ansjoser i lag. / Hæld fløde over, drys med rasp, og bag ved 200 °C i 50 min. / Server med gulerodssalat.
+Pytt i panna: Kød, kartofler og løg i små tern | 30 r panderet/kartofler
+400 oksekød i tern, 200 glutenfri pølser, 1000 kartofler, 2 løg, 4 æg, 400 rødbeder, 1 persille, 40 smør
+Steg kartofler i små tern gyldne i smør i 15 min. / Steg kød, pølse og løg for sig, og bland det hele. / Server med spejlæg, rødbeder og persille.
+Gravad lax: Laks gravet med dild, med sennepssovs | 30 f koldt/kartofler
+600 laksefilet, 40 sukker, 3 dild, 40 dijonsennep, 20 honning, 60 olie, 1000 kartofler, 1 agurk
+Brug laks, der har været frosset i mindst et døgn. / Gnid den med sukker, 40 g salt, peber og dild, og lad den ligge i køleskabet i 2 døgn. / Pisk sennep, honning, olie og dild til sovs. / Skær laksen tyndt, og server med kartofler og agurk.
+Västerbottenpaj: Tærte med lagret ost | 55 m g ovnret/tærte
+250 glutenfri melblanding, 125 smør, 5 æg, 300 cheddar, 300 madlavningsfløde, 1 purløg, 1 salat, 300 cherrytomater
+Saml mel, smør og et æg til en dej, tryk den i en tærteform, og forbag ved 200 °C i 10 min. / Pisk 4 æg med fløde og ost, og hæld det i. / Bag 30 min, og server med salat, tomat og purløg.
+Ärtsoppa: Gul ærtesuppe | 90 r suppe
+500 gule flækærter, 300 hamburgerryg, 2 løg, 400 gulerødder, 3 timian, 40 dijonsennep
+Kog ærter, løg, gulerod og timian i 1,5 liter vand i 75 min. / Kom kødet i tern i de sidste 20 min. / Server med sennep.
+Kanelbullar: Kanelsnegle | 120 t
+500 hvedemel, 10 tørgær, 250 letmælk, 150 smør, 120 sukker, kardemomme, 20 kanel, 1 æg
+Ælt mel, gær, varm mælk, halvdelen af smør og sukker samt kardemomme, og hæv 1 time. / Rul dejen ud, og fordel resten af smør, sukker og kanel. / Rul, skær i snegle, hæv 30 min, og bag ved 220 °C i 10 min.
+Kladdkaka: Snasket chokoladekage | 35 d g
+100 smør, 250 sukker, 2 æg, 80 glutenfri melblanding, 40 kakaopulver, 200 piskefløde
+Smelt smørret, og rør sukker, æg, mel og kakao i. / Hæld dejen i en lille smurt form, og bag ved 175 °C i 18 min. / Den skal være blød i midten. Server kold med flødeskum.
+== NO Norge | norsk
+Fårikål: Lam og kål i gryde | 140 r gryderet/kartofler
+1200 lammekød i tern, 1 hvidkål, 1000 kartofler, 15 majsstivelse
+Læg kød og kålbåde i lag i en stor gryde med salt og hele peberkorn. / Hæld 4 dl vand på, og lad det simre under låg i 2 timer. / Jævn let med majsstivelse, og server med kartofler.
+Kjøttkaker: Norske kødkager med brun sovs | 45 r g gryderet/kartofler
+700 hakket oksekød, 1 løg, 1 æg, 30 kartoffelmel, 150 letmælk, 1 bouillon, 25 majsstivelse, 1000 kartofler, 400 ærter, 100 tranebærsauce, muskatnød
+Rør kød, revet løg, æg, kartoffelmel, mælk og muskat, og form store kager. / Brun dem, og lad dem simre i bouillon i 15 min. / Jævn sovsen, og server med kartofler, ærter og tranebær.
+Fiskesuppe: Cremet suppe med laks og torsk | 35 f suppe
+300 laksefilet, 300 torskefilet, 200 rejer, 300 gulerødder, 2 porrer, 400 kartofler, 1 bouillon, 250 madlavningsfløde, 1 dild, 1 citron
+Svits porre og gulerod, og kog dem med kartofler i 8 dl bouillon i 12 min. / Hæld fløden i, og lad fisk i tern trække i 5 min. / Vend rejer i, og smag til med citron og dild.
+Lutefisk: Ludet torsk med bacon og ærter | 40 f ovnret/kartofler
+1200 torskefilet, 200 bacon, 500 ærter, 1000 kartofler, 30 smør, 40 dijonsennep
+Her bruges almindelig torsk i stedet for ludfisk. Drys fisken med salt, og lad den trække 15 min. / Bag den i et lukket fad ved 180 °C i 18 min. / Steg bacon sprødt, og varm ærterne med smør. / Server med kartofler, baconfedt og sennep.
+Raspeballer: Kogte kartoffelboller med salt kød | 70 r g gryderet/kartofler
+1200 kartofler, 120 glutenfri melblanding, 400 hamburgerryg, 150 bacon, 500 gulerødder
+Mos en tredjedel af kartoflerne kogte, riv resten rå, og pres væden ud. / Rør med mel og salt, og form boller. / Lad dem trække i letsaltet vand lige under kogepunktet i 40 min. / Server med varmt kød, stegt bacon og gulerødder.
+Lefse: Tyndt, blødt kartoffelbrød | 60 t
+500 kartofler, 200 hvedemel, 50 smør, 50 piskefløde
+Mos kogte kartofler med smør og fløde, og køl dem af. / Ælt melet i, og rul meget tynde, runde brød. / Bag dem på en tør, varm pande 1 min på hver side.
+== FI Finland | finsk
+Lohikeitto: Laksesuppe med fløde og dild | 35 f suppe/kartofler
+600 laksefilet, 600 kartofler, 300 gulerødder, 2 porrer, 1 bouillon, 250 madlavningsfløde, 2 dild, 30 smør
+Svits porren i smør, og kog kartofler og gulerod i 1 liter bouillon i 12 min. / Hæld fløden i, og lad laks i tern trække i 5 min. / Drys med rigeligt dild.
+Karjalanpaisti: Karelsk gryde med to slags kød | 180 r gryderet/kartofler
+400 oksekød i tern, 400 svinekød i tern, 3 løg, 400 gulerødder, allehånde, 3 laurbærblade, 1000 kartofler, 200 syltede agurker
+Læg kød, løg, gulerod og krydderier i et ovnfast fad med låg, og dæk med vand. / Bag ved 150 °C i 3 timer. / Server med kartoffelmos og syltede agurker.
+Makaronilaatikko: Finsk makaronigratin | 60 r g ovnret/pasta
+350 glutenfri pasta, 400 hakket oksekød, 2 løg, 3 æg, 600 letmælk, 100 revet ost, paprika, 400 gulerødder
+Kog pastaen næsten mør. / Brun kød, løg og paprika, og bland det med pastaen i et fad. / Pisk æg og mælk, hæld det over, og drys med ost. / Bag ved 190 °C i 40 min, og server med revne gulerødder.
+Karjalanpiirakka: Rugtærter med risengrød | 90 t
+250 rugmel, 200 grødris, 800 sødmælk, 60 smør, 4 æg
+Kog risene til tyk grød i mælken. / Rør mel og vand til en fast dej, og rul tynde ovaler. / Fyld med grød, krymp kanterne, bag ved 250 °C i 12 min, og server med æggesmør.
+== IS Island | islandsk
+Kjötsúpa: Lammesuppe med rodfrugter | 90 r suppe
+800 lammekød i tern, 500 kartofler, 400 gulerødder, 0.5 hvidkål, 1 løg, 0.5 knoldselleri, 80 ris, 3 timian
+Kog kødet op i 1,8 liter vand, og skum af. / Tilsæt løg, timian og ris, og kog 45 min. / Kom rodfrugter og kål i, og kog 20 min mere.
+Plokkfiskur: Fisk og kartofler i cremet sovs | 40 f gryderet/kartofler
+600 torskefilet, 700 kartofler, 2 løg, 400 letmælk, 25 majsstivelse, 50 smør, 1 purløg, 200 glutenfrit rugbrød, 1 broccoli
+Kog kartofler og fisk hver for sig. / Svits løg i smør, hæld mælken på, og jævn med majsstivelse. / Vend fisk og kartofler groft i sovsen, og drys med purløg. / Server med rugbrød og broccoli.
+Skyrkaka: Kold skyrtærte med bær | 25 d g
+200 glutenfri kiks, 80 smør, 500 græsk yoghurt, 200 piskefløde, 60 sukker, 1 vaniljestang, 200 blåbær
+Knus kiksene, bland dem med smeltet smør, og tryk dem i en form. / Rør yoghurt med sukker og vanilje, og vend flødeskum i. / Fordel cremen på bunden, stil den koldt i 3 timer, og top med bær.
+== NL Holland | hollandsk
+Stamppot boerenkool: Kartoffelmos med grønkål og pølse | 40 r kartofler/kartofler
+1200 kartofler, 400 grønkål, 400 glutenfri pølser, 1 løg, 150 letmælk, 40 smør, 30 dijonsennep
+Kog kartofler, løg og grønkål møre sammen i 20 min. / Mos det hele med varm mælk og smør. / Steg pølserne, og server med sennep.
+Erwtensoep: Tyk ærtesuppe | 90 r suppe
+500 gule flækærter, 300 glutenfri pølser, 200 bacon, 0.5 knoldselleri, 300 gulerødder, 2 porrer, 300 kartofler
+Kog ærter og bacon i 1,8 liter vand i 45 min. / Tilsæt grøntsager i tern, og kog 35 min, til suppen er tyk. / Varm skiver af pølse i suppen.
+Kibbeling: Friturestegte torskestykker | 30 f g panderet/kartofler
+700 torskefilet, 180 rismel, 8 bagepulver, 1 æg, 200 letmælk, 500 olie, 800 bagekartofler, 100 mayonnaise, 1 salat, 1 citron
+Bag kartoflerne i både ved 220 °C i 35 min. / Rør rismel, bagepulver, æg og mælk til en tyk dej. / Vend fisk i stykker i dejen, og steg dem i 180 °C varm olie i 4 min. / Server med mayonnaise, salat og citron.
+Poffertjes: Små, tykke pandekager | 35 d g
+150 boghvedemel, 100 glutenfri melblanding, 350 letmælk, 2 æg, 7 tørgær, 50 smør, 30 flormelis
+Rør mel, gær, lun mælk og æg til en dej, og lad den hæve 45 min. / Bag små klatter i smør på en poffertjes- eller æbleskivepande. / Server med smør og flormelis.
+== BE Belgien | belgisk
+Moules-frites: Muslinger med pommes frites | 45 f gryderet/kartofler
+1500 blåmuslinger, 1000 bagekartofler, 2 bladselleri, 2 løg, 250 hvidvin, 1 persille, 30 olie, 100 mayonnaise
+Bag kartofler i stave med olie ved 220 °C i 35 min. / Skyl muslingerne, og kassér de åbne, der ikke lukker sig. / Svits løg og selleri, hæld vin på, og damp muslingerne 5 min. Kassér dem, der ikke åbner sig. / Server med persille, kartofler og mayonnaise.
+Carbonnade flamande: Okse braiseret i øl | 150 r g gryderet/kartofler
+800 oksekød i tern, 4 løg, 500 glutenfri øl, 1 bouillon, 30 dijonsennep, 20 brun farin, 3 timian, 20 majsstivelse, 1000 kartofler, 300 gulerødder
+Brun kødet, og steg løgene gyldne. / Tilsæt øl, bouillon, sennep, farin og timian. / Lad det simre 2 timer, og jævn sovsen. / Server med kartofler og gulerødder.
+Waterzooi: Cremet kyllingegryde fra Gent | 50 p gryderet/kartofler
+700 kyllingebryst, 2 porrer, 300 gulerødder, 2 bladselleri, 600 kartofler, 1 bouillon, 200 piskefløde, 2 æg, 1 persille
+Kog kylling, grønt og kartofler i 1 liter bouillon i 25 min. / Skær kyllingen ud. / Pisk æggeblommer og fløde, og rør det i suppen uden at koge. / Server med persille.
+Chicons au gratin: Porrer med skinke i ostesovs | 50 r g ovnret/kartofler
+6 porrer, 300 kogt skinke, 500 letmælk, 35 majsstivelse, 200 emmentaler, 30 smør, muskatnød, 800 kartofler
+Porrer bruges i stedet for julesalat. Damp dem møre i 10 min. / Kog mælk og smør, jævn med majsstivelse, og rør det meste af osten i. / Rul porrerne ind i skinke, hæld sovsen over, og drys med ost. / Bag ved 200 °C i 25 min, og server med kartofler.
+Gaufres: Belgiske vafler | 30 d g
+250 glutenfri melblanding, 3 æg, 350 letmælk, 100 smør, 10 bagepulver, 40 sukker, 300 jordbær, 150 piskefløde
+Rør mel, bagepulver, sukker, mælk, blommer og smeltet smør. / Vend stive hvider i. / Bag vaflerne gyldne i et varmt jern, og server med jordbær og flødeskum.
+== PT Portugal | portugisisk
+Bacalhau à Brás: Klipfisk med æg og kartofler | 40 f panderet/kartofler
+500 klipfisk, 800 kartofler, 6 æg, 3 løg, 2 hvidløg, 100 sorte oliven, 1 persille, 60 olivenolie, 1 salat
+Udvand fisken i køleskabet i et døgn, og skift vandet et par gange. / Steg kartofler i tynde stave sprøde. / Steg løg, hvidløg og fisk i flager. / Vend kartofler og piskede æg i ved lav varme, og server med oliven, persille og salat.
+Caldo verde: Grønkålssuppe med chorizo | 35 r suppe/kartofler
+800 kartofler, 300 grønkål, 200 chorizo, 2 løg, 2 hvidløg, 1 bouillon, 40 olivenolie
+Kog kartofler, løg og hvidløg i 1,3 liter bouillon i 20 min, og blend suppen. / Steg chorizo i skiver. / Kog fintsnittet grønkål i suppen i 5 min, og top med chorizo og olie.
+Frango piri-piri: Stærk grillkylling | 60 p ovnret/kartofler
+1 hel kylling, 3 chili, 2 hvidløg, 1 citron, røget paprika, 50 olivenolie, 1000 kartofler, 1 salat, 4 tomater
+Blend chili, hvidløg, citron, paprika og olie. / Klip kyllingen op i ryggen, fold den ud, og smør den med marinaden. / Steg den ved 200 °C i 50 min, til saften er klar og kødet er 75 °C, med kartoflerne på samme plade. / Server med salat og tomat.
+Arroz de marisco: Saftige ris med skaldyr | 45 f risret/ris
+300 rejer, 500 blåmuslinger, 300 torskefilet, 300 risottoris, 400 hakkede tomater, 1 løg, 2 hvidløg, 150 hvidvin, 1 bouillon, 1 koriander, 1 chili
+Svits løg, hvidløg og chili, og rør ris, vin og tomat i. / Spæd med bouillon, og lad risene simre 15 min. / Læg fisk, rensede muslinger og rejer i, og damp under låg i 6 min. Kassér muslinger, der ikke åbner sig. / Drys med koriander.
+Carne de porco à alentejana: Svinekød med muslinger | 50 r gryderet/kartofler
+600 svinekød i tern, 500 blåmuslinger, 800 kartofler, 200 hvidvin, 3 hvidløg, paprika, 1 koriander, 1 citron, 300 grønne bønner
+Mariner kødet i vin, hvidløg og paprika i 1 time. / Bag kartofler i tern ved 220 °C. / Brun kødet, og lad det simre i marinaden i 25 min. / Damp muslingerne med i 5 min, og kassér dem, der ikke åbner sig. Server med kartofler, bønner og koriander.
+Pastéis de nata: Små tærter med vaniljecreme | 45 d g
+400 glutenfri butterdej, 300 sødmælk, 5 æg, 130 sukker, 25 majsstivelse, 1 vaniljestang, kanel
+Kog mælk, sukker, vanilje og majsstivelse til en creme, og pisk æggeblommerne i uden for varmen. / Tryk dejen ud i muffinforme, og fyld med creme. / Bag ved 240 °C i 15 min, til toppen får mørke pletter. / Drys med kanel.
+== PL Polen | polsk
+Bigos: Jægergryde med kål og flere slags kød | 120 r gryderet/kartofler
+500 surkål, 0.5 hvidkål, 400 svinekød i tern, 200 glutenfri pølser, 150 bacon, 250 champignon, 100 svesker, 2 løg, 150 rødvin, 40 tomatpuré, 3 laurbærblade, 800 kartofler
+Brun bacon, kød og pølser, og svits løg og svampe. / Kom begge slags kål, vin, tomatpuré, svesker og laurbær i. / Lad det simre 90 min, og server med kartofler.
+Pierogi: Halvmåner fyldt med kartoffel og ost | 90 m
+400 hvedemel, 1 æg, 500 kartofler, 250 hytteost, 3 løg, 80 smør, 200 creme fraiche
+Ælt mel, æg og 1,5 dl varmt vand til en blød dej. / Rør mosede kartofler med hytteost og stegt løg. / Stik runde stykker ud, fyld og luk dem, og kog dem 4 min. / Steg dem i smør, og server med creme fraiche.
+Gołąbki: Kålruller i tomatsovs | 90 r ovnret/ris
+1 hvidkål, 500 hakket svinekød, 150 ris, 1 løg, 1 æg, 800 hakkede tomater, 100 creme fraiche, paprika, 600 kartofler
+Kog kålhovedet, til bladene kan løsnes. / Rør kød, forkogte ris, løg, æg og paprika, og rul farsen ind i bladene. / Læg rullerne i et fad, hæld tomaterne over, og bag ved 180 °C i 60 min. / Rør creme fraiche i sovsen, og server med kartofler.
+Barszcz: Klar rødbedesuppe | 50 m suppe
+800 rødbeder, 300 gulerødder, 0.5 knoldselleri, 1 løg, 2 hvidløg, 1 bouillon, 30 eddike, allehånde, 4 æg, 200 creme fraiche, 400 kartofler
+Kog revne rødbeder, gulerod, selleri, løg og krydderi i 1,5 liter bouillon i 35 min. / Tilsæt eddike og hvidløg, og si suppen, hvis den skal være klar. / Server med kogte kartofler, hårdkogte æg og creme fraiche.
+Kotlet schabowy: Polsk svineschnitzel | 35 r g panderet/kartofler
+600 svineschnitzler, 120 glutenfri rasp, 2 æg, 40 majsstivelse, 60 olie, 1000 kartofler, 0.5 hvidkål, 2 gulerødder, 1 dild, 20 eddike
+Bank kødet tyndt, og vend det i majsstivelse, æg og rasp. / Steg det gyldent i olie, 3 min på hver side. / Vend snittet kål med revet gulerod, eddike og lidt olie. / Server med kartofler og dild.
+Placki ziemniaczane: Kartoffelpandekager med svampesovs | 45 m panderet/kartofler
+1200 kartofler, 2 løg, 2 æg, 30 kartoffelmel, 400 champignon, 200 creme fraiche, 60 olie, 1 persille, 1 salat
+Riv kartofler og det ene løg, pres væden ud, og rør med æg og kartoffelmel. / Steg tynde pandekager sprøde. / Steg svampe og løg, rør creme fraiche i, og server med salat.
+== HU Ungarn | ungarsk
+@gullasch-kartofler
+Paprikás csirke: Kylling i paprikasovs | 50 p gryderet/ris
+800 kyllingeoverlår, 3 løg, 2 peberfrugt, 200 hakkede tomater, 20 paprika, 250 creme fraiche, 20 majsstivelse, 1 bouillon, 300 ris, 1 agurk
+Steg løgene bløde, tag gryden af varmen, og rør paprika i. / Tilsæt kylling, peberfrugt, tomat og bouillon, og lad det simre 35 min. / Rør majsstivelse i creme fraiche, og rør det i sovsen. / Server med ris og agurk.
+Lecsó: Peberfrugt og tomat med æg | 35 m gryderet/ris
+6 peberfrugt, 6 tomater, 2 løg, 15 paprika, 6 æg, 30 olie, 250 ris
+Svits løgene, og rør paprika i. / Kom peberfrugt og tomat i, og lad det simre 20 min. / Rør æggene i, til de er faste, og server med ris.
+Töltött paprika: Fyldte peberfrugter i tomatsovs | 70 r gryderet/ris
+8 peberfrugt, 500 hakket svinekød, 120 ris, 1 løg, 1 æg, 1000 hakkede tomater, 15 paprika, 20 sukker, 500 kartofler
+Rør kød, ris, løg, æg og paprika. / Fyld peberfrugterne, og stil dem tæt i en gryde. / Hæld tomat og sukker over, og lad det simre under låg i 50 min. / Server med kartofler.
+Lángos: Friturestegt brød med ost | 80 t
+500 hvedemel, 7 tørgær, 250 letmælk, 500 olie, 200 creme fraiche, 200 revet ost, 1 hvidløg
+Ælt mel, gær, lun mælk og salt, og lad dejen hæve 1 time. / Træk flade brød, og steg dem i varm olie 2 min på hver side. / Gnid med hvidløg, og top med creme fraiche og ost.
+== CZ Tjekkiet | tjekkisk
+Svíčková: Oksesteg i cremet rodfrugtsovs | 150 r gryderet/kartofler
+1000 oksekød i tern, 400 gulerødder, 0.5 knoldselleri, 200 pastinak, 2 løg, 1 bouillon, 200 piskefløde, 20 dijonsennep, 20 eddike, allehånde, 100 tranebærsauce, 1000 kartofler
+Brun kødet, og svits rodfrugterne. / Tilsæt bouillon, eddike og allehånde, og lad det simre 2 timer. / Tag kødet op, blend sovsen med fløde og sennep, og kog den igennem. / Server med kartofler og tranebær.
+Vepřo knedlo zelo: Flæskesteg med surkål | 120 r ovnret/kartofler
+1200 flæskesteg, 800 surkål, 2 løg, kommen, 2 hvidløg, 1000 kartofler, 20 sukker
+Gnid kødet med salt, hvidløg og kommen, og steg det på løg med lidt vand ved 170 °C i 100 min. / Varm surkålen med løg og sukker i 25 min. / Kartofler erstatter her de traditionelle hvedeboller. Server med skyen.
+Bramboračka: Kartoffelsuppe med svampe | 45 m suppe/kartofler
+800 kartofler, 300 champignon, 300 gulerødder, 0.5 knoldselleri, 1 løg, 2 hvidløg, 1 bouillon, 200 madlavningsfløde, 20 majsstivelse, kommen, 4 æg
+Svits løg, svampe og rodfrugter. / Kom kartofler, kommen og 1,3 liter bouillon i, og kog 20 min. / Jævn med majsstivelse og fløde, og server med hårdkogte æg.
+== RU Rusland | russisk
+Bøf stroganoff: Okse i sur fløde med svampe | 35 r panderet/ris
+600 oksekød i strimler, 300 champignon, 2 løg, 250 creme fraiche, 20 dijonsennep, 30 tomatpuré, 1 bouillon, 20 majsstivelse, 300 ris, 200 syltede agurker, 1 salat
+Steg kødet hurtigt i to hold, og tag det op. / Svits løg og svampe, og rør tomatpuré, sennep og 2 dl bouillon i. / Rør creme fraiche med majsstivelse i, varm sovsen, og vend kødet i. / Server med ris, agurker og salat.
+Blini: Små boghvedepandekager med laks | 45 f g panderet/pandekager
+150 boghvedemel, 100 glutenfri melblanding, 300 letmælk, 2 æg, 7 tørgær, 200 røget laks, 250 creme fraiche, 1 rødløg, 1 dild, 1 agurk, 30 smør
+Rør mel, gær, lun mælk og blommer, og hæv 45 min. / Vend stive hvider i, og bag små pandekager i smør. / Server med laks, creme fraiche, løg, dild og agurk.
+Pelmeni: Små, kødfyldte dejpuder | 90 r
+400 hvedemel, 2 æg, 300 hakket svinekød, 200 hakket oksekød, 1 løg, 200 creme fraiche, 1 dild
+Ælt mel, æg og vand til en fast dej, og lad den hvile. / Rør kød og revet løg. / Fyld små runde stykker dej, fold dem, og kog dem 6 min. / Server med creme fraiche og dild.
+Olivier: Russisk kartoffelsalat | 40 p salat/kartofler
+700 kartofler, 300 gulerødder, 300 ærter, 4 æg, 300 kyllingebryst, 150 syltede agurker, 100 mayonnaise, 100 creme fraiche, 1 dild
+Kog kartofler, gulerod, æg og kylling hver for sig, og køl dem af. / Skær alt i små tern. / Vend med ærter, agurker, mayonnaise og creme fraiche, og drys med dild.
+Syrniki: Små pandekager af hytteost | 25 d g
+500 hytteost, 2 æg, 80 glutenfri melblanding, 40 sukker, 40 smør, 200 blåbær, 100 creme fraiche
+Lad hytteosten dryppe godt af, og blend den groft. / Rør med æg, sukker og mel, og form små, tykke kager. / Steg dem i smør 3 min på hver side, og server med bær og creme fraiche.
+== UA Ukraine | ukrainsk
+Borsjtj: Rødbedesuppe med kål og oksekød | 100 r suppe/kartofler
+500 oksekød i tern, 600 rødbeder, 0.5 hvidkål, 300 gulerødder, 400 kartofler, 1 løg, 2 hvidløg, 40 tomatpuré, 1 bouillon, 30 eddike, 200 creme fraiche, 1 dild
+Kog kødet i 1,8 liter bouillon i 60 min. / Svits løg, gulerod og rødbede med tomatpuré og eddike. / Kom det i suppen med kartofler og kål, og kog 20 min. / Server med hvidløg, creme fraiche og dild.
+Kylling Kiev: Paneret kylling med hvidløgssmør | 50 p g ovnret/kartofler
+600 kyllingebryst, 80 smør, 1 hvidløg, 1 persille, 2 æg, 120 glutenfri rasp, 40 majsstivelse, 1000 kartofler, 400 ærter, 30 olie
+Rør smør med hvidløg og persille, og frys det i små stænger. / Skær en lomme i kyllingen, læg smørret i, og luk godt. / Vend i majsstivelse, æg og rasp, brun i olie, og bag ved 190 °C i 20 min, til kødet er 75 °C. / Server med kartofler og ærter.
+Deruny: Ukrainske kartoffelpandekager | 35 m panderet/kartofler
+1200 kartofler, 1 løg, 2 æg, 30 kartoffelmel, 60 olie, 250 creme fraiche, 1 purløg, 400 gulerødder
+Riv kartofler og løg, og pres væden ud. / Rør med æg, kartoffelmel og salt. / Steg dem gyldne, og server med creme fraiche, purløg og gulerodssalat.
+Varenyky: Dejpuder med kirsebær | 80 d
+350 hvedemel, 1 æg, 400 frosne kirsebær, 100 sukker, 200 creme fraiche
+Ælt mel, æg og varmt vand til en blød dej. / Fyld runde stykker med kirsebær og sukker, og luk dem. / Kog dem 4 min, og server med creme fraiche.
+== RO Rumænien | rumænsk
+Sarmale: Kålruller med kød og ris | 120 r ovnret/ris
+800 surkål, 1 hvidkål, 600 hakket svinekød, 120 ris, 2 løg, 150 bacon, 60 tomatpuré, 1 dild, paprika, 200 creme fraiche, 200 polenta
+Kog kålhovedet, og løsn bladene. / Rør kød, ris, stegt løg, paprika og dild, og rul farsen ind. / Læg surkål, ruller og bacon i lag i en gryde med tomatpuré og vand, og lad det simre 100 min. / Server med polenta og creme fraiche.
+Mămăligă cu brânză: Polenta med ost og æg | 30 m panderet/polenta
+300 polenta, 200 feta, 200 creme fraiche, 4 æg, 30 smør, 1 salat, 4 tomater
+Kog polentaen tyk i 1,2 liter saltet vand, og rør smør i. / Smuldr feta over i lag. / Server med creme fraiche, spejlæg, salat og tomat.
+Ciorbă de legume: Syrlig grøntsagssuppe | 45 b suppe
+400 hvide bønner, 300 gulerødder, 2 peberfrugt, 400 kartofler, 0.5 knoldselleri, 1 løg, 400 hakkede tomater, 1 bouillon, 1 citron, 1 persille, 100 creme fraiche
+Svits løg, gulerod, selleri og peberfrugt. / Tilsæt kartofler, tomat og 1,2 liter bouillon, og kog 20 min. / Kom bønnerne i, og smag til med citron. / Server med creme fraiche og persille.
+== BG Bulgarien | bulgarsk
+Shopska: Salat med tomat, agurk og hvid ost | 15 m salat
+6 tomater, 1 agurk, 2 peberfrugt, 4 forårsløg, 250 feta, 1 persille, 40 olivenolie, 15 eddike, 4 æg, 300 glutenfrit brød
+Skær grøntsagerne i tern, og vend dem med olie, eddike og persille. / Riv fetaen over. / Server med hårdkogte æg og brød.
+Tarator: Kold agurkesuppe med yoghurt | 15 t
+800 yoghurt, 1 agurk, 1 hvidløg, 1 dild, 50 valnødder, 20 olivenolie
+Riv agurken. / Pisk yoghurten med 2 dl koldt vand, hvidløg og salt, og rør agurk og dild i. / Drys med hakkede nødder og olie.
+Bulgarsk moussaka: Kartoffel og kød med yoghurttopping | 75 r ovnret/kartofler
+1000 kartofler, 500 hakket svinekød, 2 løg, 300 gulerødder, 400 hakkede tomater, paprika, 300 yoghurt, 3 æg, 1 salat
+Brun kød og løg med paprika, og kog det med gulerod og tomat i 10 min. / Bland med kartofler i små tern i et fad med 2 dl vand, og bag ved 190 °C i 45 min. / Pisk yoghurt og æg, hæld det over, og bag 15 min mere. / Server med salat.
+== RS Serbien | serbisk
+Ćevapi: Små grillede kødpølser | 35 r grill/kartofler
+600 hakket oksekød, 200 hakket lammekød, 2 hvidløg, natron, paprika, 2 løg, 2 peberfrugt, 200 creme fraiche, 800 kartofler
+Rør kød med hvidløg, paprika, natron og salt, og lad det hvile koldt. / Form fingerlange pølser, og grill eller steg dem 8 min. / Server med hakket løg, grillet peberfrugt, creme fraiche og kartofler.
+Pljeskavica: Stor, krydret hakkebøf | 30 r grill/kartofler
+700 hakket oksekød, 1 løg, 1 chili, paprika, 150 feta, 800 kartofler, 0.5 hvidkål, 3 tomater
+Rør kød med revet løg, chili og paprika. / Form store, flade bøffer med feta indeni, og steg dem 4 min på hver side, til de er gennemstegte. / Server med kartofler, snittet kål og tomat.
+Đuveč: Ris bagt med grøntsager og kød | 65 r ovnret/ris
+500 svinekød i tern, 250 ris, 3 peberfrugt, 1 aubergine, 2 løg, 400 hakkede tomater, 300 gulerødder, 1 bouillon, paprika
+Brun kødet, og svits løg og gulerod. / Bland alt i et fad med ris, paprika og 6 dl bouillon. / Dæk til, og bag ved 180 °C i 45 min.
+== HR Kroatien | kroatisk
+Ajvar med grillet kød: Peberfrugtcreme til svin | 60 r grill/kartofler
+6 peberfrugt, 1 aubergine, 2 hvidløg, 600 svinemørbrad, 50 olivenolie, 15 eddike, 800 kartofler, 1 salat
+Bag peberfrugt og aubergine ved 230 °C i 30 min, og pil skindet af. / Blend dem med hvidløg, olie og eddike, og kog cremen lidt ind. / Grill kødet i skiver, og server med kartofler og salat.
+Crni rižot: Risotto med blæksprutte | 45 f risotto/ris
+500 blæksprutte, 300 risottoris, 1 løg, 2 hvidløg, 150 hvidvin, 200 hakkede tomater, 1 bouillon, 50 parmesan, 1 persille, 1 citron, 200 spinat
+Uden blæksprutteblæk bliver den lys, men smager lige så godt. Svits løg, hvidløg og blæksprutte. / Rør ris i, hæld vin og tomat på, og spæd med bouillon i 18 min. / Rør spinat og ost i, og server med citron og persille.
+Pašticada: Dalmatisk oksegryde med svesker | 160 r g gryderet/gnocchi
+900 oksekød i tern, 3 løg, 300 gulerødder, 0.5 knoldselleri, 300 rødvin, 30 eddike, 100 svesker, 40 tomatpuré, nelliker, 800 glutenfri gnocchi
+Mariner kødet i eddike og vin, gerne natten over. / Brun kødet, og svits grøntsagerne. / Hæld marinade, tomatpuré, svesker og nelliker på, og lad det simre 2 timer. / Blend sovsen, og server med gnocchi.
+== AL Albanien | albansk
+Tavë kosi: Lam bagt i yoghurt | 100 r ovnret/ris
+800 lammekød i tern, 100 ris, 800 yoghurt, 4 æg, 25 majsstivelse, 50 smør, 2 hvidløg, oregano, 1 salat, 4 tomater
+Brun kødet, og lad det simre med hvidløg, oregano og lidt vand i 50 min. / Vend risene i, og hæld alt i et fad. / Pisk yoghurt, æg og majsstivelse, og hæld det over. / Bag ved 180 °C i 40 min, og server med salat og tomat.
+Fërgesë: Peberfrugt, tomat og ost | 40 m gryderet/brød
+5 peberfrugt, 5 tomater, 1 løg, 2 hvidløg, 250 feta, 150 ricotta, 30 olivenolie, 300 glutenfrit brød
+Bag eller steg peberfrugterne, og fjern skindet. / Steg løg, hvidløg og tomat, og kom peberfrugten i. / Rør ostene i, varm igennem, og server med brød.

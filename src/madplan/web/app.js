@@ -35,7 +35,9 @@ const state = {
   offersOpen: new Set(), // sections shown in full
   homeOffers: null, // soap, toilet paper ...: fetched on their own
   homeOffersError: false,
-  recipes: null,
+  recipes: null, // short cards for every dish. The rest of a recipe is in fullRecipes once opened
+  countries: [], // the dishes by country, best known first
+  fullRecipes: {},
   storeLogins: null, // which stores we are logged in to. Null: unknown
   offline: false,
   order: null, // the cart filled for this week, from the server
@@ -454,7 +456,7 @@ async function start() {
     setTimeout(offerPasskeySheet, 300);
   }
   const tab = location.hash.replace("#", "");
-  show(["uge", "tilbud", "indkob", "os"].includes(tab) ? tab : "uge");
+  show(["uge", "tilbud", "indkob", "retter", "os"].includes(tab) ? tab : "uge");
 }
 
 function show(tab) {
@@ -468,8 +470,8 @@ function show(tab) {
 }
 
 function render() {
-  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, os: renderSettings };
-  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", os: "Indstillinger" };
+  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings };
+  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger" };
   $("#title").textContent = titles[state.tab];
   $("#top-action").innerHTML = state.tab === "uge" && state.plan
     ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
@@ -894,9 +896,19 @@ function resetShop() {
 }
 
 async function loadRecipes() {
-  if (!state.recipes) state.recipes = await api("/recipes");
+  if (!state.recipes) {
+    const { recipes, countries } = await api("/recipes/index");
+    Object.assign(state, { recipes, countries, fullRecipes: {} });
+  }
   return state.recipes;
 }
+
+async function loadRecipe(id) {
+  return (state.fullRecipes[id] ||= await api(`/recipes/${encodeURIComponent(id)}`));
+}
+
+/** What a search looks in. */
+const cardText = (r) => (r.text ||= [r.name, r.about, r.cuisine, r.protein, ...r.tags, r.words].join(" ").toLowerCase());
 
 let wakeLock = null;
 async function keepScreenOn(on) {
@@ -911,7 +923,7 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
   const scale = portions / recipe.servings;
   const amount = (i) => {
     // Our own dinners say "efter smag" for spices. A cake needs the right amount of sugar.
-    if (i.to_taste || (i.group === "smag" && !recipe.own && recipe.kind === "aftensmad")) return "efter smag";
+    if (i.to_taste || (i.group === "smag" && !recipe.own && !recipe.country && recipe.kind === "aftensmad")) return "efter smag";
     const n = i.amount * scale;
     if (i.unit === "stk") return `${Math.max(0.5, Math.round(n * 2) / 2).toLocaleString("da-DK")} stk`;
     const v = n < 20 ? Math.round(n) || 1 : Math.round(n / 5) * 5;
@@ -1059,6 +1071,7 @@ async function toggleFavourite(day) {
   const set = new Set(p.favourite_recipes || []);
   set.has(id) ? set.delete(id) : set.add(id);
   p.favourite_recipes = [...set];
+  if (set.has(id)) p.excluded_recipes = (p.excluded_recipes || []).filter((x) => x !== id);
   await saveProfile(set.has(id) ? "Favorit ❤️ Den kommer oftere." : "Ikke længere favorit");
   openDinner(day);
   if (state.tab === "uge") renderWeek();
@@ -1079,19 +1092,23 @@ async function swapDinner(day, recipeId) {
 // Find a dish -------------------------------------------------------------------------------
 // One place to search all recipes: to change a dinner, or to add a dish or dessert beside it.
 
-const KIND_NAMES = { aftensmad: "Aftensmad", dessert: "Dessert" };
-const KIND_FILTERS = { alle: "Alle", aftensmad: "🍽️ Aftensmad", dessert: "🍰 Dessert", egne: "📝 Mine" };
-const dishPill = (r) => (r.kind === "dessert" ? `<div class="pill">🍰</div>` : pill(r.protein));
+const KIND_NAMES = { aftensmad: "Aftensmad", dessert: "Dessert", tilbehør: "Tilbehør" };
+const OWN_KINDS = ["aftensmad", "dessert"];
+const KIND_FILTERS = { alle: "Alle", aftensmad: "🍽️ Aftensmad", dessert: "🍰 Dessert", tilbehør: "🥗 Tilbehør", egne: "📝 Mine" };
+const dishPill = (r) => (r.kind === "tilbehør" ? `<div class="pill">🥗</div>` : r.kind === "dessert" ? `<div class="pill">🍰</div>` : pill(r.protein));
 const extraEmoji = (e) => (e.kind === "dessert" ? "🍰" : "➕");
 
 async function chooseDinner(day) {
   return findDish({ day, instead: true, filter: "aftensmad" });
 }
 
-async function findDish(start) {
-  const today = todayIso();
-  const first = state.plan.dinners.findIndex((d) => d.date >= today);
+function newFind(start) {
+  const first = state.plan.dinners.findIndex((d) => d.date >= todayIso());
   state.find = { q: "", filter: "alle", day: Math.max(0, first), instead: false, portions: Math.max(1, Math.round(state.plan.portions)), ...start };
+}
+
+async function findDish(start) {
+  newFind(start);
   await busy("Henter opskrifter…", loadRecipes);
   findSheet();
 }
@@ -1116,31 +1133,34 @@ function findSheet() {
 
 function findList() {
   const f = state.find;
-  const text = (r) => [r.name, r.cuisine, r.protein, ...r.tags, ...r.ingredients.map((i) => i.name)].join(" ").toLowerCase();
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   const dislikes = (state.profile?.dislikes || []).map((w) => w.toLowerCase());
   const favs = new Set(state.profile?.favourite_recipes || []);
   const inPlan = new Set(state.plan.dinners.map((d) => d.recipe_id));
   const inName = (r) => words.some((w) => r.name.toLowerCase().includes(w));
   const list = state.recipes
-    .filter((r) => r.kind !== "madpakke" && (!f.instead || (r.kind === "aftensmad" && !inPlan.has(r.id))))
+    .filter((r) => r.gluten !== "only_view" && (!f.instead || (r.kind === "aftensmad" && !inPlan.has(r.id))))
     .filter((r) => f.filter === "alle" || (f.filter === "egne" ? r.own : r.kind === f.filter))
-    // Without a search we leave out what they do not like. A search shows everything.
-    .filter((r) => { const t = text(r); return words.length ? words.every((w) => t.includes(w)) : !dislikes.some((w) => t.includes(w)); })
+    // Without a search we leave out what they do not like, and the big collection has its own tab.
+    // A search shows everything.
+    .filter((r) => { const t = cardText(r); return words.length ? words.every((w) => t.includes(w))
+      : !dislikes.some((w) => t.includes(w)) && !isExcluded(r.id) && (!r.world || favs.has(r.id)); })
     .sort((a, b) => (words.length ? inName(b) - inName(a) : 0) || favs.has(b.id) - favs.has(a.id) || a.name.localeCompare(b.name, "da"));
   if (!list.length) {
     return `<p class="muted center">${words.length ? `Ingen opskrifter passer på "${esc(f.q.trim())}". Skriv den selv ovenfor.`
       : f.filter === "egne" ? "I har ingen egne opskrifter endnu." : "Ingen opskrifter her."}</p>`;
   }
-  return list.map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
+  return list.slice(0, SHOWN).map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
     ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${r.minutes} min · ${
-      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.tags.filter((t) => t !== r.kind).join(", "))}</small></span></button>`).join("");
+      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small></span></button>`).join("")
+    + (list.length > SHOWN ? `<p class="muted center">Viser ${SHOWN} af ${list.length}. Skriv et ord mere.</p>` : "");
 }
 
-function dishSheet(id) {
+async function dishSheet(id) {
   const f = state.find;
-  const r = state.recipes.find((x) => x.id === id);
-  if (!r) return findSheet();
+  const card = state.recipes.find((x) => x.id === id);
+  if (!card || card.gluten === "only_view") return findSheet();
+  const r = state.fullRecipes[id] || await busy("Henter opskriften…", () => loadRecipe(id));
   const today = todayIso();
   const days = state.plan.dinners.map((d, i) => ({ d, i })).filter(({ d }) => d.date >= today);
   const readOnly = weekOver(state.plan) || state.offline || !days.length;
@@ -1167,7 +1187,7 @@ function dishPortions(id, step) {
   const f = state.find;
   f.portions = Math.min(50, Math.max(1, Math.round(f.portions + step)));
   $("#dish-n").textContent = f.portions;
-  $("#dish-body").innerHTML = recipeHtml(state.recipes.find((x) => x.id === id), f.portions, new Set(), false);
+  $("#dish-body").innerHTML = recipeHtml(state.fullRecipes[id], f.portions, new Set(), false);
 }
 
 /** The plan came back changed: old prices and the filled cart no longer fit. */
@@ -1222,7 +1242,7 @@ function ownSheet(recipe = null) {
     <h2 style="margin-top:10px">${d.id ? "Ret opskriften" : "Jeres egen opskrift"}</h2>
     <form id="own-form">
       <label class="field"><span>Navn</span><input type="text" name="name" maxlength="100" value="${esc(d.name)}" placeholder="Fx Mormors gryderet"></label>
-      <label class="field"><span>Type</span><select name="kind">${Object.entries(KIND_NAMES).map(([k, n]) => `<option value="${k}" ${k === d.kind ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="field"><span>Type</span><select name="kind">${OWN_KINDS.map((k) => `<option value="${k}" ${k === d.kind ? "selected" : ""}>${KIND_NAMES[k]}</option>`).join("")}</select></label>
       <div class="two"><label class="field"><span>Portioner</span><input type="number" name="servings" min="1" max="50" inputmode="numeric" value="${esc(d.servings)}"></label>
         <label class="field"><span>Minutter</span><input type="number" name="minutes" min="1" max="1440" inputmode="numeric" value="${esc(d.minutes)}"></label></div>
       <label class="field"><span>Ingredienser, én på hver linje. I kan indsætte fra en hjemmeside.</span>
@@ -2079,6 +2099,7 @@ async function refreshProfile() {
   } catch { /* no connection: keep what we have */ }
 }
 function redrawSettings() {
+  if (state.tab === "retter" && state.recipes) return void (($("#ret-top").innerHTML = chosenCard()), drawRecipes());
   if (state.tab !== "os") return;
   if ($("#main").contains(document.activeElement) && document.activeElement.matches("input, select")) return; // typing
   renderSettings();
@@ -2156,6 +2177,7 @@ function renderSettings() {
     <p class="muted small" style="margin-top:0">Gælder, næste gang I laver en madplan eller bytter en ret. Den plan, I har, ændrer sig ikke.</p>
     ${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
     ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", true)}
+    <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
     ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
     ${aiButton()}
 
@@ -2478,6 +2500,7 @@ document.addEventListener("click", async (e) => {
   const a = el.dataset.action;
   const p = state.profile;
   try {
+    if (a.startsWith("ret-")) return void (await recipeAction(el));
     switch (a) {
       case "close-sheet": return closeSheet();
       case "retry": return start();
@@ -2510,7 +2533,7 @@ document.addEventListener("click", async (e) => {
       case "ai-open": return await openAi(el.dataset.kind, Number(el.dataset.i));
       case "ai-edit": return editAi(Number(el.dataset.i));
       case "ai-use": return await useAi(el.dataset.kind, Number(el.dataset.i), el.dataset.how);
-      case "own-edit": return ownSheet(state.recipes.find((r) => r.id === el.dataset.recipe));
+      case "own-edit": return ownSheet(await loadRecipe(el.dataset.recipe));
       case "own-check": return await checkOwn();
       case "own-save": return await saveOwn();
       case "own-delete": return await deleteOwn(el.dataset.recipe);
@@ -2662,6 +2685,7 @@ document.addEventListener("click", async (e) => {
         toast("Login slettet fra serveren ✓");
         return renderStoreLogins();
       case "go-list": return show("indkob");
+      case "go-recipes": return show("retter");
       case "copy-list": {
         const done = tickedItems(state.plan.id);
         const text = state.list.items.filter((i) => !done.has(i.line)).map((i) => `${i.name} ${lineAmount(i.line)}`.trim()).concat(goodsText(done)).join("\n");
