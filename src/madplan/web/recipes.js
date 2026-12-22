@@ -329,7 +329,7 @@ function optionsHtml(recipe) {
   const locked = state.offline;
   return `<div class="options">
     <div class="options-now"><span>${link ? `Efter ${link}` : "Appens egen opskrift"}</span>
-      <button class="btn small" data-action="ret-options" aria-expanded="false">🔄 Skift opskrift</button></div>
+      <button class="btn small" data-action="ret-options" aria-expanded="false">🔄 Skift opskrift (${options.length})</button></div>
     ${source?.changes ? `<p class="small muted">🌾 ${esc(source.changes)}</p>` : ""}
     <div class="options-list" role="group" aria-label="Vælg opskrift" hidden>${options.map((o) => {
       const stop = o.allergens.length > 0;
