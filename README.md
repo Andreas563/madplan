@@ -32,7 +32,7 @@ hver butik.
 
 | Fane | Hvad |
 |---|---|
-| **Indstillinger** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, undgå, ønsker, kun tilbud, butikker. Gemmes automatisk. En ny husstand bliver ført gennem det hele af en opstartsguide første gang, og den kan altid åbnes igen herfra. |
+| **Indstillinger** | Familien (også baby under 1 år, der spiser en lille portion med), cøliaki, madpakker, kan lide / ikke lide, undgå, ønsker, kun tilbud, butikker. Gemmes automatisk. En ny husstand bliver ført gennem det hele af en opstartsguide første gang, og den kan altid åbnes igen herfra. |
 
 **Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Alt sker i browseren,
 I skal ikke køre noget på serveren:
@@ -68,8 +68,9 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 
 ## Hvad den kan
 
-- **Familien**: 2 voksne + baby som standard. Babyen spiser ikke med før 6 måneder, og
-  portionen vokser derefter (sæt `birth_date`). Flere personer og børn kan tilføjes.
+- **Familien**: 2 voksne + baby som standard. En baby under 1 år spiser altid med,
+  en kvart portion. Appen gemmer ingen fødselsdato og spørger efter et halvt år, om barnet er fyldt 1.
+  Flere personer og børn kan tilføjes.
 - **Glutenfrit, altid**: med cøliaki i huset er hele planen glutenfri. Alle opskrifter er skrevet
   glutenfri fra start. Varer i butikken tjekkes efter navn, butikkens glutenfri-mærke og
   **butikkens varedeklaration**: nævner den hvede, rug, byg, spelt, malt eller havre, vælger appen
@@ -77,6 +78,8 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
   **"tjek"** og kommer ikke i kurven, før I har tjekket etiketten og godkendt den én gang.
   Nævner deklarationen senere gluten, gælder godkendelsen ikke længere: appen advarer og finder en
   anden vare. Spor af gluten ændrer ikke en godkendelse.
+- **Gluten og cøliaki**: tryk på gluten under Allergier. Derunder kan cøliaki slås til. Maden er glutenfri i
+  begge tilfælde. Gluten alene spørger også om spor. Ved cøliaki vælger I selv, om spor skal tjekkes.
 - **Allergier**: sæt en eller flere af de 14 EU-allergener på en person under Indstillinger. Så undgår
   hele husstandens madplan dem: aftensmad, madpakker, desserter, egne opskrifter, ❤️, ønsker og AI-forslag.
   Er der for få retter tilbage, siger planen det i stedet for at bryde reglen. Varer med allergenet kommer

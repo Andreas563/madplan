@@ -597,6 +597,7 @@ function renderWeek() {
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
       ${currentPeriod() && currentPeriod() !== plan ? `<a href="#" data-action="week-go" data-id="${esc(currentPeriod().id)}"><b>Gå til denne uge</b></a>` : ""}</div>` : ""}
     ${guideCard()}
+    ${babyCard()}
     ${shareHint()}
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
@@ -1141,6 +1142,7 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
       ${without(i) ? ` <span class="chip yellow">udelades</span>` : bought ? glutenChip(i) + productLine(chosenLine(i)) : ""}</span>
       <span class="muted">${without(i) ? "købes ikke" : esc(amount(i))}</span></li>`).join("")}</ul>
     ${recipe.left_out?.length ? `<div class="note">🌿 I undgår <b>${esc(listed(recipe.left_out))}</b>. Lav retten uden, også når trinnene nævner det.</div>` : ""}
+    ${babies().length ? `<div class="note">👶 <b>Til ${esc(listed(babies().map((m) => m.name)))}:</b> ${BABY_FOOD}</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((step, n) => {
       const g = recipe.guides?.[n];
       return `<li data-action="tick">${esc(step)}${g ? `
@@ -2434,17 +2436,18 @@ function stepper(key, label, max = 7) {
     <button data-action="step" data-key="${key}" data-d="1" data-max="${max}" aria-label="Flere">+</button></div></div>`;
 }
 
-function babyText(m) {
-  if (!m.birth_date) return "Sæt fødselsdato, så spiser babyen med fra 6 måneder.";
-  const b = new Date(m.birth_date + "T12:00:00");
-  const now = new Date();
-  let months = (now.getFullYear() - b.getFullYear()) * 12 + now.getMonth() - b.getMonth();
-  if (now.getDate() < b.getDate()) months--;
-  if (months < 6) {
-    const from = new Date(b); from.setMonth(from.getMonth() + 6);
-    return `${Math.max(0, months)} mdr. Spiser med fra ${from.toLocaleDateString("da-DK", { day: "numeric", month: "long" })}.`;
-  }
-  return `${months} mdr. Spiser med (lille portion, vokser med alderen).`;
+// The Danish advice for children under 1, and for tuna under 3. Shown where the food is made.
+const BABY_FOOD = "Tag barnets mad fra, før I salter, og mos eller hak den. Ingen honning, hele nødder, tun eller andre store rovfisk.";
+const babies = () => (state.profile?.members || []).filter((m) => m.age_group === "baby");
+
+/** Half a year after they chose "baby", and then every third month. The app knows no birth date. */
+function babyCard() {
+  const m = babies().find((b) => b.age_checked && addDays(b.age_checked, 182) <= todayIso());
+  if (!m || state.offline) return "";
+  const i = state.profile.members.indexOf(m);
+  return `<div class="note" id="baby-ask">👶 Er <b>${esc(m.name)}</b> fyldt 1 år? Så skal portionen være lidt større.
+    <div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="baby-older" data-i="${i}">Ja, 1 år eller mere</button>
+    <button class="btn small" data-action="baby-still" data-i="${i}">Ikke endnu</button></div></div>`;
 }
 
 /** One person: who they are (``about``), and what they cannot or will not eat (``food``). */
@@ -2454,14 +2457,24 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
       ${remove ? `<button class="btn small danger" style="flex:none" data-action="member-del" data-i="${i}" aria-label="Fjern ${esc(m.name)}">✕</button>` : ""}</div>
     <select data-member="${i}" data-field="age_group" aria-label="Alder">${AGE_GROUPS.map(([v, t]) =>
       `<option value="${v}" ${m.age_group === v ? "selected" : ""}>${t}</option>`).join("")}</select>
-    ${m.age_group === "baby" ? `<label class="field" style="margin:8px 0 0"><span>Født</span>
-      <input type="date" value="${esc(m.birth_date || "")}" data-member="${i}" data-field="birth_date"></label>
-      <p class="muted small" style="margin:6px 0 0">${esc(babyText(m))}</p>` : ""}
+    ${m.age_group === "baby" ? `<p class="muted small" style="margin:6px 0 0">Spiser med: en lille portion. ${BABY_FOOD} Vælg <b>Småbarn</b>, når barnet fylder 1 år.</p>` : ""}
     ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
     : `<b>${esc(m.name)}</b>`}
-    ${food ? `<label class="toggle"><span>Cøliaki</span><input type="checkbox" data-member="${i}" data-field="celiac" ${m.celiac ? "checked" : ""}></label>
-      ${allergyPicker(m, i)}` : ""}
+    ${food ? allergyPicker(m, i, !!guide.kind) : ""}
   </div>`;
+}
+
+const glutenWhy = (needed) => (needed ? "Altid slået til, fordi én i familien ikke tåler gluten. Køkken og gryder deles."
+  : "Alle retter og varer er glutenfri.");
+
+/** After a tap on gluten, without drawing the page again: the allergies would fold together. */
+function showGlutenFree() {
+  const el = $("[data-rule-root=strict_gluten_free]");
+  if (!el) return;
+  const needed = state.profile.members.some(hasGluten);
+  el.checked = state.profile.strict_gluten_free || needed;
+  el.disabled = needed;
+  $("#gluten-why").textContent = glutenWhy(needed);
 }
 
 /** The parts of the settings. The guide (guide.js) shows the same ones, a few at a time. */
@@ -2473,12 +2486,10 @@ const settingsPart = {
 
   glutenFree() {
     const p = state.profile;
-    const anyCeliac = p.members.some((m) => m.celiac);
+    const needed = p.members.some(hasGluten);
     return `<div class="card">
-      <label class="toggle"><span>Hele madplanen er glutenfri<small>${anyCeliac
-        ? "Altid slået til, fordi én i familien har cøliaki. Køkken og gryder deles."
-        : "Alle retter og varer er glutenfri."}</small></span>
-        <input type="checkbox" data-rule-root="strict_gluten_free" ${p.strict_gluten_free || anyCeliac ? "checked" : ""} ${anyCeliac ? "disabled" : ""}></label>
+      <label class="toggle"><span>Hele madplanen er glutenfri<small id="gluten-why">${glutenWhy(needed)}</small></span>
+        <input type="checkbox" data-rule-root="strict_gluten_free" ${p.strict_gluten_free || needed ? "checked" : ""} ${needed ? "disabled" : ""}></label>
     </div>`;
   },
 
@@ -2787,8 +2798,9 @@ function bindSettingsInputs() {
       m[f] = el.type === "checkbox" ? el.checked : el.value || null;
       if (f === "name") m.name = el.value;
       if (f === "age_group" && m.age_group === "baby") m.madpakke = false;
+      if (f === "age_group") m.age_checked = m.age_group === "baby" ? todayIso() : null;
       saveSoon();
-      if (["age_group", "celiac", "birth_date"].includes(f)) renderSettings();
+      if (f === "age_group") renderSettings();
     });
   });
   main.querySelectorAll("[data-rule]").forEach((el) => {
@@ -2985,9 +2997,19 @@ document.addEventListener("click", async (e) => {
         return renderSettings();
       }
       case "member-add":
-        p.members.push({ name: `Person ${p.members.length + 1}`, age_group: "voksen", birth_date: null, celiac: false, allergies: [], avoids: [], madpakke: false, dislikes: [] });
+        p.members.push({ name: `Person ${p.members.length + 1}`, age_group: "voksen", age_checked: null, celiac: false, allergies: [], avoids: [], madpakke: false, dislikes: [] });
         saveProfile();
         return renderSettings();
+      case "baby-older":
+      case "baby-still": {
+        const m = p.members[Number(el.dataset.i)];
+        const older = el.dataset.action === "baby-older";
+        if (older) m.age_group = "småbarn";
+        m.age_checked = older ? null : addDays(todayIso(), -91);
+        renderWeek();
+        return void saveProfile(older ? "Gemt ✓ Næste madplan får en større portion" : "Gemt ✓");
+      }
+      case "member-gluten": return void (await pickGluten(el));
       case "member-allergy": return void (await pickAllergy(el));
       case "member-del":
         if (p.members.length <= 1) return toast("Der skal være mindst én person", true);
