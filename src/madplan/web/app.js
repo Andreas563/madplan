@@ -1009,6 +1009,17 @@ function productLine(l) {
   return text ? `<small class="made">${esc(text)}</small>` : "";
 }
 
+/** What the store writes is in the product, folded together. Only when the check rests on it. */
+function declarationHtml(p) {
+  return p?.declaration ? `<details class="decl"><summary>Se varedeklarationen</summary><p>${esc(p.declaration)}</p>
+    <p>Fra butikkens hjemmeside. Pakken gælder, hvis den siger noget andet.</p></details>` : "";
+}
+
+/** "ingen gluten" is what the ingredient list says. "glutenfri" is kept for the store's mark. */
+function declaredChip(g) {
+  return g?.declared && g.status === "safe" ? ` <span class="chip green" title="${esc(g.reason)}">✓ uden gluten ifølge butikken</span>` : "";
+}
+
 // What the gluten check found for an ingredient, from the latest price comparison. Says
 // "glutenfri" only when the chosen product passed the check (labelled or approved by you).
 function glutenChip(i) {
@@ -1022,6 +1033,7 @@ function glutenChip(i) {
   if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
     return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri</span>`;
   }
+  if (line.status === "ok" && line.gluten?.declared) return declaredChip(line.gluten);
   if (line.status === "tjek") return ` <span class="chip yellow" title="${esc(line.note || "")}">tjek etiketten</span>`;
   if (line.status === "ikke_glutenfri") return ` <span class="chip red">ingen glutenfri fundet</span>`;
   if (line.status === "mangler") return ` <span class="chip red">ikke fundet</span>`;
@@ -1828,8 +1840,8 @@ async function renderShop() {
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
         ${ok.map((l) => `<div class="line"><div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
-          ${traceChip(l.gluten)}
-          <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div></div>
+          ${traceChip(l.gluten)}${declaredChip(l.gluten)}
+          <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
           <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}
       </details>`;
   }
@@ -1900,6 +1912,7 @@ function checkLine(store, l) {
     <div><b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
     ${p?.brand || p?.size ? `<div class="muted small">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div>` : ""}
     <div class="muted small">Til ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>
+    ${declarationHtml(p)}
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
       : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ Glutenfri</button>

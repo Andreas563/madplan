@@ -242,7 +242,7 @@ function foundHtml() {
     ${rows.map(({ p, i }) => `<button class="offer found" data-good="take" data-i="${i}">
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : ""}${traceChip(p.gluten)}</span></span>
+        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
       <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
     ${hidden ? `<p class="muted small">${plural(hidden)} med gluten er skjult.</p>` : ""}
@@ -261,7 +261,7 @@ function goodSheet(id) {
       : line?.note || (g.pins[s] ? calm(g.pins[s].name) : "Appen vælger, når priserne hentes");
     return `<div class="line"><div><b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-      ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}</div>
+      ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>
       <button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button></div>`;
   }).join("");
   openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${esc(capital(g.name))}</h2>

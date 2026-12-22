@@ -1,0 +1,263 @@
+"""The ingredient lists ("varedeklarationer") from the stores' own product pages.
+
+handle-mcp gives names, prices and marks, but not ingredients, so this asks the same public
+addresses as the stores' websites do. No login, no cookies and nothing about the household is
+sent: only product numbers.
+
+Gentle with the stores: only products we are about to choose are looked up, a few at a time, and
+each answer is kept for a week. Safe when it fails: no answer means no ingredient list, and then
+the product is judged by its name, as before (``gluten.classify_product``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, NamedTuple, Protocol
+
+import httpx
+
+from .ingredients import clean_text
+
+log = logging.getLogger(__name__)
+
+KEEP = 7 * 24 * 3600  # recipes change, so an old list is asked for again
+KEEP_EMPTY = 24 * 3600
+MAX_KEPT = 5000
+MAX_BYTES = 2_000_000  # one answer
+AT_ONCE = 4
+TIMEOUT = 10.0
+DEADLINE = 25.0  # for one round of look-ups in one store
+REST = 300.0  # a store that fails is left alone for a while
+
+NEMLIG_TOKEN = "https://www.nemlig.com/webapi/Token"
+NEMLIG = "https://webapi.prod.knl.nemlig.it/productbff/api/web/productDetails/{id}"
+REMA = "https://api.digital.rema1000.dk/api/v3/products/{id}"
+# The search-only key that bilkatogo.dk sends to every visitor. Not a secret.
+BILKA = "https://f9vbjlr1bk-dsn.algolia.net/1/indexes/*/queries"
+BILKA_HEADERS = {
+    "x-algolia-application-id": "F9VBJLR1BK",
+    "x-algolia-api-key": "1deaf41c87e729779f7695c00f190cc9",
+}
+BILKA_INDEX = "prod_BILKATOGO_PRODUCTS"
+BILKA_BATCH = 50
+
+_ID = re.compile(r"\d{1,12}")
+_MARK = re.compile(r"\*\*Mærkninger:\*\*([^\n]*)")
+_GLUTEN_FREE = re.compile(r"gluten\s*-?\s*fri", re.IGNORECASE)
+
+
+class Declaration(NamedTuple):
+    text: str = ""
+    gluten_free: bool = False  # the store's own "Glutenfri" mark
+
+
+class DeclarationSource(Protocol):
+    async def fetch(self, store: str, ids: list[str]) -> dict[str, Declaration]: ...
+
+
+class _Expired(Exception):
+    """nemlig's short-lived visitor token must be renewed."""
+
+
+# Reading the answers. Each raises on another shape than we know, and then nothing is used. ------
+
+
+def from_nemlig(data: Any) -> Declaration:
+    product = data["product"]
+    parts = [clean_text(b.get("content")) for b in product.get("detailDeclaration") or []]
+    marks = _MARK.search(product.get("detailGeneral") or "")
+    free = bool(marks) and any(_GLUTEN_FREE.fullmatch(m.strip()) for m in marks[1].split(","))
+    return Declaration("\n".join(p for p in parts if p), free)
+
+
+def from_rema(data: Any) -> Declaration:
+    product = data["data"]
+    names = [str(x.get("name") or "") for x in product.get("labels") or []]
+    return Declaration(
+        clean_text(product.get("declaration")),
+        any(_GLUTEN_FREE.fullmatch(n.strip()) for n in names),
+    )
+
+
+def from_bilka(data: Any) -> dict[str, Declaration]:
+    found = {}
+    for hit in data["results"][0]["hits"]:
+        parts = [
+            clean_text(item.get("value"))
+            for info in hit.get("infos") or []
+            if info.get("code") == "ingredients"
+            for item in info.get("items") or []
+        ]
+        found[str(hit["objectID"])] = Declaration("\n".join(p for p in parts if p))
+    return found
+
+
+class Declarations:
+    """Looks ingredient lists up, and keeps them in a file that all households share: it only
+    holds public facts about products."""
+
+    def __init__(
+        self,
+        path: Path,
+        proxy: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._path = path
+        options: dict[str, Any] = {
+            "timeout": TIMEOUT, "follow_redirects": False,
+            "headers": {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (compatible)"},
+        }  # fmt: skip
+        if transport:
+            options["transport"] = transport
+        self._direct = httpx.AsyncClient(**options)
+        # BilkaToGo and REMA 1000 refuse servers abroad (docs/HOSTING.md)
+        self._danish = httpx.AsyncClient(**options, proxy=proxy) if proxy else self._direct
+        self._kept: dict[str, list[Any]] = self._load()  # "store:id" -> [time, text, gluten_free]
+        self._token: str | None = None
+        self._token_lock = asyncio.Lock()
+        self._slots = asyncio.Semaphore(AT_ONCE)
+        self._resting: dict[str, float] = {}
+
+    def _load(self) -> dict[str, list[Any]]:
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {
+            k: v
+            for k, v in (data.items() if isinstance(data, dict) else ())
+            if isinstance(v, list) and [type(x) for x in v] in ([int, str, bool],)
+        }
+
+    def _save(self) -> None:
+        newest = sorted(self._kept.items(), key=lambda kv: kv[1][0], reverse=True)[:MAX_KEPT]
+        self._kept = dict(newest)
+        try:
+            fd, tmp = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self._kept, f, ensure_ascii=False)
+            os.replace(tmp, self._path)
+        except OSError:
+            log.warning("could not save the ingredient lists", exc_info=True)
+
+    def _known(self, store: str, pid: str) -> Declaration | None:
+        kept = self._kept.get(f"{store}:{pid}")
+        if kept is None:
+            return None
+        age = time.time() - kept[0]
+        return Declaration(kept[1], kept[2]) if age < (KEEP if kept[1] else KEEP_EMPTY) else None
+
+    async def fetch(self, store: str, ids: list[str]) -> dict[str, Declaration]:
+        """The ingredient lists we could get. A product that is left out could not be read."""
+        ids = [i for i in dict.fromkeys(ids) if _ID.fullmatch(i)]
+        found = {i: d for i in ids if (d := self._known(store, i)) is not None}
+        ask = [i for i in ids if i not in found]
+        if not ask or time.monotonic() < self._resting.get(store, 0):
+            return found
+        new: dict[str, Declaration] = {}
+        jobs = self._jobs(store, ask, new)
+        try:
+            async with asyncio.timeout(DEADLINE):
+                results = await asyncio.gather(*jobs, return_exceptions=True)
+        except TimeoutError:
+            results = [TimeoutError()]
+        failed = [r for r in results if isinstance(r, Exception)]
+        if failed:
+            log.warning("%s: %d ingredient look-ups failed: %r", store, len(failed), failed[0])
+        if failed and not new:
+            self._resting[store] = time.monotonic() + REST
+        if new:
+            now = int(time.time())
+            for pid, d in new.items():
+                self._kept[f"{store}:{pid}"] = [now, d.text, d.gluten_free]
+            self._save()
+        return {**found, **new}
+
+    def _jobs(self, store: str, ids: list[str], new: dict[str, Declaration]) -> list[Any]:
+        if store == "bilkatogo":
+            return [
+                self._bilka(ids[n : n + BILKA_BATCH], new) for n in range(0, len(ids), BILKA_BATCH)
+            ]
+        one = {"nemlig": self._nemlig, "rema1000": self._rema}.get(store)
+        return [one(pid, new) for pid in ids] if one else []
+
+    async def _json(self, client: httpx.AsyncClient, method: str, url: str, **more: Any) -> Any:
+        async with self._slots, client.stream(method, url, **more) as resp:
+            if resp.status_code == 401:
+                raise _Expired
+            if resp.status_code == 404:
+                return None
+            resp.raise_for_status()
+            body = bytearray()
+            async for part in resp.aiter_bytes():
+                body += part
+                if len(body) > MAX_BYTES:
+                    raise ValueError("answer too large")
+        return json.loads(body)
+
+    async def _nemlig(self, pid: str, new: dict[str, Declaration]) -> None:
+        for last in (False, True):
+            async with self._token_lock:
+                if self._token is None:
+                    self._token = str(
+                        (await self._json(self._direct, "GET", NEMLIG_TOKEN))["access_token"]
+                    )
+                token = self._token
+            try:
+                data = await self._json(
+                    self._direct, "GET", NEMLIG.format(id=pid),
+                    headers={"Authorization": f"Bearer {token}"},
+                )  # fmt: skip
+            except _Expired:
+                if last:
+                    raise
+                if self._token == token:
+                    self._token = None
+                continue
+            new[pid] = from_nemlig(data) if data else Declaration()
+            return
+
+    async def _rema(self, pid: str, new: dict[str, Declaration]) -> None:
+        data = await self._json(
+            self._danish, "GET", REMA.format(id=pid), params={"include": "declaration"}
+        )
+        new[pid] = from_rema(data) if data else Declaration()
+
+    async def _bilka(self, ids: list[str], new: dict[str, Declaration]) -> None:
+        params = httpx.QueryParams({
+            "query": "", "hitsPerPage": len(ids),
+            "filters": " OR ".join(f"objectID:{i}" for i in ids),
+            "attributesToRetrieve": json.dumps(["infos"]),
+        })  # fmt: skip
+        body = {"requests": [{"indexName": BILKA_INDEX, "params": str(params)}]}
+        data = await self._json(self._danish, "POST", BILKA, headers=BILKA_HEADERS, json=body)
+        found = from_bilka(data)
+        new.update({i: found.get(i, Declaration()) for i in ids})
+
+    async def aclose(self) -> None:
+        await self._direct.aclose()
+        if self._danish is not self._direct:
+            await self._danish.aclose()
+
+
+async def add_to(
+    source: DeclarationSource | None, store: str, products: list[dict[str, Any]]
+) -> None:
+    """Put the ingredient list on each product, in place. "declaration" is there afterwards, also
+    when nothing was found, so a product is only looked up once."""
+    products = [p for p in products if "declaration" not in p]
+    if source is None or not products:
+        return
+    found = await source.fetch(store, [str(p.get("id")) for p in products])
+    for p in products:
+        got = found.get(str(p.get("id")), Declaration())
+        p["declaration"] = got.text
+        if got.gluten_free:
+            p["labels"] = [*(p.get("labels") or []), "Glutenfri"]

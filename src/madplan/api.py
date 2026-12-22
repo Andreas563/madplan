@@ -38,6 +38,7 @@ from . import offers as offers_mod
 from . import stores as st
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
 from .config import Settings
+from .declarations import Declarations, DeclarationSource
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Profile, StoreName, merge_profile
@@ -329,6 +330,7 @@ def create_app(
     settings: Settings | None = None,
     gateway: st.StoreGateway | None = None,
     guest_gateway: st.StoreGateway | None = None,
+    declarations: DeclarationSource | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
@@ -336,6 +338,13 @@ def create_app(
     main_offers = offers_mod.OfferCache(main_gw)
     guest_gw = guest_gateway or make_guest_gateway(settings)
     guest_offers = offers_mod.OfferCache(guest_gw) if guest_gw else None
+    # Demo products have no ingredient lists, and the tests must not ask the stores.
+    own_declarations = (
+        Declarations(settings.data_dir / "declarations.json", settings.store_proxy)
+        if declarations is None and settings.store_mode != "demo"
+        else None
+    )
+    declarations = declarations or own_declarations
     guest_stores = GuestStores(settings.guest_store_url) if settings.guest_store_url else None
     store_login = (
         StoreLogin(settings.store_login_url, settings.handle_mcp_token, settings.handle_mcp_url)
@@ -351,6 +360,8 @@ def create_app(
         if guest_offers and guest_gw:
             await guest_offers.aclose()
             await guest_gw.aclose()
+        if own_declarations:
+            await own_declarations.aclose()
         if store_login:
             await store_login.aclose()
         if guest_stores:
@@ -1100,7 +1111,9 @@ def create_app(
         profile = home.load_profile()
         items = shopping.build(plan, profile, home.storage.load_recipes())
         async with stores_for(home, key) as gw:
-            comparison = await store_call(basket.compare(gw, items, profile, len(plan.dinners)))
+            comparison = await store_call(
+                basket.compare(gw, items, profile, len(plan.dinners), declarations)
+            )
             async with grocery_locks[home.id]:
                 return await price_groceries(home, plan, comparison, gw)
 
@@ -1112,7 +1125,7 @@ def create_app(
         """Everyday goods in the comparison, as they are on the list now. Saves it."""
         profile = basket.for_days(home.load_profile(), len(plan.dinners))
         items = home.storage.load_groceries().items(plan.week_start.isoformat())
-        comparison = await groceries.price_in(gw, comparison, items, profile)
+        comparison = await groceries.price_in(gw, comparison, items, profile, declarations)
         home.storage.save_comparison(comparison)
         return comparison
 
@@ -1227,7 +1240,7 @@ def create_app(
         profile = home.load_profile()
         stores = [s for s in profile.stores if store is None or s == store]
         async with stores_for(home, key) as gw:
-            return await groceries.search(gw, " ".join(q.split()), stores, profile)
+            return await groceries.search(gw, " ".join(q.split()), stores, profile, declarations)
 
     @app.post("/groceries/prices")
     async def grocery_prices(
@@ -1395,9 +1408,7 @@ def create_app(
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
         order = max(orders, key=lambda o: o.filled_at)
         now = shopping.build(plan, home.load_profile(), home.storage.load_recipes()).lines
-        return order.model_copy(
-            update={"outdated": order.lines is not None and order.lines != now}
-        )
+        return order.model_copy(update={"outdated": order.lines is not None and order.lines != now})
 
     @app.post("/plans/{plan_id}/checkout/check")
     async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:

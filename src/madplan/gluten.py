@@ -14,6 +14,11 @@ Celiac disease means no gluten at all, so the rules are cautious:
   label once and approves the product (see ``Profile.approved_products``); after that it
   counts as safe.
 
+When the store's ingredient list is known (``declarations.py``), ``classify_product`` uses it too
+(``ingredients.py``). A gluten grain in it always rules the product out, whatever the name says. A
+whole list without one settles an uncertain product, but never one whose name says gluten, and not
+flour, groats and flakes: they are milled next to wheat and must be labelled gluten-free.
+
 Oats count as ``contains`` unless they are sold as gluten-free, as the Danish celiac
 association advises.
 
@@ -34,6 +39,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from .ingredients import Finding, read
+
 
 class GlutenStatus(StrEnum):
     SAFE = "safe"
@@ -45,6 +52,7 @@ class GlutenVerdict(BaseModel):
     status: GlutenStatus
     reason: str
     trace: bool = False  # the label only says "kan indeholde spor af gluten"
+    declared: bool = False  # it rests on the ingredient list on the store's website
 
 
 # "Glutenfri" on the label: under 20 mg/kg by EU law.
@@ -333,8 +341,93 @@ def classify(name: str, category: str | None = None, details: str | None = None)
     return verdict
 
 
+def labelled_gluten_free(product: dict[str, Any]) -> bool:
+    """The store's own mark: "Glutenfri" at nemlig and BilkaToGo, "Gluten fri" at REMA 1000."""
+    labels = product.get("labels")
+    return isinstance(labels, list) and any(
+        isinstance(x, str) and re.fullmatch(r"gluten\s*-?\s*fri(?:t|e)?", x.strip().lower())
+        for x in labels
+    )
+
+
+# Short ingredient lists may also use these words: "Formalet kaffe 100% Arabica".
+_DECLARED_WORDS = re.compile(
+    r"\b(?:formalet|formalede|ristede?|hele|ren|rent|tørrede?|uraffineret|ubehandlet|filtreret|"
+    r"(?:arabica|robusta)?-?kaffe(?:bønner)?|arabica|robusta|havsalt|vand|"
+    r"(?:majs|kartoffel|tapioka)stivelse|kartoffelmel|\w*løgspulver)\b"
+)
+
+
+def _plain_list(text: str) -> bool:
+    rest = " ".join(_DECLARED_WORDS.sub(" ", text).split())
+    return not re.search(r"[^\W\d_]", re.sub(r"\b(?:og|af|i)\b", " ", rest)) or (
+        _only_plain_food(rest) and not _PROCESSED.search(rest)
+    )
+
+
+# Flour, groats, flakes and oats: milled next to wheat, so the ingredient list is not enough.
+# Starch is washed out of the corn or potato, and only a trace warning counts against it.
+_MUST_BE_LABELLED = re.compile(
+    r"(?<!kartoffel)mel(?:$|[\s\-,])|havre|gryn|flager|hirse|boghvede|quinoamel|bagemix|"
+    r"(?:bage|mel|brød|pandekage)blanding"
+)
+
+
 def classify_product(product: dict[str, Any]) -> GlutenVerdict:
-    """The gluten status of a product from a store's answer.
+    """The gluten status of a product from a store's answer, with its ingredient list
+    (``declaration``) when we have it."""
+    verdict = _from_the_name(product)
+    name = (product.get("name") or "").lower()
+    labelled = labelled_gluten_free(product) or bool(
+        _GLUTEN_FREE.search(f"{name} {(product.get('size') or '').lower()}")
+    )
+    if labelled and verdict.status != GlutenStatus.SAFE:
+        verdict = GlutenVerdict(
+            status=GlutenStatus.SAFE, reason="Mærket glutenfri.", trace=verdict.trace
+        )
+    found = read(product.get("declaration"), _plain_list, labelled)
+    trace = verdict.trace or found.trace
+
+    def because(status: GlutenStatus, reason: str) -> GlutenVerdict:
+        return GlutenVerdict(status=status, reason=reason, trace=trace, declared=True)
+
+    if found.finding == Finding.GLUTEN:
+        if labelled:
+            return because(
+                GlutenStatus.UNCERTAIN,
+                f"Mærket glutenfri, men butikkens varedeklaration nævner {found.word}: "
+                "tjek etiketten.",
+            )
+        return because(
+            GlutenStatus.CONTAINS, f"Indeholder {found.word} ifølge butikkens varedeklaration."
+        )
+    if verdict.status == GlutenStatus.CONTAINS or labelled:
+        return verdict.model_copy(update={"trace": trace})
+    if found.finding == Finding.UNSURE:
+        return because(
+            GlutenStatus.UNCERTAIN,
+            f'Butikkens varedeklaration nævner "{found.word}": tjek etiketten for gluten.',
+        )
+    if trace and TRACE_NEEDS_LABEL.search(name):
+        return because(
+            GlutenStatus.UNCERTAIN,
+            "Kan indeholde spor af gluten. Mel, brød, bagværk og havre skal være mærket glutenfri.",
+        )
+    if found.finding != Finding.CLEAN:
+        return verdict
+    if verdict.status == GlutenStatus.UNCERTAIN and _MUST_BE_LABELLED.search(name):
+        return because(
+            GlutenStatus.UNCERTAIN,
+            "Mel, gryn og flager skal være mærket glutenfri: de males ofte sammen med hvede.",
+        )
+    if verdict.status == GlutenStatus.SAFE and not trace:
+        return verdict
+    note = " Kan indeholde spor: det er i orden ifølge Sundhedsstyrelsen." if trace else ""
+    return because(GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}")
+
+
+def _from_the_name(product: dict[str, Any]) -> GlutenVerdict:
+    """The verdict without the ingredient list.
 
     The brand text can only make it stricter: REMA 1000 writes what is added there, such as
     "REMA 1000 M/KRYDDERI" on a product named just "HAKKEDE TOMATER"."""

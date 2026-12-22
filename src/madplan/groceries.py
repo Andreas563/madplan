@@ -11,6 +11,7 @@ plan's food, on the exact product. Only what is surely not food is let off (see 
 
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 import statistics
@@ -21,8 +22,9 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 
 from . import stores as st
-from .basket import CENT, ChosenProduct, Comparison, LineChoice, settle
+from .basket import CENT, ChosenProduct, Comparison, LineChoice, evidence, settle
 from .brands import maker
+from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify, classify_product, product_key
 from .matching import other_searches, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
@@ -32,6 +34,8 @@ MAX_ITEMS = 100
 MAX_REGULARS = 60
 MAX_QUANTITY = 20
 SEARCH_LIMIT = 25  # handle-mcp's most
+SEARCH_READ = 8  # ingredient lists to read in each store for one search
+LOOK_UPS = 4  # how many times the choice may move because of an ingredient list
 
 
 class Pin(BaseModel):
@@ -205,7 +209,7 @@ def _product(store: str, c: dict[str, Any], quantity: int) -> ChosenProduct:
         id=str(c.get("id")), name=name, size=c.get("size"), price=price, quantity=quantity,
         line_total=_cost(price, c.get("offer_text"), quantity), offer_text=c.get("offer_text"),
         brand=maker(store, c.get("brand"), c.get("size")),
-        check=None if home else classify_product(c).status,
+        **({} if home else evidence(c)),
         allergy=allergy_text(store, name, c.get("brand"), c.get("size")) if home else None,
     )  # fmt: skip
 
@@ -217,7 +221,7 @@ def _key(item: Good, store: str) -> str:
 
 def _line_key(item: Good, store: str) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"4|{_key(item, store)}"
+    return f"5|{_key(item, store)}"
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -259,7 +263,9 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
             return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
     usable = [(c, v) for c, v in fitting if v is None or v.status != GlutenStatus.CONTAINS]
     if not usable:
-        return line("ikke_glutenfri", "Butikken har den kun med gluten.", gluten=fitting[0][1])
+        why = fitting[0][1]
+        note = f"{why.reason} Vælg en anden vare." if pin else "Butikken har den kun med gluten."
+        return line("ikke_glutenfri", note, gluten=why)
 
     # The best price per kg, l or piece, but not the giant pack.
     # Prices per kg and per piece cannot be compared.
@@ -311,8 +317,42 @@ def _join(first: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[
     return [*first, *(c for c in more if str(c.get("id")) not in known)]
 
 
+async def _choose_and_read(
+    source: DeclarationSource | None,
+    item: Grocery,
+    store: str,
+    products: list[dict[str, Any]],
+    profile: Profile,
+) -> LineChoice:
+    """Choose, read the ingredient list of what we chose, and choose again if that rules it out
+    or leaves a doubt."""
+    approved = profile.approved_keys()
+    for _ in range(LOOK_UPS):
+        line = choose(item, store, products, profile)
+        if source is None or line.product is None or line.gluten is None:
+            break  # nothing to eat, or nothing found
+        if product_key(store, line.product.id) in approved:
+            break
+        chosen = [c for c in products if str(c.get("id")) == line.product.id]
+        if line.status == "tjek" and store not in item.pins:  # the others that fit may be fine
+            chosen += [
+                c for c in products
+                if c not in chosen and "declaration" not in c and c.get("available") is not False
+                and same_grocery(item.query, c.get("name") or "", _details(c))
+                and (v := rate(store, c, profile)) and v.status == GlutenStatus.UNCERTAIN
+            ][:3]  # fmt: skip
+        if all("declaration" in c for c in chosen):
+            break
+        await add_to(source, store, chosen)
+    return choose(item, store, products, profile)
+
+
 async def _find(
-    gw: st.StoreGateway, item: Grocery, stores: list[str], profile: Profile
+    gw: st.StoreGateway,
+    item: Grocery,
+    stores: list[str],
+    profile: Profile,
+    source: DeclarationSource | None = None,
 ) -> dict[str, LineChoice]:
     lines: dict[str, LineChoice] = {}
     found: dict[str, list[dict[str, Any]] | None] = {}
@@ -334,7 +374,7 @@ async def _find(
                 note="Butikken svarede ikke. Opdater priserne.",
             )  # fmt: skip  # no key, so the next look tries again
         else:
-            lines[store] = choose(item, store, products, profile)
+            lines[store] = await _choose_and_read(source, item, store, products, profile)
     for query in other_searches(item.query):
         left = [
             s
@@ -345,12 +385,16 @@ async def _find(
             break
         for store, more in (await _search(gw, query, left)).items():
             found[store] = _join(found[store] or [], more or [])
-            lines[store] = choose(item, store, found[store] or [], profile)
+            lines[store] = await _choose_and_read(source, item, store, found[store] or [], profile)
     return lines
 
 
 async def price_in(
-    gw: st.StoreGateway, comparison: Comparison, items: list[Grocery], profile: Profile
+    gw: st.StoreGateway,
+    comparison: Comparison,
+    items: list[Grocery],
+    profile: Profile,
+    source: DeclarationSource | None = None,
 ) -> Comparison:
     """The comparison with exactly these goods in every store. Only asks the stores about what is
     new or changed. ``profile`` has the budget for the plan's length (``basket.for_days``)."""
@@ -380,12 +424,13 @@ async def price_in(
                 p.line_total = _cost(p.price or Decimal(0), p.offer_text, item.quantity)
             fresh[quote.store] = line
         if ask:
-            fresh.update(await _find(gw, item, ask, profile))
+            fresh.update(await _find(gw, item, ask, profile, source))
         for quote in quotes:
             if quote.ok:
                 quote.lines.append(fresh[quote.store])
     priced = settle(quotes, profile, comparison.plan_id)
     priced.lines = comparison.lines  # the plan's own list, which has not changed
+    priced.check = comparison.check
     return priced
 
 
@@ -413,8 +458,27 @@ class SearchAnswer(BaseModel):
     failed: dict[str, str] = Field(default_factory=dict, description="{butik: fejl}")
 
 
+async def _read_top(
+    source: DeclarationSource | None, query: str, store: str, products: Any, profile: Profile
+) -> None:
+    """Read the ingredient lists of the first uncertain products, the ones they see first."""
+    if source is None or not isinstance(products, list):
+        return
+    unsure = [
+        p for p in products
+        if p.get("available") is not False
+        and (v := rate(store, p, profile)) and v.status == GlutenStatus.UNCERTAIN
+    ]  # fmt: skip
+    unsure.sort(key=lambda p: not same_grocery(query, p.get("name") or "", _details(p)))
+    await add_to(source, store, unsure[:SEARCH_READ])
+
+
 async def search(
-    gw: st.StoreGateway, query: str, stores: list[str], profile: Profile
+    gw: st.StoreGateway,
+    query: str,
+    stores: list[str],
+    profile: Profile,
+    source: DeclarationSource | None = None,
 ) -> SearchAnswer:
     """Products in stock, the ones that surely fit first. Never one with gluten."""
     answer = SearchAnswer()
@@ -430,6 +494,7 @@ async def search(
         more = await _search(gw, other, left)
         raw = {**raw, **{s: _join(raw[s], more[s] or []) for s in left}}
     blocked = set(profile.blocked_products)
+    await asyncio.gather(*(_read_top(source, query, s, raw.get(s), profile) for s in stores))
     for store in stores:
         products = raw.get(store)
         if not isinstance(products, list):
