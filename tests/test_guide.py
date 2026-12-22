@@ -80,7 +80,7 @@ def test_a_partner_joins_the_household_and_can_be_removed(tmp_path, household):
     with make(tmp_path, guest_mcp_url="http://127.0.0.1:9") as c:
         code = c.post("/auth/invites", headers=bearer(ours)).json()["code"]
         waiting = c.get("/auth/invites", headers=bearer(ours)).json()
-        assert len(waiting) == 1 and not waiting[0]["new_household"] and code not in str(waiting)
+        assert len(waiting) == 1 and code not in str(waiting)
         # Another household neither sees nor can cancel it.
         assert c.get("/auth/invites", headers=bearer(other)).json() == []
         url = f"/auth/invites/{waiting[0]['id']}"
@@ -107,11 +107,8 @@ def test_a_partner_joins_the_household_and_can_be_removed(tmp_path, household):
 def test_a_link_can_be_taken_back_and_a_family_link_lasts_longer(tmp_path):
     store, ours = logged_in(tmp_path, "ours")
     with make(tmp_path, guest_mcp_url="http://127.0.0.1:9") as c:
-        body = {"new_household": True, "label": "  Familien   Hansen "}
-        code = c.post("/auth/invites", json=body, headers=bearer(ours)).json()["code"]
+        code = c.post("/auth/invites", headers=bearer(ours)).json()["code"]
         link = c.get("/auth/invites", headers=bearer(ours)).json()[0]
-        assert link["label"] == "Familien Hansen" and link["new_household"]
-        partner = store.new_invite("main")[1]
-        assert store._load().invites[0].expires > partner
+        assert store.start_household("Familien Hansen")[2] > store._load().invites[0].expires
         assert c.delete(f"/auth/invites/{link['id']}", headers=bearer(ours)).status_code == 200
         assert not store.invite_valid(code)

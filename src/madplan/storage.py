@@ -15,6 +15,8 @@ import gzip
 import json
 import logging
 import os
+import secrets
+import shutil
 import tempfile
 import threading
 import time
@@ -35,6 +37,7 @@ from .recipes import Recipe
 log = logging.getLogger(__name__)
 
 PRICES_KEPT = timedelta(days=30)  # after the plan's last day, when it was never bought
+DELETED = "deleted-"  # folders on their way out
 STRAY_AFTER = 24 * 3600  # half-written files from a crash
 
 _recipes = TypeAdapter(list[Recipe])
@@ -54,6 +57,27 @@ def household_dir(data_dir: Path, household: str) -> Path:
 def household_dirs(data_dir: Path) -> list[Path]:
     """Every household's folder, the first one's included."""
     return [data_dir, *(p for p in sorted((data_dir / "households").glob("*")) if p.is_dir())]
+
+
+def remove_household(data_dir: Path, household: str) -> None:
+    """Delete everything a household has saved. The folder is moved first, so nothing can be read
+    from or written to it from that moment, also by a request that is already running."""
+    if household == MAIN:
+        raise ValueError("Den første husstand kan ikke slettes.")
+    folder = household_dir(data_dir, household)
+    with _lock:
+        if folder.exists():
+            folder.rename(data_dir / f"{DELETED}{secrets.token_hex(8)}")
+        _index.pop(str(folder / "plans"), None)
+    empty_deleted(data_dir)
+
+
+def empty_deleted(data_dir: Path) -> None:
+    """Also run every day, in case a file could not be deleted the first time."""
+    for folder in data_dir.glob(f"{DELETED}*"):
+        shutil.rmtree(folder, ignore_errors=True)
+        if folder.exists():
+            log.error("could not delete all files in %s", folder.name)
 
 
 class PlanInfo(NamedTuple):
@@ -285,6 +309,7 @@ def tidy(data_dir: Path, today: date | None = None) -> int:
     """Pack old prices and drop those that can only be fetched again anyway: the plan was never
     bought and ended more than ``PRICES_KEPT`` ago. Safe to run any time and again. Touches only
     prices and half-written files, never a plan, an order or a wish. Returns the bytes freed."""
+    empty_deleted(data_dir)
     freed = 0
     for root in household_dirs(data_dir):
         try:

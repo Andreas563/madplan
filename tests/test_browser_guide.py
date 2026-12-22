@@ -121,15 +121,23 @@ def settings(page):
 def link(page, family=None):
     settings(page)
     if family:
-        page.click("[data-action=invite-family]")
-        page.fill("#family-form input", family)
-        page.click("#family-form button")
+        page.click("[data-action=admin-open]")
+        page.click("[data-action=admin-new]")
+        page.fill("#admin-form input", family)
+        page.click("#admin-form button")
     else:
         page.click("[data-action=invite]")
     page.wait_for_selector("#invite-url")
     url = page.input_value("#invite-url")
     page.click(".sheet-x")
     return url
+
+
+def make_admin(page, data):
+    """What ``madplan admin`` does on the server."""
+    assert PasskeyAuth(data).set_admin(page.evaluate("state.me.passkey_id"), True)
+    page.reload()
+    page.wait_for_selector("#tabs:not([hidden])")
 
 
 def join(page, url, name):
@@ -212,6 +220,7 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
     close_guide(ours)
     home = "main"
     if guests:
+        make_admin(ours, data)
         url = link(ours, "Familien Hansen")
         ours = phone()
         join(ours, url, "Bo")
@@ -230,8 +239,9 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
         ours.fill("#store-login [name=password]", "hemmeligt-kodeord-123")
         ours.click("#store-login button")
         ours.wait_for_selector("[data-login-row=nemlig] .ok")
-        home = PasskeyAuth(data).households()[0].id
-        assert PasskeyAuth(data).households()[0].label == "Familien Hansen"
+        other = PasskeyAuth(data).overview("")[0][1]
+        home = other.id
+        assert other.name == "Familien Hansen"
     storage = Storage(household_dir(data, home))
     before = storage.load_profile()
 

@@ -44,9 +44,8 @@ I skal ikke køre noget på serveren:
    linket. Det virker én gang og i 30 minutter. Din partner opretter sin
    egen passkey på sin egen telefon, kommer med i den samme husstand og svarer kun for sig selv. Under
    **Indstillinger → Login** kan I se, hvem der er med, og fjerne en igen.
-3. **En anden familie**: tryk på **Indstillinger → Andre familier → Invitér en anden familie**. Hver familie skal
-   have sit eget link, som virker én gang og i 7 dage. De får deres egen
-   madplan og deres egen genoprettelseskode og deler intet med jer. Send aldrig partner-linket til dem:
+3. **En anden familie**: kun administratoren kan invitere dem, se [Administrator](#administrator). De får deres
+   egen madplan og deres egen genoprettelseskode og deler intet med jer. Send aldrig partner-linket til dem:
    det giver adgang til jeres butikslogin.
 4. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
    brugt op, og I får en ny. En ny kode kan også laves under **Indstillinger → Login**.
@@ -54,6 +53,29 @@ I skal ikke køre noget på serveren:
 
 `MADPLAN_API_TOKEN` fra `.env` virker også som genoprettelseskode, hvis alt andet er tabt.
 Appen virker også uden net: den viser den senest hentede plan.
+
+### Administrator
+
+Appen er lukket: en ny husstand kan kun begynde med et link fra administratoren. Husstanden kan selv
+invitere sin partner (30 minutter, én gang), men aldrig andre husstande.
+
+Administratoren er en bestemt passkey og vælges på serveren. Partneren, `MADPLAN_API_TOKEN` og
+genoprettelseskoden giver ikke rollen:
+
+```sh
+docker compose exec madplan madplan admin           # vælg din passkey på listen
+docker compose exec madplan madplan admin --fjern   # tag rollen fra en igen, fx ved en mistet telefon
+```
+
+Genindlæs appen, og åbn **Indstillinger → Administrator**. Her kan du:
+
+- oprette en husstand og få et link (7 dage, én gang), som du kopierer eller sender fra dit eget mailprogram.
+  Serveren sender ingen mail og gemmer ingen mailadresser.
+- se husstande, brugere og åbne links og trække et link tilbage.
+- slette en bruger eller en hel husstand. Det kræver din passkey igen, og for en husstand også, at du skriver
+  navnet. Alt, husstanden har gemt på serveren, slettes med det samme. En sikkerhedskopi fra før har det stadig.
+
+Siden viser aldrig allergier, ønsker, planer eller butikslogin. Din egen husstand kan ikke slettes derfra.
 
 Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`.
 
@@ -201,6 +223,7 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/ingredients.py` | Læser en varedeklaration: nævner den gluten, og er den hel? |
 | `src/madplan/allergens.py` | De 14 allergener: hvad en ingrediens og en ret har i sig |
 | `src/madplan/allergy.py` | Tjek af en vare mod husstandens allergier |
+| `src/madplan/admin.py` | Administratorens kald: husstande, brugere og links |
 | `src/madplan/declarations.py` | Henter varedeklarationer hos butikkerne (uden login, gemt i 7 dage) |
 | `src/madplan/recipes.py` | Glutenfri opskrifter og madpakker |
 | `src/madplan/own_recipes.py` | Husstandens egne opskrifter: læser teksten og tjekker for gluten |

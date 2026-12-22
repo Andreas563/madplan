@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import os
 
+from .auth import MAIN, PasskeyAuth, one_line
 from .config import Settings
 
 
@@ -41,6 +42,31 @@ def _demo(seed: int | None) -> None:
     asyncio.run(run())
 
 
+def _admin(remove: bool) -> None:
+    """Choose who may open the administrator page. Only someone on the server can run this."""
+    passkeys = PasskeyAuth(Settings.from_env().data_dir)
+    people = [p for p in passkeys.passkeys(MAIN) if p.admin or not remove]
+    if not people:
+        print("Der er ingen administrator." if remove else "Opret først en passkey i appen.")
+        return
+    print("Passkeys i den husstand, der ejer serveren:\n")
+    for n, p in enumerate(people, 1):
+        used = f", sidst logget ind {p.last_used:%d-%m-%Y}" if p.last_used else ""
+        mark = "  (administrator)" if p.admin else ""
+        print(f"  {n}. {one_line(p.name)}, oprettet {p.created:%d-%m-%Y %H:%M} UTC{used}{mark}")
+    what = "ikke længere skal være administrator" if remove else "skal være administrator"
+    answer = input(f"\nSkriv nummeret på den, der {what} (Enter: ingen): ").strip()
+    if not answer:
+        print("Intet er ændret.")
+    elif not answer.isdecimal() or not 1 <= int(answer) <= len(people):
+        raise SystemExit("Det nummer findes ikke. Intet er ændret.")
+    elif passkeys.set_admin(people[int(answer) - 1].id, not remove):
+        name = one_line(people[int(answer) - 1].name)
+        print(f"{name} er {'ikke længere' if remove else 'nu'} administrator. Genindlæs appen.")
+    else:
+        raise SystemExit("Passkeyen findes ikke længere. Intet er ændret.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="madplan")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -49,6 +75,8 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=int(os.environ.get("MADPLAN_PORT", "8000")))
     demo = sub.add_parser("demo", help="Vis en eksempel-uge med demo-data")
     demo.add_argument("--seed", type=int, default=None)
+    admin = sub.add_parser("admin", help="Vælg, hvem der kan åbne administratorsiden")
+    admin.add_argument("--fjern", action="store_true", help="Tag rollen fra en igen")
     args = parser.parse_args()
     if args.cmd == "serve":
         import uvicorn
@@ -56,6 +84,8 @@ def main() -> None:
         from .api import create_app
 
         uvicorn.run(create_app(), host=args.host, port=args.port)
+    elif args.cmd == "admin":
+        _admin(args.fjern)
     else:
         _demo(args.seed)
 
