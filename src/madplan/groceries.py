@@ -221,7 +221,7 @@ def _key(item: Good, store: str) -> str:
 
 def _line_key(item: Good, store: str) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"6|{_key(item, store)}"
+    return f"7|{_key(item, store)}"
 
 
 def _details(c: dict[str, Any]) -> str:

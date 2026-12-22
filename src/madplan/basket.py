@@ -38,9 +38,8 @@ LineStatus = Literal["ok", "tjek", "ikke_glutenfri", "mangler"]
 CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
-CHECK = (
-    2  # raise it when the gluten check or the choice gets better, so saved prices are found again
-)
+# Raise it when the gluten check or the choice gets better, so saved prices are found again.
+CHECK = 3
 MAX_LINES = 50  # handle-mcp's limit for compare_basket
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 
