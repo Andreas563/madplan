@@ -62,7 +62,7 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import PlanInfo, Storage, household_dir, household_dirs, tidy
+from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, household_dirs, tidy
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
 
@@ -441,6 +441,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
+    forget_birth_dates(settings.data_dir)
     main_gw = gateway or make_gateway(settings)
     # Two caches that never share: ours are fetched with our store logins. Demo offers are not saved.
     offers_dir = settings.data_dir if settings.store_mode != "demo" else None
