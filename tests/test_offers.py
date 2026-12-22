@@ -1,10 +1,17 @@
 """Matching and paging, with names from real nemlig offers (December 2026)."""
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
+import pytest
+
+from madplan import offers
 from madplan.gluten import classify
 from madplan.matching import same_food
 from madplan.offers import (
+    DENMARK,
+    DRINK_CATEGORIES,
+    HOME_CATEGORIES,
     PAGE,
     PLAN_CATEGORIES,
     OfferCache,
@@ -121,6 +128,9 @@ async def test_offers_are_kept_and_shared():
     assert len((await cache.get(blocked))[0]) == len(profile.stores) - 1
     assert gw.calls == once
     await cache.get(profile, refresh=True)
+    assert gw.calls == once  # we just asked
+    cache.AGAIN = 0
+    await cache.get(profile, refresh=True)
     assert gw.calls == 2 * once
     cache.clear()
     await cache.get(profile)
@@ -147,6 +157,7 @@ async def test_a_store_that_fails_does_not_cost_the_others_theirs():
     gw.down = {"rema1000"}
     products, errors = await cache.get(both)
     assert {p.store for p in products} == {"nemlig"} and errors == ["nede"]
+    cache.RETRY_ASKED = 0
     gw.down = set()
     products, errors = await cache.get(both)
     assert {p.store for p in products} == {"nemlig", "rema1000"} and not errors
@@ -158,6 +169,9 @@ async def test_offer_errors_are_not_kept():
     cache, profile = OfferCache(gw), Profile()
     gw.fail = True
     assert (await cache.get(profile)) == ([], ["nede"])
+    asked = gw.calls
+    assert (await cache.get(profile)) == ([], ["nede"]) and gw.calls == asked  # left alone a while
+    cache.RETRY_ASKED = 0
     gw.fail = False
     products, errors = await cache.get(profile)
     assert products and not errors
@@ -189,3 +203,119 @@ def test_what_a_food_lies_in_or_is_flavoured_with_is_not_the_food():
     assert same_food("sorte bønner", "Sorte bønner i vand")
     assert same_food("feta", "Fetaost 45+")
     assert same_food("tun i vand", "Tun i vand")
+
+
+async def _rest(cache):
+    while tasks := [*cache._warming.values(), *cache._running.values()]:
+        await asyncio.gather(*tasks)
+
+
+async def test_the_tab_never_waits_and_says_when_new_offers_come():
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile(stores=["nemlig", "rema1000"], home_store="nemlig")
+    gw.answer.clear()  # the stores are slow
+    async with asyncio.timeout(5):
+        assert await cache.ready(profile) == ([], [])
+        await asyncio.gather(*(cache.ready(profile) for _ in range(5)))  # many phones at once
+    stores, before = cache.status(profile)
+    assert all(s.updating and s.updated is None for s in stores.values())
+    gw.answer.set()
+    await _rest(cache)
+    groups = PLAN_CATEGORIES + HOME_CATEGORIES + DRINK_CATEGORIES
+    assert gw.calls == len(groups)
+    stores, after = cache.status(profile)
+    assert all(not s.updating and s.updated and not s.error for s in stores.values())
+    assert all(after[g] != before[g] for g in after)
+    assert len((await cache.ready(profile))[0]) == 2
+    assert gw.calls == len(groups)
+
+
+async def test_a_store_that_fails_later_keeps_its_offers_and_their_time():
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile(stores=["nemlig", "rema1000"], home_store="nemlig")
+    cache.warm(profile)
+    await _rest(cache)
+    first = cache.status(profile)[0]
+    cache.FRESH, gw.down = 0, {"rema1000"}
+    cache.warm(profile)
+    await _rest(cache)
+    now = cache.status(profile)[0]
+    assert now["nemlig"].updated > first["nemlig"].updated and now["nemlig"].error is None
+    assert now["rema1000"].updated == first["rema1000"].updated and now["rema1000"].error == "nede"
+    products, errors = await cache.ready(profile)
+    assert {p.store for p in products} == {"nemlig", "rema1000"} and not errors
+    cache.USABLE = 0  # a plan is told when it is made on old offers
+    assert (await cache.get(profile))[1] == ["nede"]
+    cache.FRESH = 3600
+    calls = gw.calls
+    cache.warm(profile)
+    await _rest(cache)
+    assert gw.calls == calls  # the store that failed is left alone
+    cache.RETRY = 0
+    gw.down = set()
+    cache.warm(profile)
+    await _rest(cache)
+    assert cache.status(profile)[0]["rema1000"].error is None
+
+
+async def test_offers_survive_a_restart_but_not_a_login(tmp_path):
+    gw, file = _CountingGateway(), tmp_path / "offers.json.gz"
+    cache, profile = OfferCache(gw, file), Profile()
+    await cache.get(profile)
+    calls, status = gw.calls, cache.status(profile)[0]
+    again = OfferCache(gw, file)
+    assert again.status(profile)[0] == status
+    assert await again.get(profile) == await cache.get(profile) and gw.calls == calls
+    blocked = profile.model_copy(update={"blocked_products": [f"{s}:1" for s in profile.stores]})
+    assert (await again.get(blocked))[0] == []  # today's choices on saved offers
+    again.clear()
+    assert OfferCache(gw, file).status(profile)[0]["nemlig"].updated is None
+    file.write_bytes(b"broken")
+    assert OfferCache(gw, file).status(profile)[0]["nemlig"].updated is None
+
+
+async def test_ended_offers_are_not_shown():
+    today = datetime.now(DENMARK).date()
+
+    class Gateway:
+        async def call(self, tool, arguments):
+            days = {"i går": -1, "i dag": 0}
+            return {"nemlig": [
+                {"id": n, "name": f"Broccoli {n}", "price": "9",
+                 "offer_until": (today + timedelta(days=d)).isoformat()}
+                for n, d in days.items()
+            ]}  # fmt: skip
+
+    products, _ = await OfferCache(Gateway()).get(Profile(stores=["nemlig"], home_store="nemlig"))
+    assert [p.id for p in products] == ["i dag"]
+
+
+@pytest.mark.parametrize(
+    ("now", "morning"),
+    [
+        ("2026-12-22T03:59", "2026-12-22T04:00"),  # winter: 5 o'clock is 4 UTC
+        ("2026-12-22T04:00", "2026-12-23T04:00"),
+        ("2026-07-01T23:30", "2026-07-02T03:00"),  # summer: 3 UTC, and already the 2nd at home
+        ("2027-03-27T12:00", "2027-03-28T03:00"),  # the clock changes that night
+    ],
+)
+def test_the_morning_is_danish_time(now, morning):
+    at = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in (now, morning)]
+    assert offers.next_morning(at[0]) == at[1]
+
+
+async def test_the_morning_fetch_asks_each_cache_once(monkeypatch):
+    monkeypatch.setattr(offers, "PAUSE", (0, 0))
+    own, guests = _CountingGateway(), _CountingGateway()
+    caches = [
+        (OfferCache(own), Profile(stores=["nemlig", "bilkatogo"], home_store="nemlig")),
+        (OfferCache(guests), Profile(stores=["nemlig", "rema1000"], home_store="nemlig")),
+    ]
+    assert await offers.fetch_for_all(lambda: caches)
+    assert {tuple(a) for a in own.asked} == {("bilkatogo", "nemlig")}
+    assert {tuple(a) for a in guests.asked} == {("nemlig", "rema1000")}
+    calls = own.calls
+    assert await offers.fetch_for_all(lambda: caches) and own.calls == calls  # still new
+    guests.fail = True
+    caches[1][0].FRESH = 0
+    assert not await offers.fetch_for_all(lambda: caches)

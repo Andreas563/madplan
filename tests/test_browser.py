@@ -1,6 +1,7 @@
 """Press every button in the menu in a real browser, with data like a household's. Needs a browser,
 so it is skipped where there is none: ``uv run --with playwright pytest tests/test_browser.py``."""
 
+import asyncio
 import os
 import re
 import socket
@@ -162,3 +163,73 @@ def test_a_broken_screen_says_so_and_the_others_still_work(site, page):
         press(page, tab)
         assert (FAILED in page.inner_text("#main")) == (tab in ("indkob", "os"))
     assert page.is_visible(".tabs")
+
+
+class SlowStores(DemoGateway):
+    """The offers come when ``answer`` is set, and never from the stores in ``down``."""
+
+    def __init__(self):
+        super().__init__()
+        self.answer, self.down, self.asked = threading.Event(), set(), 0
+
+    async def call(self, tool, arguments):
+        if tool != "list_offers":
+            return await super().call(tool, arguments)
+        self.asked += 1
+        while not self.answer.is_set():
+            await asyncio.sleep(0.02)
+        out = await super().call(tool, arguments)
+        return {s: {"error": "nede"} if s in self.down else v for s, v in out.items()}
+
+
+def test_offers_are_fetched_before_the_tab_is_opened(browser, tmp_path):
+    from madplan.storage import Storage
+
+    from .test_storage import add_plan
+
+    add_plan(Storage(tmp_path), date.today() - timedelta(days=date.today().weekday()), "w")
+    gw = SlowStores()
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), gw)
+    expect = playwright.expect
+    with serving(app) as base:
+        page = browser.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        page.wait_for_selector("#tabs:not([hidden])")
+        for _ in range(100):
+            if gw.asked:
+                break
+            page.wait_for_timeout(50)
+        assert gw.asked  # nobody opened the tab
+        press(page, "retter")  # the app is not frozen
+        page.click("[data-tab=tilbud]")
+        expect(page.locator("#offer-list")).to_contain_text("Henter ugens tilbud")
+        page.fill("#offer-search", "k")
+        gw.answer.set()
+        expect(page.locator("#offer-list .offer").first).to_be_visible(timeout=15000)
+        status = page.locator("#offer-status")
+        expect(status).to_have_text(
+            re.compile(r"^\s*Opdateret i dag kl\. \d\d\.\d\d\s*$"), timeout=15000
+        )
+        assert page.evaluate("document.activeElement.id") == "offer-search"
+        page.fill("#offer-search", "")
+
+        asked = gw.asked
+        page.reload()
+        page.wait_for_selector("#tabs:not([hidden])")
+        expect(page.locator("#offer-list .offer").first).to_be_visible()
+        assert gw.asked == asked  # they are new enough
+
+        # One store stops answering: its offers stay, with a word about it
+        cache = app.state.open_home("Bearer t").offers
+        cache.AGAIN, gw.down = 0, {"bilkatogo"}
+        count = page.locator("#offer-list .offer").count()
+        page.click("[data-action=reload-offers]")
+        expect(status).to_contain_text(
+            "BilkaToGo svarer ikke lige nu. Tilbuddene er fra i dag kl.", timeout=15000
+        )
+        assert page.locator("#offer-list .offer").count() == count
+        assert page.errors == []
+        page.close()

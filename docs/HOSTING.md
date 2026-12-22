@@ -151,6 +151,8 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
   ikke blev købt og sluttede for over 30 dage siden. Madplaner, ønsker og køb slettes aldrig af sig selv.
   Det, der vokser, er Dockers byggefiler efter hver opdatering. De deles med serverens andre projekter,
   så ryd kun op i hånden: `docker builder prune --filter until=168h` (næste bygning tager lidt længere).
+- **Tilbud** gemmes i `offers.json.gz` (jeres butikker) og `offers-guests.json.gz` (de andre familiers) i
+  volumen `madplan-data` og hentes hver morgen, dansk tid. De kan slettes uden tab: så hentes de igen.
 - **Logs**: `docker compose logs -f madplan handle-mcp`.
 - **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
   hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`
