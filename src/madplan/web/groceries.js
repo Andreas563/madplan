@@ -429,7 +429,7 @@ function foundHtml() {
       <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>
       <button class="heart ${p.favourite ? "on" : ""}" data-good="heart" data-i="${i}" aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button></div>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
-    ${hidden ? `<p class="muted small">${plural(hidden)} med gluten${allergies().length ? " eller jeres allergener" : ""} er skjult.</p>` : ""}
+    ${hidden ? `<p class="muted small">${plural(hidden)} med ${ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`} er skjult.</p>` : ""}
     ${Object.entries(failed).map(([s, e]) => `<div class="note">${s ? `${esc(storeName(s))}: ` : ""}${esc(friendlyStoreError(e))}</div>`).join("")}`;
 }
 

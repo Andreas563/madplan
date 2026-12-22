@@ -24,6 +24,8 @@ const GUIDE_STEPS = {
       html: () => settingsPart.neverBuy() },
     { title: "Jeres uge", text: "Hvor lang tid må det tage, og hvad skal der være af fisk, kød og grønt? Tallene følger kostrådene, indtil I ændrer dem.",
       html: () => settingsPart.week() },
+    { title: "Hvis opskrifter?", text: "Mange retter har flere opskrifter. Vælg, hvis I helst vil lave mad efter. Under hver ret kan I altid tage en anden.",
+      html: () => settingsPart.recipeSource() },
     { title: "Hvor handler I?", text: "Appen sammenligner priserne. Login er kun nødvendigt, hvis appen skal fylde kurven, og det kan vente.",
       html: () => settingsPart.stores() },
     { title: "Det, I har hjemme", text: "Basisvarer bliver ikke købt. Favoritter bliver valgt først.",
@@ -185,7 +187,7 @@ function guideSummary() {
   const p = state.profile;
   const rows = [
     ["👪", `${listed(p.members.map((m) => m.name))}`],
-    ["🌾", "Alle retter i madplanen er glutenfri"],
+    ["🌾", ordinary() ? "Madplanen bruger almindelige varer med gluten" : "Alle retter i madplanen er glutenfri"],
     ["⚠️", guideHealth()],
     p.never_buy.length ? ["🌿", `Købes aldrig: ${listed(p.never_buy)}`] : null,
     ["⏱️", p.rules.max_cook_minutes ? `Højst ${p.rules.max_cook_minutes} min på hverdage` : "Ingen grænse for madlavningen på hverdage"],

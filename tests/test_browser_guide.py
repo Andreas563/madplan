@@ -176,6 +176,12 @@ def test_the_guide_saves_as_it_goes_and_is_only_shown_once(site, phone):
     assert "blåhval" in page.inner_text("#never-hits")
     go(page)
     page.click(".choices label:has([data-rule=max_cook_minutes][value='30'])")
+    go(page)
+    page.reload()  # opened right on this step, so the list is fetched here too
+    page.wait_for_selector("text=Hvis opskrifter?")
+    page.wait_for_selector("[name=recipe-source]")
+    assert page.input_value("[name=recipe-source]:checked") == "valdemarsro"
+    page.click(".choices label:has([name=recipe-source][value=madplan])")
     for _ in range(3):
         go(page)
     page.wait_for_selector("text=I er klar")
@@ -330,7 +336,7 @@ def test_coeliac_disease_is_under_gluten_and_old_choices_stand(site, phone):
     answers.append(True)
     first.locator("[data-a=gluten]").click()
     assert shown(0) == (False, None, None) and saved(0) == (False, [])
-    assert page.locator("[data-rule-root=strict_gluten_free]").is_disabled()  # the others
+    assert page.locator("[data-how=ordinary]").is_disabled()  # the others
     assert page.locator("[data-a=gluten][data-how=avoids]").count() == 0
     assert page.errors == []
 
@@ -363,4 +369,45 @@ def test_a_baby_needs_no_birth_date_and_the_app_asks_later(site, phone):
     page.evaluate("saving")
     bo = Storage(data).load_profile().members[1]
     assert (bo.age_group, bo.age_checked) == ("småbarn", None)
+    assert page.errors == []
+
+
+def test_ordinary_goods_are_an_answer_and_gluten_takes_it_back(site, phone):
+    base, data = site
+    Storage(data).save_profile(Profile(members=[Member(name="Anna"), Member(name="Bo")]))
+    page = phone()
+    answers = [False, True]
+    page.remove_listener("dialog", page.answer)
+    page.on("dialog", lambda d: d.accept() if answers.pop(0) else d.dismiss())
+    page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    page.goto(base)
+    page.click("[data-tab=os]")
+
+    def saved():
+        page.evaluate("saving")
+        return Storage(data).load_profile().ordinary_goods
+
+    def pressed():
+        return page.get_attribute("[data-how=ordinary]", "aria-pressed") == "true"
+
+    assert not pressed()
+    page.click("[data-how=ordinary]")  # asked first, and they said no
+    assert not pressed() and not saved()
+    page.click("[data-how=ordinary]")
+    assert pressed() and saved() and answers == []
+    page.click("[data-tab=uge]")
+    page.click("[data-action=new-plan]")
+    page.click("[data-action=make-plan]")
+    page.wait_for_selector(".week-head", timeout=60000)
+    assert "almindelige varer" in page.inner_text(".week-head")
+    page.click("[data-tab=os]")
+    page.locator(".allergies summary").first.click()
+    page.click("[data-allergy-pick='0'] [data-a=gluten]")
+    assert not pressed() and page.is_disabled("[data-how=ordinary]") and not saved()
+    page.click("[data-tab=uge]")
+    page.wait_for_selector(".week-head :text('glutenfrit')")
+    page.click("[data-tab=os]")
+    page.locator(".allergies summary").first.click()
+    page.click("[data-allergy-pick='0'] [data-a=gluten]")  # off again: they must answer anew
+    assert not pressed() and page.is_enabled("[data-how=ordinary]") and not saved()
     assert page.errors == []

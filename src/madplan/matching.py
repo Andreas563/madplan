@@ -55,6 +55,20 @@ _ALSO_NAMED = {
     "syltede agurker": re.compile(r"\bcornichon"),
     "kyllingevinger": re.compile(r"\bhot wings\b"),
 }
+# The ordinary kind, for a list without "glutenfri" (see ``ordinary.py``). A gluten-free list asks
+# for less here, as few of these are sold gluten-free.
+_ORDINARY = {
+    "brød": re.compile(
+        r"\b(?!knæk|hotdog|pølse|hvidløg|banan|pita|burger|nan)\w*brød\b|baguette|ciabatta"
+    ),
+    "rugbrød": re.compile(r"\b\w*rugbrød\b"),
+    "pasta": re.compile(r"\b(?:penne|fusilli|spaghetti|tagliatelle|farfalle|rigatoni|makaroni)\b"),
+    "pølser": re.compile(r"\b(?!spege|medister|cocktail|lever)\w*pølser\b"),
+    "sojasauce": re.compile(r"\bso[jy]a ?sauce\b"),
+    "hvedenudler": re.compile(r"\budon\b|\b(?:hvede|ægge?)?nudler\b"),
+    "barbecuesauce": re.compile(r"\b(?:bbq|barbecue) ?sauce\b"),
+    "kiks": re.compile(r"\b\w*kiks\b"),
+}
 # What to search for when the list line itself finds nothing.
 _SEARCH = {
     "squash": "courgette",
@@ -191,6 +205,9 @@ def same_food(wanted: str, product: str) -> bool:
         return False  # such as "Ærter og gulerødder"
     also = _ALSO_NAMED.get(" ".join(words))
     if also and also.search(head):
+        return True
+    plain = None if "glutenfri" in wanted.lower() else _ORDINARY.get(" ".join(words))
+    if plain and plain.search(head):
         return True
     found = {f for t in tokens for f in _forms(t)}
     joined = {_stem(a + b) for a, b in pairwise(tokens)}
@@ -357,7 +374,7 @@ _NO_BOTTLE = re.compile(r"kasse|alkoholfri|smagning|gave|\d\s*(?:x|stk|fl)\b")
 
 def is_drink(wanted: str, product: dict[str, Any]) -> bool:
     """Wine and beer for the pot. The stores name them after the grape or the brewery, so the
-    aisle or the size text tells what it is. Beer only when it is sold as gluten-free."""
+    aisle or the size text tells what it is. Beer for "glutenfri øl" only when it is sold as that."""
     asked = wanted.lower().strip()
     size = (product.get("size") or "").lower()
     name = (product.get("name") or "").lower()
@@ -367,8 +384,8 @@ def is_drink(wanted: str, product: dict[str, Any]) -> bool:
     if asked in ("rødvin", "hvidvin"):
         return asked in re.split(r"\s*[>/]\s*", f"{aisle} / {size}")
     return (
-        asked == "glutenfri øl"
-        and bool(re.search(r"gluten\s*-?\s*fri", f"{name} {size}"))
+        asked in ("glutenfri øl", "øl")
+        and (asked == "øl" or bool(re.search(r"gluten\s*-?\s*fri", f"{name} {size}")))
         and bool(_BEER.search(f"{name} {aisle}"))
     )
 
@@ -483,10 +500,8 @@ def search_query(wanted: str) -> str:
     """Words to search the store for, e.g. "bladselleri" -> "blegselleri"."""
     words = _wanted(wanted)
     query = _SEARCH.get(_stem(words[0]) if len(words) == 1 else " ".join(words), " ".join(words))
-    if (
-        "glutenfri" in wanted.lower()
-        and "glutenfri" not in query
-        and query not in ("tacoskaller", "bouillon")
-    ):
+    if "glutenfri" not in wanted.lower():
+        return " ".join(words) if "glutenfri" in query else query
+    if "glutenfri" not in query and query not in ("tacoskaller", "bouillon"):
         query = f"glutenfri {query}"
     return query

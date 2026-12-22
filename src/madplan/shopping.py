@@ -7,12 +7,13 @@ from collections import defaultdict
 from pydantic import BaseModel, Field
 
 from .allergens import conflicts, of_ingredient
-from .allergy import words
+from .allergy import name_verdict, words
 from .gluten import GlutenStatus, GlutenVerdict, classify
 from .omit import leaves_out
-from .planner import WeekPlan
+from .ordinary import find_dish
+from .planner import WeekPlan, usable_leftovers
 from .profile import Profile
-from .recipes import Recipe, find, is_gluten_free
+from .recipes import Recipe, is_gluten_free
 from .units import format_line, round_amount
 
 
@@ -93,8 +94,12 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     without: dict[str, set[str]] = defaultdict(set)
 
     def add(recipe: Recipe, factor: float) -> None:
-        if not is_gluten_free(recipe):
-            return  # no plan can hold one, but nothing may be bought for it if that ever fails
+        if profile.gluten_free and not is_gluten_free(recipe):
+            # Planned while they had ordinary goods. Nothing is bought for it.
+            clash[recipe.id] = DishConflict(
+                recipe_id=recipe.id, name=recipe.name, allergens=["gluten"]
+            )  # fmt: skip
+            return
         if found := conflicts(recipe, allergies):
             clash[recipe.id] = DishConflict(
                 recipe_id=recipe.id, name=recipe.name, allergens=found
@@ -113,7 +118,7 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
                 continue
             if ing.pantry or name.lower() in pantry or ing.name.lower() in pantry:
                 skipped.add(ing.name)
-                if classify(name).status != GlutenStatus.SAFE:
+                if profile.gluten_free and classify(name).status != GlutenStatus.SAFE:
                     unchecked.add(ing.name)
                 if holds:
                     pantry_check.add(f"{ing.name} ({words(sorted(holds))})")
@@ -127,24 +132,24 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     for dinner in plan.dinners:
         if dinner.skipped:
             continue
-        recipe = find(dinner.recipe_id, extra)
+        recipe = find_dish(dinner.recipe_id, extra, profile)
         if recipe:
             add(recipe, dinner.cook_portions / recipe.servings)
     for mp in plan.madpakker:
         if mp.recipe_id:  # leftovers are already in the dinner's cook_portions
-            recipe = find(mp.recipe_id, extra)
+            recipe = find_dish(mp.recipe_id, extra, profile)
             if recipe:
                 add(recipe, len(mp.members) / recipe.servings)
 
     for e in plan.extras:
         if e.date in off:
             continue
-        recipe = find(e.recipe_id, extra)
+        recipe = find_dish(e.recipe_id, extra, profile)
         if recipe:
             add(recipe, e.portions / recipe.servings)
 
     # Left from the period before: buy only what is missing.
-    have = {(c.name.lower(), c.unit): c.amount for c in plan.carried}
+    have = {(c.name.lower(), c.unit): c.amount for c in usable_leftovers(plan, profile)}
     for key in list(sums):
         left = have.get((key[0].lower(), key[1]), 0.0)
         if left > 0:
@@ -158,7 +163,7 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             continue
         items.append(ShoppingItem(
             name=name, amount=rounded, unit=unit, line=format_line(name, rounded, unit),
-            used_in=sorted(used[(name, unit)]), gluten=classify(name),
+            used_in=sorted(used[(name, unit)]), gluten=name_verdict(name, profile),
             allergens=[a for a in allergies if a in maybe[name]],
         ))  # fmt: skip
     return ShoppingList(

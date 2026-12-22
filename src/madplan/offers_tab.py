@@ -203,7 +203,7 @@ def kind_of(name: str) -> str | None:
 
 def staple_kind(offer: OfferProduct) -> str | None:
     """Oil, salt, vinegar and sugar that pass the gluten check. "Tun i olie" is not oil."""
-    if offer.gluten.status != "safe" or offer.aisle != "kolonial":
+    if offer.gluten.status != "safe" or offer.gluten.mixed or offer.aisle != "kolonial":
         return None
     head = re.sub(r"\bøko(?:logisk\w*)?\b", " ", _HEAD.split(offer.name.lower())[0])
     words = re.findall(r"[^\W\d_]+", head)
@@ -262,7 +262,14 @@ def food(
         if key in dishes:
             shown.append(view(o, Section.PLAN, dishes=dishes[key], best_in_store=key in best))
         elif o.available and (kind := staple_kind(o)):
-            shown.append(view(o, Section.HOME, kind=kind, allergy="Glutenfri"))
+            shown.append(
+                view(
+                    o,
+                    Section.HOME,
+                    kind=kind,
+                    allergy=None if profile and profile.ordinary else "Glutenfri",
+                )
+            )
         else:
             other = view(o, Section.OTHER)
             if other.percent and o.available:

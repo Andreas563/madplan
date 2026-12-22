@@ -20,7 +20,10 @@ from .allergens import ALLERGENS, named, often_in
 from .gluten import (
     GlutenStatus,
     GlutenVerdict,
+    classify,
+    classify_product,
     is_plain_food,
+    labelled_gluten_free,
     product_key,
     rate_product,
     whole_list,
@@ -33,6 +36,9 @@ from .profile import Profile
 _CLAIM = re.compile(
     r"\b(?:uden|fri for|free from|indeholder ikke|u\.)\s+[^\s,.;]+|\b(?!lakto)\w+(?:fri|frit|frie)\b"
 )
+
+
+_ORDINARY = "I har valgt almindelige varer."
 
 
 class Found(NamedTuple):
@@ -66,13 +72,43 @@ def words(allergens: list[str]) -> str:
     return " og ".join(filter(None, [", ".join(allergens[:-1]), *allergens[-1:]]))
 
 
+def _ordinary(product: dict[str, Any]) -> GlutenVerdict:
+    """For a household where nobody avoids gluten. Says nothing about the gluten in it."""
+    return GlutenVerdict(
+        status=GlutenStatus.SAFE, reason=_ORDINARY,
+        mixed=classify_product(product).status != GlutenStatus.SAFE,
+    )  # fmt: skip
+
+
+def name_verdict(name: str, profile: Profile) -> GlutenVerdict:
+    """``rate`` for a good we only have the name of."""
+    return _ordinary({"name": name}) if profile.ordinary else classify(name)
+
+
+def second_best(
+    wanted: str, product: dict[str, Any], verdict: GlutenVerdict, profile: Profile
+) -> bool:
+    """Whether another product goes before this one: when there is a doubt, and for ordinary goods
+    when something is added to plain food, or it is a costly gluten-free one nobody asked for."""
+    if verdict.status != GlutenStatus.SAFE:
+        return True
+    if profile.gluten_free:
+        return False
+    if classify(wanted).status == GlutenStatus.SAFE:
+        return verdict.mixed
+    label = f"{product.get('name')} {product.get('size')}".lower()
+    return labelled_gluten_free(product) or "glutenfri" in label
+
+
 def rate(
     store: str, product: dict[str, Any], profile: Profile, only_known: bool = False
 ) -> GlutenVerdict:
     """The verdict on a product for this household. ``only_known``: leave out what surely holds
     an allergen, and keep quiet about the rest. For lists of offers, where no ingredient list has
     been read yet. What is put in a cart is always checked fully."""
-    verdict = rate_product(store, product, profile.approvals())
+    verdict = _ordinary(product) if profile.ordinary else (
+        rate_product(store, product, profile.approvals())
+    )  # fmt: skip
     allergies = profile.allergies()
     if not allergies or verdict.status == GlutenStatus.CONTAINS:
         return verdict

@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
 from .foodwords import MAX_WORD
 
@@ -109,6 +109,11 @@ class ApprovedProduct(BaseModel):
     checked_for: list[Allergen] = Field(
         default_factory=list, description="Allergener, som etiketten også er tjekket for."
     )
+    gluten_checked: bool = Field(
+        True,
+        description="Nej, når I fik almindelige varer, da I godkendte den. Så gælder "
+        "godkendelsen ikke for gluten.",
+    )
 
 
 Need = Literal["laktosefri", "økologisk", "uden parfume", "koffeinfri", "sukkerfri", "hele bønner",
@@ -199,12 +204,10 @@ class Profile(BaseModel):
             Member(name="Baby", age_group="baby"),
         ]
     )
-    strict_gluten_free: bool = Field(
-        True,
-        description=(
-            "Hele madplanen er glutenfri, ikke kun én persons tallerken. Det er det sikreste, "
-            "når én har cøliaki, fordi køkken og gryder deles."
-        ),
+    ordinary_goods: bool = Field(
+        False,
+        description="Husstanden har svaret, at ingen skal undgå gluten, og vil have almindelige "
+        "varer. Alt er glutenfrit, til den har svaret. Skal én undgå gluten, gælder svaret ikke.",
     )
     likes: Words = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
     dislikes: Words = Field(default_factory=list, description='Fx "rosenkål", "lever".')
@@ -263,13 +266,31 @@ class Profile(BaseModel):
         description="Så langt er husstanden i opstartsguiden. Tom: den er færdig.",
     )  # fmt: skip
 
+    @field_validator("ordinary_goods", mode="before")
+    @classmethod
+    def _only_a_clear_yes(cls, value: Any) -> bool:
+        """Whatever cannot be read as that answer means gluten-free."""
+        return value is True
+
+    @model_validator(mode="after")
+    def _the_strictest_wins(self) -> Profile:
+        """The answer goes when someone must avoid gluten. So it has to be given again before
+        they get ordinary goods, also when that person or that choice is removed later."""
+        if self._avoids_gluten():
+            self.ordinary_goods = False
+        return self
+
+    def _avoids_gluten(self) -> bool:
+        return any(m.celiac or "gluten" in m.allergies for m in self.members)
+
+    @property
+    def ordinary(self) -> bool:
+        """Ordinary goods and dishes with gluten. Never for a household where one avoids it."""
+        return self.ordinary_goods is True and not self._avoids_gluten()
+
     @property
     def gluten_free(self) -> bool:
-        return (
-            self.strict_gluten_free
-            or "gluten" in self.allergies()
-            or any(m.celiac for m in self.members)
-        )
+        return not self.ordinary
 
     def allergies(self) -> list[str]:
         """What the food must not contain, for everyone together: kitchen and pots are shared.
@@ -307,8 +328,13 @@ class Profile(BaseModel):
         return set(self.approvals())
 
     def approvals(self) -> dict[str, str | None]:
-        """Approved products, with the gluten word they had seen (see ``known_gluten``)."""
-        return {f"{p.store}:{p.product_id}": p.known_gluten for p in self.approved_products}
+        """Products approved as gluten-free, with the gluten word they had seen (see
+        ``known_gluten``)."""
+        return {
+            f"{p.store}:{p.product_id}": p.known_gluten
+            for p in self.approved_products
+            if p.gluten_checked
+        }
 
     def madpakke_members(self) -> list[Member]:
         return [m for m in self.members if m.madpakke]
@@ -317,7 +343,7 @@ class Profile(BaseModel):
 def new_household() -> Profile:
     """Where a new household starts. All food is gluten-free until they have said that they do not
     need it, so a plan made before the guide is finished is never the unsafe one."""
-    return Profile(members=[Member(name="Voksen 1")], strict_gluten_free=True, guide_step=0)
+    return Profile(members=[Member(name="Voksen 1")], guide_step=0)
 
 
 def _merge(before: Any, after: Any, now: Any) -> Any:

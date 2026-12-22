@@ -77,7 +77,7 @@ def test_every_country_has_dishes_and_every_id_is_real():
 
 
 def test_every_country_is_in_an_area():
-    areas = {c.name: c.area for c in catalog([]).countries}
+    areas = {c.name: c.area for c in catalog([], Profile()).countries}
     assert list(dict.fromkeys(c.area for c in COUNTRIES)) == [
         "Europa", "Mellemøsten", "Afrika", "Asien", "Amerika", "Oceanien",
     ]  # fmt: skip
@@ -98,12 +98,12 @@ def test_every_country_has_a_flag_and_every_area_a_map():
 
 
 def test_countries_are_in_danish_order_with_denmark_first():
-    europe = [c.name for c in catalog([]).countries if c.area == "Europa"]
+    europe = [c.name for c in catalog([], Profile()).countries if c.area == "Europa"]
     assert europe[:3] == ["Danmark", "Albanien", "Belgien"] and europe[-1] == "Østrig"
-    areas = [c.area for c in catalog([]).countries]
+    areas = [c.area for c in catalog([], Profile()).countries]
     assert len(list(dict.fromkeys(areas))) == 7 and areas == sorted(areas, key=areas.index)
     italy = next(c for c in COUNTRIES if c.code == "IT")
-    shown = next(c for c in catalog([]).countries if c.code == "IT")
+    shown = next(c for c in catalog([], Profile()).countries if c.code == "IT")
     assert shown.dishes[: len(italy.ids)] == italy.ids  # the best known first, as before
 
 
@@ -138,11 +138,11 @@ def test_allergens_follow_the_ingredients():
 
 
 def test_catalog_marks_gluten():
-    cards = {c.id: c for c in catalog([]).recipes}
+    cards = {c.id: c for c in catalog([], Profile()).recipes}
     assert cards["fr-croissant"].gluten == "only_view"
     assert cards["it-pizza-margherita"].gluten == "swapped"
     assert cards["gr-souvlaki"].gluten == cards["th-pad-thai"].gluten == "free"
-    listed = [rid for c in catalog([]).countries for rid in c.dishes]
+    listed = [rid for c in catalog([], Profile()).countries for rid in c.dishes]
     assert sorted(listed) == sorted(cards)  # each dish is in one place
 
 
@@ -201,7 +201,6 @@ def test_gluten_never_gets_in_whatever_is_asked():
     ids = [r.id for r in ONLY_VIEW]
     assert len(ids) > 20
     p = free_profile(favourite_recipes=ids, wishes=["pierogi", "momo", "croissant fredag"])
-    p.strict_gluten_free = False
     plan = planner.make_plan(
         p, week_start=START, seed=4, madpakke=False, keep=dict(enumerate(ids[:7]))
     )

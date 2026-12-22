@@ -17,7 +17,7 @@ START = date(2027, 1, 4)
 def family(avoids=(), allergies=(), **more):
     people = [Member(name="Voksen 1", avoids=list(avoids)),
               Member(name="Kim", allergies=list(allergies), madpakke=True)]  # fmt: skip
-    return Profile(members=people, strict_gluten_free=True, **more)
+    return Profile(members=people, **more)
 
 
 def holds(recipe_id, *asked):

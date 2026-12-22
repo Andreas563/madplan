@@ -60,6 +60,9 @@ class GlutenVerdict(BaseModel):
     # The household's other allergens that it holds, or that the label must be read for. Only set
     # by ``allergy.rate``, which can make a verdict stricter and never milder.
     allergens: list[str] = Field(default_factory=list)
+    # Only for ordinary goods: the gluten check would not have called it a plain food. A sausage
+    # with garlic is no reason to worry then, but still not what "kylling" means.
+    mixed: bool = False
 
 
 # "Glutenfri" on the label: under 20 mg/kg by EU law.
