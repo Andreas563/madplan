@@ -2,7 +2,7 @@
 // API answers are never cached here: the app keeps the latest plan itself.
 const CACHE = "madplan-v35";
 const SHELL = [
-  "/", "/app/app.css", "/app/app.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
+  "/", "/app/app.css", "/app/app.js", "/app/groceries.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
   "/app/icons/icon-192.png", "/app/icons/icon-512.png", "/app/icons/apple-touch-icon.png",
 ];
 

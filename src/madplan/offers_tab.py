@@ -65,11 +65,15 @@ _MULTI = re.compile(
 
 def multi_buy(offer: OfferProduct) -> MultiBuy | None:
     """ "2 for 30 kr", when that is cheaper than buying them one by one."""
-    m = _MULTI.match((offer.offer_text or "").strip())
+    return multi_price(offer.offer_text, offer.price)
+
+
+def multi_price(offer_text: str | None, price: Decimal) -> MultiBuy | None:
+    m = _MULTI.match((offer_text or "").strip())
     if not m:
         return None
     count, total = int(m[1]), Decimal((m[2] or m[3]).replace(",", "."))
-    if count < 2 or not 0 < total < offer.price * count:
+    if count < 2 or not 0 < total < price * count:
         return None
     return MultiBuy(count=count, total=total)
 
@@ -137,7 +141,7 @@ _KINDS: list[tuple[str, re.Pattern[str]]] = [
         ("Vasketøj", r"vaskemid|vaskepulver|vaskekaps|storvask|colorvask|skyllemid|flydende vask"),
         ("Rengøring", r"rengøring|universalren|toiletrens|afkalk|grundrens|glasrens"),
         ("Sæbe", r"sæbe|shower|brusegel|bodywash|body wash"),
-        ("Shampoo", r"shampoo|balsam"),
+        ("Shampoo", r"shampoo|balsam(?!i)"),
         ("Tandpasta", r"tandpasta"),
         ("Deodorant", r"deodorant|\bdeo\b|deospray|roll-on"),
         ("Poser og folie", r"affaldspose|fryseposer?|madpapir|bagepapir|alufolie|husholdningsfilm"),
@@ -168,19 +172,27 @@ _TRUSTED_BRANDS = ("Neutral",)
 
 def allergy_label(offer: OfferProduct) -> str | None:
     """What the store's own text says, else a brand the household trusts. None means unknown, never "not allergy-friendly"."""
-    text = " ".join(f"{offer.name} {offer.brand or ''} {offer.size or ''}".lower().split())
+    return allergy_text(offer.store, offer.name, offer.brand, offer.size)
+
+
+def allergy_text(store: str, name: str, maker_text: str | None, size: str | None) -> str | None:
+    text = " ".join(f"{name} {maker_text or ''} {size or ''}".lower().split())
     for label, pattern in _CERTIFIED:
         if pattern.search(text):
             return label
     if _NO_PERFUME.search(text):
         return "Uden parfume"
-    brand = (maker(offer.store, offer.brand, offer.size) or "").casefold()
+    brand = (maker(store, maker_text, size) or "").casefold()
     return next((f"Mærke: {b}" for b in _TRUSTED_BRANDS if b.casefold() == brand), None)
 
 
 def home_kind(offer: OfferProduct) -> str | None:
     """The kind of household product, e.g. "Toiletpapir". None when it is something else."""
-    name = offer.name.lower()
+    return kind_of(offer.name)
+
+
+def kind_of(name: str) -> str | None:
+    name = name.lower()
     if _NOT_KIND.search(name):
         return None
     return next((kind for kind, pattern in _KINDS if pattern.search(name)), None)

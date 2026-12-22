@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 
 from .auth import MAIN
 from .basket import CartOrder, Comparison
+from .groceries import GroceryBook
 from .planner import WeekPlan
 from .profile import Profile
 from .recipes import Recipe
@@ -70,6 +71,15 @@ class Storage:
 
     def remove_recipe(self, recipe_id: str) -> None:
         self.save_recipes([r for r in self.load_recipes() if r.id != recipe_id])
+
+    def load_groceries(self) -> GroceryBook:
+        path = self.root / "groceries.json"
+        if not path.exists():
+            return GroceryBook()
+        return GroceryBook.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def save_groceries(self, book: GroceryBook) -> None:
+        self._write(self.root / "groceries.json", book.model_dump_json(indent=2))
 
     def save_plan(self, plan: WeekPlan) -> None:
         self._write(self.root / "plans" / f"{plan.id}.json", plan.model_dump_json(indent=2))

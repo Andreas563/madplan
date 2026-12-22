@@ -1,0 +1,438 @@
+"""Everyday goods the household buys beside the meal plan: milk, coffee, toilet paper ...
+
+They belong to a week, like the store's cart, so a new plan for the same week keeps them. What is
+added while no week is open for shopping waits for the next plan. Everything ever added is
+remembered, so it can be bought again with one tap or put on the list every week.
+
+Each good is found in every store, so the stores can be compared. The household can choose the
+exact product in a store (a "pin"); elsewhere we choose. Food passes the same gluten check as the
+plan's food, on the exact product. Only what is surely not food is let off (see ``not_food``).
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+import statistics
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+from . import stores as st
+from .basket import CENT, ChosenProduct, Comparison, LineChoice, settle
+from .brands import maker
+from .gluten import GlutenStatus, GlutenVerdict, classify, classify_product, product_key
+from .matching import same_grocery
+from .offers_tab import allergy_text, kind_of, multi_price, short_title
+from .profile import Profile, StoreName
+
+MAX_ITEMS = 100
+MAX_REGULARS = 60
+MAX_QUANTITY = 20
+SEARCH_LIMIT = 25  # handle-mcp's most
+
+
+class Pin(BaseModel):
+    """The exact product the household chose in one store."""
+
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class Good(BaseModel):
+    id: str = Field(default_factory=lambda: secrets.token_hex(4))
+    name: str = Field(min_length=1, max_length=60)
+    query: str = Field(min_length=1, max_length=60, description="Det, vi søger efter.")
+    quantity: int = Field(1, ge=1, le=MAX_QUANTITY, description="Pakker.")
+    pins: dict[StoreName, Pin] = Field(default_factory=dict)
+
+    @field_validator("name", "query", mode="before")
+    @classmethod
+    def _one_line(cls, value: Any) -> Any:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+
+class Grocery(Good):
+    double_ok: bool = Field(False, description="De ved, at madplanen også køber den.")
+
+
+class Regular(Good):
+    """Something they have bought before."""
+
+    weekly: bool = Field(False, description="Kommer på listen i hver ny madplan.")
+    used: int = 0
+
+
+class GroceryBook(BaseModel):
+    weeks: dict[str, list[Grocery]] = Field(default_factory=dict)
+    waiting: list[Grocery] = Field(default_factory=list, description="Til næste madplan.")
+    regulars: list[Regular] = Field(default_factory=list)
+
+    def items(self, week: str | None) -> list[Grocery]:
+        return self.waiting if week is None else self.weeks.setdefault(week, [])
+
+    def regular(self, name: str) -> Regular | None:
+        return next((r for r in self.regulars if r.name.casefold() == name.casefold()), None)
+
+    def add(self, week: str | None, new: Grocery) -> Grocery:
+        """Put it on the week's list. The same good again only raises the quantity."""
+        item = _put(self.items(week), new)
+        known = self.regular(item.name)
+        if known is None:
+            known = Regular(name=item.name, query=item.query)
+            self.regulars.append(known)
+        known.used += 1
+        known.quantity = new.quantity
+        known.pins.update(new.pins)
+        self.regulars.sort(key=lambda r: (not r.weekly, -r.used))
+        while len(self.regulars) > MAX_REGULARS:  # forget the least used, never the new one
+            drop = next(
+                (r for r in reversed(self.regulars) if not r.weekly and r is not known), None
+            )
+            if drop is None:
+                break
+            self.regulars.remove(drop)
+        return item
+
+    def begin(self, week: str, days: int, bought: bool) -> None:
+        """A plan was made for the week. The weekly goods come on the first time only, so one
+        they took off stays off. After the week is bought, a new plan starts with an empty list."""
+        new = week not in self.weeks
+        if new:
+            times = max(1, round(days / 7))
+            self.weeks[week] = [_fresh(r, times) for r in self.regulars if r.weekly]
+        elif bought:
+            self.weeks[week] = []
+        weekly = {g.name.casefold(): g for g in self.weeks[week]} if new else {}
+        for item in self.waiting:
+            if coming := weekly.get(item.name.casefold()):  # asked for, but it comes anyway
+                coming.quantity = max(coming.quantity, item.quantity)
+                coming.pins.update(item.pins)
+            else:
+                _put(self.weeks[week], item)
+        self.waiting = []
+        oldest = (date.fromisoformat(week) - timedelta(days=90)).isoformat()
+        self.weeks = {w: goods for w, goods in self.weeks.items() if w >= oldest}
+
+
+def _fresh(regular: Regular, times: int = 1) -> Grocery:
+    return Grocery(
+        name=regular.name, query=regular.query, pins=dict(regular.pins),
+        quantity=min(MAX_QUANTITY, regular.quantity * times),
+    )  # fmt: skip
+
+
+def _put(goods: list[Grocery], new: Grocery) -> Grocery:
+    old = next((g for g in goods if g.name.casefold() == new.name.casefold()), None)
+    if old is None:
+        goods.append(new)
+        return new
+    old.quantity = min(MAX_QUANTITY, old.quantity + new.quantity)
+    old.pins.update(new.pins)
+    return old
+
+
+# What is food ------------------------------------------------------------------------------
+
+_HOME_AISLE = re.compile(
+    r"husholdning|personlig pleje|^pleje|rengøring|dyremad|kæledyr", re.IGNORECASE
+)
+_HOME_WORD = re.compile(
+    r"\bble(?:er)?\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
+    r"trusseindlæg|batteri(?:er)?\b|stearinlys|fyrfadslys|lyspære|tændstik|kattegrus|kattemad|"
+    r"kattefoder|hundemad|hundefoder|barberskum|barberblad|tandbørste|karklud|kaffefilt",
+    re.IGNORECASE,
+)
+# Sold in the same aisles, but swallowed: pills and bars can hold gluten.
+_SWALLOWED = re.compile(
+    r"vitamin|kosttilskud|tilskud|mineral|protein|\bbar(?:er)?\b|shake|pastil|bolsje|tyggegummi|"
+    r"kapsler|\bpiller|omega|fiskeolie|\bte\b|\bdrik|smoothie|grød|snack|mælkesyre|sødetablet|"
+    r"sødemiddel|elektrolyt|brusetablet|kiks|mos\b|modermælk|"
+    r"eddike|natron|citronsyre|chokolade|slik|olivenolie|madolie",
+    re.IGNORECASE,
+)
+
+
+def not_food(name: str, category: str | None = None) -> bool:
+    """Surely not something to eat, so it needs no gluten check. In doubt it counts as food."""
+    if _SWALLOWED.search(name) and not re.search(r"opvask|vaske?kaps", name, re.IGNORECASE):
+        return False
+    return bool(
+        kind_of(name) or _HOME_WORD.search(name) or (category and _HOME_AISLE.search(category))
+    )
+
+
+def rate(store: str, product: dict[str, Any], profile: Profile) -> GlutenVerdict | None:
+    """The gluten verdict on one product, or None when it is not food."""
+    if not_food(product.get("name") or "", product.get("category")):
+        return None
+    if product_key(store, str(product.get("id"))) in profile.approved_keys():
+        return GlutenVerdict(
+            status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket."
+        )
+    return classify_product(product)
+
+
+def rate_name(name: str) -> GlutenVerdict | None:
+    return None if not_food(name) else classify(name)
+
+
+def store_query(query: str) -> str:
+    """Bread, pasta and the like are searched for as gluten-free."""
+    verdict = rate_name(query)
+    return f"glutenfri {query}" if verdict and verdict.status == GlutenStatus.CONTAINS else query
+
+
+# Finding and pricing -----------------------------------------------------------------------
+
+
+def _cost(price: Decimal, offer_text: str | None, quantity: int) -> Decimal:
+    """With "3 for 30" when they buy enough. The store's own cart shows the final price."""
+    multi = multi_price(offer_text, price)
+    sets = quantity // multi.count if multi else 0
+    total = (
+        price * (quantity - sets * multi.count) + sets * multi.total if multi else price * quantity
+    )
+    return total.quantize(CENT, ROUND_HALF_UP)
+
+
+def _product(store: str, c: dict[str, Any], quantity: int) -> ChosenProduct:
+    name, price = c.get("name") or "", Decimal(str(c.get("price") or 0))
+    home = not_food(name, c.get("category"))
+    return ChosenProduct(
+        id=str(c.get("id")), name=name, size=c.get("size"), price=price, quantity=quantity,
+        line_total=_cost(price, c.get("offer_text"), quantity), offer_text=c.get("offer_text"),
+        brand=maker(store, c.get("brand"), c.get("size")),
+        check=None if home else classify_product(c).status,
+        allergy=allergy_text(store, name, c.get("brand"), c.get("size")) if home else None,
+    )  # fmt: skip
+
+
+def _key(item: Good, store: str) -> str:
+    pin = item.pins.get(store)
+    return f"{item.query}|{pin.id if pin else ''}"
+
+
+def signature(items: list[Grocery], store: str) -> dict[str, str]:
+    """What the goods are in one store: another signature means the cart is out of date."""
+    return {g.id: f"{g.quantity}|{_key(g, store)}" for g in items}
+
+
+def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Profile) -> LineChoice:
+    """The product for one good in one store. A chosen product is never swapped for another."""
+    blocked = set(profile.blocked_products)
+    pin = item.pins.get(store)
+
+    def line(status: str, note: str | None = None, **more: Any) -> LineChoice:
+        return LineChoice(item=f"{item.name} {item.quantity} stk", status=status, note=note,
+                          grocery=item.id, grocery_key=_key(item, store), **more)  # fmt: skip
+
+    rated = [
+        (c, rate(store, c, profile))
+        for c in found
+        if c.get("available") is not False
+        and Decimal(str(c.get("price") or 0)) > 0
+        and product_key(store, str(c.get("id"))) not in blocked
+    ]
+    if pin:
+        fitting = [(c, v) for c, v in rated if str(c.get("id")) == pin.id]
+        if not fitting:
+            return line("mangler", f"{short_title(pin.name)} er ikke på lager. Vælg en anden vare.")
+    else:
+        home = not_food(item.query)
+        fitting = [
+            (c, v) for c, v in rated
+            if (v is None) == home and same_grocery(item.query, c.get("name") or "")
+        ]  # fmt: skip
+        if not fitting:
+            return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
+    usable = [(c, v) for c, v in fitting if v is None or v.status != GlutenStatus.CONTAINS]
+    if not usable:
+        return line("ikke_glutenfri", "Butikken har den kun med gluten.", gluten=fitting[0][1])
+
+    # The best price per kg, l or piece, but not the giant pack.
+    usual = statistics.median(Decimal(str(c["price"])) for c, _ in usable)
+
+    def rank(cv: tuple[dict[str, Any], GlutenVerdict | None]) -> tuple:
+        c, v = cv
+        price = Decimal(str(c["price"]))
+        labelled = v is None and allergy_text(store, c["name"], c.get("brand"), c.get("size"))
+        return (
+            v is not None and v.status != GlutenStatus.SAFE,
+            v is None and not labelled,  # for the home they prefer allergy-friendly
+            price > usual * Decimal("1.5"),
+            Decimal(str(c.get("unit_price") or price)),
+            price,
+        )
+
+    chosen, verdict = min(usable, key=rank)
+    sure = verdict is None or verdict.status == GlutenStatus.SAFE
+    return line("ok" if sure else "tjek", None if sure else verdict.reason, gluten=verdict,
+                product=_product(store, chosen, item.quantity))  # fmt: skip
+
+
+async def _search(
+    gw: st.StoreGateway, query: str, stores: list[str]
+) -> dict[str, list[dict[str, Any]] | None]:
+    """What each store has. None: the store did not answer."""
+    try:
+        raw = await st.search_products(gw, query, stores, limit=SEARCH_LIMIT)
+    except st.StoreError:
+        raw = {}
+    return {s: raw[s] if isinstance(raw.get(s), list) else None for s in stores}
+
+
+async def _find(
+    gw: st.StoreGateway, item: Grocery, stores: list[str], profile: Profile
+) -> dict[str, LineChoice]:
+    lines: dict[str, LineChoice] = {}
+    found: dict[str, list[dict[str, Any]] | None] = {}
+    free = [s for s in stores if s not in item.pins]
+    if free:
+        found = await _search(gw, store_query(item.query), free)
+    for store in stores:
+        if pin := item.pins.get(store):
+            for query in dict.fromkeys((pin.name, item.query)):
+                answer = (await _search(gw, query, [store]))[store]
+                if answer is not None:
+                    found[store] = answer
+                if any(str(c.get("id")) == pin.id for c in answer or []):
+                    break
+        products = found.get(store)
+        if products is None:
+            lines[store] = LineChoice(
+                item=f"{item.name} {item.quantity} stk", status="mangler", grocery=item.id,
+                note="Butikken svarede ikke. Opdater priserne.",
+            )  # fmt: skip  # no key, so the next look tries again
+        else:
+            lines[store] = choose(item, store, products, profile)
+    return lines
+
+
+async def price_in(
+    gw: st.StoreGateway, comparison: Comparison, items: list[Grocery], profile: Profile
+) -> Comparison:
+    """The comparison with exactly these goods in every store. Only asks the stores about what is
+    new or changed. ``profile`` has the budget for the plan's length (``basket.for_days``)."""
+    quotes = [q.model_copy(deep=True) for q in comparison.stores]
+    known = {q.store: {ln.grocery: ln for ln in q.lines if ln.grocery} for q in quotes}
+    blocked = set(profile.blocked_products)
+    for quote in quotes:
+        quote.lines = [ln for ln in quote.lines if not ln.grocery]
+    for item in items:
+        fresh: dict[str, LineChoice] = {}
+        ask = []
+        for quote in quotes:
+            if not quote.ok:
+                continue
+            line = known[quote.store].get(item.id)
+            if (
+                line is None
+                or line.grocery_key != _key(item, quote.store)
+                or (line.product and product_key(quote.store, line.product.id) in blocked)
+            ):
+                ask.append(quote.store)
+                continue
+            line.item = f"{item.name} {item.quantity} stk"
+            if line.product:
+                p = line.product
+                p.quantity = item.quantity
+                p.line_total = _cost(p.price or Decimal(0), p.offer_text, item.quantity)
+            fresh[quote.store] = line
+        if ask:
+            fresh.update(await _find(gw, item, ask, profile))
+        for quote in quotes:
+            if quote.ok:
+                quote.lines.append(fresh[quote.store])
+    priced = settle(quotes, profile, comparison.plan_id)
+    priced.lines = comparison.lines  # the plan's own list, which has not changed
+    return priced
+
+
+# Search ------------------------------------------------------------------------------------
+
+
+class Found(BaseModel):
+    """A product to choose from."""
+
+    store: str
+    id: str
+    name: str
+    title: str
+    brand: str | None = None
+    size: str | None = None
+    price: Decimal
+    offer_text: str | None = None
+    gluten: GlutenVerdict | None = Field(None, description="Tom: det er ikke mad.")
+    allergy: str | None = None
+
+
+class SearchAnswer(BaseModel):
+    products: list[Found] = Field(default_factory=list)
+    hidden: int = Field(0, description="Varer med gluten, som ikke vises.")
+    failed: dict[str, str] = Field(default_factory=dict, description="{butik: fejl}")
+
+
+async def search(
+    gw: st.StoreGateway, query: str, stores: list[str], profile: Profile
+) -> SearchAnswer:
+    """Products in stock, the ones that surely fit first. Never one with gluten."""
+    answer = SearchAnswer()
+    try:
+        raw = await st.search_products(gw, store_query(query), stores, limit=SEARCH_LIMIT)
+    except st.StoreError as exc:
+        answer.failed = {s: st.for_the_app(str(exc)) for s in stores}
+        return answer
+    blocked = set(profile.blocked_products)
+    for store in stores:
+        products = raw.get(store)
+        if not isinstance(products, list):
+            error = products.get("error") if isinstance(products, dict) else None
+            answer.failed[store] = st.for_the_app(str(error or "Butikken svarede ikke."))
+            continue
+        for p in products:
+            price = Decimal(str(p.get("price") or 0))
+            if (
+                p.get("available") is False
+                or price <= 0
+                or product_key(store, str(p.get("id"))) in blocked
+            ):
+                continue
+            verdict = rate(store, p, profile)
+            if verdict and verdict.status == GlutenStatus.CONTAINS:
+                answer.hidden += 1
+                continue
+            name = p.get("name") or ""
+            answer.products.append(Found(
+                store=store, id=str(p.get("id")), name=name, title=short_title(name),
+                brand=maker(store, p.get("brand"), p.get("size")), size=p.get("size"), price=price,
+                offer_text=p.get("offer_text"), gluten=verdict,
+                allergy=None if verdict else allergy_text(store, name, p.get("brand"), p.get("size")),
+            ))  # fmt: skip
+    answer.products.sort(
+        key=lambda f: (not same_grocery(query, f.name), f.gluten is None and f.allergy is None)
+    )
+    return answer
+
+
+def short_query(name: str) -> str:
+    """What to look for in the other stores, from an offer's name: "Neutral Storvask Sensitive"
+    is "storvask", as they do not sell that very product."""
+    title = short_title(name)
+    if not_food(title):
+        words = [w for w in re.findall(r"[\w-]+", title) if kind_of(w) or _HOME_WORD.search(w)]
+        if words:
+            return words[0].lower()
+    return title[:60]
+
+
+def in_the_plan(item: Good, plan_items: list[Any]) -> Any | None:
+    """The plan's own line for the same food, so nothing is bought twice unseen."""
+    if not_food(item.query):
+        return None
+    return next(
+        (p for p in plan_items
+         if same_grocery(item.query, p.name) or same_grocery(p.name, item.query)), None
+    )  # fmt: skip
