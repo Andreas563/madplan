@@ -41,6 +41,7 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
+from . import foodwords
 from .allergens import conflicts
 from .allergy import words as listed
 from .brands import maker
@@ -239,11 +240,10 @@ def main_ingredient(recipe: Recipe) -> Ingredient | None:
     return next((i for i in main if i.group == recipe.protein), main[0] if main else None)
 
 
-def _text(recipe: Recipe) -> str:
-    about = [recipe.about or ""]
-    return " ".join(
-        [recipe.name, *about, *recipe.tags, *(i.name for i in recipe.ingredients)]
-    ).lower()
+def about(recipe: Recipe, word: str) -> bool:
+    """Whether a dish is, or has in it, what someone likes or does not like."""
+    texts = [recipe.name, recipe.about or "", *recipe.tags, *(i.name for i in recipe.ingredients)]
+    return any(foodwords.names(word, text, near=True) for text in texts)
 
 
 def _allowed(
@@ -292,8 +292,7 @@ def dinner_pool(
 
 
 def is_disliked(recipe: Recipe, dislikes: list[str]) -> bool:
-    text = _text(recipe)
-    return any(re.search(rf"\b{re.escape(word)}", text) for word in dislikes)
+    return any(about(recipe, word) for word in dislikes)
 
 
 def _offer_hits(recipe: Recipe, offers: list[OfferProduct], omit: list[str]) -> list[OfferHit]:
@@ -350,11 +349,11 @@ def _wish_match(recipe: Recipe, words: list[str]) -> int:
     total = 0
     for w in words:
         stem = re.escape(w[:-1] if len(w) > 4 and w.endswith("s") else w)
-        if re.search(rf"\b{stem}", hay):
+        if re.search(rf"\b{stem}", hay) or foodwords.names(w, hay):
             total += 4
         elif len(w) > 3 and re.search(stem, hay):
             total += 3
-        elif re.search(rf"\b{stem}", inside):
+        elif re.search(rf"\b{stem}", inside) or foodwords.names(w, inside):
             total += 1
     return total
 
@@ -445,7 +444,8 @@ def make_plan(
     if rules.offers_only and not offers:
         warnings.append("Tilbud kunne ikke hentes, så retterne er valgt uden tilbud.")
 
-    likes = [w.lower() for w in profile.likes]
+    likes = {w.strip().lower() for w in profile.likes if w.strip()}
+    liked: dict[str, int] = {}  # how many of their words each dish fits
     portions = profile.portions()
     stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry}, omit=omit)
     stock.seed([c.model_dump() for c in carried or []])
@@ -486,7 +486,9 @@ def make_plan(
 
     def score(r: Recipe) -> float:
         s = rng.random() + variety(r, current_day[0])
-        s += 5 * sum(1 for w in likes if w in _text(r))
+        if r.id not in liked:
+            liked[r.id] = sum(about(r, w) for w in likes)
+        s += 5 * liked[r.id]
         s += 4 if r.id in profile.favourite_recipes else 0
         s += 2 * len(hits[r.id]) + (4 if r.id in on_offer else 0)
         s += 1 if any(i.group == "fuldkorn" for i in r.ingredients) else 0  # kostråd
@@ -535,7 +537,11 @@ def make_plan(
         candidates = [r for r in pool if match[r.id] == best]
         if not candidates:  # "sushi" is the dish called sushi before one that is a bit like it
             candidates = [r for r in everything if match[r.id] == best]
-            named = [r for r in candidates if any(w in r.name.lower() for w in words)]
+            named = [
+                r
+                for r in candidates
+                if any(w in r.name.lower() or foodwords.names(w, r.name) for w in words)
+            ]
             candidates = named or candidates
         candidates = _without(candidates, profile) or candidates
         look_up(candidates)

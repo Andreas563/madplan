@@ -118,7 +118,7 @@ def test_too_few_dishes_is_said_and_never_solved_with_the_allergen():
         plan = planner.make_plan(many, week_start=START, seed=1)
         assert any("passer til jeres allergier" in w for w in plan.warnings)
         assert {d.recipe_id for d in plan.dinners} <= {r.id for r in pool}
-    nothing = family("mælk", dislikes=["a", "e", "i", "o", "s", "k", "b", "r"])
+    nothing = family("mælk", dislikes=["løg", "olie", "ris", "salat", "kartofler"])
     with pytest.raises(ValueError, match="ikke på kompromis"):
         planner.make_plan(nothing, week_start=START)
 

@@ -11,71 +11,16 @@ clear a dish or a product.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-from .matching import _stem
+from .foodwords import found_in
 
 if TYPE_CHECKING:
     from .recipes import Ingredient, Recipe
 
-_WORD = re.compile(r"[^\W\d_]+")
-# "Korianderfrø" and "chilipulver" are the same food in another form. "Peberfrugt" is not pepper.
-_FORMS = (
-    r"(?:s|e)?(?:frø|blade?|stilke?|kviste?|pulver|flager?|filet|fileter|fed|knolde?|kerner?|"
-    r"stykker|bryst|lår|overlår|vinger|kød|olie|juice|saft|skal|puré|pure|pasta|bundt|skiver?|tern|ringe)"
-)
-# "Løg" is also "rødløg", and "selleri" is "knoldselleri". These only end like another food.
-_OTHER_FOOD = {
-    "løg": {"hvidløg", "purløg"},
-    "nødder": {"muskatnød"},
-    "ærter": {"kikærter", "flækærter"},
-    "mælk": {"kokosmælk", "mandelmælk", "sojamælk", "havremælk", "rismælk"},
-    "æble": {"granatæble"},
-    "smør": {"jordnøddesmør", "kakaosmør", "mandelsmør", "nøddesmør"},
-    "ris": {"lakris"},
-    "vin": {"svin"},
-}
-_SAME = {"svampe": ("champignon",), "soja": ("tamari",)}
 _MAIN = ("fisk", "fjerkræ", "rødt kød", "bælgfrugter", "æg")
-
-
-@lru_cache(maxsize=1000)
-def _pattern(word: str) -> re.Pattern[str]:
-    whole = re.escape(word)
-    return re.compile(rf"{whole}{_FORMS}?")
-
-
-_OTHER_STEMS = {_stem(w): {_stem(o) for o in others} for w, others in _OTHER_FOOD.items()}
-_SAME_STEMS = {_stem(w): {_stem(o) for o in others} for w, others in _SAME.items()}
-
-
-def _is(word: str, token: str) -> bool:
-    asked, stem = _stem(word), _stem(token)
-    return (
-        stem == asked
-        or stem in _SAME_STEMS.get(asked, ())
-        or _pattern(word).fullmatch(token) is not None
-        or (
-            len(asked) >= 3
-            and (stem.endswith(asked) or token.endswith(word))
-            and stem not in _OTHER_STEMS.get(asked, ())
-        )
-    )
-
-
-@lru_cache(maxsize=50_000)
-def _names(word: str, text: str) -> bool:
-    tokens = _WORD.findall(text.lower())
-    parts = _WORD.findall(word.lower())
-    return bool(parts) and all(any(_is(p, t) for t in tokens) for p in parts)
-
-
-def found_in(text: str, words: Iterable[str]) -> str | None:
-    """The first of ``words`` that ``text`` names."""
-    return next((w for w in words if _names(w, text)), None)
 
 
 def leaves_out(ing: Ingredient, words: Iterable[str]) -> bool:

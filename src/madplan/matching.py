@@ -92,7 +92,17 @@ _SAME_ANIMAL = {"svine": "grise"}
 _ONE_PHRASE = re.compile(r"heat & eat|saltet og tørret")
 
 
+# The singular of these is another stem than the plural: "kartoffel" and "kartofler".
+_SINGULAR = {
+    "kartoffel": "kartofl", "mandel": "mandl", "nudel": "nudl", "dadel": "dadl", "gaffel": "gafl",
+    "gulerod": "gulerød", "peberrod": "peberrød",
+}  # fmt: skip
+
+
 def _stem(word: str) -> str:
+    for one, stem in _SINGULAR.items():
+        if word.endswith(one):
+            return word[: -len(one)] + stem
     for ending in ("erne", "ene", "er", "en", "e", "r", "s"):
         if word.endswith(ending) and len(word) - len(ending) >= 3:
             word = word[: -len(ending)]
