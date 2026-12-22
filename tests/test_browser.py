@@ -498,9 +498,10 @@ def test_drinks_come_from_the_chosen_store(site, page):
     page.wait_for_selector("[data-section=drinks] .good.on")
     page.click("[data-section=drinks] .good.on .good-name")
     page.wait_for_selector("[data-section=drinks] .good.on", state="detached")
-    page.click("[data-action=pick-store]:not(.sel)")
+    # Before there are prices, the store is chosen in the section itself.
+    page.click("[data-action=pick-store]:not(.sel), [data-good=drink-store]:not(.on)")
     page.wait_for_function(
-        "[...document.querySelectorAll('.good-name[data-good=drink]')]"
+        "() => [...document.querySelectorAll('.good-name[data-good=drink]')]"
         ".some((e) => e.dataset.store === drinkStore())"
     )
     assert not broken_by(page)
