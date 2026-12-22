@@ -241,6 +241,6 @@ def test_fresh_prices_are_not_thrown_away():
     comparison.check = basket.CHECK
     assert comparison.stores[0].lines[0].status == "ok"
     saved = basket.Comparison.model_validate_json(comparison.model_dump_json())
-    assert not basket.rules_changed(saved)
+    assert not basket.rules_changed(saved, Profile())
     saved.stores[0].lines[0].product.name = "Chili mix m. brød"
-    assert basket.rules_changed(saved)
+    assert basket.rules_changed(saved, Profile())

@@ -289,8 +289,8 @@ async def test_saved_prices_keep_their_proof():
     await basket.read_lists(Lists(p1=STOCK), raw, Profile())
     saved = basket.analyse(raw, Profile()).model_copy(update={"check": basket.CHECK})
     saved = basket.Comparison.model_validate_json(saved.model_dump_json())
-    assert not basket.rules_changed(saved)
-    assert basket.rules_changed(saved.model_copy(update={"check": 0}))
+    assert not basket.rules_changed(saved, Profile())
+    assert basket.rules_changed(saved.model_copy(update={"check": 0}), Profile())
 
 
 def shelf(*products):

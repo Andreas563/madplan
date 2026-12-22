@@ -19,6 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from . import allergy
 from . import stores as st
 from .brands import maker
 from .declarations import DeclarationSource, add_to
@@ -30,9 +31,8 @@ from .gluten import (
     classify_product,
     labelled_gluten_free,
     product_key,
-    rate_product,
 )
-from .matching import is_drink, is_fresh, right_aisle, same_food, search_query
+from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query
 from .profile import Profile
 from .shopping import ShoppingList
 from .units import PIECE_GRAMS, packs_needed, parse_size
@@ -42,7 +42,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 5
+CHECK = 6
 MAX_LINES = 50  # handle-mcp's limit for compare_basket
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
@@ -67,6 +67,10 @@ class ChosenProduct(BaseModel):
     category: str | None = Field(None, description="Butikkens afdeling. Glutentjekket bruger den.")
     labels: list[str] = Field(
         default_factory=list, description="Glutenfri, når butikken siger det."
+    )
+    allergens: list[str] = Field(
+        default_factory=list,
+        description="Husstandens allergener, som varen har eller skal tjekkes for.",
     )
     allergy: str | None = Field(None, description="Til hjemmet: hvad butikken skriver, fx mærke.")
 
@@ -129,6 +133,9 @@ class Comparison(BaseModel):
     budget_per_week: Decimal
     within_budget: bool | None = None
     lines: list[str] | None = Field(None, description="Indkøbslisten, som priserne gælder for.")
+    allergies: list[str] = Field(
+        default_factory=list, description="Allergenerne, som varerne er tjekket for."
+    )
     check: int = Field(0, description="Udgaven af glutentjekket, som priserne er fundet med.")
 
 
@@ -141,7 +148,9 @@ def _dec(value: Any) -> Decimal | None:
         return None
 
 
-def _product(store: str, c: dict[str, Any], quantity: int | None = None) -> ChosenProduct:
+def _product(
+    store: str, c: dict[str, Any], quantity: int | None = None, profile: Profile | None = None
+) -> ChosenProduct:
     """A candidate as our product. With another ``quantity`` than the store's, the total is
     without a possible "3 for 20" offer: the store's own cart shows the final price."""
     q = int(c.get("quantity") or 1)
@@ -155,16 +164,19 @@ def _product(store: str, c: dict[str, Any], quantity: int | None = None) -> Chos
     return ChosenProduct(
         id=str(c.get("id")), name=c.get("name", ""), size=c.get("size"),
         price=price, quantity=q, line_total=total, offer_text=c.get("offer_text"),
-        brand=maker(store, c.get("brand"), c.get("size")), **evidence(c),
+        brand=maker(store, c.get("brand"), c.get("size")), **evidence(c, store, profile),
     )  # fmt: skip
 
 
-def evidence(c: dict[str, Any]) -> dict[str, Any]:
-    """The gluten check of a product, and what it rests on besides the name."""
+def evidence(c: dict[str, Any], store: str = "", profile: Profile | None = None) -> dict[str, Any]:
+    """The gluten check of a product, and what it rests on besides the name. With ``profile`` also
+    the household's allergens that its label has not been checked for."""
     verdict = classify_product(c)
+    allergens = allergy.rate(store, c, profile).allergens if profile else []
     return {
+        "allergens": allergens,
         "check": verdict.status,
-        "declaration": c.get("declaration") if verdict.declared else None,
+        "declaration": c.get("declaration") if verdict.declared or allergens else None,
         "names": verdict.names,
         "category": c.get("category"),  # the check reads it, so it is needed to check again
         "labels": ["Glutenfri"] if labelled_gluten_free(c) else [],
@@ -183,19 +195,23 @@ def withdrawn(store: str, rated: list[tuple[dict[str, Any], Any]]) -> Withdrawn 
     return None
 
 
-def rules_changed(comparison: Comparison) -> bool:
+def rules_changed(comparison: Comparison, profile: Profile) -> bool:
     """Saved prices were found with an older gluten check, or hold a product that was called
-    gluten-free by a looser one."""
-    return comparison.check < CHECK or any(
-        p.check == GlutenStatus.SAFE
-        and classify_product(
-            p.model_dump(include={"name", "size", "category", "declaration", "labels"})
-        ).status
-        != GlutenStatus.SAFE
-        for q in comparison.stores
-        for ln in q.lines
-        for p in [ln.product, *ln.alternatives]
-        if p
+    gluten-free by a looser one. Or the household's allergies are not the same any more."""
+    return (
+        comparison.check < CHECK
+        or comparison.allergies != profile.allergies()
+        or any(
+            p.check == GlutenStatus.SAFE
+            and classify_product(
+                p.model_dump(include={"name", "size", "category", "declaration", "labels"})
+            ).status
+            != GlutenStatus.SAFE
+            for q in comparison.stores
+            for ln in q.lines
+            for p in [ln.product, *ln.alternatives]
+            if p
+        )
     )
 
 
@@ -237,9 +253,14 @@ def _packs(item: str, c: dict[str, Any], tolerance: float) -> int | None:
 Rated = tuple[dict[str, Any], GlutenVerdict]
 
 
+def with_what(verdict: GlutenVerdict) -> str:
+    """What rules a product out."""
+    return allergy.words(verdict.allergens) or "gluten"
+
+
 def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
     """The line's products in stock, each with a gluten verdict."""
-    approvals, blocked = profile.approvals(), set(profile.blocked_products)
+    blocked = set(profile.blocked_products)
     candidates = list(line.get("candidates") or [])
     if not candidates and line.get("product"):
         candidates = [{**line["product"], "quantity": line.get("quantity"),
@@ -249,7 +270,7 @@ def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
         key = product_key(store, str(c.get("id")))
         if key in blocked or c.get("available") is False:
             continue
-        rated.append((c, rate_product(store, c, approvals)))
+        rated.append((c, allergy.rate(store, c, profile)))
     return rated
 
 
@@ -261,6 +282,7 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
         for c, v in rated
         if is_drink(name, c)
         or same_food(name, c.get("name", ""))
+        and not is_variant(name, c)
         and right_aisle(name, c.get("name", ""), c.get("category"))
         and (not _NOT_FOOD.search(c.get("category") or "") or _FLOUR.search(c.get("name") or ""))
     ]
@@ -293,15 +315,16 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
             return LineChoice(
                 item=item, status="ikke_glutenfri", gluten=(fitting or rated)[0][1],
                 withdrawn=stopped,
-                note="Butikken har den kun med gluten. Prøv en anden butik.",
+                note=f"Butikken har den kun med {with_what((fitting or rated)[0][1])}. "
+                "Prøv en anden butik.",
             )  # fmt: skip
         return LineChoice(
-            item=item, status="mangler", alternatives=[_product(store, c) for c in others[:3]],
+            item=item, status="mangler", alternatives=[_product(store, c, None, profile) for c in others[:3]],
             note="Ingen vare passer sikkert. Se alternativerne.",
         )  # fmt: skip
 
     def built(c: dict[str, Any]) -> ChosenProduct:
-        return _product(store, c, _packs(item, c, profile.rules.pack_tolerance))
+        return _product(store, c, _packs(item, c, profile.rules.pack_tolerance), profile)
 
     chosen, verdict = usable[0]
     return LineChoice(
@@ -397,7 +420,8 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     if best.missing:
         parts.append(f"Mangler eller udsolgt: {', '.join(best.missing)}.")
     if best.needs_check:
-        parts.append(f"Tjek etiketten for gluten: {', '.join(best.needs_check)}.")
+        what = allergy.words(["gluten", *(a for a in profile.allergies() if a != "gluten")])
+        parts.append(f"Tjek etiketten for {what}: {', '.join(best.needs_check)}.")
     if best.minimum_met is False:
         parts.append(f"Under minimumskøb på {best.minimum_order} kr.")
     within = best.total <= budget
@@ -406,7 +430,7 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     )
     return Comparison(
         plan_id=plan_id, stores=quotes, recommended=best.store, summary=" ".join(parts),
-        budget_per_week=budget, within_budget=within,
+        budget_per_week=budget, within_budget=within, allergies=profile.allergies(),
     )  # fmt: skip
 
 
@@ -525,7 +549,7 @@ async def compare(
     await _search_again(gw, raw, profile)
     await read_lists(source, raw, profile)
     return analyse(raw, profile, shopping.plan_id).model_copy(
-        update={"lines": shopping.lines, "check": CHECK}
+        update={"lines": shopping.lines, "check": CHECK, "allergies": profile.allergies()}
     )
 
 
@@ -533,7 +557,7 @@ async def check_approved(
     source: DeclarationSource | None, comparison: Comparison, store: str, profile: Profile
 ) -> Comparison:
     """Read the ingredient lists of the approved products once more, just before they go in the
-    cart: the prices may be days old. A product that names gluten now is taken off its line."""
+    cart: the prices may be days old. A product that names gluten or one of their allergens now is taken off its line."""
     approvals = profile.approvals()
     comparison = comparison.model_copy(deep=True)
     lines = [
@@ -546,15 +570,19 @@ async def check_approved(
     await add_to(source, store, [c for _, c in lines])
     changed = False
     for ln, c in lines:
-        verdict = rate_product(store, c, approvals)
-        if not verdict.withdrawn or not ln.product:
+        verdict = allergy.rate(store, c, profile)
+        holds = verdict.withdrawn or (verdict.allergens and verdict.status == GlutenStatus.CONTAINS)
+        if not holds or not ln.product:
             continue
         changed = True
         ln.gluten, ln.note, ln.withdrawn = verdict, verdict.reason, withdrawn(store, [(c, verdict)])
         if verdict.status == GlutenStatus.CONTAINS:
             ln.status, ln.product = "ikke_glutenfri", None
         else:
-            ln.status, ln.product = "tjek", ln.product.model_copy(update=evidence(c))
+            ln.status, ln.product = (
+                "tjek",
+                ln.product.model_copy(update=evidence(c, store, profile)),
+            )
     if not changed:
         return comparison
     settled = settle(comparison.stores, profile, comparison.plan_id)
@@ -694,6 +722,8 @@ async def fill_cart(
     quote = next((q for q in comparison.stores if q.store == store and q.ok), None)
     if quote is None:
         raise ValueError(f"{store} er ikke med i sammenligningen.")
+    if comparison.allergies != profile.allergies():  # the products were not checked for these
+        raise ValueError("Jeres allergier er ændret. Hent priserne igen først.")
     include = set(include_checked or [])
     approvals, blocked = profile.approvals(), set(profile.blocked_products)
     swaps = swaps or {}
@@ -717,7 +747,8 @@ async def fill_cart(
         )
         if product.names and product.check == GlutenStatus.CONTAINS:
             checked = False
-        if key in blocked or not (safe or checked):
+        label_read = product.id in include or set(product.allergens) <= profile.checked_for(key)
+        if key in blocked or not (safe or checked) or not label_read:
             skipped.append(ln.item)
             continue
         wanted[product.id] = wanted.get(product.id, 0) + product.quantity

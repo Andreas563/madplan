@@ -464,3 +464,12 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .ret-body { padding: 4px 0 12px; }
 .ret-body h3 { margin-left: 0; }
 .ret-body .btn { margin-top: 12px; }
+.allergies { border-bottom: 1px solid var(--line); }
+.allergies summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; }
+.allergies summary::-webkit-details-marker { display: none; }
+.allergies summary small { color: var(--muted); font-size: 14px; text-align: right; min-width: 0; }
+.allergies summary small::after { content: " ›"; }
+.allergies[open] { padding-bottom: 12px; }
+.alg-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.alg-pick button { min-height: 44px; padding: 0 13px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font-size: 15px; cursor: pointer; }
+.alg-pick button[aria-pressed="true"] { background: var(--red-soft); border-color: var(--red); color: var(--red); font-weight: 600; }

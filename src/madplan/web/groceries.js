@@ -104,8 +104,8 @@ function goodChips(g, line) {
   const chips = [];
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
   if (line?.status === "tjek" && !isApproved(selectedQuote().store, line.product)) chips.push(`<span class="chip yellow">tjek etiketten</span>`);
-  if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare nævner gluten</span>`);
-  if (line?.status === "ikke_glutenfri" && !line.withdrawn) chips.push(`<span class="chip red">ingen glutenfri fundet</span>`);
+  if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare passer ikke længere</span>`);
+  if (line?.status === "ikke_glutenfri" && !line.withdrawn) chips.push(`<span class="chip red">${line.gluten?.allergens?.length ? `kun med ${esc(listed(line.gluten.allergens))}` : "ingen glutenfri fundet"}</span>`);
   if (line?.status === "mangler") chips.push(`<span class="chip red">ikke fundet</span>`);
   if (line?.product?.offer_text) chips.push(`<span class="chip green">tilbud</span>`);
   if (!line && g.gluten?.status === "contains") chips.push(`<span class="chip yellow">skal være glutenfri</span>`);
@@ -243,10 +243,10 @@ function foundHtml() {
     ${rows.map(({ p, i }) => `<button class="offer found" data-good="take" data-i="${i}">
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
+        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
       <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
-    ${hidden ? `<p class="muted small">${plural(hidden)} med gluten er skjult.</p>` : ""}
+    ${hidden ? `<p class="muted small">${plural(hidden)} med gluten${allergies().length ? " eller jeres allergener" : ""} er skjult.</p>` : ""}
     ${Object.entries(failed).map(([s, e]) => `<div class="note">${s ? `${esc(storeName(s))}: ` : ""}${esc(friendlyStoreError(e))}</div>`).join("")}`;
 }
 

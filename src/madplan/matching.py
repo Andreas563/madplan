@@ -112,11 +112,13 @@ _NOT_WITH = {
         "granatæble": r"lakrids|pastil",
         "jordnødder": r"chili|jalape|wasabi|honning|chokolade",
         "kalkunbryst": r"stegt|røget",
+        "ketchup": r"hotdog|karry|curry|krydret",
         "kimchi": r"sauce|sovs",
         "kyllingevinger": r"stegt|marinade",
         "mayonnaise": r"wasabi|chili|trøffel|hvidløg",
         "miso": r"suppe|ramen",
         "nori": r"noris|staedtler",
+        "oliven": r"marinade|hvidløg|mandler|fyldt",
         "salvie": r"\bsalvi\b",
         "sriracha": r"mayo",
         "wasabi": r"mayo|nødder",
@@ -316,6 +318,27 @@ def right_aisle(wanted: str, product: str, category: str | None) -> bool:
         return False
     asked = set(_READY_FOOD.findall(wanted.lower()))
     return set(_READY_FOOD.findall(name)) <= asked
+
+
+_DAIRY = re.compile(
+    r"mælk|fløde|yoghurt|skyr|fraiche|smør\b|ost\b|feta|mozzarella|parmesan|cheddar|ricotta|"
+    r"mascarpone|halloumi|emmentaler"
+)
+_NO_DAIRY = re.compile(r"kokos|mandel|soja|havre|jordnød|plante|vegan|laktosefri")
+_FROM_PLANTS = re.compile(r"plantebaser|\bplante|vegan|\balpro\b|\boatly\b|\bnaturli\b")
+
+
+def is_variant(wanted: str, product: dict[str, Any]) -> bool:
+    """What only the aisle or the brand text gives away: "Græsk-inspireret yoghurt naturel" from
+    Alpro is made of soy, and "GRØNNE OLIVEN" by "Alexos Med Mandler" has almonds in it."""
+    asked = wanted.lower()
+    brand = (product.get("brand") or "").lower()
+    if _DAIRY.search(asked) and not _NO_DAIRY.search(asked):
+        text = f"{product.get('name') or ''} {brand} {product.get('category') or ''}".lower()
+        if _FROM_PLANTS.search(text):
+            return True
+    stems = {_stem(w) for w in _wanted(wanted)}
+    return bool(stems & _PLAIN and _FLAVOURED.search(f" {brand}"))
 
 
 _BEER = re.compile(r"\bøl\b|pilsner|\bale\b|\bipa\b|\blager\b|\bstout\b")

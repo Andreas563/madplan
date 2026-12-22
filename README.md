@@ -63,6 +63,13 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
   **"tjek"** og kommer ikke i kurven, før I har tjekket etiketten og godkendt den én gang.
   Nævner deklarationen senere gluten, gælder godkendelsen ikke længere: appen advarer og finder en
   anden vare. Spor af gluten ændrer ikke en godkendelse.
+- **Allergier**: sæt en eller flere af de 14 EU-allergener på en person under Indstillinger. Så undgår
+  hele husstandens madplan dem: aftensmad, madpakker, desserter, egne opskrifter, ❤️, ønsker og AI-forslag.
+  Er der for få retter tilbage, siger planen det i stedet for at bryde reglen. Varer med allergenet kommer
+  aldrig i kurven. Kan butikkens varedeklaration ikke afgøre det, eller står der "kan indeholde spor af",
+  bliver varen **"tjek"**, til I har læst etiketten. En godkendelse gælder kun de allergener, I havde valgt,
+  da I godkendte. Glutenreglerne er de samme som før. **Etiketten på pakken afgør det altid.** Valget
+  gemmes hos husstanden, skrives ikke i loggen og sendes ikke til AI'en.
 - **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.
@@ -128,7 +135,7 @@ Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet
 | Kald | Hvad |
 |---|---|
 | `GET/PUT /profile` | Familien, kan lide/ikke lide, ønsker, budget, butikker |
-| `POST /profile/approved-products` | "Vi har tjekket etiketten: glutenfri" |
+| `POST /profile/approved-products` | "Vi har tjekket etiketten": glutenfri, og fri for allergenerne i `checked_for` |
 | `POST /profile/blocked-products/{butik}/{id}` | "Aldrig den vare igen" |
 | `GET /offers` | Ugens tilbud med gluten-vurdering |
 | `GET /offers/tab?plan_id=` | Tilbud sorteret som i appen: madplanens varer, så største besparelse |
@@ -155,6 +162,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/profile.py` | Familien og reglerne (`Profile`, `PlanRules`) |
 | `src/madplan/gluten.py` | Gluten-tjek: `safe`, `uncertain`, `contains` |
 | `src/madplan/ingredients.py` | Læser en varedeklaration: nævner den gluten, og er den hel? |
+| `src/madplan/allergens.py` | De 14 allergener: hvad en ingrediens og en ret har i sig |
+| `src/madplan/allergy.py` | Tjek af en vare mod husstandens allergier |
 | `src/madplan/declarations.py` | Henter varedeklarationer hos butikkerne (uden login, gemt i 7 dage) |
 | `src/madplan/recipes.py` | Glutenfri opskrifter og madpakker |
 | `src/madplan/own_recipes.py` | Husstandens egne opskrifter: læser teksten og tjekker for gluten |

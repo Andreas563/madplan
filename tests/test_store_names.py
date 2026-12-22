@@ -6,7 +6,7 @@ import pytest
 
 from madplan import basket
 from madplan.gluten import GlutenStatus, classify, classify_product
-from madplan.matching import is_drink, right_aisle, same_food
+from madplan.matching import is_drink, is_variant, right_aisle, same_food
 from madplan.profile import Profile
 from madplan.recipes import WORLD
 
@@ -23,6 +23,8 @@ from madplan.recipes import WORLD
         ("yoghurt naturel", "KIRSEBÆR YOGHURT 1,3%"),
         ("grønne oliven", "Grønne oliven m. rød peber"),
         ("kalkunbryst", "Stegt kalkunbryst"),
+        ("grønne oliven", "Grønne oliven i hvidløgsmarinade øko"),
+        ("ketchup", "Hotdog ketchup"),
         ("ketchup", "Krydret ketchup m. karry"),
         ("kimchi", "Kimchi sauce"),
         ("nori", "Staedtler Noris blyanter med viskelæder"),
@@ -71,6 +73,22 @@ def test_wrong_products(wanted, product):
 )
 def test_other_names(wanted, product):
     assert same_food(wanted, product)
+
+
+def test_what_only_the_brand_or_aisle_tells():
+    soy = {"name": "Græsk-inspireret yoghurt naturel", "brand": "Alpro", "category": "Mejeri"}
+    aisle = {"name": "Yoghurt naturel", "category": "Mejeri > Plantebaserede alternativer"}
+    almonds = {"name": "GRØNNE OLIVEN", "brand": "Alexos Med Mandler"}
+    assert is_variant("græsk yoghurt", soy) and is_variant("græsk yoghurt", aisle)
+    assert is_variant("grønne oliven", almonds)
+    assert not is_variant("græsk yoghurt", {"name": "Græsk yoghurt 10%", "brand": "Antos"})
+    assert not is_variant("grønne oliven", {"name": "Grønne oliven u. sten", "brand": "Barral"})
+    assert not is_variant("tofu", {"name": "Tofu", "category": "Plantebaserede produkter"})
+    assert not is_variant("kokosmælk", {"name": "Kokosmælk", "category": "Plantebaseret"})
+    line = {"item": "grønne oliven 100 g", "candidates": [
+        {"id": "1", "price": "10", "line_total": "10", "quantity": 1, **almonds}]}  # fmt: skip
+    quote = basket.analyse({"stores": {"rema1000": {"lines": [line]}}}, Profile())
+    assert quote.stores[0].lines[0].status == "mangler"
 
 
 def test_the_soup_is_not_the_peas():

@@ -6,6 +6,8 @@ from collections import defaultdict
 
 from pydantic import BaseModel, Field
 
+from .allergens import conflicts, of_ingredient
+from .allergy import words
 from .gluten import GlutenStatus, GlutenVerdict, classify
 from .planner import WeekPlan
 from .profile import Profile
@@ -20,6 +22,18 @@ class ShoppingItem(BaseModel):
     line: str = Field(description="Linjen sendt til butikkerne, fx 'kartofler 2000 g'.")
     used_in: list[str]
     gluten: GlutenVerdict
+    allergens: list[str] = Field(
+        default_factory=list, description="Husstandens allergener, som varen skal tjekkes for."
+    )
+
+
+class DishConflict(BaseModel):
+    """A dish in the plan that holds something the household must avoid: planned before they said
+    so."""
+
+    recipe_id: str
+    name: str
+    allergens: list[str]
 
 
 class ShoppingList(BaseModel):
@@ -33,6 +47,11 @@ class ShoppingList(BaseModel):
             "glutenfri (fx krydderiblandinger)."
         ),
     )
+    pantry_allergy_check: list[str] = Field(
+        default_factory=list,
+        description="Ting I har hjemme, som tit har et af husstandens allergener.",
+    )
+    conflicts: list[DishConflict] = Field(default_factory=list)
 
     @property
     def lines(self) -> list[str]:
@@ -49,21 +68,33 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     used: dict[tuple[str, str], set[str]] = defaultdict(set)
     skipped: set[str] = set()
     unchecked: set[str] = set()
+    allergies = profile.allergies()
+    pantry_check: set[str] = set()
+    clash: dict[str, DishConflict] = {}
+    maybe: dict[str, set[str]] = defaultdict(set)
 
     def add(recipe: Recipe, factor: float) -> None:
         if not is_gluten_free(recipe):
             return  # no plan can hold one, but nothing may be bought for it if that ever fails
+        if found := conflicts(recipe, allergies):
+            clash[recipe.id] = DishConflict(
+                recipe_id=recipe.id, name=recipe.name, allergens=found
+            )  # fmt: skip
         for ing in recipe.ingredients:
             name = ing.shop_name
+            holds = set().union(*of_ingredient(ing)) & set(allergies) if allergies else set()
             if name.lower() in _ALWAYS_THERE:
                 continue
             if ing.pantry or name.lower() in pantry or ing.name.lower() in pantry:
                 skipped.add(ing.name)
                 if classify(name).status != GlutenStatus.SAFE:
                     unchecked.add(ing.name)
+                if holds:
+                    pantry_check.add(f"{ing.name} ({words(sorted(holds))})")
                 continue
             key = (name, ing.unit)
             sums[key] += ing.amount * factor
+            maybe[name] |= holds
             used[key].add(recipe.name)
 
     for dinner in plan.dinners:
@@ -97,8 +128,10 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
         items.append(ShoppingItem(
             name=name, amount=rounded, unit=unit, line=format_line(name, rounded, unit),
             used_in=sorted(used[(name, unit)]), gluten=classify(name),
+            allergens=[a for a in allergies if a in maybe[name]],
         ))  # fmt: skip
     return ShoppingList(
         plan_id=plan.id, items=items, skipped_pantry=sorted(skipped),
-        pantry_gluten_check=sorted(unchecked),
+        pantry_gluten_check=sorted(unchecked), pantry_allergy_check=sorted(pantry_check),
+        conflicts=list(clash.values()),
     )  # fmt: skip

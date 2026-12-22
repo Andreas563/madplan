@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
 STORES = ("nemlig", "bilkatogo", "rema1000")
 StoreName = Literal["nemlig", "bilkatogo", "rema1000"]
+
+# The EU's 14 allergens (regulation 1169/2011, annex II).
+Allergen = Literal[
+    "gluten", "krebsdyr", "æg", "fisk", "jordnødder", "soja", "mælk", "nødder", "selleri",
+    "sennep", "sesam", "sulfitter", "lupin", "bløddyr",
+]  # fmt: skip
 
 AgeGroup = Literal["voksen", "teenager", "barn", "småbarn", "baby"]
 
@@ -47,6 +53,11 @@ class Member(BaseModel):
         None, description="Bruges for baby: spiser med fra 6 måneder, portionen vokser med alderen."
     )
     celiac: bool = Field(False, description="Cøliaki: alt skal være glutenfrit.")
+    allergies: list[Allergen] = Field(
+        default_factory=list,
+        description="Allergener, som hele husstandens mad skal undgå. Bliver i husstanden: "
+        "sendes aldrig til AI og skrives aldrig i en log.",
+    )
     madpakke: bool = Field(False, description="Skal have madpakke med på hverdage.")
     dislikes: list[str] = Field(
         default_factory=list, description="Ting kun denne person ikke vil have."
@@ -54,7 +65,8 @@ class Member(BaseModel):
 
 
 class ApprovedProduct(BaseModel):
-    """A product whose label the household has checked and found gluten-free."""
+    """A product whose label the household has checked and found gluten-free, and free of the
+    allergens in ``checked_for``. Older approvals were for gluten only."""
 
     store: StoreName
     product_id: str
@@ -65,6 +77,9 @@ class ApprovedProduct(BaseModel):
         None, max_length=40,
         description="Det korn, varedeklarationen nævnte, da I tjekkede en vare mærket glutenfri.",
     )  # fmt: skip
+    checked_for: list[Allergen] = Field(
+        default_factory=list, description="Allergener, som etiketten også er tjekket for."
+    )
 
 
 class PlanRules(BaseModel):
@@ -174,7 +189,26 @@ class Profile(BaseModel):
 
     @property
     def gluten_free(self) -> bool:
-        return self.strict_gluten_free or any(m.celiac for m in self.members)
+        return (
+            self.strict_gluten_free
+            or "gluten" in self.allergies()
+            or any(m.celiac for m in self.members)
+        )
+
+    def allergies(self) -> list[str]:
+        """What the food must not contain, for everyone together: kitchen and pots are shared.
+        Never says who it is for."""
+        chosen = {a for m in self.members for a in m.allergies}
+        return [a for a in get_args(Allergen) if a in chosen]
+
+    def checked_for(self, key: str) -> set[str]:
+        """The allergens the household has checked a product's label for."""
+        return {
+            a
+            for p in self.approved_products
+            if f"{p.store}:{p.product_id}" == key
+            for a in p.checked_for
+        }
 
     def portions(self, today: date | None = None) -> float:
         """How many adult portions the household eats at dinner."""
