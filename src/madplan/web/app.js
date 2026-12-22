@@ -539,8 +539,12 @@ const lastDay = (plan) => addDays(plan.week_start, (plan.dinners?.length || 7) -
 const weekOver = (plan) => plan && lastDay(plan) < todayIso();
 
 /** What the week is made of. Only "glutenfrit" when nothing says otherwise. */
-const goodsKind = (plan) => (ordinary() || (plan.ordinary && (plan.purchase || weekOver(plan))) ? "almindelige varer"
-  : state.list?.plan_id === plan.id && state.list.conflicts?.some((c) => c.allergens.includes("gluten")) ? "har retter med gluten" : "glutenfrit");
+function goodsKind(plan) {
+  if (ordinary() || (plan.ordinary && (!state.profile || plan.purchase || weekOver(plan)))) return "almindelige varer";
+  const list = state.list?.plan_id === plan.id ? state.list : null;
+  if (list?.conflicts?.some((c) => c.allergens.includes("gluten"))) return "har retter med gluten";
+  return plan.ordinary && !list ? "ikke tjekket for gluten endnu" : "glutenfrit";
+}
 
 /** Gluten was chosen after the food came home. */
 const boughtOrdinary = (plan) => (plan.ordinary && plan.purchase && !ordinary()
@@ -573,7 +577,7 @@ function renderWeek() {
   const favs = new Set(state.profile?.favourite_recipes || []);
   // The list tells which dishes were planned before an allergy was set.
   if ((allergies().length || avoids().length || (plan.ordinary && !ordinary())) && !weekOver(plan) && !state.offline && state.listFor !== plan) {
-    ensureList(plan).then((l) => (l?.conflicts?.length || l?.avoided?.length) && state.tab === "uge" && state.plan === plan && renderWeek()).catch(() => {});
+    ensureList(plan).then((l) => (l?.conflicts?.length || l?.avoided?.length || plan.ordinary) && state.tab === "uge" && state.plan === plan && renderWeek()).catch(() => {});
   }
 
   const rows = plan.dinners.map((d, i) => {

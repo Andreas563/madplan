@@ -405,7 +405,7 @@ def test_ordinary_goods_are_an_answer_and_gluten_takes_it_back(site, phone):
     page.click("[data-allergy-pick='0'] [data-a=gluten]")
     assert not pressed() and page.is_disabled("[data-how=ordinary]") and not saved()
     page.click("[data-tab=uge]")
-    assert "glutenfrit" in page.inner_text(".week-head")
+    page.wait_for_selector(".week-head :text('glutenfrit')")
     page.click("[data-tab=os]")
     page.locator(".allergies summary").first.click()
     page.click("[data-allergy-pick='0'] [data-a=gluten]")  # off again: they must answer anew
