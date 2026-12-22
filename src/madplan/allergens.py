@@ -36,11 +36,11 @@ _PLANT = re.compile(
 _HAS: dict[str, str] = {
     "krebsdyr": r"reje|krabbe|hummer|krebs|krill|scampi|languster|skaldyr|shrimp|prawn|\bcrab|lobster|"
     r"crustacean|räkor|reker\b",
-    "æg": r"\bæg\b|\bægge|\bæggul|(?:høns|hønse|hel|vagtel|frilands|skrabe)æg|mayonnaise|\bmayo|"
+    "æg": r"\bæg\b|\bægge|\bæggul|(?:høns|hønse|hel|vagtel|frilands|skrabe|spejl|kyllinge|ande|gåse|påske)æg|mayonnaise|\bmayo|"
     r"remoulade|aioli|marengs|\beggs?\b|\bägg|\beier\b|\bvollei|\bægpulver|ovalbumin|lysozym|e1105",
-    "fisk": r"laks|torsk|\bsej\b|sejfilet|rødspætte|\btun\b|tunfisk|tunbøf|makrel|sild|ansjos|klipfisk|"
+    "fisk": r"laks|torsk|\bsej(?:en)?\b|sejfilet|rødspætte|\btun(?:en)?\b|tunfisk|tunbøf|makrel|sild|ansjos|klipfisk|"
     r"fisk|ørred|\bkuller|kaviar|rogn\b|worcester|helleflynder|havtaske|pangasius|tilapia|sardin|"
-    r"\bål\b|fish|salmon|tuna|anchov|\bcod\b",
+    r"\bål(?:en)?\b|fish|salmon|tuna|anchov|\bcod\b",
     "jordnødder": r"jordnød|peanut|satay|jordnöt|erdn[uü]ss|arachi[ds]",
     "soja": r"soja|soya|\bsoy\b|tamari\b|tofu|\bmiso|edamame|gochujang|hoisin|teriyaki|tempeh",
     "mælk": r"mælk|fløde|smør\b|smørr|yoghurt|yogurt|skyr|\bost\b|\w+ost\b|\bost[ei]|feta|mozzarella|"
@@ -48,12 +48,12 @@ _HAS: dict[str, str] = {
     r"creme fraiche|crème|vaniljeis|flødeis|kvark|ghee|\bbrie|gouda|manchego|pecorino|\bgrana\b|"
     r"camembert|gorgonzola|valle(?:pulver|protein)?\b|kasein|[ck]asein|laktose|lactose|\bmilk|mjölk|"
     r"\bmelk|milch|\bwhey|\bbutter\b|cheese|\bcream\b|dulce de leche",
-    "nødder": r"mandel|mandler|valnød|pistac|hassel|cashew|pekan|pecan|macadamia|paranød|marcipan|"
+    "nødder": r"mandel|mandl|valnød|pistac|hassel|cashew|pekan|pecan|macadamia|paranød|marcipan|"
     r"nougat|praline|(?<!jord)nødder|\bnødd|\bnød\b|pesto|almond|walnut|\bnuts?\b|\bnötter|amandel",
     "selleri": r"selleri|celery|celeriac|selderi",
     "sennep": r"sennep|remoulade|mustard|\bsenap|\bsenf",
     "sesam": r"sesam|tahin|hummus|\bhumus",
-    "sulfitter": r"(?<!s)vin\b|balsamico|vineddike|sulfit|sulphit|svovldioxid|\be\s?22[0-8]\b",
+    "sulfitter": r"(?<!s)vin(?:en)?\b|balsamico|vineddike|sulfit|sulphit|svovldioxid|\be\s?22[0-8]\b",
     "lupin": r"lupin",
     "bløddyr": r"musling|blæksprut|østers|snegl|calamar|skaldyr|mollus|\bsquid|octopus|mussel|oyster",
 }  # fmt: skip

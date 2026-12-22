@@ -134,7 +134,7 @@ function retMatches() {
     if (f === "plan" && (r.gluten === "only_view" || clash(r).length)) return false;
     if (f === "dessert" && r.kind !== "dessert") return false;
     if (recipeTab.without && [...r.allergens.has, ...r.allergens.often].includes(recipeTab.without)) return false;
-    return words.every((w) => cardText(r).includes(w));
+    return words.every((w) => hasWord(cardText(r), w));
   });
 }
 

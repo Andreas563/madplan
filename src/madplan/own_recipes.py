@@ -60,7 +60,7 @@ _SWAPS: list[tuple[str, str | None]] = [
     (r"tortilla|wrap", "majstortillas glutenfri"),
     (r"burgerbolle", "glutenfri burgerboller"),
     (r"rugbrød", "glutenfrit rugbrød"),
-    (r"brød|baguette|ciabatta|flute|toast|pita|naan|bolle", "glutenfrit brød"),
+    (r"brød|rundstykke|baguette|ciabatta|flute|toast|pita|naan|bolle", "glutenfrit brød"),
     (r"butterdej", "glutenfri butterdej"),
     (r"pizza", "glutenfri pizzabund"),
     (r"kiks|digestive", "glutenfri kiks"),

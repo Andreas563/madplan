@@ -1057,6 +1057,18 @@ async function loadRecipe(id) {
 /** What a search looks in. */
 const cardText = (r) => (r.text ||= [r.name, r.about, r.cuisine, r.area, r.protein, ...r.tags, r.words].join(" ").toLowerCase());
 
+/** Whether a text has a word that was searched for, also with another ending: "jordskokker" finds
+ *  "jordskok". Only for searching, where one dish too many does no harm. What they like and do not
+ *  like is decided by the server (foodwords.py). */
+function hasWord(text, word) {
+  if (text.includes(word)) return true;
+  const one = word.replace(/rødder(ne)?$/, "rod").replace(/^ænder(ne)?$/, "and");
+  const base = one.replace(/(erne|ene|er|en|et|e|r)$/, "");
+  const short = base.replace(/([^aeiouyæøå])\1$/, "$1");
+  const many = one.replace(/rod$/, "rødder").replace(/([^aeiouyæøå])\1?el$/, "$1l"); // kartoffel: kartofler
+  return [one, base, short, many].some((w) => w.length >= (w === one ? 3 : 4) && text.includes(w));
+}
+
 let wakeLock = null;
 async function keepScreenOn(on) {
   try {
@@ -1254,6 +1266,13 @@ async function chooseDinner(day) {
   return findDish({ day, instead: true, filter: "aftensmad" });
 }
 
+/** Which dishes their words about taste are about. Fetched again when the settings change. */
+async function loadTaste() {
+  await saving;
+  try { state.taste ||= await api("/profile/taste"); } catch { state.taste = null; }
+  return state.taste;
+}
+
 function newFind(start) {
   const first = state.plan.dinners.findIndex((d) => d.date >= todayIso());
   state.find = { q: "", filter: "alle", day: Math.max(0, first), instead: false, portions: Math.max(1, Math.round(state.plan.portions)), ...start };
@@ -1261,7 +1280,7 @@ function newFind(start) {
 
 async function findDish(start) {
   newFind(start);
-  await busy("Henter opskrifter…", loadRecipes);
+  await busy("Henter opskrifter…", () => Promise.all([loadRecipes(), loadTaste()]));
   findSheet();
 }
 
@@ -1286,17 +1305,16 @@ function findSheet() {
 function findList() {
   const f = state.find;
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const dislikes = (state.profile?.dislikes || []).map((w) => w.toLowerCase());
   const favs = new Set(state.profile?.favourite_recipes || []);
   const inPlan = new Set(state.plan.dinners.map((d) => d.recipe_id));
-  const inName = (r) => words.some((w) => r.name.toLowerCase().includes(w));
+  const inName = (r) => words.some((w) => hasWord(r.name.toLowerCase(), w));
   const list = state.recipes
     .filter((r) => r.gluten !== "only_view" && !clash(r).length && (!f.instead || (r.kind === "aftensmad" && !inPlan.has(r.id))))
     .filter((r) => f.filter === "alle" || (f.filter === "egne" ? r.own : r.kind === f.filter))
     // Without a search we leave out what they do not like, and the big collection has its own tab.
     // A search shows everything.
-    .filter((r) => { const t = cardText(r); return words.length ? words.every((w) => t.includes(w))
-      : !dislikes.some((w) => t.includes(w)) && !isExcluded(r.id) && (!r.world || favs.has(r.id)); })
+    .filter((r) => { const t = cardText(r); return words.length ? words.every((w) => hasWord(t, w))
+      : !state.taste?.hidden.includes(r.id) && !isExcluded(r.id) && (!r.world || favs.has(r.id)); })
     .sort((a, b) => (words.length ? inName(b) - inName(a) : 0) || !!unwanted(a).length - !!unwanted(b).length || favs.has(b.id) - favs.has(a.id) || a.name.localeCompare(b.name, "da"));
   if (!list.length) {
     return `<p class="muted center">${words.length ? `Ingen opskrifter passer på "${esc(f.q.trim())}". Skriv den selv ovenfor.`
@@ -2241,6 +2259,7 @@ function setProfile(fresh) {
   const before = state.profile && food();
   state.profile = fresh;
   state.savedProfile = clone(fresh);
+  state.taste = null;
   if (before && !sameJson(before, food())) forgetFood(); // the other phone changed them
 }
 
@@ -2326,6 +2345,19 @@ function chipsChanged(key) {
   return saved;
 }
 
+/** How many dishes each word about taste is about, so they can see that it is understood. */
+async function showTasteHits() {
+  if (!$("#taste-hits") || state.offline) return;
+  const res = await loadTaste();
+  if (!res || !$("#taste-hits")) return;
+  const words = [...new Map([...res.likes, ...res.dislikes].map((w) => [w.word.toLowerCase(), w])).values()];
+  const hits = words.filter((w) => w.dishes), none = words.filter((w) => !w.dishes);
+  $("#taste-hits").innerHTML = (hits.length ? `<details class="card"><summary><b>Det finder jeres ord</b></summary>
+      <p class="muted small" style="margin:6px 0">Ental, flertal og sammensatte ord tæller med.</p>
+      ${hits.map((w) => `<p class="small" style="margin:6px 0"><b>${esc(w.word)}</b>: ${dishCount(w.dishes)}, fx ${esc(listed(w.examples))}</p>`).join("")}</details>` : "")
+    + (none.length ? `<div class="note">Ingen af appens retter har ${esc(listed(none.map((w) => `"${w.word}"`)))}. Tjek stavningen.</div>` : "");
+}
+
 /** What each word under "Undgå" leaves out, so a misspelled one is seen. */
 async function showNeverHits() {
   if (!$("#never-hits") || state.offline) return;
@@ -2398,7 +2430,7 @@ const settingsPart = {
   },
 
   taste: () => `${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
-    ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}`,
+    ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}<div id="taste-hits"></div>`,
 
   neverBuy: () => `${chipEditor("never_buy", "Undgå: købes aldrig 🌿", "fx koriander", { bad: true, options: "never-known",
       note: "Retten kan stadig komme i madplanen, men ingrediensen bliver ikke købt og er streget over i opskriften. Er den rettens hovedingrediens, kommer retten ikke." })}
@@ -2503,6 +2535,7 @@ function renderSettings() {
   renderPasskeys();
   renderStoreLogins();
   showNeverHits();
+  showTasteHits();
 }
 
 // Store logins: typed here, checked by the store, and never saved. Only the session is.
