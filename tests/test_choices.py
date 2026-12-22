@@ -13,8 +13,8 @@ from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.profile import Member, Profile, merge_profile
-from madplan.recipes import VARIANTS, WORLD, Recipe, base_recipe, find, is_gluten_free
-from madplan.variants import OURS, SOURCES, source_of
+from madplan.recipes import DINNERS, VARIANTS, WORLD, Recipe, base_recipe, find, is_gluten_free
+from madplan.variants import FIRST, OURS, SOURCES, source_of
 
 START = date.today() + timedelta(days=7)
 LASAGNE = "it-lasagne"
@@ -43,8 +43,9 @@ def planned(c, dish=LASAGNE):
 
 
 def test_every_dish_here_has_at_least_three_and_valdemarsro_first():
+    """Valdemarsro does not have every dish. Where it has, it is first."""
     for dish, found in VARIANTS.items():
-        assert len(found) >= 3 and next(iter(found)) == "valdemarsro", dish
+        assert len(found) >= 3 and ("valdemarsro" not in found or next(iter(found)) == FIRST), dish
         assert base_recipe(dish)
 
 
@@ -118,7 +119,8 @@ def test_an_unknown_ingredient_stops_the_app():
 
 def test_valdemarsro_is_used_until_something_else_is_chosen():
     p = profile_with()
-    assert {choices.pick(p, d) for d in VARIANTS} == {"valdemarsro"}
+    assert all(choices.pick(p, d) == next(iter(found)) for d, found in VARIANTS.items())
+    assert choices.pick(p, LASAGNE) == "valdemarsro"
     p.recipe_source = "arla"
     assert choices.pick(p, LASAGNE) == "arla"
     p.recipe_source = OURS
@@ -231,7 +233,8 @@ def test_an_allergen_or_an_unknown_recipe_is_refused(tmp_path):
     c.put("/profile", json=profile)
     refused = c.put("/recipes/kylling-karry-ris/choice", json={"key": "valdemarsro"})
     assert refused.status_code == 422 and "mælk" in refused.json()["detail"]
-    for path, key in [(LASAGNE, "ukendt"), ("findes-ikke", "arla"), ("rejewok-risnudler", "arla")]:
+    single = next(r.id for r in DINNERS if r.id not in VARIANTS)
+    for path, key in [(LASAGNE, "ukendt"), ("findes-ikke", "arla"), (single, "arla")]:
         assert c.put(f"/recipes/{path}/choice", json={"key": key}).status_code == 404
     assert c.get("/profile").json()["recipe_choices"] == {}
 
