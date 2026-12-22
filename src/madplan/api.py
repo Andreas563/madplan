@@ -33,7 +33,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import basket, groceries, offers_tab, own_recipes, planner, shopping
+from . import ai, basket, groceries, offers_tab, own_recipes, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
@@ -293,6 +293,15 @@ class Me(BaseModel):
     store_login: bool = Field(description="Butikslogin ligger på serveren (kun ejeren).")
     sealed_login: bool = Field(description="Kan logge ind på butikker, låst med passkey.")
     can_invite_households: bool
+    ai: bool = Field(description="Kan få forslag fra en AI (kun ejeren, som betaler).")
+
+
+class AiStatus(BaseModel):
+    used_percent: int = Field(description="Hvor meget af månedens loft der er brugt.")
+
+
+class WishRequest(BaseModel):
+    wish: str = Field(min_length=3, max_length=300, pattern=r"\S", description="Et frit ønske.")
 
 
 class InviteAnswer(BaseModel):
@@ -331,6 +340,7 @@ def create_app(
     gateway: st.StoreGateway | None = None,
     guest_gateway: st.StoreGateway | None = None,
     declarations: DeclarationSource | None = None,
+    asker: ai.Asker | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
@@ -352,6 +362,16 @@ def create_app(
         else None
     )
 
+    asker = asker or (ai.Claude(settings.ai_key) if settings.ai_key else None)
+    suggester = (
+        ai.Suggester(
+            asker, settings.ai_model or ai.DEFAULT_MODEL,
+            ai.Budget(settings.data_dir / "ai_usage.json", settings.ai_monthly_usd),
+        )
+        if asker
+        else None
+    )  # fmt: skip
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
@@ -362,6 +382,8 @@ def create_app(
             await guest_gw.aclose()
         if own_declarations:
             await own_declarations.aclose()
+        if asker:
+            await asker.aclose()
         if store_login:
             await store_login.aclose()
         if guest_stores:
@@ -673,6 +695,7 @@ def create_app(
             main=home.is_main, store_login=home.is_main,
             sealed_login=not home.is_main and guest_stores is not None,
             can_invite_households=home.is_main and guest_gw is not None,
+            ai=home.is_main and suggester is not None,
         )  # fmt: skip
 
     @app.get("/households")
@@ -815,6 +838,31 @@ def create_app(
                     409, "Opskriften er i en madplan. Byt eller fjern den dér først."
                 )
         home.storage.remove_recipe(recipe_id)
+
+    # AI suggestions (optional) ---------------------------------------------------------------
+
+    def the_suggester() -> ai.Suggester:
+        if suggester is None:
+            raise HTTPException(404, "AI er ikke slået til på serveren.")
+        return suggester
+
+    @app.get("/ai")
+    async def ai_status(home: InMain) -> AiStatus:
+        try:
+            return AiStatus(used_percent=the_suggester().budget.used_percent())
+        except ai.AiError as exc:
+            raise HTTPException(503, str(exc)) from None
+
+    @app.post("/ai/suggestions")
+    async def ai_suggestions(home: InMain, request: WishRequest) -> ai.Suggestions:
+        """Dishes for a free wish. Costs a little each time, so only for the household that owns
+        the server. Saves nothing: the app saves a chosen recipe with ``POST /recipes/own``."""
+        try:
+            return await the_suggester().suggest(request.wish, home.load_profile(), all_recipes())
+        except ai.BudgetSpent as exc:
+            raise HTTPException(429, str(exc)) from None
+        except ai.AiError as exc:
+            raise HTTPException(503, str(exc)) from None
 
     # Offers and gluten -----------------------------------------------------------------------
 
