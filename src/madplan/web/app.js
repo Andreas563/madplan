@@ -484,7 +484,7 @@ async function start() {
   }
   if (guideAtStart()) return;
   const tab = location.hash.replace("#", "");
-  show(["uge", "tilbud", "indkob", "retter", "os"].includes(tab) ? tab : "uge");
+  show(["uge", "tilbud", "indkob", "retter", "os", state.me?.admin && !state.offline && "admin"].includes(tab) ? tab : "uge");
   backFromStore();
 }
 
@@ -493,7 +493,7 @@ function show(tab) {
   $("#tabs").hidden = false;
   state.tab = tab;
   if (["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (tab === "admin" ? "os" : tab)));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
   render();
@@ -503,8 +503,8 @@ function show(tab) {
 
 function render() {
   if (guide.kind) return renderGuide();
-  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings };
-  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger" };
+  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings, admin: renderAdmin };
+  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger", admin: "Administrator" };
   $("#title").textContent = titles[state.tab];
   $("#top-action").innerHTML = state.tab === "uge" && state.plan
     ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
@@ -2825,6 +2825,8 @@ function renderSettings() {
           <button class="btn small" data-action="blocked-del" data-i="${i}">Fjern</button></div>`).join("")}` : ""}
     </div>
 
+    ${adminButton()}
+
     <h3>Login</h3>
     <div class="card" id="passkeys"><p class="muted small">Henter…</p></div>
 
@@ -2942,7 +2944,7 @@ async function renderPasskeys() {
       <div class="p">Oprettet ${esc(day(p.created))}${p.last_used ? " · brugt " + esc(day(p.last_used)) : ""}</div></div>
       <button class="btn small danger" data-action="passkey-del" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Fjern</button></div>`).join("")
       : `<p class="muted small">Ingen endnu.</p>`}
-    ${waitingInvites(invites.filter((i) => !i.new_household), "Link, der ikke er brugt endnu")}
+    ${waitingInvites(invites)}
     <div class="stack" style="margin-top:10px">
       ${usingCode && passkeySupported() ? `<button class="btn primary" data-action="passkey-offer">🔑 Opret passkey på denne telefon</button>` : ""}
       <button class="btn" data-action="invite">👫 Del madplanen med din partner</button>
@@ -2951,68 +2953,40 @@ async function renderPasskeys() {
     <b>Genoprettelseskode</b>
     <p class="muted small" style="margin:4px 0 8px">Kommer I ind igen med, hvis I mister alle telefonerne.
       Har I mistet koden, så lav en ny.</p>
+    ${state.me?.recovery === false ? `<div class="note red" id="no-recovery">I har ingen kode, der virker. Lav en ny, og gem den.</div>` : ""}
     <button class="btn small" data-action="rc-new">Lav ny genoprettelseskode</button>
     <div id="households"></div>`;
-  renderHouseholds(invites);
+  renderHouseholds();
 }
 
-const waitingInvites = (list, text) => list.map((i) => `<div class="line"><div>🔗 ${esc(i.label || text)}
-  <div class="p">${i.label ? "Linket er ikke brugt endnu. " : ""}Virker til ${esc(new Date(i.expires).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div></div>
+const waitingInvites = (list) => list.map((i) => `<div class="line"><div>🔗 Link, der ikke er brugt endnu
+  <div class="p">Virker til ${esc(new Date(i.expires).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div></div>
   <button class="btn small danger" data-action="invite-cancel" data-id="${esc(i.id)}">Fortryd</button></div>`).join("");
 
-async function renderHouseholds(invites = []) {
+function renderHouseholds() {
   const el = $("#households");
-  if (!el) return;
-  if (state.me && !state.me.main) {
-    el.innerHTML = `<div class="spacer"></div><b>Slet jeres madplan</b>
-      <p class="muted small" style="margin:4px 0 8px">Sletter jeres planer, indstillinger og passkeys på serveren.</p>
-      <button class="btn small danger" data-action="household-del" data-id="me">Slet alt</button>`;
-    return;
-  }
-  let list;
-  try { list = await api("/households"); } catch { return; }
-  if (!list.length && !state.me?.can_invite_households) return;
-  el.innerHTML = `<div class="spacer"></div><b>Andre familier</b>
-    <p class="muted small" style="margin:4px 0 8px">De får deres egen madplan og kan ikke se jeres plan, kurv eller
-      butikslogin. Logger de ind på en butik, bliver deres login låst med deres egen passkey.</p>
-    ${list.map((h) => `<div class="line"><div>🏠 ${esc(h.label || "Familie")}
-      <div class="p">Oprettet ${esc(new Date(h.created).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }))} · ${h.phones} ${h.phones === 1 ? "passkey" : "passkeys"}</div></div>
-      <button class="btn small danger" data-action="household-del" data-id="${esc(h.id)}" data-name="${esc(h.label || "familien")}">Slet</button></div>`).join("")}
-    ${waitingInvites(invites.filter((i) => i.new_household), "Ny familie")}
-    ${state.me?.can_invite_households ? `<button class="btn" data-action="invite-family">🏠 Invitér en anden familie</button>` : ""}`;
+  if (!el || !isGuest()) return; // the household that owns the server cannot be deleted
+  el.innerHTML = `<div class="spacer"></div><b>Slet jeres madplan</b>
+    <p class="muted small" style="margin:4px 0 8px">Sletter jeres planer, indstillinger og passkeys på serveren.</p>
+    <button class="btn small danger" data-action="household-del">Slet alt</button>`;
 }
 
-/** Who the link is for, so the owner can tell the families apart later. */
-function familySheet() {
-  openSheet(`<h2>Invitér en anden familie</h2>
-    <p style="margin-top:0">De får deres egen madplan og bliver ført gennem en kort opstart. Hver familie skal have sit eget link.</p>
-    <form id="family-form"><label class="field"><span>Hvem er linket til?</span>
-      <input type="text" name="label" required maxlength="60" autocomplete="off" placeholder="fx Familien Hansen"></label>
-      <button class="btn primary" type="submit">Lav link</button></form>
-    <p class="muted small">Navnet er kun til din egen liste.</p>`);
-  $("#family-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    invite(true, e.target.label.value.trim()).catch(() => {}); // busy showed the error
-  });
-}
-
-async function invite(family = false, label = null) {
+async function invite() {
   let key = null; // our partner's phone needs it to use our store logins
-  if (!family && isGuest() && sealed()) {
+  if (isGuest() && sealed()) {
     try { key = await Vault.unlock({ create: true }); } catch (err) { if (err.status === 401) return; }
   }
-  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST", body: { new_household: family, label } }));
+  const res = await busy("Laver link…", () => api("/auth/invites", { method: "POST", body: {} }));
   // After "#", so the key never reaches the server. The link is private and works once.
   if (key) res.url += "~" + encodeURIComponent(key);
-  const until = new Date(res.expires).toLocaleString("da-DK", { ...(family ? { weekday: "long", day: "numeric", month: "long" } : {}), hour: "2-digit", minute: "2-digit" });
+  const until = new Date(res.expires).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" });
   if (state.tab === "os") renderPasskeys();
   openSheet(`
-    <h2>${family ? "Invitér en anden familie" : "Del madplanen"}</h2>
-    <p style="margin-top:0">${family ? "Den, der åbner linket, får sin egen madplan. De kan ikke se jeres plan, kurv eller butikslogin."
-      : "Send linket til din partner. Din partner åbner det på sin egen telefon, opretter sin egen passkey og er derefter med i jeres husstand: samme madplan, samme tilbud og samme kurv."}</p>
-    ${!family && (key || !isGuest()) ? `<div class="note red">Linket giver også adgang til jeres butikslogin. Send det aldrig til andre end din partner.</div>` : ""}
-    ${!family && !key && isGuest() && sealed() ? `<div class="note">Linket giver ikke adgang til jeres butikslogin, fordi det ikke blev låst op.</div>` : ""}
-    <div class="note">Linket virker én gang og kun til ${family ? "" : "kl. "}${esc(until)}. Send det kun til den, der skal med.</div>
+    <h2>Del madplanen</h2>
+    <p style="margin-top:0">Send linket til din partner. Din partner åbner det på sin egen telefon, opretter sin egen passkey og er derefter med i jeres husstand: samme madplan, samme tilbud og samme kurv.</p>
+    ${key || !isGuest() ? `<div class="note red">Linket giver også adgang til jeres butikslogin. Send det aldrig til andre end din partner.</div>` : ""}
+    ${!key && isGuest() && sealed() ? `<div class="note">Linket giver ikke adgang til jeres butikslogin, fordi det ikke blev låst op.</div>` : ""}
+    <div class="note">Linket virker én gang og kun til kl. ${esc(until)}. Send det kun til den, der skal med.</div>
     <input type="text" readonly value="${esc(res.url)}" id="invite-url">
     <div class="spacer" style="height:10px"></div>
     <div class="stack">
@@ -3126,6 +3100,7 @@ document.addEventListener("click", async (e) => {
   const p = state.profile;
   try {
     if (a.startsWith("ret-")) return void (await recipeAction(el));
+    if (await adminAction(el)) return;
     switch (a) {
       case "close-sheet": return closeSheet();
       case "retry": return start();
@@ -3298,7 +3273,12 @@ document.addEventListener("click", async (e) => {
         return;
       case "rc-new":
         if (!confirm("Lave en ny genoprettelseskode? Den gamle holder op med at virke.")) return;
-        return showRecoveryCode((await busy("Laver kode…", () => api("/auth/recovery-code", { method: "POST" }))).recovery_code);
+        {
+          const { recovery_code: code } = await busy("Laver kode…", () => api("/auth/recovery-code", { method: "POST" }));
+          if (state.me) state.me.recovery = true;
+          $("#no-recovery")?.remove();
+          return showRecoveryCode(code);
+        }
       case "passkey-create": {
         const name = ($("#pk-name")?.value || "").trim() || defaultDeviceName();
         closeSheet();
@@ -3315,7 +3295,6 @@ document.addEventListener("click", async (e) => {
           <div class="stack"><button class="btn primary" data-action="rc-new">Lav ny genoprettelseskode</button>
           <button class="btn" data-action="close-sheet">Det er ikke nødvendigt</button></div>`);
       case "invite": return await invite();
-      case "invite-family": return familySheet();
       case "invite-cancel":
         await busy("Sletter linket…", () => api(`/auth/invites/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
         toast("Linket virker ikke længere");
@@ -3328,10 +3307,8 @@ document.addEventListener("click", async (e) => {
       case "guide-me": return guideMe(el.dataset.i);
       case "guide-plan": show("uge"); return newPlanSheet();
       case "household-del": {
-        const own = el.dataset.id === "me";
-        if (!confirm(own ? "Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes." : `Slette madplan og adgang for ${el.dataset.name}? Det kan ikke fortrydes.`)) return;
-        await busy("Sletter…", () => api(`/households/${encodeURIComponent(el.dataset.id)}`, { method: "DELETE" }));
-        if (!own) return renderPasskeys();
+        if (!confirm("Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes.")) return;
+        await busy("Sletter…", () => api("/households/me", { method: "DELETE" }));
         for (const k of [TOKEN_KEY, "madplan.plan", "madplan.bought"]) localStorage.removeItem(k);
         return location.reload();
       }

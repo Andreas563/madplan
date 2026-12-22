@@ -100,6 +100,9 @@ start forfra.) Partnerens telefon tilføjes med **Indstillinger → Del madplane
 link, der virker én gang. Læg appen på hjemmeskærmen: på iPhone i Safari med Del → **Føj til hjemmeskærm**,
 på Android i Chrome med ⋮ → **Installer app**.
 
+Vil du invitere venner, så gør din egen passkey til administrator:
+`docker compose exec madplan madplan admin`. Se "Administrator" i README.md.
+
 Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes noget ekstra op
 (heller ikke `MADPLAN_CORS_ORIGINS`).
 
@@ -157,6 +160,8 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
 - **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
   hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`
   (`docker run --rm -v madplan_madplan-data:/d -v $PWD:/b alpine tar czf /b/backup.tgz -C /d .`).
+  En husstand, du sletter, ligger stadig i ældre kopier, også i øjebliksbilleder hos udbyderen. Slet kopierne,
+  når de ikke bruges mere. Lægger du en gammel kopi tilbage, kommer husstanden og dens adgang med, så slet den igen.
 - **Sikkerhed**: del aldrig `.env`. handle-mcp har ingen port ud mod internettet. Skulle I
   senere ville bruge handle-mcp direkte fra Claude, så åbn det kun bag HTTPS og med
   `HANDLE_MCP_TOKEN`.

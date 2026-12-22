@@ -1,7 +1,6 @@
 """Other households share the server, never the plans, the cart or the store logins."""
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from madplan.api import create_app
@@ -28,6 +27,7 @@ def world(tmp_path):
     _, owner = logged_in(tmp_path, "owner")
     _, guest = logged_in(tmp_path, "guests12", "abc123")
     ours, theirs = Spy(), Spy()
+    PasskeyAuth(tmp_path).set_admin("owner", True)
     settings = Settings(data_dir=tmp_path, api_token="t", store_login_url="http://127.0.0.1:9")
     with TestClient(create_app(settings, ours, theirs)) as c:
         c.ours, c.theirs = ours, theirs
@@ -42,8 +42,6 @@ def test_every_store_login_endpoint_is_closed_to_other_households(world):
         ("GET", "/rema-stores?q=8462", None),
         ("PUT", "/rema-store", {"id": 1}),
         ("POST", f"/plans/{plan}/purchase/check", None),
-        ("GET", "/households", None),
-        ("DELETE", "/households/main", None),
         ("POST", "/auth/invites", {"new_household": True}),
     ]
     for method, path, body in calls:
@@ -114,20 +112,20 @@ def test_recovery_code_opens_only_its_own_household(world, monkeypatch):
 def test_invitations_join_or_start_a_household(world, monkeypatch):
     fake_register(monkeypatch)
 
-    def accept(headers, **body):
-        res = world.post("/auth/invites", json=body, headers=headers).json()
-        answer = register(world, invite=res["code"]).json()
+    def accept(headers, path="/auth/invites", **body):
+        res = world.post(path, json=body, headers=headers).json()
+        answer = register(world, invite=res["url"].split("=")[1]).json()
         return res["url"], answer, {"Authorization": f"Bearer {answer['session']}"}
 
     url, answer, phone = accept(world.owner)
     assert "/#tilmeld=" in url and answer["recovery_code"] is None
     assert world.get("/me", headers=phone).json()["store_login"] is True
 
-    url, answer, family = accept(world.owner, new_household=True)
+    url, answer, family = accept(world.owner, "/admin/households", name="Familien Hansen")
     assert "/#ny=" in url and answer["recovery_code"]
     assert world.get("/me", headers=family).json() == {
-        "main": False, "store_login": False, "sealed_login": False, "can_invite_households": False,
-        "ai": False, "passkey_id": world.get("/auth/passkeys", headers=family).json()[0]["id"], "guide": None,
+        "main": False, "store_login": False, "sealed_login": False, "admin": False,
+        "recovery": True, "ai": False, "passkey_id": world.get("/auth/passkeys", headers=family).json()[0]["id"], "guide": None,
     }  # fmt: skip
 
     _, answer, partner = accept(family)  # their partner joins them, not us
@@ -151,7 +149,6 @@ def test_deleting_a_household_removes_its_data_and_access(world, tmp_path):
     world.post("/plans", json={"seed": 1}, headers=world.guest)
     folder = tmp_path / "households" / "abc123"
     assert folder.exists()
-    assert [h["id"] for h in world.get("/households", headers=world.owner).json()] == ["abc123"]
     assert world.delete("/households/me", headers=world.owner).status_code == 400
     assert world.delete("/households/me", headers=world.guest).status_code == 200
     assert not folder.exists()
@@ -183,9 +180,11 @@ def test_other_households_are_off_without_their_own_store_connection(tmp_path):
     settings = Settings(store_mode="url", data_dir=tmp_path, api_token="t")
     _, guest = logged_in(tmp_path, "guests12", "abc123")
     with TestClient(create_app(settings, DemoGateway())) as c:
-        owner = {"Authorization": "Bearer t"}
-        assert c.get("/me", headers=owner).json()["can_invite_households"] is False
-        res = c.post("/auth/invites", json={"new_household": True}, headers=owner)
+        store, owner = logged_in(tmp_path)
+        store.set_admin("pk1", True)
+        owner = {"Authorization": f"Bearer {owner}"}
+        assert c.get("/admin/overview", headers=owner).json()["can_invite"] is False
+        res = c.post("/admin/households", json={"name": "x"}, headers=owner)
         assert res.status_code == 404
         assert c.get("/profile", headers={"Authorization": f"Bearer {guest}"}).status_code == 503
 
@@ -196,13 +195,13 @@ def test_every_endpoint_needs_a_login_except_the_public_ones(tmp_path):
         "/health", "/auth/status", "/auth/register/options", "/auth/register",
         "/auth/login/options", "/auth/login", "/", "/sw.js", "/manifest.webmanifest",
     }  # fmt: skip
-    routes = [r for r in app.routes if isinstance(r, APIRoute) and r.path not in public]
-    assert len(routes) > 30
+    paths = {p: m for p, m in app.openapi()["paths"].items() if p not in public}
+    assert len(paths) > 30 and "/admin/overview" in paths
     with TestClient(app) as c:
-        for r in routes:
-            for method in r.methods:
-                res = c.request(method, r.path.replace("{day}", "0"), json={})
-                assert res.status_code == 401, (method, r.path)
+        for path, methods in paths.items():
+            for method in methods:
+                res = c.request(method.upper(), path.replace("{day}", "0"), json={})
+                assert res.status_code == 401, (method, path)
 
 
 def test_only_our_own_scripts_run_in_the_page(tmp_path):

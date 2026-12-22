@@ -22,7 +22,6 @@ import hashlib
 import logging
 import re
 import secrets
-import shutil
 import time
 import uuid
 from collections import defaultdict
@@ -54,7 +53,8 @@ from . import (
 )
 from . import offers as offers_mod
 from . import stores as st
-from .auth import MAIN, AuthError, HouseholdInfo, InviteInfo, PasskeyAuth, PasskeyInfo
+from .admin import delete_everything, make_router
+from .auth import MAIN, AuthError, InviteInfo, PasskeyAuth, PasskeyInfo
 from .catalog import Catalog, catalog
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
@@ -63,7 +63,15 @@ from .gluten import GlutenVerdict, classify
 from .ordinary import dish, find_dish
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, household_dirs, tidy
+from .storage import (
+    PlanInfo,
+    Storage,
+    forget_birth_dates,
+    household_dir,
+    household_dirs,
+    remove_household,
+    tidy,
+)
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
 
@@ -372,16 +380,16 @@ class VaultInfo(BaseModel):
 
 class InviteRequest(BaseModel):
     new_household: bool = Field(
-        False, description="true: linket starter en ny, adskilt husstand. false: samme madplan."
+        False, description="Bruges ikke mere. En gammel app må ikke få et link til jer selv."
     )
-    label: str | None = Field(None, max_length=60, description="Hvem en ny husstand er til.")
 
 
 class Me(BaseModel):
     main: bool = Field(description="Den husstand, der ejer serveren.")
     store_login: bool = Field(description="Butikslogin ligger på serveren (kun ejeren).")
     sealed_login: bool = Field(description="Kan logge ind på butikker, låst med passkey.")
-    can_invite_households: bool
+    admin: bool = Field(description="Kan åbne administratorsiden. Tjekkes igen ved hvert kald.")
+    recovery: bool = Field(description="Husstanden har en genoprettelseskode.")
     ai: bool = Field(description="Kan få forslag fra en AI (kun ejeren, som betaler).")
     passkey_id: str | None = Field(None, description="Passkeyen, denne telefon er logget ind med.")
     guide: Literal["own", "done"] | None = Field(
@@ -553,6 +561,12 @@ def create_app(
             allow_headers=["*"],
         )  # fmt: skip
 
+    @app.middleware("http")
+    async def not_in_search_engines(request: Request, call_next: Any) -> Response:
+        response = await call_next(request)
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
     passkeys = PasskeyAuth(settings.data_dir)
 
     def bearer(authorization: str | None) -> str:
@@ -579,8 +593,13 @@ def create_app(
             return Home(MAIN, Storage(settings.data_dir), main_gw, main_offers)
         if guest_gw is None or guest_offers is None:
             raise HTTPException(503, "Andre husstande er ikke slået til på serveren lige nu.")
-        root = household_dir(settings.data_dir, household)
-        return Home(household, Storage(root), guest_gw, guest_offers)
+        home = Home(
+            household, Storage(household_dir(settings.data_dir, household)), guest_gw, guest_offers
+        )
+        if not passkeys.exists(household):  # deleted just now, so the folder must not come back
+            remove_household(settings.data_dir, household)
+            raise HTTPException(401, "Husstanden er slettet.")
+        return home
 
     app.state.open_home = open_home
 
@@ -741,10 +760,29 @@ def create_app(
         return {"passkeys": has, "setup": not has}
 
     failed_recoveries: list[float] = []
+    failed_invites: dict[str, list[float]] = {}
+
+    def client_ip(request: Request) -> str:
+        """The proxy adds the address it was called from last. Anything before it can be made up."""
+        seen = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        return seen or (request.client.host if request.client else "")
+
+    def check_invite(code: str, request: Request) -> None:
+        now, ip = time.monotonic(), client_ip(request)
+        for other, times in list(failed_invites.items()):
+            failed_invites[other] = [t for t in times if now - t < 900]
+            if not failed_invites[other]:
+                del failed_invites[other]
+        if len(failed_invites.get(ip, [])) >= 10:
+            raise HTTPException(429, "For mange forkerte forsøg. Vent et kvarter.")
+        if not passkeys.invite_valid(code):
+            failed_invites.setdefault(ip, []).append(now)
+            raise HTTPException(400, "Invitationen er udløbet eller brugt. Bed om en ny.")
 
     def check_register_right(
-        invite: str | None, setup: bool, recovery: str | None, authorization: str | None
-    ) -> str | None:
+        request: Request, invite: str | None, setup: bool, recovery: str | None,
+        authorization: str | None,
+    ) -> str | None:  # fmt: skip
         """Who may add a passkey: the first visitor (setup), someone with an invitation or the
         recovery code, or a phone that is logged in. Then its household is returned."""
         if setup:
@@ -764,8 +802,7 @@ def create_app(
                 failed_recoveries.append(now)
                 raise HTTPException(400, "Genoprettelseskoden passer ikke.")
         elif invite is not None:
-            if not passkeys.invite_valid(invite):
-                raise HTTPException(400, "Invitationen er udløbet eller brugt. Lav en ny.")
+            check_invite(invite, request)
         else:
             return household_of(authorization)
         return None
@@ -777,7 +814,9 @@ def create_app(
         authorization: Annotated[str | None, Header()] = None,
     ) -> dict[str, Any]:
         """Start creating a passkey (see ``check_register_right`` for who may)."""
-        household = check_register_right(req.invite, req.setup, req.recovery, authorization)
+        household = check_register_right(
+            request, req.invite, req.setup, req.recovery, authorization
+        )
         return auth_call(passkeys.registration_options, public_url(request), req.name, household)
 
     @app.post("/auth/register")
@@ -786,7 +825,9 @@ def create_app(
         request: Request,
         authorization: Annotated[str | None, Header()] = None,
     ) -> SessionAnswer:
-        household = check_register_right(req.invite, req.setup, req.recovery, authorization)
+        household = check_register_right(
+            request, req.invite, req.setup, req.recovery, authorization
+        )
         try:
             token, code = passkeys.register(
                 public_url(request), req.challenge_id, req.credential, req.name, req.invite,
@@ -831,18 +872,13 @@ def create_app(
     async def create_invite(
         home: InHome, request: Request, req: InviteRequest | None = None
     ) -> InviteAnswer:
-        """A link that opens the app and creates a passkey. It works once, and joins this household
-        (30 minutes) or starts a new one that shares nothing with ours (7 days)."""
-        new = bool(req and req.new_household)
-        if new and not home.is_main:
-            raise HTTPException(403, "Det kan kun den husstand, der ejer serveren.")
-        if new and guest_gw is None:
-            raise HTTPException(404, "Andre husstande er ikke slået til på serveren.")
-        label = " ".join((req.label or "").split()) if new and req else ""
-        code, expires = passkeys.new_invite(None if new else home.id, home.id, label or None)
-        kind = "ny" if new else "tilmeld"
+        """A link for one more person in this household. It works once, for 30 minutes. Only the
+        administrator can start a new household (admin.py)."""
+        if req and req.new_household:
+            raise HTTPException(403, "Det kan kun administratoren. Genindlæs appen.")
+        code, expires = auth_call(passkeys.new_invite, home.id)
         return InviteAnswer(
-            code=code, url=f"{public_url(request)}/#{kind}={code}", expires=expires.isoformat()
+            code=code, url=f"{public_url(request)}/#tilmeld={code}", expires=expires.isoformat()
         )
 
     @app.get("/auth/invites")
@@ -865,7 +901,8 @@ def create_app(
             passkey_id=passkey.id if passkey else None, guide=passkey.guide if passkey else None,
             main=home.is_main, store_login=home.is_main,
             sealed_login=not home.is_main and guest_stores is not None,
-            can_invite_households=home.is_main and guest_gw is not None,
+            admin=bool(passkey and passkey.admin and home.is_main),
+            recovery=passkeys.has_recovery(home.id),
             ai=home.is_main and suggester is not None,
         )  # fmt: skip
 
@@ -876,25 +913,17 @@ def create_app(
             passkeys.finish_guide(passkey.id)
         return {"ok": True}
 
-    @app.get("/households")
-    async def list_households(home: InMain) -> list[HouseholdInfo]:
-        """The other households on this server. Never what is in them."""
-        return passkeys.households()
-
-    def remove_household(household: str) -> dict[str, bool]:
-        if not auth_call(passkeys.delete_household, household):
-            raise HTTPException(404, "Husstanden findes ikke.")
-        shutil.rmtree(household_dir(settings.data_dir, household), ignore_errors=True)
-        return {"ok": True}
-
     @app.delete("/households/me")
     async def delete_own_household(home: InHome) -> dict[str, bool]:
         """Delete our own plan, profile and passkeys. Not for the household that owns the server."""
-        return remove_household(home.id)
+        if home.is_main:
+            raise HTTPException(400, "Den første husstand kan ikke slettes her.")
+        delete_everything(passkeys, settings.data_dir, home.id)
+        return {"ok": True}
 
-    @app.delete("/households/{household}")
-    async def delete_household(home: InMain, household: str) -> dict[str, bool]:
-        return remove_household(household)
+    app.include_router(
+        make_router(passkeys, settings.data_dir, household_of, public_url, guest_gw is not None)
+    )
 
     # Profile ---------------------------------------------------------------------------------
 
