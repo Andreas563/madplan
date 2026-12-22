@@ -109,6 +109,9 @@ class LineChoice(BaseModel):
     )
     favourite_key: str | None = Field(None, description="Favoritten, linjen blev valgt ud fra.")
     grocery: str | None = Field(None, description="Id på daglivaren. Tom: linjen er madplanens.")
+    with_gluten: bool = Field(
+        False, description="Øl med gluten, som husstanden selv har valgt. Aldrig godkendt."
+    )
     grocery_key: str | None = Field(None, description="Det, varen blev fundet ud fra.")
 
 
@@ -946,7 +949,9 @@ async def fill_cart(
         if product.names and product.check == GlutenStatus.CONTAINS:
             checked = False
         label_read = product.id in include or set(product.allergens) <= profile.checked_for(key)
-        if key in blocked or not (safe or checked) or not label_read:
+        # Beer they picked themselves, knowing it has gluten: that very product, never a swap.
+        wished = ln.with_gluten and bool(ln.grocery) and ln.item not in swaps
+        if key in blocked or not (safe or checked or wished) or not label_read:
             skipped.append(ln.item)
             continue
         if found_in(f"{item_name(ln.item)} {product.name}", omit):  # the last stop: never bought

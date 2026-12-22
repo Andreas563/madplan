@@ -22,7 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from . import allergy, favourites
+from . import allergy, drink_words, favourites
 from . import stores as st
 from .basket import (
     CENT,
@@ -37,7 +37,7 @@ from .basket import (
 )
 from .brands import maker
 from .declarations import DeclarationSource, add_to
-from .gluten import GlutenStatus, GlutenVerdict, product_key
+from .gluten import GlutenStatus, GlutenVerdict, classify_product, product_key
 from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, normal_of, short_title
 from .omit import found_in
@@ -70,6 +70,9 @@ class Good(BaseModel):
 
 class Grocery(Good):
     double_ok: bool = Field(False, description="De ved, at madplanen også køber den.")
+    with_gluten: bool = Field(
+        False, description="Øl med gluten, som de selv har valgt. Kun netop den vare."
+    )
 
 
 class Bought(BaseModel):
@@ -149,6 +152,8 @@ class GroceryBook(BaseModel):
     def add(self, week: str | None, new: Grocery) -> Grocery:
         """Put it on the week's list. The same good again only raises the quantity."""
         item = _put(self.items(week), new)
+        if new.with_gluten:  # never remembered, so the app never suggests it
+            return item
         known = self.regular(item.name)
         if known is None:
             known = Regular(name=item.name, query=item.query)
@@ -252,7 +257,10 @@ def _fresh(regular: Regular, times: int = 1) -> Grocery:
 
 
 def _put(goods: list[Grocery], new: Grocery) -> Grocery:
-    old = next((g for g in goods if g.name.casefold() == new.name.casefold()), None)
+    old = next(
+        (g for g in goods
+         if g.name.casefold() == new.name.casefold() and g.with_gluten == new.with_gluten), None
+    )  # fmt: skip
     if old is None:
         goods.append(new)
         return new
@@ -341,6 +349,7 @@ def _key(item: Good, store: str, profile: Profile) -> str:
         f"{item.query}|{pin.id if pin else ''}"
         + (f"|{wish}" if wish else "")
         + ("|almindelig" if profile.ordinary else "")
+        + ("|med gluten" if item.with_gluten else "")
     )
 
 
@@ -368,9 +377,56 @@ def never_text(word: str) -> str:
     return f"I har valgt aldrig at købe {word}. Det kan ændres under Indstillinger → Undgå."
 
 
+WITH_GLUTEN = " (med gluten)"
+
+
+def beer_with_gluten(product: dict[str, Any], profile: Profile) -> bool:
+    """Beer that only the gluten speaks against, which a gluten-free household may pick for the
+    one who can drink it. Nothing else with gluten can be picked."""
+    details, shelf = _details(product), product.get("category") or product.get("aisle")
+    return (
+        drink_words.kind(product.get("name") or "", details, shelf) == "beer"
+        and classify_product(product).status == GlutenStatus.CONTAINS
+        and not allergy.check(product, [*profile.allergies(), *profile.avoids()]).has
+    )
+
+
+def _choose_with_gluten(
+    item: Grocery, store: str, found: list[dict[str, Any]], profile: Profile
+) -> LineChoice:
+    """Exactly the beer they picked, or nothing: never another, and never in another store."""
+
+    def line(status: str, note: str | None = None, **more: Any) -> LineChoice:
+        return LineChoice(item=f"{item.name} {item.quantity} stk", status=status, note=note,
+                          grocery=item.id, grocery_key=_line_key(item, store, profile), **more)  # fmt: skip
+
+    pin = item.pins.get(store)
+    if pin is None:
+        return line("mangler", "Øl med gluten vælger I selv. Den her er valgt i en anden butik.")
+    c = next((c for c in found if str(c.get("id")) == pin.id), None)
+    if c is None or c.get("available") is False or Decimal(str(c.get("price") or 0)) <= 0:
+        return line("mangler", f"{short_title(pin.name)} er ikke på lager.")
+    key = product_key(store, pin.id)
+    if key in profile.blocked_products:
+        return line("mangler", "I har valgt aldrig at købe den vare.")
+    if word := found_in(f"{item.query} {c.get('name') or ''}", profile.omitted()):
+        return line("mangler", never_text(word))
+    others = allergy.check(c, [*profile.allergies(), *profile.avoids()])
+    if others.has:
+        return line("mangler", f"Indeholder {allergy.words(others.has)}.")
+    unsure = set(allergy.check(c, profile.allergies()).unsure) - profile.checked_for(key)
+    if unsure:
+        return line("mangler", f"Butikken skriver ikke, om den indeholder "
+                               f"{allergy.words(sorted(unsure))}. Læs etiketten i butikken.")  # fmt: skip
+    return line("ok", with_gluten=True, gluten=classify_product(c),
+                product=_product(store, c, item.quantity, profile))  # fmt: skip
+
+
 def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Profile) -> LineChoice:
     """The product for one good in one store. A product chosen for the good is never swapped for
     another, unless it is known to break one of their rules (``favourites.py``)."""
+    if item.with_gluten:
+        return _choose_with_gluten(item, store, found, profile)
     blocked = set(profile.blocked_products)
     pin = item.pins.get(store)
     wish = favourites.wish_for(item.query, profile)
@@ -490,6 +546,11 @@ async def _choose_and_read(
 ) -> LineChoice:
     """Choose, read the ingredient list of what we chose, and choose again if that rules it out
     or leaves a doubt."""
+    if item.with_gluten:
+        pin = item.pins.get(store)
+        if source and pin:
+            await add_to(source, store, [c for c in products if str(c.get("id")) == pin.id])
+        return choose(item, store, products, profile)
     for _ in range(LOOK_UPS):
         line = choose(item, store, products, profile)
         if source is None or line.product is None or line.gluten is None:
@@ -517,6 +578,9 @@ async def _find(
 ) -> dict[str, LineChoice]:
     lines: dict[str, LineChoice] = {}
     found: dict[str, list[dict[str, Any]] | None] = {}
+    if item.with_gluten:  # only the store they picked it in is asked
+        lines = {s: choose(item, s, [], profile) for s in stores if s not in item.pins}
+        stores = [s for s in stores if s in item.pins]
     free = [s for s in stores if s not in item.pins]
     if free:
         found = await _search(gw, store_query(item.query, profile), free)
@@ -529,7 +593,7 @@ async def _find(
                 if any(str(c.get("id")) == pin.id for c in answer or []):
                     break
         products = found.get(store)
-        wish = favourites.wish_for(item.query, profile)
+        wish = None if item.with_gluten else favourites.wish_for(item.query, profile)
         if wish and products is not None:
             if store in item.pins:  # it may break a rule, and the store may only say so on its page
                 await favourites.read_layers(source, wish, store, products)
@@ -731,7 +795,7 @@ def short_query(name: str) -> str:
 
 def in_the_plan(item: Good, plan_items: list[Any]) -> Any | None:
     """The plan's own line for the same food, so nothing is bought twice unseen."""
-    if not_food(item.query):
+    if not_food(item.query) or getattr(item, "with_gluten", False):
         return None
     return next(
         (p for p in plan_items

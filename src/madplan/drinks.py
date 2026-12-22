@@ -4,7 +4,8 @@ The stores cannot list a shelf for us, only search, and a search gives at most 2
 group is a few searches, sorted by what ``drink_words`` and the gluten check say about each product.
 The answers are kept like the offers, so a store is asked a few times a day at most.
 
-Beer with gluten is never shown to a household that eats gluten-free, only counted.
+A household that eats gluten-free only sees how many beers with gluten there are, until it asks to see
+them (``WITH_GLUTEN``). They stand on their own and are never suggested.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from . import allergy, drink_words
 from . import stores as st
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus
+from .groceries import beer_with_gluten
 from .offers import OfferCache, OfferProduct, parse_answers
 from .offers_tab import Section, TabOffer, view
 from .omit import found_in
@@ -50,6 +52,7 @@ class _Group(Group):
     queries: tuple[str, ...]
     holds: Callable[[Drink], bool]
     ordinary: bool = False  # only for a household that eats gluten
+    with_gluten: bool = False  # beer a gluten-free household asked to see
 
 
 def _kind(*kinds: str) -> Callable[[Drink], bool]:
@@ -85,12 +88,18 @@ GROUPS = [
 ]  # fmt: skip
 
 
+WITH_GLUTEN = _Group(key="ol-med-gluten", name="Øl med gluten", with_gluten=True,
+                     queries=(*_BEERS, "alkoholfri øl"), holds=_kind("beer"))  # fmt: skip
+
+
 def groups(profile: Profile) -> list[Group]:
     """The groups this household can use."""
     return [Group(key=g.key, name=g.name) for g in GROUPS if profile.ordinary or not g.ordinary]
 
 
 def find_group(key: str, profile: Profile) -> _Group | None:
+    if key == WITH_GLUTEN.key:
+        return None if profile.ordinary else WITH_GLUTEN
     return next((g for g in GROUPS if g.key == key and (profile.ordinary or not g.ordinary)), None)
 
 
@@ -185,6 +194,9 @@ def own(kept: OwnSearches, home: str, gw: st.StoreGateway, store: str, profile: 
 # The answer ----------------------------------------------------------------------------------
 
 
+_LABEL = {"id", "name", "size", "brand", "category", "aisle"}
+
+
 def _details(o: OfferProduct) -> str:
     return f"{o.size or ''} {o.brand or ''}"
 
@@ -214,6 +226,10 @@ async def find(
         if not o.available or o.price <= 0 or found_in(o.name, omit):
             continue
         drink = describe(o.name, _details(o), o.category)
+        if group.with_gluten:
+            if beer_with_gluten(o.model_dump(include=_LABEL), profile):
+                fitting[o.id] = o
+            continue
         if o.gluten.status == GlutenStatus.CONTAINS:
             # "12 beers are hidden" is said where they look for beer they can drink.
             if group.holds(drink) or group.key == "glutenfri-ol" and drink.kind == "beer":
@@ -222,10 +238,7 @@ async def find(
             fitting[o.id] = o
     unsure = [o for o in fitting.values() if o.gluten.status == GlutenStatus.UNCERTAIN][:READ]
     if source and unsure and not profile.ordinary:
-        products = [
-            o.model_dump(include={"id", "name", "size", "brand", "category", "aisle"})
-            for o in unsure
-        ]
+        products = [o.model_dump(include=_LABEL) for o in unsure]
         await add_to(source, store, products)
         for o, p in zip(unsure, products, strict=True):
             verdict = allergy.rate(store, p, profile, only_known=True)
