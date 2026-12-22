@@ -1395,9 +1395,7 @@ def create_app(
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
         order = max(orders, key=lambda o: o.filled_at)
         now = shopping.build(plan, home.load_profile(), home.storage.load_recipes()).lines
-        return order.model_copy(
-            update={"outdated": order.lines is not None and order.lines != now}
-        )
+        return order.model_copy(update={"outdated": order.lines is not None and order.lines != now})
 
     @app.post("/plans/{plan_id}/checkout/check")
     async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:
