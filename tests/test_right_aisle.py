@@ -4,7 +4,7 @@ import pytest
 
 from madplan import basket
 from madplan.gluten import classify_product
-from madplan.matching import right_aisle, same_food
+from madplan.matching import right_aisle, same_food, search_query
 from madplan.profile import Profile
 from tests.test_basket import cand, line, raw_quote
 
@@ -79,3 +79,46 @@ def test_a_recipe_gets_fresh_chili_and_not_a_spice_mix():
 def test_a_mix_is_only_plain_in_the_vegetable_aisle():
     assert classify_product({"name": "Chili mix", "category": GREENS}).status == "safe"
     assert classify_product({"name": "Chili mix", "category": SHELF}).status == "uncertain"
+
+
+FRUIT = "Frugt & grønt > Melon, bær, vindruer & eksotisk frugt"
+FROZEN = "Frost > Grøntsager, frugt & bær"
+
+
+@pytest.mark.parametrize(
+    ("wanted", "query", "name", "category"),
+    [
+        ("vindruer", "druer", "GRØNNE STENFRI DRUER", FRUIT),
+        ("grønne bønner", "haricots verts", "HARICOTS VERTS", FROZEN),
+        ("frosne kirsebær", "kirsebær", "Kirsebær", FROZEN),
+        ("glutenfri bouillon", "bouillon", "OKSEBOUILLON", SHELF),
+        ("glutenfri bouillon", "bouillon", "Hønsebouillonterninger", SHELF),
+    ],
+)
+def test_what_the_stores_call_it(wanted, query, name, category):
+    assert search_query(wanted) == query and fits(wanted, name, category)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "name"),
+    [
+        ("vindruer", "Druesukker"),
+        ("vindruer", "VINDRUEKERNEOLIE"),
+        ("grønne bønner", "SORTE BØNNER"),
+        ("frosne kirsebær", "KIRSEBÆRSAUCE"),
+        ("glutenfri bouillon", "Suppe med bouillon"),
+    ],
+)
+def test_and_what_it_is_not(wanted, name):
+    assert not fits(wanted, name, "Kolonial")
+
+
+def test_another_name_does_not_loosen_the_gluten_check():
+    def status(name, declaration=None):
+        return classify_product({"name": name, "declaration": declaration}).status
+
+    assert status("Oksebouillon") == "uncertain"
+    assert status("Oksebouillon", "salt, vand, gærekstrakt (byg)") == "contains"
+    assert status("Haricots verts") == status("Grønne stenfri druer") == "safe"
+    assert status("Haricots verts m. bacon") == status("Haricots verts smør") == "uncertain"
+    assert status("Druesukker") == "uncertain"

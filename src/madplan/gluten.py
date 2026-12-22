@@ -140,7 +140,7 @@ _FOOD = (
     r"kartof+el|kartofler|ris|risotto|risottoris|quinoa|amarant|gulerod|gulerødder|løg|porre|"
     r"selleri|pastinak|rødbede|kål|broccoli|blomkål|spinat|salat|agurk|tomat|peberfrugt|squash|"
     r"aubergine|ært|bønne|bønner|linse|kikært|edamame|champignon|svampe|avocado|ingefær|chili|"
-    r"citron|lime|æble|pære|banan|appelsin|klementin|mandarin|bær|jord|blå|hind|vindrue|melon|"
+    r"citron|lime|kirse|drue|haricots?|verts?|æble|pære|banan|appelsin|klementin|mandarin|bær|jord|blå|hind|vindrue|melon|"
     r"kiwi|ananas|mango|blomme|nektarin|fersken|persille|dild|basilikum|koriander|purløg|timian|"
     r"rosmarin|asparges|radise|oliven|sukker|sugarsnap|majs|hjerte|iceberg|spids|hvid|cherry|"
     r"kylling|kalkun|and|okse|kalv|kalve|svin|gris|grise|lam|kød|mørbrad|filet|bryst|lår|over|under|"
@@ -159,7 +159,7 @@ _NEUTRAL = (
     r"stor|store|lille|små|baby|røde?|rødt|grøn|grønne|gul|gule|hvide|sorte|brune?|søde?|"
     r"hakkede?|hakket|flåede|pillede|skrællede|skåret|skåren|hel|hele|halve|revet|kogte|"
     r"strimler|tern|stykke|stykker|skiver|skind|ben|top|formodne(?:t|de)|moden|kæmpe|cara|creta|star|kasse|mørk|split|courgette|bleg|sten|stilk|blade|rygben|zittauer|roscoff|"
-    r"vaskede|runde|lange|royal|nashi|lucas|doyenne|katrine|navel|kernefri|net|pose|krus|"
+    r"vaskede|runde|lange|royal|nashi|lucas|doyenne|katrine|navel|kernefri|stenfrie?|net|pose|krus|"
     r"bredbladet|buketter|mini|boskoop|belle|snittet|løse|kogepose|parboiled|tricolore|fine|"
     r"kogt|pastinakker|skal|koldtvands|koldvands|grønlandske|vannamei|portioner|"
     r"ridset|xl|bov|"
@@ -202,7 +202,7 @@ _KINDS = {
     "produce": r"kartof+el|kartofler|gulerod|gulerødder|løg|porre|selleri|pastinak|rødbede|kål|"
     r"broccoli|spinat|salat|agurk|tomat|peberfrugt|squash|aubergine|ært|bønner?|linse|kikært|"
     r"edamame|champignon|svampe|avocado|æble|pære|banan|appelsin|klementin|clementin|mandarin|bær|"
-    r"vindrue|melon|kiwi|ananas|mango|blomme|nektarin|fersken|asparges|radise|oliven|majs|"
+    r"drue|haricot|vindrue|melon|kiwi|ananas|mango|blomme|nektarin|fersken|asparges|radise|oliven|majs|"
     r"græskar|kokos|rosin|dadler|abrikos|sugarsnap",
 }
 # One food whose name holds two: olive oil, coconut milk, sugar snaps.

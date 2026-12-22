@@ -13,7 +13,7 @@ from itertools import pairwise
 
 _TOKEN = re.compile(r"[^\W\d_]+")
 _IGNORED = {
-    "glutenfri", "glutenfrit", "frisk", "friske", "dåse", "frost", "naturel", "pillede",
+    "glutenfri", "glutenfrit", "frisk", "friske", "dåse", "frost", "frosne", "naturel", "pillede",
     "bundt", "skiver", "af", "i", "og",
 }  # fmt: skip
 # The same food under another name (all stems, see ``_stem``).
@@ -28,6 +28,13 @@ _ALSO = {
     "rugbrød": ("kernebrød", "solsikkebrød"),
     "brød": ("kernebrød", "solsikkebrød", "specialbrød", "baguet"),
     "majstortilla": ("tacoskal",),
+    "vindru": ("dru",),
+}
+# The same food under a name of other words.
+_ALSO_NAMED = {
+    "grønne bønner": re.compile(r"\bharicots? verts?\b"),
+    # Any kind will do. "Hønsebouillonterninger" and "Oksebouillon" are one word.
+    "bouillon": re.compile(r"\b(?:hønse?|kyllinge?|okse|grøntsags?|grønt|urte)?bouillon"),
 }
 # What to search for when the list line itself finds nothing.
 _SEARCH = {
@@ -36,6 +43,10 @@ _SEARCH = {
     "svinemørbrad": "mørbrad af gris",
     "majstortilla": "tacoskaller",
     "brød": "glutenfrit rugbrød",
+    "vindru": "druer",
+    "grønne bønner": "haricots verts",
+    # The stores rarely write "glutenfri" on it, and then give bread. The list of ingredients tells.
+    "bouillon": "bouillon",
 }
 _EXTRA = re.compile(r"\s(?:[mu]\.|[mu]/|med\s|uden\s).*")
 _IN = re.compile(r"\si\s.*")  # what the food lies in
@@ -96,6 +107,9 @@ def same_food(wanted: str, product: str) -> bool:
     )
     if mix and not re.search(r" og |&", wanted.lower()):
         return False  # such as "Ærter og gulerødder"
+    also = _ALSO_NAMED.get(" ".join(words))
+    if also and also.search(head):
+        return True
     found = {f for t in tokens for f in _forms(t)}
     joined = {_stem(a + b) for a, b in pairwise(tokens)}
 
@@ -333,7 +347,11 @@ def other_searches(wanted: str) -> tuple[str, ...]:
 def search_query(wanted: str) -> str:
     """Words to search the store for, e.g. "bladselleri" -> "blegselleri"."""
     words = _wanted(wanted)
-    query = _SEARCH.get(_stem(words[0]), " ".join(words)) if len(words) == 1 else " ".join(words)
-    if "glutenfri" in wanted.lower() and "glutenfri" not in query and query != "tacoskaller":
+    query = _SEARCH.get(_stem(words[0]) if len(words) == 1 else " ".join(words), " ".join(words))
+    if (
+        "glutenfri" in wanted.lower()
+        and "glutenfri" not in query
+        and query not in ("tacoskaller", "bouillon")
+    ):
         query = f"glutenfri {query}"
     return query
