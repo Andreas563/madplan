@@ -752,6 +752,9 @@ function cartNote() {
     return box("red", `<b>Kurven hos ${name} er tom.</b> Varerne fra appen ligger der ikke mere. Har I betalt, så tryk "Jeg har købt".`,
       refill, bought, empty.replace("Tøm kurven", "Nulstil"));
   }
+  if (goodsOutdated()) {
+    return box("", `<b>Daglivarerne er ændret</b>, siden kurven hos ${name} blev fyldt.`, refill.replace("Fyld igen", "Opdater kurven"), bought, empty);
+  }
   if (c.status === "partial") {
     return box("", `<b>${c.missing.length} af ${c.expected} varer mangler i kurven hos ${name}:</b> ${esc(c.missing.slice(0, 5).join(", "))}${c.missing.length > 5 ? " m.fl." : ""}.`,
       refill, bought, empty);
@@ -1219,7 +1222,8 @@ function openOffer(store, id) {
       : `Mærket med ${o.allergy}.`],
   ];
   openSheet(`<h2>${esc(o.name)}</h2>
-    ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}`);
+    ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}
+    ${offerBuyHtml(o)}`);
 }
 
 // Indkøb ------------------------------------------------------------------------------------
@@ -1228,6 +1232,7 @@ function openOffer(store, id) {
 const savedCheckout = () => (state.order && state.plan && state.order.plan_id === state.plan.id ? state.order : null);
 
 async function loadOrder() {
+  await loadGoods(); // they belong to the same week
   if (!state.plan || state.offline) return;
   try {
     state.order = await api(`/plans/${state.plan.id}/checkout`);
@@ -1249,6 +1254,7 @@ async function loadComparison() {
     state.comparison = null;
   }
   state.comparisonLoaded = true;
+  if (!goodsPriced()) priceGoods();
   return state.comparison;
 }
 
@@ -1299,6 +1305,11 @@ function renderCta() {
   const done = savedCheckout();
   if (done?.url && done.store === store) {
     const c = seenCart();
+    if (goodsOutdated() && c?.status !== "empty") {
+      el.innerHTML = `<button class="btn primary" data-action="refill">
+        🛒 Opdater kurven<small>Daglivarerne er ændret, siden kurven blev fyldt</small></button>`;
+      return;
+    }
     if (c?.status === "empty") {
       el.innerHTML = `<button class="btn primary" data-action="refill">
         🛒 Fyld kurven igen<small>Kurven hos ${esc(storeName(done.store))} er tom</small></button>`;
@@ -1375,7 +1386,8 @@ async function order(again = false) {
   const q = selectedQuote();
   if (!q) return toast("Ingen butik kunne prise listen lige nu. Prøv igen senere.", true);
   if (!canFill(q.store)) { renderCta(); return storeListSheet(q.store); }
-  if (pendingChecks(q).length) return orderSheet();
+  if (!goodsPriced() || goods.pricing) await busy("Finder daglivarerne i butikkerne…", priceGoods);
+  if (pendingChecks(selectedQuote()).length || openDoubles().length) return orderSheet();
   await fillCart();
 }
 
@@ -1388,6 +1400,7 @@ function orderSheet() {
       Læs etiketten. Står der kun "kan indeholde spor af gluten", er den fin, men mel, brød, bagværk og havre skal være mærket glutenfri. Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle varer er godkendt.</div>`}
+    ${doublesHtml()}
     <button class="btn primary" data-action="fill">Fyld kurven hos ${esc(storeName(q.store))}</button>
     ${pending.length ? `<p class="muted small center" style="padding:6px 0 0">Varer I ikke godkender, kommer ikke med.</p>` : ""}
   </div>`);
@@ -1477,6 +1490,7 @@ async function renderShoppingList(plan) {
   const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
   $("#main").innerHTML = `
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
+    <div id="goods">${goodsHtml()}</div>
     ${listHtml(plan, stores)}`;
 }
 
@@ -1498,6 +1512,7 @@ function listHtml(plan, stores) {
     <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
       ${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${productLine(lineFor(i))}</span>
       <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
+    <div id="goods-list">${goodsTicks(plan, stores)}</div>
     <p class="muted small">Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri.</p>`;
 }
 
@@ -1534,6 +1549,7 @@ async function renderShop() {
     $("#main").innerHTML = `<div class="hero"><div class="emo">🛒</div><h2>Lav en madplan først</h2>
       <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
+      <div id="goods">${goodsHtml()}</div>
       ${emptyCartButton()}`;
     return;
   }
@@ -1549,6 +1565,7 @@ async function renderShop() {
     $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>Find den billigste butik</h2>
       <p class="sub">Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt.</p></div>
       ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : `<button class="btn" data-action="compare">Sammenlign priser</button>`}
+      <div id="goods">${goodsHtml()}</div>
       ${emptyCartButton()}`;
     return;
   }
@@ -1609,12 +1626,14 @@ async function renderShop() {
     <div class="card total-card">
       <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
       <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
+      ${goodsShare(sel)}
       ${sel && budget ? `<div class="bar ${pct >= 100 ? "over" : ""}"><div style="width:${pct}%"></div></div>
         <div class="bar-label"><span>${Number(sel.total) <= budget ? `${kr(budget - Number(sel.total))} under budget` : `${kr(Number(sel.total) - budget)} over budget`}</span>
           <span>Budget ${kr(budget)}</span></div>` : ""}
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
+    <div id="goods">${goodsHtml()}</div>
     <h3>Butik</h3>
     ${storeCards.join("")}
     ${detail}
@@ -1669,8 +1688,8 @@ function checkLine(store, l) {
     <div class="muted small">Til ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
-      : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}">✓ Glutenfri</button>
-             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}">Aldrig denne</button>` : ""}</div>
+      : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ Glutenfri</button>
+             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">Aldrig denne</button>` : ""}</div>
   </div>`;
 }
 
@@ -1683,8 +1702,8 @@ async function compare() {
   render();
 }
 
-function findLine(store, item) {
-  return state.comparison.stores.find((s) => s.store === store)?.lines.find((l) => l.item === item);
+function findLine(store, item, id) {
+  return state.comparison.stores.find((s) => s.store === store)?.lines.find((l) => l.item === item && l.product?.id === id);
 }
 
 function afterCheckChange() {
@@ -1697,8 +1716,8 @@ function takeChecked({ approved_products, blocked_products }) {
   for (const p of [state.profile, state.savedProfile]) Object.assign(p, clone({ approved_products, blocked_products }));
 }
 
-async function approve(store, item) {
-  const l = findLine(store, item);
+async function approve(store, item, id) {
+  const l = findLine(store, item, id);
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
     takeChecked(await api("/profile/approved-products", {
@@ -1709,8 +1728,8 @@ async function approve(store, item) {
   afterCheckChange();
 }
 
-async function block(store, item) {
-  const l = findLine(store, item);
+async function block(store, item, id) {
+  const l = findLine(store, item, id);
   if (!l?.product) return;
   if (!confirm(`Aldrig "${l.product.name}" igen?`)) return;
   await busy("Gemmer…", async () => {
@@ -1719,6 +1738,7 @@ async function block(store, item) {
   l.status = "ikke_glutenfri";
   l.note = "I har fravalgt varen. Opdater priserne for at finde en anden.";
   toast("Varen bruges aldrig igen.");
+  if (l.grocery) priceGoods(); // finds another
   afterCheckChange();
 }
 
@@ -2212,8 +2232,8 @@ document.addEventListener("click", async (e) => {
         return await payCheck();
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
       case "store-list": return await storeListSheet(el.dataset.store);
-      case "approve": return await approve(el.dataset.store, el.dataset.item);
-      case "block": return await block(el.dataset.store, el.dataset.item);
+      case "approve": return await approve(el.dataset.store, el.dataset.item, el.dataset.id);
+      case "block": return await block(el.dataset.store, el.dataset.item, el.dataset.id);
       case "order": return await order();
       case "fill": return await fillCart();
       case "refill":
@@ -2340,7 +2360,7 @@ document.addEventListener("click", async (e) => {
       case "go-list": return show("indkob");
       case "copy-list": {
         const done = tickedItems(state.plan.id);
-        const text = state.list.items.filter((i) => !done.has(i.line)).map((i) => `${i.name} ${lineAmount(i.line)}`.trim()).join("\n");
+        const text = state.list.items.filter((i) => !done.has(i.line)).map((i) => `${i.name} ${lineAmount(i.line)}`.trim()).concat(goodsText(done)).join("\n");
         try { await navigator.clipboard.writeText(text); toast("Kopieret"); } catch { toast("Kunne ikke kopiere", true); }
         return;
       }

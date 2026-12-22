@@ -68,6 +68,9 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
 - **Madpakker** (valgfrit): rester fra aftensmaden eller glutenfrit rugbrød med pålæg.
 - **Fornuftige mængder**: mangler der kun lidt til den sidste person, købes der ikke en ekstra
   pose. Så spiser I bare lidt mindre (15 % som standard, `pack_tolerance`).
+- **Daglivarer**: mælk, kaffe, toiletpapir osv. ved siden af madplanen. Søg eller skriv, vælg antal, og
+  køb igen med ét tryk eller hver uge. Mad får samme glutentjek som madplanens varer, og appen siger til,
+  hvis madplanen allerede køber det samme.
 - **Én butik**: tydelig prissammenligning inkl. levering (nemlig ca. 35 kr.), hvad der er udsolgt,
   og hvad der skal tjekkes. Anbefaler den billigste butik, der har det hele.
 - **Klar kurv**: fylder kurven og giver jer linket. Åbn det, vælg leveringstid og betal.
@@ -128,6 +131,10 @@ Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet
 | `POST /plans/{id}/dinners/{dag}/swap` | Byt en dag (0 = mandag) |
 | `GET /plans/{id}/shopping-list` | Indkøbslisten |
 | `POST /plans/{id}/compare` | Priser i hver butik + anbefaling |
+| `GET/POST /groceries?plan_id=` | Daglivarer til ugens indkøb, og det I har købt før |
+| `PATCH/DELETE /groceries/{id}` | Ret antal eller vare, eller fjern den |
+| `GET /groceries/search?q=` | Find varer i butikkerne (varer med gluten er skjult) |
+| `POST /groceries/prices?plan_id=` | Læg daglivarernes priser til sammenligningen |
 | `POST /plans/{id}/checkout` | Fyld kurven (`{"confirm": true}`), få linket til at betale |
 | `GET/POST /recipes` | Opskrifter, og tilføj jeres egne (afvises hvis de har gluten) |
 
@@ -143,6 +150,7 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/planner.py` | Ugeplanen |
 | `src/madplan/kostraad.py` | Tjek mod kostrådene |
 | `src/madplan/shopping.py` | Indkøbslisten |
+| `src/madplan/groceries.py` | Daglivarer: faste varer, søgning, valg af vare og pris |
 | `src/madplan/basket.py` | Prissammenligning, lager, gluten pr. vare, fyld kurv |
 | `src/madplan/stores.py` | Forbindelsen til handle-mcp (hostet URL eller lokalt) |
 | `src/madplan/demo.py` | Falske butiksdata til test og app-udvikling |

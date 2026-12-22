@@ -26,13 +26,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import basket, offers_tab, planner, shopping
+from . import basket, groceries, offers_tab, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
@@ -189,6 +189,49 @@ class CheckoutRequest(BaseModel):
         description="Vare-id'er med status 'tjek', hvor I har tjekket etiketten. Varer, I har godkendt, er altid med.",
     )
     swaps: dict[str, str] = Field(default_factory=dict, description="{linje: alternativ vare-id}")
+
+
+class ChosenGood(BaseModel):
+    store: StoreName
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class GroceryRequest(BaseModel):
+    plan_id: str | None = Field(None, description="Planen, appen viser.")
+    name: str = Field(min_length=1, max_length=200, description='Fx "kaffe".')
+    quantity: int = Field(1, ge=1, le=groceries.MAX_QUANTITY, description="Pakker.")
+    product: ChosenGood | None = Field(None, description="Den præcise vare i én butik.")
+
+
+class GroceryChange(BaseModel):
+    plan_id: str | None = None
+    quantity: int | None = Field(None, ge=1, le=groceries.MAX_QUANTITY)
+    product: ChosenGood | None = None
+    double_ok: bool | None = Field(None, description="Køb den, selv om madplanen også gør.")
+
+
+class RegularChange(BaseModel):
+    weekly: bool = Field(description="Kommer på listen i hver ny madplan.")
+
+
+class PlanLine(BaseModel):
+    name: str
+    line: str
+    used_in: list[str]
+
+
+class GroceryView(groceries.Grocery):
+    gluten: GlutenVerdict | None = Field(None, description="Ud fra navnet. Tom: det er ikke mad.")
+    in_plan: PlanLine | None = Field(None, description="Madplanen køber den også.")
+
+
+class GroceriesAnswer(BaseModel):
+    plan_id: str | None = Field(None, description="Planen, varerne hører til. Tom: den næste.")
+    week_start: date | None = None
+    items: list[GroceryView]
+    regulars: list[groceries.Regular]
+    cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
 
 
 class RegisterOptionsRequest(BaseModel):
@@ -792,7 +835,12 @@ def create_app(
             )  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        week = start.isoformat()
+        bought = any(p.purchase for p in home.storage.list_plans() if p.week_start == start)
         home.storage.save_plan(plan)
+        book = home.storage.load_groceries()
+        book.begin(week, len(plan.dinners), bought)
+        home.storage.save_groceries(book)
         return plan
 
     def latest_before(home: Home, start: date) -> planner.WeekPlan | None:
@@ -968,6 +1016,18 @@ def create_app(
         items = shopping.build(plan, profile, home.storage.load_recipes())
         async with stores_for(home, key) as gw:
             comparison = await store_call(basket.compare(gw, items, profile, len(plan.dinners)))
+            async with grocery_locks[home.id]:
+                return await price_groceries(home, plan, comparison, gw)
+
+    grocery_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    async def price_groceries(
+        home: Home, plan: planner.WeekPlan, comparison: basket.Comparison, gw: st.StoreGateway
+    ) -> basket.Comparison:
+        """Everyday goods in the comparison, as they are on the list now. Saves it."""
+        profile = basket.for_days(home.load_profile(), len(plan.dinners))
+        items = home.storage.load_groceries().items(plan.week_start.isoformat())
+        comparison = await groceries.price_in(gw, comparison, items, profile)
         home.storage.save_comparison(comparison)
         return comparison
 
@@ -978,9 +1038,180 @@ def create_app(
             return None
         items = shopping.build(plan, home.load_profile(), home.storage.load_recipes())
         if comparison.lines is None:  # saved before the list was
-            priced = {ln.item for q in comparison.stores if q.ok for ln in q.lines}
+            priced = {
+                ln.item for q in comparison.stores if q.ok for ln in q.lines if not ln.grocery
+            }
             return comparison if priced == set(items.lines) else None
         return comparison if comparison.lines == items.lines else None
+
+    # Everyday goods --------------------------------------------------------------------------
+
+    def is_open(plan: planner.WeekPlan) -> bool:
+        last = plan.week_start + timedelta(days=max(1, len(plan.dinners)) - 1)
+        return plan.purchase is None and last >= date.today()
+
+    def newest_plans(home: Home) -> list[planner.WeekPlan]:
+        """The plan that counts for each period, first period first."""
+        newest: dict[date, planner.WeekPlan] = {}
+        for plan in home.storage.list_plans():
+            newest.setdefault(plan.week_start, plan)
+        return [newest[start] for start in sorted(newest)]
+
+    def shopping_plan(home: Home, plan_id: str | None) -> planner.WeekPlan | None:
+        """The plan new goods go with: the shown one, else the next that is not bought yet.
+        None: they wait for the next plan."""
+        shown = get_plan(home, plan_id) if plan_id else None
+        if shown and is_open(shown):
+            return shown
+        after = shown.week_start if shown else date.min
+        return next((p for p in newest_plans(home) if is_open(p) and p.week_start > after), None)
+
+    def week_of(plan: planner.WeekPlan | None) -> str | None:
+        return plan.week_start.isoformat() if plan else None
+
+    def groceries_answer(home: Home, plan: planner.WeekPlan | None) -> GroceriesAnswer:
+        book = home.storage.load_groceries()
+        items = book.items(week_of(plan))
+        plan_items = (
+            shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
+            if plan and items
+            else []
+        )
+        shown = []
+        for item in items:
+            also = groceries.in_the_plan(item, plan_items)
+            shown.append(GroceryView(
+                **item.model_dump(), gluten=groceries.rate_name(item.query),
+                in_plan=PlanLine(name=also.name, line=also.line, used_in=also.used_in)
+                if also else None,
+            ))  # fmt: skip
+        outdated = False
+        if plan:
+            orders = home.storage.load_orders(plan.week_start.isoformat()).values()
+            filled = [o for o in orders if o.plan_id == plan.id]
+            if filled:
+                order = max(filled, key=lambda o: o.filled_at)
+                outdated = order.groceries != groceries.signature(items, order.store)
+        return GroceriesAnswer(
+            plan_id=plan.id if plan else None, week_start=plan.week_start if plan else None,
+            items=shown, regulars=book.regulars, cart_outdated=outdated,
+        )  # fmt: skip
+
+    def refuse_gluten(product: ChosenGood) -> None:
+        verdict = groceries.rate_name(product.name)
+        if verdict and verdict.status == "contains":
+            raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en glutenfri vare.")
+
+    @app.get("/groceries")
+    async def read_groceries(home: InHome, plan_id: str | None = None) -> GroceriesAnswer:
+        """Everyday goods for the plan's shopping, and what they have bought before."""
+        return groceries_answer(home, shopping_plan(home, plan_id))
+
+    @app.post("/groceries")
+    async def add_grocery(home: InHome, req: GroceryRequest) -> GroceriesAnswer:
+        """Add a good by name, or one exact product. Asks no store: see ``/groceries/prices``."""
+        plan = shopping_plan(home, req.plan_id)
+        book = home.storage.load_groceries()
+        if len(book.items(week_of(plan))) >= groceries.MAX_ITEMS:
+            raise HTTPException(422, "Listen er fuld.")
+        name = " ".join(req.name.split())
+        if not name:
+            raise HTTPException(422, "Skriv, hvad I vil købe.")
+        pins = {}
+        if req.product:
+            refuse_gluten(req.product)
+            pins = {req.product.store: groceries.Pin(id=req.product.id, name=req.product.name)}
+        known = book.regular(name[:60])
+        if known:
+            pins = {**known.pins, **pins}
+        book.add(week_of(plan), groceries.Grocery(
+            name=name[:60], query=known.query if known else groceries.short_query(name)[:60],
+            quantity=req.quantity, pins=pins,
+        ))  # fmt: skip
+        home.storage.save_groceries(book)
+        return groceries_answer(home, plan)
+
+    @app.get("/groceries/search")
+    async def search_groceries(
+        home: InHome,
+        q: Annotated[str, Query(min_length=2, max_length=60)],
+        store: StoreName | None = None,
+        key: StoreKey = None,
+    ) -> groceries.SearchAnswer:
+        """Products to choose from in our stores. Those with gluten are left out."""
+        profile = home.load_profile()
+        stores = [s for s in profile.stores if store is None or s == store]
+        async with stores_for(home, key) as gw:
+            return await groceries.search(gw, " ".join(q.split()), stores, profile)
+
+    @app.post("/groceries/prices")
+    async def grocery_prices(
+        home: InHome, plan_id: str, key: StoreKey = None
+    ) -> basket.Comparison | None:
+        """Find the goods in the stores and add them to the plan's saved prices. Null when the
+        plan has no prices yet."""
+        plan = get_plan(home, plan_id)
+        async with stores_for(home, key) as gw, grocery_locks[home.id]:
+            comparison = current_comparison(home, plan)
+            if comparison is None or plan.purchase:
+                return comparison
+            return await price_groceries(home, plan, comparison, gw)
+
+    def one_grocery(
+        home: Home, grocery_id: str, plan_id: str | None
+    ) -> tuple[groceries.GroceryBook, groceries.Grocery, planner.WeekPlan | None]:
+        plan = shopping_plan(home, plan_id)
+        book = home.storage.load_groceries()
+        item = next((g for g in book.items(week_of(plan)) if g.id == grocery_id), None)
+        if item is None:
+            raise HTTPException(404, "Varen er ikke på listen mere.")
+        return book, item, plan
+
+    @app.patch("/groceries/{grocery_id}")
+    async def change_grocery(home: InHome, grocery_id: str, req: GroceryChange) -> GroceriesAnswer:
+        book, item, plan = one_grocery(home, grocery_id, req.plan_id)
+        known = book.regular(item.name)
+        if req.quantity is not None:
+            item.quantity = req.quantity
+            if known:
+                known.quantity = req.quantity
+        if req.double_ok is not None:
+            item.double_ok = req.double_ok
+        if req.product:
+            refuse_gluten(req.product)
+            pin = groceries.Pin(id=req.product.id, name=req.product.name)
+            item.pins[req.product.store] = pin
+            if known:
+                known.pins[req.product.store] = pin
+        home.storage.save_groceries(book)
+        return groceries_answer(home, plan)
+
+    @app.delete("/groceries/{grocery_id}")
+    async def remove_grocery(
+        home: InHome, grocery_id: str, plan_id: str | None = None
+    ) -> GroceriesAnswer:
+        book, item, plan = one_grocery(home, grocery_id, plan_id)
+        book.items(week_of(plan)).remove(item)
+        home.storage.save_groceries(book)
+        return groceries_answer(home, plan)
+
+    @app.put("/groceries/regulars/{regular_id}")
+    async def change_regular(home: InHome, regular_id: str, req: RegularChange) -> dict[str, bool]:
+        """Buy it every week, or not. The plans that are already made do not change."""
+        book = home.storage.load_groceries()
+        known = next((r for r in book.regulars if r.id == regular_id), None)
+        if known is None:
+            raise HTTPException(404, "Varen findes ikke.")
+        known.weekly = req.weekly
+        home.storage.save_groceries(book)
+        return {"ok": True}
+
+    @app.delete("/groceries/regulars/{regular_id}")
+    async def forget_regular(home: InHome, regular_id: str) -> dict[str, bool]:
+        book = home.storage.load_groceries()
+        book.regulars = [r for r in book.regulars if r.id != regular_id]
+        home.storage.save_groceries(book)
+        return {"ok": True}
 
     @app.get("/plans/{plan_id}/compare")
     async def last_comparison(home: InHome, plan_id: str) -> basket.Comparison:
@@ -1014,6 +1245,9 @@ def create_app(
         week = plan.week_start.isoformat()
         async with cart_locks[home.id], stores_for(home, key, need=store) as gw:
             previous = home.storage.load_orders(week).get(store)
+            async with grocery_locks[home.id]:  # the other phone may have added something
+                goods = home.storage.load_groceries().items(week)
+                comparison = await price_groceries(home, plan, comparison, gw)
             try:
                 result = await store_call(basket.fill_cart(
                     gw, comparison, store, home.load_profile(),
@@ -1030,6 +1264,7 @@ def create_app(
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
                 known_orders=await order_ids(gw, store),
+                groceries=groceries.signature(goods, store),
             ))  # fmt: skip
         return result
 

@@ -73,6 +73,39 @@ SIZES = {
     "risotto": "500 g", "makrel": "125 g", "ost": "300 g",
 }  # fmt: skip
 
+# Everyday goods with several products to choose from: name, brand, size, price, category.
+GOODS = {
+    "kaffe": [
+        ("Mellemristet kaffe", "Merrild", "400 g", "49.00", "Kolonial > Kaffe"),
+        ("Øko kaffe hele bønner", "Peter Larsen", "1 kg", "129.00", "Kolonial > Kaffe"),
+        ("Kaffefiltre 1x4", "Melitta", "80 stk", "15.00", "Husholdning"),
+    ],
+    "mælk": [
+        ("Letmælk 1,5% fedt", "Arla", "1 l", "12.50", "Mejeri"),
+        ("Minimælk 0,4% fedt", "Arla", "1 l", "11.50", "Mejeri"),
+        ("Kokosmælk", "Santa Maria", "400 ml", "14.00", "Kolonial"),
+    ],
+    "toiletpapir": [
+        ("Toiletpapir 3-lags", "Lambi", "9 ruller", "45.00", "Husholdning"),
+        ("Toiletpapir ekstra blødt", "Neutral", "8 ruller", "49.00", "Husholdning"),
+    ],
+    "rugbrød": [
+        ("Solsikkerugbrød", "Kohberg", "950 g", "22.00", "Brød"),
+        ("Glutenfri rugbrød", "Schär", "350 g", "34.00", "Brød"),
+    ],
+}
+
+
+def _goods(store: str, query: str) -> list[dict[str, Any]]:
+    key = query.lower().removeprefix("glutenfri ").replace("letmælk", "mælk")
+    key = next((k for k, v in GOODS.items() if key == k or key in {g[0].lower() for g in v}), key)
+    return [
+        {"store": store, "id": f"{store}-{key}-{n}", "name": name, "brand": brand, "size": size,
+         "price": str((Decimal(price) * STORE_FACTOR[store]).quantize(Decimal("0.01"))),
+         "category": category, "available": True}
+        for n, (name, brand, size, price, category) in enumerate(GOODS.get(key, []))
+    ]  # fmt: skip
+
 
 def _price(name: str, store: str) -> Decimal:
     digest = int(hashlib.sha256(name.encode()).hexdigest()[:6], 16)
@@ -131,7 +164,11 @@ class DemoGateway:
         return product
 
     def _search_products(self, query, stores=None, limit=10, **_):
-        return {s: [self._product(s, query)] for s in stores or STORES}
+        out = {}
+        for s in stores or STORES:
+            out[s] = _goods(s, query) or [self._product(s, query)]
+            self.products.update({p["id"]: p for p in out[s]})
+        return out
 
     def _compare_basket(self, items, stores=None, images=False):
         quotes: dict[str, Any] = {}
