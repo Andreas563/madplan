@@ -22,6 +22,7 @@ CALLS = [
     ("GET", "/admin/overview", None),
     ("POST", "/admin/households", {"name": "Nye"}),
     ("POST", f"/admin/households/{HOME}/link", None),
+    ("PUT", f"/admin/households/{HOME}/limit", {"limit": 9}),
     ("DELETE", "/admin/invites/x", None),
     ("POST", "/admin/confirm", {"what": "household", "id": HOME}),
     ("POST", f"/admin/households/{HOME}/delete", {"name": "x", "challenge_id": "x", "credential": {}}),
@@ -153,7 +154,7 @@ def test_the_overview_shows_access_and_nothing_private(world):
     assert not any(w in res.text for w in ("Hemmelig", "mælk", code, "hash", "public_key"))
     own, other = res.json()["households"]
     assert own["own"] and [u["you"] for u in own["users"]] == [True, False]
-    assert set(other) == {"id", "name", "created", "own", "users"}
+    assert set(other) == {"id", "name", "created", "own", "users", "limit"}
     assert other["name"] == "Familien Hansen" and len(other["users"]) == 2
     assert set(other["users"][0]) == {"id", "name", "created", "you"}
     assert [(i["household"], i["first"]) for i in res.json()["invites"]] == [(HOME, False)]
@@ -177,6 +178,41 @@ def test_a_household_is_started_by_a_link_that_works_once(world, monkeypatch):
     assert world.post(link, headers=world.admin).status_code == 400
     assert world.post(f"/admin/households/{HOME}/link", headers=world.admin).status_code == 400
     assert world.post("/admin/households/main/link", headers=world.admin).status_code == 404
+
+
+def test_a_household_has_room_for_six_and_nobody_is_removed(world, monkeypatch):
+    fake_register(monkeypatch)
+    c = world
+
+    def limit(n, home=HOME):
+        url = f"/admin/households/{home}/limit"
+        return c.put(url, json={"limit": n}, headers=c.admin).status_code
+
+    links = [c.post("/auth/invites", headers=c.guest).json()["code"] for _ in range(5)]
+    assert [register(c, invite=x).status_code for x in links] == [200] * 4 + [400]
+    assert c.post("/auth/invites", headers=c.guest).status_code == 400
+    start = c.post("/auth/register/options", json={"name": "x"}, headers=c.guest)
+    assert start.status_code == 400 and "fuld" in start.json()["detail"]
+    assert limit(7) == 200
+    # Two phones that both began while there was one place left: only one gets it.
+    again = c.post("/auth/invites", headers=c.guest).json()["code"]
+    starts = [
+        c.post("/auth/register/options", json={"name": "x", "invite": i}).json()["challenge_id"]
+        for i in (links[4], again)
+    ]
+    done = [
+        c.post("/auth/register", json={"challenge_id": s, "credential": {}, "name": "x", "invite": i})
+        for s, i in zip(starts, (links[4], again), strict=True)
+    ]  # fmt: skip
+    assert [r.status_code for r in done] == [200, 400]
+    # Lower than those who are there: everyone stays, and the recovery code still works.
+    code = c.post("/auth/recovery-code", headers=c.guest).json()["recovery_code"]
+    assert limit(1) == 200 and len(c.store.passkeys(HOME)) == 7
+    assert c.get("/profile", headers=c.guest2).status_code == 200
+    assert register(c, recovery=code).status_code == 200
+    assert len(c.store.passkeys(HOME)) == 8
+    assert limit(3, "main") == 200 and c.post("/auth/invites", headers=c.partner).status_code == 200
+    assert [limit(n) for n in (0, 21, -1)] == [422] * 3 and limit(5, "findesikke") == 400
 
 
 def test_any_open_link_can_be_withdrawn(world):

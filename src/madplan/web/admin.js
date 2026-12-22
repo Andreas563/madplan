@@ -43,6 +43,9 @@ function adminCard(h) {
     ${h.users.map((u) => `<div class="line"><div>👤 ${esc(u.name)}${u.you ? ` <span class="chip green">dig</span>` : ""}
       <div class="p">Med siden ${esc(adminDay(u.created))}</div></div>
       ${!h.own && h.users.length > 1 ? `<button class="btn small danger" data-action="admin-del-user" data-home="${esc(h.id)}" data-id="${esc(u.id)}">Slet</button>` : ""}</div>`).join("")}
+    <div class="stepper"><span>Plads til brugere<br><small class="muted">${h.users.length > h.limit ? "Alle bliver, men ingen nye kan komme med" : `${h.users.length} af ${h.limit} er brugt`}</small></span><div class="ctl">
+      <button data-action="admin-limit" data-id="${esc(h.id)}" data-to="${h.limit - 1}" aria-label="Færre pladser" ${h.limit <= 1 ? "disabled" : ""}>−</button><b>${h.limit}</b>
+      <button data-action="admin-limit" data-id="${esc(h.id)}" data-to="${h.limit + 1}" aria-label="Flere pladser" ${h.limit >= 20 ? "disabled" : ""}>+</button></div></div>
     ${h.own ? `<p class="muted small" style="margin:8px 0 0">Din egen husstand kan ikke slettes her. Brugerne styrer du under Indstillinger → Login.</p>`
       : `<div class="sheet-actions" style="margin-top:10px">
         ${h.users.length || !admin.data.can_invite ? "" : `<button class="btn" data-action="admin-link" data-id="${esc(h.id)}">🔗 Nyt link</button>`}
@@ -150,6 +153,10 @@ async function adminAction(el) {
     case "admin-new": adminNewSheet(); return true;
     case "admin-link":
       adminLinkSheet(await busy("Laver link…", () => api(`/admin/households/${encodeURIComponent(el.dataset.id)}/link`, { method: "POST" })));
+      await renderAdmin();
+      return true;
+    case "admin-limit":
+      await busy("Gemmer…", () => api(`/admin/households/${encodeURIComponent(el.dataset.id)}/limit`, { method: "PUT", body: { limit: Number(el.dataset.to) } }));
       await renderAdmin();
       return true;
     case "admin-withdraw":

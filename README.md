@@ -72,6 +72,8 @@ Genindlæs appen, og åbn **Indstillinger → Administrator**. Her kan du:
 - oprette en husstand og få et link (7 dage, én gang), som du kopierer eller sender fra dit eget mailprogram.
   Serveren sender ingen mail og gemmer ingen mailadresser.
 - se husstande, brugere og åbne links og trække et link tilbage.
+- vælge, hvor mange brugere en husstand har plads til (6 fra start, højst 20). Et lavere tal fjerner ingen.
+  Genoprettelseskoden virker altid, også når husstanden er fuld.
 - slette en bruger eller en hel husstand. Det kræver din passkey igen, og for en husstand også, at du skriver
   navnet. Alt, husstanden har gemt på serveren, slettes med det samme. En sikkerhedskopi fra før har det stadig.
 

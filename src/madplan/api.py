@@ -803,8 +803,11 @@ def create_app(
                 raise HTTPException(400, "Genoprettelseskoden passer ikke.")
         elif invite is not None:
             check_invite(invite, request)
+            auth_call(passkeys.check_room, None, invite)
         else:
-            return household_of(authorization)
+            household = household_of(authorization)
+            auth_call(passkeys.check_room, household)
+            return household
         return None
 
     @app.post("/auth/register/options")
