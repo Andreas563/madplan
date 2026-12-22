@@ -428,6 +428,11 @@ async function start() {
     setPlans(await api("/plans"));
     state.plan = defaultPlan();
     state.viewWeek = mondayOf(todayIso());
+    const left = sentPlan(); // back from the store: show the plan they went to pay for
+    if (left && !sentTo().asked && left.id !== state.plan?.id) {
+      state.plan = left;
+      if (left.week_start > todayIso()) state.viewWeek = mondayOf(left.week_start);
+    }
     state.offline = false;
     await loadStoreLogins();
     await loadOrder();
@@ -457,6 +462,7 @@ async function start() {
   }
   const tab = location.hash.replace("#", "");
   show(["uge", "tilbud", "indkob", "retter", "os"].includes(tab) ? tab : "uge");
+  backFromStore();
 }
 
 function show(tab) {
@@ -748,41 +754,111 @@ document.addEventListener("visibilitychange", () => { // back from the store's p
 
 function cartNote() {
   const done = savedCheckout();
-  if (!done || state.plan.purchase) return "";
+  if (state.plan.purchase) return "";
+  if (!done) return askNote();
   const c = seenCart();
   const name = esc(storeName(done.store));
   const bought = `<a href="#" data-action="bought" data-store="${esc(done.store)}"><b>✓ Jeg har købt</b></a>`;
   const refill = `<a href="#" data-action="refill" data-store="${esc(done.store)}"><b>Fyld igen</b></a>`;
-  const empty = `<a href="#" data-action="empty-show" data-store="${esc(done.store)}">Tøm kurven</a>`;
+  const reset = `<a href="#" data-action="empty-show" data-store="${esc(done.store)}">Nulstil</a>`;
   const box = (color, text, ...links) => `<div class="note ${color}">${text}<div class="note-links">${links.join("")}</div></div>`;
   if (state.offline) return box("", `Appen fyldte kurven hos ${name}. Uden forbindelse kan den ikke se, om varerne stadig er der.`);
   if (done.outdated) {
-    return box("", `<b>Planen er ændret, siden kurven blev fyldt hos ${name}.</b> Fyld den igen, så varerne passer.`, refill, bought, empty);
+    return box("", `<b>Planen er ændret, siden kurven blev fyldt hos ${name}.</b> Fyld den igen, så varerne passer.`, refill, bought);
   }
-  if (!c) return box("", `Ser i kurven hos ${name}…`, bought, empty);
+  if (!c) return box("", `Ser i kurven hos ${name}…`, bought);
   if (c.status === "empty") {
     return box("red", `<b>Kurven hos ${name} er tom.</b> Varerne fra appen ligger der ikke mere. Har I betalt, så tryk "Jeg har købt".`,
-      refill, bought, empty.replace("Tøm kurven", "Nulstil"));
+      refill, bought, reset);
   }
   if (goodsOutdated()) {
-    return box("", `<b>Daglivarerne er ændret</b>, siden kurven hos ${name} blev fyldt.`, refill.replace("Fyld igen", "Opdater kurven"), bought, empty);
+    return box("", `<b>Daglivarerne er ændret</b>, siden kurven hos ${name} blev fyldt.`, refill.replace("Fyld igen", "Opdater kurven"), bought);
   }
   if (c.status === "partial") {
     return box("", `<b>${c.missing.length} af ${c.expected} varer mangler i kurven hos ${name}:</b> ${esc(c.missing.slice(0, 5).join(", "))}${c.missing.length > 5 ? " m.fl." : ""}.`,
-      refill, bought, empty);
+      refill, bought);
   }
   if (c.status === "unknown") {
     return box("", `Kurven hos ${name} kunne ikke tjekkes lige nu. Se den efter, før I betaler.`,
-      `<a href="#" data-action="cart-check"><b>Prøv igen</b></a>`, bought, empty);
+      `<a href="#" data-action="cart-check"><b>Prøv igen</b></a>`, bought);
   }
   const finds = ["nemlig", "bilkatogo"].includes(done.store) && !isGuest();
-  return box("green", `✓ Kurven er fyldt hos ${name}. ${finds ? "Når I har betalt, ser appen det selv i jeres ordrer." : ""}`, bought, refill, empty);
+  return box("green", `✓ Kurven er fyldt hos ${name}. ${finds ? "Når I har betalt, ser appen det selv i jeres ordrer." : ""}`, bought, refill);
+}
+
+// To the store and back --------------------------------------------------------------------
+// This phone remembers that it was sent to a store to pay. Back again, the app looks in the cart
+// and the orders. Can it not tell, it asks: it never guesses that something was bought.
+
+const SENT_KEY = "madplan.sent";
+function sentTo() {
+  try { return JSON.parse(localStorage.getItem(SENT_KEY) || "null"); } catch { return null; }
+}
+const forgetSent = () => localStorage.removeItem(SENT_KEY);
+const rememberSent = (sent) => localStorage.setItem(SENT_KEY, JSON.stringify(sent));
+/** The plan they went to pay for, while the answer still matters. */
+function sentPlan() {
+  const plan = state.periods.find((p) => p.id === sentTo()?.plan);
+  return plan && !plan.purchase && !weekOver(plan) ? plan : null;
+}
+
+/** The store's own address, whatever link we were given: only https and only that store. */
+function storeUrl(store, url) {
+  const home = STORE_URLS[store];
+  try {
+    const u = new URL(url);
+    const domain = new URL(home).hostname.split(".").slice(-2).join(".");
+    if (u.protocol === "https:" && (u.hostname === domain || u.hostname.endsWith("." + domain))) return u.href;
+  } catch { /* no link, or a strange one */ }
+  return home;
+}
+const storeLink = (store, url, text) => `<a class="btn primary" data-leave="${esc(store)}" href="${esc(storeUrl(store, url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+
+let lookedBack = 0;
+async function backFromStore() {
+  const sent = sentTo();
+  if (!sent || !state.profile || state.offline || document.visibilityState !== "visible") return;
+  const plan = sentPlan();
+  if (!plan) return state.periods.length ? forgetSent() : undefined;
+  if (sent.asked || state.plan?.id !== plan.id || Date.now() - lookedBack < 3000) return;
+  lookedBack = Date.now();
+  if (!hasStoreLogin() || !canFill(sent.store)) return ["uge", "indkob"].includes(state.tab) ? render() : undefined; // askNote
+  await loadOrder();
+  if (savedCheckout()?.store !== sent.store) return;
+  await checkCart();
+  if (state.plan?.id !== plan.id) return;
+  const ours = !!$("#sheet-body [data-leave]");
+  if (state.plan.purchase) { forgetSent(); return ours ? closeSheet() : undefined; }
+  const c = seenCart();
+  if (!c) return;
+  if (["filled", "partial"].includes(c.status)) return ours ? closeSheet() : undefined; // still there: not paid
+  if (!$("#sheet").hidden && !ours) return; // busy with something else: the note asks too
+  rememberSent({ ...sent, asked: true });
+  const name = esc(storeName(sent.store));
+  openSheet(`<h2>Har I købt hos ${name}?</h2>
+    <p class="muted">${c.status === "empty" ? "Kurven er tom, men appen kan ikke se en ordre." : "Appen kan ikke se kurven lige nu."}
+      Appen bruger svaret til at vente med at foreslå de samme retter igen.</p>
+    <div class="stack"><button class="btn primary" data-action="bought" data-id="${esc(plan.id)}" data-store="${esc(sent.store)}">✓ Ja, vi har købt</button>
+      <button class="btn" data-action="sent-no">Nej, ikke endnu</button></div>`);
+}
+document.addEventListener("visibilitychange", () => backFromStore().catch(() => {}));
+for (const type of ["pageshow", "focus"]) window.addEventListener(type, () => backFromStore().catch(() => {}));
+
+/** The same question for a store whose cart the app cannot see. It stays on the page, because you
+    go back and forth while you shop from the list. */
+function askNote() {
+  const sent = sentTo();
+  if (!sent || sent.plan !== state.plan.id || (hasStoreLogin() && canFill(sent.store))) return "";
+  return `<div class="note"><b>Har I købt hos ${esc(storeName(sent.store))}?</b> Appen kan ikke selv se det.
+    <div class="note-links"><a href="#" data-action="bought" data-store="${esc(sent.store)}"><b>✓ Ja, vi har købt</b></a>
+      <a href="#" data-action="sent-no">Nej, ikke endnu</a></div></div>`;
 }
 
 async function markBought(id, on, store = null) {
   const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: store ? { store } : {} } : { method: "DELETE" });
   replacePlan(fresh);
   if (state.plan?.id === id) state.plan = fresh;
+  if (sentTo()?.plan === id) forgetSent();
   if (!on) { state.cart = null; checkCart(); }
   closeSheet();
   toast(on ? "✓ Markeret som købt" : "Ikke længere markeret som købt");
@@ -1548,21 +1624,28 @@ const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some(
 const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && isApproved(q.store, l.product)));
 const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !isApproved(q.store, l.product));
 
-/** The big button above the tabs: fill the cart, or go to payment when it is filled. */
+/** The big button above the tabs. Madplan: confirm the plan and go on to Indkøb. Indkøb: fill the
+    cart, or go to payment when it is filled. */
 function renderCta() {
   const el = $("#cta");
   const showIt = state.plan && !state.offline && ["uge", "indkob"].includes(state.tab) && !weekOver(state.plan)
     && !state.plan.purchase; // bought: nothing more to order
   el.hidden = !showIt;
   if (!showIt) return;
+  const done = savedCheckout();
+  if (state.tab === "uge") {
+    const filled = done && !done.outdated && seenCart()?.status === "filled";
+    el.innerHTML = `<button class="btn primary" data-action="confirm-plan">
+      ✓ Bekræft madplan<small>${filled ? `Kurven er fyldt hos ${esc(storeName(done.store))}`
+        : hasStoreLogin() ? "Vælg derefter butik under Indkøb" : "Se derefter indkøbslisten"}</small></button>`;
+    return;
+  }
   if (!hasStoreLogin()) {
-    el.hidden = state.tab === "indkob";
-    el.innerHTML = `<button class="btn primary" data-action="go-list">🛒 Se indkøbslisten</button>`;
+    el.hidden = true;
     return;
   }
   const store = selectedStore();
-  const done = savedCheckout();
-  if (done?.url && done.store === store) {
+  if (done && done.store === store) {
     const c = seenCart();
     if (done.outdated) {
       el.innerHTML = `<button class="btn primary" data-action="refill">
@@ -1582,7 +1665,7 @@ function renderCta() {
     const total = c?.total ?? done.cart_total;
     const text = !c ? "Tjekker kurven" : c.status === "unknown" ? "Kurven kunne ikke tjekkes"
       : (c.status === "partial" ? `${c.missing.length} af ${c.expected} varer mangler` : "Kurven er fyldt") + (total ? " · " + kr(total) : "");
-    el.innerHTML = `<a class="btn primary" data-action="pay" href="${esc(done.url)}" target="_blank" rel="noopener">
+    el.innerHTML = `<a class="btn primary" data-action="pay" href="${esc(storeUrl(done.store, done.url))}" target="_blank" rel="noopener noreferrer">
       Gå til betaling hos ${esc(storeName(done.store))}<small>${esc(text)}. Vælg levering og betal.</small></a>`;
     return;
   }
@@ -1592,9 +1675,22 @@ function renderCta() {
       🛒 Indkøbsliste til ${esc(storeName(store))}<small>${q ? `ca. ${esc(kr(q.total))} · ` : ""}I lægger selv varerne i kurven</small></button>`;
     return;
   }
+  if (!q) { // choose the store with the prices in sight. Nothing goes in a cart yet
+    el.innerHTML = `<button class="btn primary" data-action="compare">
+      Find priser<small>Så kan I vælge butik</small></button>`;
+    return;
+  }
   el.innerHTML = `<button class="btn primary" data-action="order">
-    🛒 ${store ? `Bestil hos ${esc(storeName(store))}` : "Bestil varerne"}<small>${q ? `ca. ${esc(kr(q.total))} inkl. levering · fylder kurven`
-      : store ? "Finder priser og fylder kurven" : "Finder den billigste butik og fylder kurven"}</small></button>`;
+    🛒 Læg i kurv hos ${esc(storeName(store))}<small>ca. ${esc(kr(q.total))} inkl. levering · åbner derefter butikken</small></button>`;
+}
+
+/** Madplan → Indkøb, with prices so a store can be chosen. Puts nothing in a cart. */
+async function confirmPlan() {
+  show("indkob");
+  if (!hasStoreLogin() || state.offline) return;
+  const { id } = state.plan;
+  await loadComparison();
+  if (!state.comparison && state.plan?.id === id && state.tab === "indkob") await compare();
 }
 
 /** The last look before payment. A new window can only open right at a tap, so when the cart had
@@ -1605,7 +1701,7 @@ async function payCheck() {
   await busy(`Ser i kurven hos ${storeName(done.store)}…`, checkCart);
   const c = seenCart();
   if (state.plan?.purchase || !c) return;
-  const link = `<a class="btn primary" href="${esc(done.url)}" target="_blank" rel="noopener">Gå til betaling hos ${esc(storeName(done.store))}</a>`;
+  const link = storeLink(done.store, done.url, `Gå til betaling hos ${esc(storeName(done.store))}`);
   const refill = `<button class="btn" data-action="refill">Fyld kurven igen</button>`;
   const name = esc(storeName(done.store));
   if (c.status === "empty") {
@@ -1682,40 +1778,47 @@ async function fillCart() {
       if (err.status === 409) resetShop(); // the list changed on the other phone: find prices again
       throw err;
     }));
-  const n = Object.keys(res.added || {}).length;
+  const n = Object.values(res.added || {}).filter(Boolean).length;
   pickStore(store);
   await loadOrder();
   if (res.withdrawn?.length) { // found just now, so the saved prices are new too
     state.comparisonLoaded = false;
     await loadComparison();
   }
-  checkCart();
+  // Something is not as they expect: they see it first, and go on themselves.
+  const stop = [res.withdrawn, res.skipped, res.failed, res.kept].some((x) => x?.length);
+  if (stop) checkCart();
   renderCta();
   if (state.tab === "indkob") renderShop();
+  const name = esc(storeName(res.store));
   openSheet(`
-    <div class="done-hero"><div class="emo">✅</div><h2 style="padding:0">Kurven er klar</h2>
+    <div class="done-hero"><div class="emo">${stop ? "🛒" : "✅"}</div><h2 style="padding:0">${stop ? "Se dette, før I går videre" : "Kurven er klar"}</h2>
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
     ${res.withdrawn?.length ? `<div class="note red">⚠️ I har godkendt ${esc(res.withdrawn.map(calm).join(", "))}, men butikkens varedeklaration nævner nu noget, I undgår. Appen har ikke lagt det i kurven. Se det under Indkøb.</div>` : ""}
-    ${res.skipped?.length ? `<div class="note">Ikke med: ${esc(res.skipped.map(lineName).join(", "))}</div>` : ""}
-    ${res.url ? `<a class="btn primary" href="${esc(res.url)}" target="_blank" rel="noopener">Gå til betaling hos ${esc(storeName(res.store))}</a>
-      <p class="muted small center" style="padding:8px 0 0">Vælg leveringstid og betal dér. Log ind med den samme
-        ${esc(storeName(res.store))}-konto som i appen.</p>` : `<p>${esc(res.message)}</p>`}`);
+    ${res.kept?.length ? `<div class="note red">⚠️ Ligger der stadig fra sidst og kunne ikke fjernes: <b>${esc(res.kept.map(calm).join(", "))}</b>. Fjern det selv hos ${name}, før I betaler.</div>` : ""}
+    ${res.failed?.length ? `<div class="note red"><b>Butikken tog ikke imod:</b> ${esc(res.failed.map(calm).join(", "))}. Læg det selv i, eller køb det et andet sted.</div>` : ""}
+    ${res.skipped?.length ? `<div class="note"><b>Ikke lagt i kurven:</b> ${esc(res.skipped.map(lineName).join(", "))}. Årsagen står under Indkøb.</div>` : ""}
+    ${stop ? "" : `<p class="muted center">Åbner ${name}…</p>`}
+    <div class="stack">${storeLink(res.store, res.url, `${stop ? "Fortsæt til" : "Åbn"} ${name}`)}
+      ${stop ? "" : `<button class="btn" data-action="bought" data-store="${esc(res.store)}">✓ Jeg har købt</button>`}</div>
+    <p class="muted small center" style="padding:8px 0 0">Vælg leveringstid og betal dér. Log ind med den samme ${name}-konto som i appen.</p>`);
+  if (stop) return;
+  // In the same window: a new one is blocked when it does not open right at the tap.
+  rememberSent({ plan: state.plan.id, store: res.store });
+  location.assign(storeUrl(res.store, res.url));
 }
 
 // Empty a cart -------------------------------------------------------------------------------
 
-const emptyCartButton = () => (hasStoreLogin() && !state.offline
-  ? `<button class="btn ghost" data-action="empty-pick">🗑️ Tøm en kurv</button>` : "");
+/** Under each store: only where the app is logged in and can reach the cart. */
+const emptyCartButton = (store) => (hasStoreLogin() && !state.offline && canFill(store)
+  ? `<button class="btn ghost small store-empty" data-action="empty-show" data-store="${esc(store)}">🗑️ Tøm kurven</button>` : "");
 
-function emptyPickSheet() {
-  openSheet(`
-    <h2>Hvilken kurv skal tømmes?</h2>
-    <p class="muted" style="margin-top:0">I ser, hvad der ligger i kurven, før noget bliver fjernet.</p>
-    <div class="stack">${Object.keys(STORE_NAMES).map((s) => (canFill(s)
-      ? `<button class="btn" data-action="empty-show" data-store="${s}">${esc(storeName(s))}</button>`
-      : `<div class="note">${s === "rema1000" ? "REMA 1000 blokerer lige nu login fra apps, så appen kan ikke tømme kurven dér."
-        : `Appen er ikke logget ind på ${esc(storeName(s))}, så den kan ikke tømme kurven dér.`}
-        <a href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>, og tøm den selv.</div>`)).join("")}</div>`);
+/** The stores before there are prices, so a cart can still be emptied. */
+function plainStores() {
+  const cards = (state.profile?.stores || []).filter(emptyCartButton).map((s) => `<div class="card store plain">
+    <b>${esc(storeName(s))}</b>${emptyCartButton(s)}</div>`);
+  return cards.length ? `<h3>Butik</h3>${cards.join("")}` : "";
 }
 
 async function emptyShowSheet(store) {
@@ -1742,6 +1845,7 @@ async function emptyCart(store, onlyIfEmpty = false) {
   try {
     await busy(`Tømmer kurven hos ${storeName(store)}…`, () => api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true, only_if_empty: onlyIfEmpty } }));
   } catch { return; } // busy showed the error
+  if (sentTo()?.store === store) forgetSent();
   await loadOrder();
   toast(`Kurven hos ${storeName(store)} er tom ✓`);
   render();
@@ -1762,6 +1866,7 @@ async function renderShoppingList(plan) {
   }
   const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
   $("#main").innerHTML = `
+    ${purchaseNote(plan)}
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div id="goods">${goodsHtml()}</div>
     ${listHtml(plan, stores)}`;
@@ -1778,7 +1883,7 @@ function listHtml(plan, stores) {
     return l?.product ? l.status === "tjek" && !isApproved(quote.store, l.product) : i.gluten?.status === "uncertain";
   };
   return `
-    <div class="stack">${stores.map((s) => `<a class="btn" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
+    <div class="stack">${stores.map((s) => `<a class="btn" data-leave="${esc(s)}" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
     <h3>Indkøbsliste</h3>
@@ -1823,7 +1928,7 @@ async function renderShop() {
       <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
       <div id="goods">${goodsHtml()}</div>
-      ${emptyCartButton()}`;
+      ${plainStores()}`;
     return;
   }
   if (!hasStoreLogin()) return renderShoppingList(plan);
@@ -1837,9 +1942,9 @@ async function renderShop() {
   if (!c) {
     $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>Find den billigste butik</h2>
       <p class="sub">Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt.</p></div>
-      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : `<button class="btn" data-action="compare">Sammenlign priser</button>`}
+      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare">Find priser</button>` : ""}
       <div id="goods">${goodsHtml()}</div>
-      ${emptyCartButton()}`;
+      ${plainStores()}`;
     return;
   }
   const sel = selectedQuote();
@@ -1850,7 +1955,7 @@ async function renderShop() {
   const storeCards = quotes.map((q) => {
     if (!q.ok) {
       return `<div class="card store bad"><div class="radio"></div><div><b>${esc(storeName(q.store))}</b>
-        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div><div></div></div>`;
+        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div><div></div>${emptyCartButton(q.store)}</div>`;
     }
     const fees = Object.entries(q.fees || {}).map(([k, v]) => `${k} ${kr(v)}`).join(", ");
     return `<div class="card store ${q.store === sel?.store ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
@@ -1862,6 +1967,7 @@ async function renderShop() {
           ${q.needs_check.length ? `<span style="color:var(--yellow)">${q.needs_check.length} tjek</span>` : ""}
           ${q.minimum_met === false ? `<span style="color:var(--red)">under minimum ${kr(q.minimum_order)}</span>` : ""}</div></div>
       <div class="total">${kr(q.total)}</div>
+      ${emptyCartButton(q.store)}
     </div>`;
   });
 
@@ -1907,12 +2013,11 @@ async function renderShop() {
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
-    <div id="goods">${goodsHtml()}</div>
     <h3>Butik</h3>
     ${storeCards.join("")}
+    <div id="goods">${goodsHtml()}</div>
     ${detail}
-    <button class="btn ghost" data-action="compare">↻ Opdater priser og lager</button>
-    ${emptyCartButton()}`;
+    <button class="btn ghost" data-action="compare">↻ Opdater priser og lager</button>`;
 }
 
 // "bilkatogo: ... Kør: handle-mcp login bilkatogo" is for a terminal. Here the login is in the app.
@@ -2507,6 +2612,8 @@ function installHint(always = false) {
 // Events ------------------------------------------------------------------------------------
 
 document.addEventListener("click", async (e) => {
+  const leaving = e.target.closest("[data-leave]");
+  if (leaving && state.plan) return rememberSent({ plan: state.plan.id, store: leaving.dataset.leave }); // the link opens by itself
   const tabBtn = e.target.closest("[data-tab]");
   if (tabBtn) return show(tabBtn.dataset.tab);
   const link = e.target.closest("[data-tab-link]");
@@ -2565,11 +2672,12 @@ document.addEventListener("click", async (e) => {
       case "open-offer": return openOffer(el.dataset.store, el.dataset.id);
       case "compare": return await compare();
       case "pick-store": pickStore(el.dataset.store); return render();
-      case "empty-pick": return emptyPickSheet();
       case "empty-show": e.preventDefault(); return await emptyShowSheet(el.dataset.store);
       case "cart-check": e.preventDefault(); if (await unlockStores()) await busy("Ser i kurven…", checkCart); return;
       case "pay":
-        if (cartIsFresh() && seenCart().status === "filled") return; // the link opens by itself
+        if (cartIsFresh() && seenCart().status === "filled") { // the link opens by itself
+          return rememberSent({ plan: state.plan.id, store: savedCheckout().store });
+        }
         e.preventDefault();
         return await payCheck();
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
@@ -2701,7 +2809,8 @@ document.addEventListener("click", async (e) => {
         await loadSealed();
         toast("Login slettet fra serveren ✓");
         return renderStoreLogins();
-      case "go-list": return show("indkob");
+      case "confirm-plan": return await confirmPlan();
+      case "sent-no": e.preventDefault(); forgetSent(); closeSheet(); return render();
       case "go-recipes": return show("retter");
       case "copy-list": {
         const done = tickedItems(state.plan.id);

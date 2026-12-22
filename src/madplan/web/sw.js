@@ -1,6 +1,6 @@
 // Keeps the app itself on the phone, so it opens fast and also without internet.
 // API answers are never cached here: the app keeps the latest plan itself.
-const CACHE = "madplan-v43";
+const CACHE = "madplan-v44";
 const SHELL = [
   "/", "/app/app.css", "/app/app.js", "/app/groceries.js", "/app/ai.js", "/app/places.js", "/app/recipes.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
   "/app/icons/icon-192.png", "/app/icons/icon-512.png", "/app/icons/apple-touch-icon.png", "/app/icons/flags.webp",

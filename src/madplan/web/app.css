@@ -249,6 +249,9 @@ textarea { resize: vertical; line-height: 1.5; }
 .store.sel .radio { border: 7px solid var(--green); }
 .store .total { font-size: 19px; font-weight: 750; text-align: right; white-space: nowrap; }
 .store .facts { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; }
+.store-empty { grid-column: 1 / -1; justify-self: start; margin: 0; }
+.store.plain { grid-template-columns: 1fr auto; cursor: default; }
+.store.plain .store-empty { grid-column: auto; }
 .store.bad { opacity: .6; cursor: default; }
 
 .line { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; align-items: center; }
