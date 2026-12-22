@@ -175,7 +175,7 @@ def test_the_guide_saves_as_it_goes_and_is_only_shown_once(site, phone):
     page.wait_for_selector("#never-hits :text('stødt koriander')")
     assert "blåhval" in page.inner_text("#never-hits")
     go(page)
-    page.select_option("[data-rule=max_cook_minutes]", "30")
+    page.click(".choices label:has([data-rule=max_cook_minutes][value='30'])")
     for _ in range(3):
         go(page)
     page.wait_for_selector("text=I er klar")
@@ -345,10 +345,10 @@ def test_a_baby_needs_no_birth_date_and_the_app_asks_later(site, phone):
     page.goto(base)
     page.click("[data-tab=os]")
     assert page.locator("input[type=date]").count() == 0
-    page.select_option("[data-member='0'][data-field=age_group]", "baby")
+    page.click(".choices label:has([name=age-0][value=baby])")
     page.evaluate("saveProfile()")
     assert Storage(data).load_profile().members[0].age_checked == date.today()
-    page.select_option("[data-member='0'][data-field=age_group]", "voksen")
+    page.click(".choices label:has([name=age-0][value=voksen])")
     page.evaluate("saveProfile()")
     page.click("[data-tab=uge]")
     page.click("[data-action=new-plan]")

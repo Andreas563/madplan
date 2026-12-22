@@ -12,8 +12,8 @@ const GUEST_STORES = { nemlig: "https://www.nemlig.com", rema1000: "https://shop
 const STORE_URLS = { ...GUEST_STORES, bilkatogo: "https://www.bilkatogo.dk" };
 const PROTEIN_EMOJI = { fisk: "🐟", fjerkræ: "🐔", "rødt kød": "🥩", bælgfrugter: "🫘", "æg og mejeri": "🥚" };
 const AGE_GROUPS = [
-  ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn (4-12 år)"],
-  ["småbarn", "Småbarn (1-3 år)"], ["baby", "Baby (under 1 år)"],
+  ["voksen", "Voksen"], ["teenager", "Teenager"], ["barn", "Barn 4-12"],
+  ["småbarn", "Småbarn 1-3"], ["baby", "Baby under 1 år"],
 ];
 const TOKEN_KEY = "madplan.kode";
 
@@ -1394,14 +1394,16 @@ async function dishSheet(id) {
   const today = todayIso();
   const days = state.plan.dinners.map((d, i) => ({ d, i })).filter(({ d }) => d.date >= today);
   const readOnly = weekOver(state.plan) || state.offline || !days.length;
+  const day = days.some(({ i }) => i === f.day) ? f.day : days[0]?.i;
   openSheet(`
     <button class="btn small" data-action="find-back">‹ Tilbage</button>
     <h2 style="margin-top:10px">${esc(r.name)}</h2>
     <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${r.minutes} min${r.own ? " · jeres egen opskrift" : ""}</p>
     ${unwanted(card).length ? `<div class="note">Retten har ${esc(listed(unwanted(card)))}, som I helst undgår.</div>` : ""}
     ${readOnly ? "" : `<div class="stack">
-      <label class="field"><span>Hvilken dag?</span><select id="dish-day">${days.map(({ d, i }) =>
-        `<option value="${i}" ${i === f.day ? "selected" : ""}>${esc(d.weekday)} ${esc(fmtDate(d.date))}: ${esc(d.name)}</option>`).join("")}</select></label>
+      <div id="dish-day">${choices("dish-day", "Hvilken dag?", days.map(({ d, i }) =>
+        [i, `${capital(d.weekday.slice(0, 3))} ${fmtDate(d.date)}`]), day)}
+        <p class="muted small" aria-live="polite"></p></div>
       ${f.instead ? "" : `<div class="stepper"><span>Portioner</span><div class="ctl">
         <button data-action="dish-portions" data-id="${esc(r.id)}" data-d="-1" aria-label="Færre portioner">−</button><b id="dish-n">${f.portions}</b>
         <button data-action="dish-portions" data-id="${esc(r.id)}" data-d="1" aria-label="Flere portioner">+</button></div></div>`}
@@ -1412,6 +1414,14 @@ async function dishSheet(id) {
     <div id="dish-body">${recipeHtml(r, f.instead ? state.plan.portions : f.portions, new Set(), false)}</div>
     ${r.own ? `<div class="sheet-actions"><button class="btn" data-action="own-edit" data-recipe="${esc(r.id)}">✏️ Ret opskriften</button>
       <button class="btn danger" data-action="own-delete" data-recipe="${esc(r.id)}">🗑️ Slet</button></div>` : ""}`);
+  $("#dish-day")?.addEventListener("change", showDishDay);
+  if (!readOnly) showDishDay();
+}
+
+const dishDay = () => Number($("#dish-day input:checked").value);
+/** What they already eat on the chosen day. */
+function showDishDay() {
+  $("#dish-day p").textContent = `Aftensmad den dag: ${state.plan.dinners[dishDay()].name}`;
 }
 
 function dishPortions(id, step) {
@@ -1430,7 +1440,7 @@ async function planChanged(plan) {
 }
 
 async function addDish(id) {
-  const day = Number($("#dish-day").value);
+  const day = dishDay();
   await busy("Lægger retten i planen…", async () => planChanged(await api(`/plans/${state.plan.id}/extras`, {
     method: "POST", body: { recipe_id: id, day, portions: state.find.portions },
   })));
@@ -1473,7 +1483,7 @@ function ownSheet(recipe = null) {
     <h2 style="margin-top:10px">${d.id ? "Ret opskriften" : "Jeres egen opskrift"}</h2>
     <form id="own-form">
       <label class="field"><span>Navn</span><input type="text" name="name" maxlength="100" value="${esc(d.name)}" placeholder="Fx Mormors gryderet"></label>
-      <label class="field"><span>Type</span><select name="kind">${OWN_KINDS.map((k) => `<option value="${k}" ${k === d.kind ? "selected" : ""}>${KIND_NAMES[k]}</option>`).join("")}</select></label>
+      ${choices("kind", "Type", OWN_KINDS.map((k) => [k, KIND_NAMES[k]]), d.kind)}
       <div class="two"><label class="field"><span>Portioner</span><input type="number" name="servings" min="1" max="50" inputmode="numeric" value="${esc(d.servings)}"></label>
         <label class="field"><span>Minutter</span><input type="number" name="minutes" min="1" max="1440" inputmode="numeric" value="${esc(d.minutes)}"></label></div>
       <label class="field"><span>Ingredienser, én på hver linje. I kan indsætte fra en hjemmeside.</span>
@@ -2600,6 +2610,16 @@ async function showNeverHits() {
     + (none.length ? `<div class="note">Ingen af appens opskrifter har ${esc(listed(none.map((w) => `"${w.word}"`)))}. Tjek stavningen.</div>` : "");
 }
 
+/** One answer of a few, all in sight: one tap chooses. Use a menu (<select>) only for long lists.
+ *  ``options``: [[value, text]]. ``attrs`` goes on every input, so bindSettingsInputs finds it.
+ *  ``other`` names a saved value that is not on the list, so it is seen and not lost. */
+function choices(name, label, options, value, { attrs = "", other = null } = {}) {
+  const now = String(value ?? "");
+  const all = other && !options.some(([v]) => String(v ?? "") === now) ? [...options, [value, other(value)]] : options;
+  return `<fieldset class="choices"><legend>${label}</legend><div>${all.map(([v, t]) =>
+    `<label><input type="radio" name="${esc(name)}" value="${esc(v ?? "")}" ${attrs} ${String(v ?? "") === now ? "checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div></fieldset>`;
+}
+
 function stepper(key, label, max = 7) {
   const v = state.profile.rules[key];
   return `<div class="stepper"><span>${label}</span><div class="ctl">
@@ -2626,8 +2646,7 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
   return `<div class="member">
     ${about ? `<div class="row"><input type="text" value="${esc(m.name)}" data-member="${i}" data-field="name" maxlength="60" placeholder="Navn" aria-label="Navn">
       ${remove ? `<button class="btn small danger" style="flex:none" data-action="member-del" data-i="${i}" aria-label="Fjern ${esc(m.name)}">✕</button>` : ""}</div>
-    <select data-member="${i}" data-field="age_group" aria-label="Alder">${AGE_GROUPS.map(([v, t]) =>
-      `<option value="${v}" ${m.age_group === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+    ${choices(`age-${i}`, "Alder", AGE_GROUPS, m.age_group, { attrs: `data-member="${i}" data-field="age_group"` })}
     ${m.age_group === "baby" ? `<p class="muted small" style="margin:6px 0 0">Spiser med: en lille portion. ${BABY_FOOD} Vælg <b>Småbarn</b>, når barnet fylder 1 år.</p>` : ""}
     ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
     : `<b>${esc(m.name)}</b>`}
@@ -2674,9 +2693,7 @@ const settingsPart = {
   week() {
     const r = state.profile.rules;
     const timeOpts = [[null, "Ingen grænse"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "1 time"]];
-    const time = (key, label) => `<label class="field" style="margin-top:12px"><span>${label}</span>
-        <select data-rule="${key}">${timeOpts.map(([v, t]) =>
-          `<option value="${v ?? ""}" ${r[key] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+    const time = (key, label) => choices(key, label, timeOpts, r[key], { attrs: `data-rule="${key}"`, other: (v) => `${v} min` });
     return `<div class="card">
       ${time("max_cook_minutes", "Madlavning på hverdage, højst")}
       ${time("weekend_max_cook_minutes", "Madlavning i weekenden, højst")}
@@ -2688,9 +2705,9 @@ const settingsPart = {
         <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
       <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>
         <input type="checkbox" data-rule="leftovers_for_madpakke" ${r.leftovers_for_madpakke ? "checked" : ""}></label>
-      <label class="field" style="margin-top:12px"><span>Samme ret igen, tidligst efter (når den er købt)</span>
-        <select data-rule="repeat_after_days">${[[0, "Ingen grænse"], [14, "2 uger"], [30, "1 måned"], [60, "2 måneder"]].map(([v, t]) =>
-          `<option value="${v}" ${(r.repeat_after_days ?? 30) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      ${choices("repeat_after_days", "Samme ret igen, tidligst efter (når den er købt)",
+        [[0, "Ingen grænse"], [14, "2 uger"], [30, "1 måned"], [60, "2 måneder"]], r.repeat_after_days ?? 30,
+        { attrs: `data-rule="repeat_after_days"`, other: (v) => `${v} dage` })}
     </div>`;
   },
 
@@ -2703,9 +2720,8 @@ const settingsPart = {
       ${Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
         <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
         <div data-login-row="${s}"></div>`).join("")}
-      <label class="field" style="margin-top:12px"><span>Foretrukken butik, når priserne er næsten ens</span>
-        <select data-root="home_store">${p.stores.map((s) =>
-          `<option value="${s}" ${p.home_store === s ? "selected" : ""}>${STORE_NAMES[s]}</option>`).join("")}</select></label>
+      ${p.stores.length > 1 ? choices("home_store", "Foretrukken butik, når priserne er næsten ens",
+        p.stores.map((s) => [s, STORE_NAMES[s]]), p.home_store, { attrs: `data-root="home_store"` }) : ""}
     </div>`;
   },
 
@@ -2960,6 +2976,8 @@ async function invite(family = false, label = null) {
     </div>`);
 }
 
+const lunchBeforeBaby = new Map();
+
 function bindSettingsInputs() {
   const main = $("#main");
   main.querySelectorAll("[data-member]").forEach((el) => {
@@ -2969,17 +2987,24 @@ function bindSettingsInputs() {
       const f = el.dataset.field;
       m[f] = el.type === "checkbox" ? el.checked : el.value || null;
       if (f === "name") m.name = el.value;
-      if (f === "age_group" && m.age_group === "baby") m.madpakke = false;
+      if (f === "age_group") { // a baby has no packed lunch. It comes back if "baby" was a slip.
+        const who = `${el.dataset.member} ${m.name}`;
+        if (m.age_group === "baby") { lunchBeforeBaby.set(who, m.madpakke); m.madpakke = false; }
+        else if (lunchBeforeBaby.has(who)) { m.madpakke = lunchBeforeBaby.get(who); lunchBeforeBaby.delete(who); }
+      }
       if (f === "age_group") m.age_checked = m.age_group === "baby" ? todayIso() : null;
       saveSoon();
-      if (f === "age_group") renderSettings();
+      if (f === "age_group") {
+        renderSettings();
+        main.querySelector(`[data-member="${el.dataset.member}"][data-field=age_group]:checked`)?.focus({ preventScroll: true });
+      }
     });
   });
   main.querySelectorAll("[data-rule]").forEach((el) => {
     el.addEventListener(el.type === "number" ? "input" : "change", () => {
       const k = el.dataset.rule;
       if (el.type === "checkbox") state.profile.rules[k] = el.checked;
-      else if (el.tagName === "SELECT") state.profile.rules[k] = el.value === "" ? null : Number(el.value);
+      else if (el.type === "radio") state.profile.rules[k] = el.value === "" ? null : Number(el.value);
       else state.profile.rules[k] = String(Math.max(0, Number(el.value) || 0));
       saveSoon();
     });
@@ -3083,7 +3108,7 @@ document.addEventListener("click", async (e) => {
       case "find-back": return findSheet();
       case "dish-portions": return dishPortions(el.dataset.id, Number(el.dataset.d));
       case "dish-add": return await addDish(el.dataset.recipe);
-      case "dish-swap": return await swapDinner(Number($("#dish-day").value), el.dataset.recipe);
+      case "dish-swap": return await swapDinner(dishDay(), el.dataset.recipe);
       case "open-extra": return await openExtra(el.dataset.id);
       case "extra-remove": return await removeExtra(el.dataset.id);
       case "own-new": return ownSheet();

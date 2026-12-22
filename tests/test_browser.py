@@ -305,10 +305,10 @@ def test_another_recipe_can_be_chosen_under_a_dish(site, page):
         link = page.query_selector(f"{row} .options-now a")
         assert (source in link.get_attribute("href")) if source else link is None
     press(page, "os")
-    page.wait_for_selector("#recipe-source")
-    assert page.input_value("#recipe-source") == "valdemarsro"
+    page.wait_for_selector("[name=recipe-source]")
+    assert page.input_value("[name=recipe-source]:checked") == "valdemarsro"
     with page.expect_response(lambda r: r.request.method == "PATCH") as saved:
-        page.select_option("#recipe-source", "arla")
+        page.click(".choices label:has([name=recipe-source][value=arla])")
     assert saved.value.json()["recipe_source"] == "arla"
     assert broken_by(page) == []
 
@@ -331,4 +331,78 @@ def test_a_recipe_can_be_changed_from_the_plan(site, page):
     assert "piskefløde" in page.inner_text("#sheet")
     kept = httpx.get(f"{site}/plans/{plan}", headers=auth).json()
     assert kept["variants"]["it-spaghetti-carbonara"] == "valdemarsro2"
+    assert broken_by(page) == []
+
+
+def test_one_tap_on_a_choice_saves_it(site, page):
+    auth = {"Authorization": "Bearer t"}
+
+    def profile():
+        return httpx.get(f"{site}/profile", headers=auth).json()
+
+    def saved(change):
+        with page.expect_response(
+            lambda r: r.url.endswith("/profile") and r.request.method == "PATCH"
+        ):
+            change()
+        return profile()
+
+    def picked(group):
+        return page.input_value(f".choices input[name={group}]:checked")
+
+    before = profile()
+    # An answer the app does not offer is shown, not replaced.
+    after = {**before, "rules": {**before["rules"], "weekend_max_cook_minutes": 50}}
+    after["members"] = [{**before["members"][0], "age_group": "voksen", "madpakke": True}]
+    after["members"] += before["members"][1:]
+    body = {"before": before, "after": after}
+    before = httpx.patch(f"{site}/profile", headers=auth, json=body).raise_for_status().json()
+    page.set_viewport_size({"width": 320, "height": 700})
+    page.goto("about:blank")
+    page.goto(f"{site}/#os")
+    page.wait_for_selector(".choices")
+    assert picked("weekend_max_cook_minutes") == "50"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    heights = page.eval_on_selector_all(
+        ".choices label", "ls => ls.map(l => l.getBoundingClientRect().height)"
+    )
+    assert min(heights) >= 44
+
+    rule = ".choices label:has([name=max_cook_minutes][value='%s'])"
+    now = saved(lambda: page.click(rule % 20))
+    assert now == {**before, "rules": {**before["rules"], "max_cook_minutes": 20}}
+    now = saved(lambda: page.keyboard.press("ArrowRight"))  # the keyboard goes on from there
+    assert now["rules"]["max_cook_minutes"] == 30
+    now = saved(lambda: page.click(rule % ""))
+    assert now["rules"]["max_cook_minutes"] is None
+    now = saved(lambda: page.click(".choices label:has([name=home_store][value=bilkatogo])"))
+    assert now["home_store"] == "bilkatogo"
+    # Past "baby" by mistake and back: the person is as before, and the keyboard keeps its place.
+    people = now["members"]
+    assert people[0]["madpakke"]
+    page.focus("[name=age-0]:checked")
+    page.keyboard.press("ArrowLeft")
+    assert picked("age-0") == "baby"
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("saveProfile()") and profile()["members"] == people
+    page.reload()
+    page.wait_for_selector(".choices")
+    assert picked("max_cook_minutes") == "" and picked("home_store") == "bilkatogo"
+    assert broken_by(page) == []
+
+
+def test_a_dish_is_put_on_the_day_they_tap(site, page):
+    page.goto("about:blank")
+    page.goto(f"{site}/#retter")
+    page.fill("#ret-q", "pandekager")
+    page.locator(".ret:has(.ret-pick) [data-action=ret-open]").first.click()
+    page.click("[data-action=ret-plan]")
+    days = page.locator("#dish-day label")
+    days.nth(2).click()
+    day = int(page.input_value("#dish-day input:checked"))
+    plan = page.evaluate("state.plan")
+    assert plan["dinners"][day]["name"] in page.inner_text("#dish-day p")
+    page.click("[data-action=dish-add]")
+    page.wait_for_selector("#sheet", state="hidden")
+    assert page.evaluate("state.plan.extras.at(-1).date") == plan["dinners"][day]["date"]
     assert broken_by(page) == []
