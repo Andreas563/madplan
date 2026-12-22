@@ -42,7 +42,10 @@ def site(tmp_path, monkeypatch):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     settings = Settings(
-        store_mode="demo", api_token="t", data_dir=data, guest_store_url=f"http://127.0.0.1:{stores.server_port}"
+        store_mode="demo",
+        api_token="t",
+        data_dir=data,
+        guest_store_url=f"http://127.0.0.1:{stores.server_port}",
     )
     app = create_app(settings, DemoGateway(), DemoGateway())
     server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))

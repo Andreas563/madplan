@@ -266,9 +266,7 @@ def _disliked(recipe: Recipe, dislikes: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(word)}", text) for word in dislikes)
 
 
-def _offer_hits(
-    recipe: Recipe, offers: list[OfferProduct], omit: list[str]
-) -> list[OfferHit]:
+def _offer_hits(recipe: Recipe, offers: list[OfferProduct], omit: list[str]) -> list[OfferHit]:
     hits = []
     for ing in recipe.ingredients:
         if ing.pantry or leaves_out(ing, omit):

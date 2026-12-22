@@ -87,7 +87,7 @@ def browser():
 @pytest.fixture
 def page(site, browser):
     context = browser.new_context(service_workers="block")
-    context.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
     page = context.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -170,6 +170,7 @@ def test_a_broken_screen_says_so_and_the_others_still_work(site, page):
 
 
 def open_shop(site, page):
+    page.goto("about:blank")  # else only the hash changes
     page.goto(f"{site}/#indkob")
     page.wait_for_selector(".card.store")
     page.wait_for_timeout(500)
@@ -185,7 +186,7 @@ def test_the_cart_can_be_emptied_from_its_card_after_a_question(site, page, gw):
     page.click("[data-action=empty-yes]")
     page.wait_for_selector(".cart-card", state="detached")
     assert gw.carts["nemlig"] == {}
-    assert page.locator(".store-cart").count() == 0  # nothing to empty, no button
+    playwright.expect(page.locator(".store-cart")).to_have_count(0)  # nothing to empty, no button
 
 
 def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):

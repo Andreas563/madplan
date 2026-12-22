@@ -1996,7 +1996,7 @@ async function emptyCart(store, onlyIfEmpty = false) {
     await busy(`Tømmer kurven hos ${storeName(store)}…`, () => api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true, only_if_empty: onlyIfEmpty } }));
   } catch { return; } // busy showed the error
   if (sentTo()?.store === store) forgetSent();
-  state.carts = {};
+  state.carts[store] = { count: 0, own: [], at: Date.now() };
   await loadOrder();
   toast(`Kurven hos ${storeName(store)} er tom ✓`);
   render();
