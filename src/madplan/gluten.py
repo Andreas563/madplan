@@ -173,6 +173,81 @@ def _only_plain_food(text: str) -> bool:
     return any(_HAS_FOOD.search(w) for w in words) and all(_WORD.fullmatch(w) for w in words)
 
 
+# One food is plain, two together are a recipe: "Hvidløgssmør", "Flødeost purløg", "Laks citron".
+# The seasoning can hold gluten and the store's name does not tell, so the label must be read.
+_KINDS = {
+    "herb": r"hvidløg|purløg|persille|dild|basilikum|koriander|timian|rosmarin|chili|ingefær|citron|"
+    r"lime",
+    "sweet": r"sukker|honning",
+    "salt": r"salt",
+    "dairy": r"mælk|fløde|creme|fraiche|smør|yoghurt|skyr|ylette|hytte|ost|mozzarella|feta|parmesan",
+    "meat": r"kylling|kalkun|and|okse|kalve?|svine?|grise?|lam|kød|mørbrad|kotelet|steg|culotte|"
+    r"cuvette|entrecote|striploin|ribeye|chateaubriand|bøf|bøffer|steak|tykkam|roastbeef|ribben|"
+    r"poussin|flanksteak|laks|torsk|sej|rødspætte|kuller|makrel|sild|tun|reje|musling|ørred|"
+    r"pangasius",
+    "egg": r"æg",
+    "oil": r"olie|raps",
+    "vinegar": r"eddike",
+    "nut": r"nødder|nød|mandel|mandler|cashew|solsikke|hørfrø|chiafrø",
+    "grain": r"ris|risotto|quinoa|amarant",
+    "tofu": r"tofu",
+    "produce": r"kartof+el|kartofler|gulerod|gulerødder|løg|porre|selleri|pastinak|rødbede|kål|"
+    r"broccoli|spinat|salat|agurk|tomat|peberfrugt|squash|aubergine|ært|bønner?|linse|kikært|"
+    r"edamame|champignon|svampe|avocado|æble|pære|banan|appelsin|klementin|clementin|mandarin|bær|"
+    r"vindrue|melon|kiwi|ananas|mango|blomme|nektarin|fersken|asparges|radise|oliven|majs|"
+    r"græskar|kokos|rosin|dadler|abrikos|sugarsnap",
+}
+# One food whose name holds two: olive oil, coconut milk, sugar snaps.
+_ONE_FOOD = [
+    (re.compile(r"(?:oliven|raps|solsikke|kokos|ris|majs|vindrue\w*|græskarkerne|valnødde?)olie"), "olie"),
+    (re.compile(r"kokos(?:mælk|fløde)"), "kokos"),
+    (re.compile(r"æbleeddike"), "eddike"),
+    (re.compile(r"sukker(?=ært|majs)|honning(?=melon)|smør(?=bønne|salat)|okse(?=hjertetomat)"), ""),
+    (re.compile(r"(?<=blomkåls)ris|(?<=blomkål)ris"), ""),
+]  # fmt: skip
+# Longest first, and with the neutral words, so "frost" is not cheese and "mandarin" is not duck.
+_PIECES = re.compile(
+    "|".join(
+        f"(?P<{kind}{n}>{word})"
+        for word, kind, n in sorted(
+            (
+                (w, kind, n)
+                for kind, words in {
+                    **_KINDS,
+                    "none": "frost|frosne|frossen|dansk|danske|islandsk|grønlandske|frilands",
+                }.items()
+                for n, w in enumerate(words.split("|"))
+            ),
+            key=lambda t: -len(t[0]),
+        )
+    )
+)
+
+
+def _kinds(text: str) -> set[str]:
+    """The kinds of food a text names, e.g. {"herb", "dairy"} for "hvidløgssmør"."""
+    for pattern, one in _ONE_FOOD:
+        text = pattern.sub(one, text)
+    kinds = {(m.lastgroup or "").rstrip("0123456789") for m in _PIECES.finditer(text)}
+    return kinds - {"none"}
+
+
+_ADDED = {"herb", "sweet", "salt", "produce"}
+_ADDED_WORD = re.compile(
+    r"\burter?\b|krydderurt|\bpeber\b|paprika|karry|barbecue|\bbbq|trøffel|vanilje|ramsløg"
+)
+
+
+def _something_added(name: str, details: str) -> bool:
+    """Seasoned, flavoured or mixed. The size text may be the only place that says so:
+    "Flødeost", "200 g / purløg / Buko"."""
+    kinds = _kinds(name)
+    if len(kinds) > 1 or _ADDED_WORD.search(details):
+        return True
+    words = [w for w in re.findall(r"[^\W\d_]+", details) if _WORD.fullmatch(w)]
+    return bool((_kinds(" ".join(words)) & _ADDED) - kinds)
+
+
 # Meat and fish from another aisle than the meat, fish or freezer one is cold cuts, ready food or
 # canned: "Kyllingebryst" in the chilled aisle is sliced for bread and can hold gluten.
 _MEAT = re.compile(
@@ -265,10 +340,12 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     "REMA 1000 M/KRYDDERI" on a product named just "HAKKEDE TOMATER"."""
     verdict = classify(product.get("name") or "", product.get("category"), product.get("size"))
     labelled = _GLUTEN_FREE.search(f"{product.get('name')} {product.get('size')}".lower())
+    name = re.sub(r"\bsaltet\b", " ", (product.get("name") or "").lower())
+    brand = (product.get("brand") or "").lower()
     if (
         verdict.status == GlutenStatus.SAFE
         and not labelled
-        and _WITH.search((product.get("brand") or "").lower())
+        and (_WITH.search(brand) or _something_added(name, brand))
     ):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,
@@ -310,6 +387,11 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
             reason="Forarbejdet vare: tjek etiketten for gluten.",
         )
     if _only_plain_food(" ".join(lowered.split())):
+        if _something_added(re.sub(r"\bsaltet\b", " ", lowered), details):
+            return GlutenVerdict(
+                status=GlutenStatus.UNCERTAIN,
+                reason="Tilsat smag eller blandet: tjek etiketten for gluten.",
+            )
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Naturligt glutenfri råvare.")
     return GlutenVerdict(
         status=GlutenStatus.UNCERTAIN, reason="Ukendt vare: tjek etiketten før den bruges."

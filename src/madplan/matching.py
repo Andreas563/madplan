@@ -123,7 +123,7 @@ _NOT_THE_SAME = {
     "tandpasta": r"gave|tandbørste",
     "mælk": r"kokos|havre|soja|mandel|\bris|kakao|kærne|konden|nødde?mælk|chokolade|moder|drik|"
     r"pulver",
-    "smør": r"jordnød|peanut|kakao|mandel|nødde|hvidløg|krydder|smørbar|plante|vegan|body",
+    "smør": r"jordnød|peanut|kakao|mandel|nødde|hvidløg|krydder|persille|purløg|chili|citron|trøffel|urte|smørbar|plante|vegan|body",
     "kaffe": r"iskaffe|likør|creamer|filt(?:er\b|re)|kapsel|kapsler|pude|\bpods|fløde|latte|"
     r"cappuccino|drik|\bis\b",
     "te": r"iste\b|kande|lys",
@@ -150,6 +150,7 @@ _SEARCH_ALSO = {
     "opvasketabs": ("maskinopvask", "opvasketabletter"),
     "vaskemiddel": ("vaskepulver",),
     "toiletpapir": ("toiletruller",),
+    "kaffe": ("malet kaffe", "formalet kaffe", "filterkaffe"),  # nemlig gives whole beans first
 }
 _SAME_WORD = {
     "opvasketabletter": "opvasketabs", "opvasketab": "opvasketabs", "maskintabs": "opvasketabs",
@@ -208,7 +209,7 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
 
 
 def other_searches(wanted: str) -> tuple[str, ...]:
-    """What else to search for when the store has nothing under the word itself."""
+    """What else to search for when the word itself does not find an ordinary product."""
     word = wanted.lower().strip()
     return _SEARCH_ALSO.get(_SAME_WORD.get(word, word), ())
 
