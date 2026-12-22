@@ -60,6 +60,8 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
   **butikkens varedeklaration**: nævner den hvede, rug, byg, spelt, malt eller havre, vælger appen
   selv en anden vare. Mangler deklarationen, eller er den ikke til at stole på, markeres varen
   **"tjek"** og kommer ikke i kurven, før I har tjekket etiketten og godkendt den én gang.
+  Nævner deklarationen senere gluten, gælder godkendelsen ikke længere: appen advarer og finder en
+  anden vare. Spor af gluten ændrer ikke en godkendelse.
 - **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.

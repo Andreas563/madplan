@@ -22,10 +22,10 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 
 from . import stores as st
-from .basket import CENT, ChosenProduct, Comparison, LineChoice, evidence, settle
+from .basket import CENT, ChosenProduct, Comparison, LineChoice, evidence, settle, withdrawn
 from .brands import maker
 from .declarations import DeclarationSource, add_to
-from .gluten import GlutenStatus, GlutenVerdict, classify, classify_product, product_key
+from .gluten import GlutenStatus, GlutenVerdict, classify, product_key, rate_product
 from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
 from .profile import Profile, StoreName
@@ -172,11 +172,7 @@ def rate(store: str, product: dict[str, Any], profile: Profile) -> GlutenVerdict
     """The gluten verdict on one product, or None when it is not food."""
     if not_food(product.get("name") or "", product.get("category")):
         return None
-    if product_key(store, str(product.get("id"))) in profile.approved_keys():
-        return GlutenVerdict(
-            status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket."
-        )
-    return classify_product(product)
+    return rate_product(store, product, profile.approvals())
 
 
 def rate_name(name: str) -> GlutenVerdict | None:
@@ -221,7 +217,7 @@ def _key(item: Good, store: str) -> str:
 
 def _line_key(item: Good, store: str) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"7|{_key(item, store)}"
+    return f"8|{_key(item, store)}"
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -266,11 +262,12 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         ]  # fmt: skip
         if not fitting:
             return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
+    stopped = withdrawn(store, fitting)
     usable = [(c, v) for c, v in fitting if v is None or v.status != GlutenStatus.CONTAINS]
     if not usable:
         why = fitting[0][1]
         note = f"{why.reason} Vælg en anden vare." if pin else "Butikken har den kun med gluten."
-        return line("ikke_glutenfri", note, gluten=why)
+        return line("ikke_glutenfri", note, gluten=why, withdrawn=stopped)
 
     # The best price per kg, l or piece, but not the giant pack.
     # Prices per kg and per piece cannot be compared.
@@ -293,7 +290,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
     chosen, verdict = min(usable, key=rank)
     sure = verdict is None or verdict.status == GlutenStatus.SAFE
     return line("ok" if sure else "tjek", None if sure else verdict.reason, gluten=verdict,
-                product=_product(store, chosen, item.quantity))  # fmt: skip
+                withdrawn=stopped, product=_product(store, chosen, item.quantity))  # fmt: skip
 
 
 async def _search(
@@ -331,13 +328,10 @@ async def _choose_and_read(
 ) -> LineChoice:
     """Choose, read the ingredient list of what we chose, and choose again if that rules it out
     or leaves a doubt."""
-    approved = profile.approved_keys()
     for _ in range(LOOK_UPS):
         line = choose(item, store, products, profile)
         if source is None or line.product is None or line.gluten is None:
             break  # nothing to eat, or nothing found
-        if product_key(store, line.product.id) in approved:
-            break
         chosen = [c for c in products if str(c.get("id")) == line.product.id]
         if line.status == "tjek" and store not in item.pins:  # the others that fit may be fine
             chosen += [
@@ -466,13 +460,16 @@ class SearchAnswer(BaseModel):
 async def _read_top(
     source: DeclarationSource | None, query: str, store: str, products: Any, profile: Profile
 ) -> None:
-    """Read the ingredient lists of the first uncertain products, the ones they see first."""
+    """Read the ingredient lists of the first uncertain products, the ones they see first, and
+    of those they have approved."""
     if source is None or not isinstance(products, list):
         return
+    approved = profile.approved_keys()
     unsure = [
         p for p in products
         if p.get("available") is not False
-        and (v := rate(store, p, profile)) and v.status == GlutenStatus.UNCERTAIN
+        and (v := rate(store, p, profile))
+        and (v.status == GlutenStatus.UNCERTAIN or product_key(store, str(p.get("id"))) in approved)
     ]  # fmt: skip
     unsure.sort(key=lambda p: not same_grocery(query, p.get("name") or "", _details(p)))
     await add_to(source, store, unsure[:SEARCH_READ])

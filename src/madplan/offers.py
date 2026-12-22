@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from . import stores as st
-from .gluten import GlutenVerdict, classify, classify_product, product_key
+from .gluten import GlutenVerdict, classify, product_key, rate_product
 from .matching import same_food
 from .profile import Profile
 from .recipes import Ingredient
@@ -50,7 +50,7 @@ class OfferProduct(BaseModel):
 
 def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProduct], list[str]]:
     """Products and per-store errors from a list_offers answer ({store: [product] | {error}})."""
-    approved, blocked = profile.approved_keys(), set(profile.blocked_products)
+    approvals, blocked = profile.approvals(), set(profile.blocked_products)
     products: list[OfferProduct] = []
     errors: list[str] = []
     for store, value in raw.items():
@@ -61,11 +61,7 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
             key = product_key(store, str(p.get("id")))
             if key in blocked:
                 continue
-            verdict = classify_product(p)
-            if key in approved:
-                verdict = GlutenVerdict(
-                    status="safe", reason="Godkendt af jer efter tjek af etiket."
-                )
+            verdict = rate_product(store, p, approvals)
             products.append(
                 OfferProduct(
                     store=store,

@@ -104,7 +104,8 @@ function goodChips(g, line) {
   const chips = [];
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
   if (line?.status === "tjek" && !isApproved(selectedQuote().store, line.product)) chips.push(`<span class="chip yellow">tjek etiketten</span>`);
-  if (line?.status === "ikke_glutenfri") chips.push(`<span class="chip red">ingen glutenfri fundet</span>`);
+  if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare nævner gluten</span>`);
+  if (line?.status === "ikke_glutenfri" && !line.withdrawn) chips.push(`<span class="chip red">ingen glutenfri fundet</span>`);
   if (line?.status === "mangler") chips.push(`<span class="chip red">ikke fundet</span>`);
   if (line?.product?.offer_text) chips.push(`<span class="chip green">tilbud</span>`);
   if (!line && g.gluten?.status === "contains") chips.push(`<span class="chip yellow">skal være glutenfri</span>`);

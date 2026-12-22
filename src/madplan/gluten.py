@@ -53,6 +53,8 @@ class GlutenVerdict(BaseModel):
     reason: str
     trace: bool = False  # the label only says "kan indeholde spor af gluten"
     declared: bool = False  # it rests on the ingredient list on the store's website
+    names: str | None = None  # the gluten grain that the ingredient list names
+    withdrawn: bool = False  # the household approved it, but the ingredient list names gluten
 
 
 # "Glutenfri" on the label: under 20 mg/kg by EU law.
@@ -389,7 +391,10 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     trace = verdict.trace or found.trace
 
     def because(status: GlutenStatus, reason: str) -> GlutenVerdict:
-        return GlutenVerdict(status=status, reason=reason, trace=trace, declared=True)
+        names = found.word if found.finding == Finding.GLUTEN else None
+        return GlutenVerdict(
+            status=status, reason=reason, trace=trace, declared=True, names=names
+        )  # fmt: skip
 
     if found.finding == Finding.GLUTEN:
         if labelled:
@@ -502,3 +507,33 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
 def product_key(store: str, product_id: str) -> str:
     """The key a product is approved or blocked under: ``store:id``."""
     return f"{store}:{product_id}"
+
+
+def approval_holds(status: GlutenStatus | None, names: str | None, known: str | None) -> bool:
+    """An approval does not outlive gluten in the ingredient list. Only a product sold as
+    gluten-free can be approved with it (cleaned wheat starch), and only for the grain that the
+    household knew about when it checked the label."""
+    return names is None or (status == GlutenStatus.UNCERTAIN and names == known)
+
+
+def rate_product(
+    store: str, product: dict[str, Any], approvals: dict[str, str | None]
+) -> GlutenVerdict:
+    """``classify_product``, and the household's own check of the label (``Profile.approvals``).
+    Traces never undo an approval, and neither does a look-up that failed."""
+    verdict = classify_product(product)
+    key = product_key(store, str(product.get("id")))
+    if key not in approvals:
+        return verdict
+    if approval_holds(verdict.status, verdict.names, approvals[key]):
+        return GlutenVerdict(
+            status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket."
+        )
+    again = " Tjek etiketten igen." if verdict.status == GlutenStatus.UNCERTAIN else ""
+    reason = f"I har godkendt varen, men butikkens varedeklaration nævner {verdict.names}.{again}"
+    return verdict.model_copy(update={"withdrawn": True, "reason": reason})
+
+
+def list_finding(text: str, labelled: bool) -> Finding:
+    """What an ingredient list says, without the product."""
+    return read(text, _plain_list, labelled).finding
