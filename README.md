@@ -57,6 +57,15 @@ Appen virker også uden net: den viser den senest hentede plan.
 
 Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`.
 
+
+### Flere opskrifter til samme ret
+
+Under en ret kan husstanden skifte til en anden opskrift. De ligger ét sted for alle, i
+`src/madplan/variants/retter.txt`, og kun valget gemmes pr. husstand. Kun fakta kommer fra kilden
+(ingredienser, mængder, tider): fremgangsmåden er skrevet af os, der er ingen billeder, og appen
+linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne står øverst i
+`src/madplan/variants/__init__.py`.
+
 ## Hvad den kan
 
 - **Familien**: 2 voksne + baby som standard. En baby under 1 år spiser altid med,

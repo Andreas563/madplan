@@ -1,10 +1,10 @@
 # Every ingredient the world recipes may use: one place for unit, food group and what to shop for.
 # [group unit], then: name, name=what to search the stores for, name* (most households have it).
-[grønt g] gulerødder, ærter, spinat=babyspinat, champignon, grønne bønner, sukkerærter, cherrytomater, hakkede tomater, majs, rødbeder, pastinak, radiser, bønnespirer, bambusskud, syltede agurker, surkål, kimchi, asparges, rosenkål, grønkål, okra
+[grønt g] gulerødder, ærter, spinat=babyspinat, champignon, grønne bønner, sukkerærter, cherrytomater, hakkede tomater, majs, rødbeder, pastinak, radiser, bønnespirer, bambusskud, syltede agurker, surkål, kimchi, asparges, rosenkål, grønkål, okra, soltørrede tomater
 [grønt stk] løg, rødløg, forårsløg, porrer, agurk, aubergine, squash, peberfrugt, blomkål, broccoli, tomater, spidskål, hvidkål, rødkål, kinakål, pak choi, salat=hjertesalat, icebergsalat, bladselleri, knoldselleri, noriark=nori
 [frugt stk] citron, lime, appelsiner, æbler, pærer, mango, ananas, granatæble, bananer
 [frugt g] hindbær, jordbær, blåbær, rosiner, dadler, svesker, tranebær, kirsebærsauce
-[stivelse g] kartofler, bagekartofler, søde kartofler, ris, basmatiris=basmati ris, jasminris=jasmin ris, risottoris, sushiris, grødris, risnudler, glasnudler, glutenfri pasta, glutenfri spaghetti=glutenfri pasta, glutenfri lasagneplader, glutenfri melblanding, glutenfrit brød, glutenfri rasp, glutenfri kiks, rispapir, rismel, majsmel=glutenfri majsmel, polenta, glutenfri pizzadej, tapiokamel, kartoffelmel*, majsstivelse*
+[stivelse g] kartofler, bagekartofler, søde kartofler, ris, basmatiris=basmati ris, jasminris=jasmin ris, risottoris, sushiris, grødris, risnudler, glasnudler, glutenfri pasta, glutenfri spaghetti=glutenfri pasta, glutenfri lasagneplader, glutenfri melblanding, glutenfrit brød, glutenfri rasp, glutenfri kiks, rispapir, rismel, majsmel=glutenfri majsmel, polenta, glutenfri pizzadej, glutenfri tortillachips, tapiokamel, kartoffelmel*, majsstivelse*
 [stivelse stk] majstortillas=majstortillas glutenfri, glutenfri burgerboller
 [fuldkorn g] quinoa, glutenfrit rugbrød
 [fisk g] laksefilet, torskefilet, sejfilet, rødspættefilet, rejer, tun i vand, røget laks, blåmuslinger, ansjoser
@@ -17,9 +17,9 @@
 [æg stk] æg
 [fedt ml] olie=rapsolie*, olivenolie*, kokosmælk, sesamolie
 [fedt stk] avocado
-[fedt g] smør, mandler, valnødder, pistacienødder, cashewnødder, jordnødder, jordnøddesmør, tahin, pinjekerner, sorte oliven, grønne oliven, sesamfrø, kokosmel, mayonnaise=glutenfri mayonnaise, marcipan
+[fedt g] smør, mandler, valnødder, pistacienødder, cashewnødder, jordnødder, jordnøddesmør, tahin, pinjekerner, sorte oliven, grønne oliven, sesamfrø, kokosmel, mayonnaise=glutenfri mayonnaise, marcipan, solsikkekerner, græskarkerner
 [smag stk] hvidløg, chili, persille, dild, koriander, basilikum, mynte, purløg, timian, rosmarin, salvie, citrongræs, bouillon=glutenfri bouillon, vaniljestang, laurbærblade*
-[smag g] ingefær, tomatpuré, dijonsennep, kapers, honning, sukker, brun farin, ahornsirup, flormelis, kakaopulver, mørk chokolade, tørgær, bagepulver=glutenfri bagepulver, natron*, peberrod, ketchup, sambal oelek, tamarindpasta, rød karrypasta=glutenfri rød karrypasta, grøn karrypasta=glutenfri grøn karrypasta, glutenfri miso, glutenfri wasabi, glutenfri barbecuesauce, hindbærmarmelade, tranebærsauce, kanel*, spidskommen*, paprika*, røget paprika*, karry*, garam masala*, gurkemeje*, oregano*, kardemomme*, nelliker*, muskatnød*, stjerneanis*, kommen*, chilipulver*, stødt koriander*, fennikelfrø*, allehånde*, sumak*, safran*
+[smag g] ingefær, tomatpuré, dijonsennep, kapers, honning, sukker, brun farin, ahornsirup, flormelis, kakaopulver, mørk chokolade, tørgær, bagepulver=glutenfri bagepulver, natron*, peberrod, ketchup, sambal oelek, tamarindpasta, rød karrypasta=glutenfri rød karrypasta, grøn karrypasta=glutenfri grøn karrypasta, glutenfri miso, glutenfri wasabi, glutenfri barbecuesauce, hindbærmarmelade, tranebærsauce, kanel*, spidskommen*, paprika*, røget paprika*, karry*, garam masala*, gurkemeje*, oregano*, kardemomme*, nelliker*, muskatnød*, stjerneanis*, kommen*, chilipulver*, stødt koriander*, fennikelfrø*, allehånde*, sumak*, safran*, tørret timian*
 [smag ml] tamari=tamari glutenfri, fiskesauce, riseddike, balsamico, eddike*, rødvin, hvidvin, glutenfri øl, kaffe*, sriracha
 # With gluten. A dish with one of these can be seen, but never planned or bought.
 [stivelse g] hvedemel, filodej, rugmel, grahamsmel, hvedenudler
