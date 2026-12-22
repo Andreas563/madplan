@@ -7,7 +7,13 @@ import pytest
 from madplan import offers_tab as tab
 from madplan.brands import maker
 from madplan.gluten import classify
-from madplan.offers import HOME_CATEGORIES, PLAN_CATEGORIES, OfferCache, parse_offers
+from madplan.offers import (
+    DRINK_CATEGORIES,
+    HOME_CATEGORIES,
+    PLAN_CATEGORIES,
+    OfferCache,
+    parse_offers,
+)
 from madplan.profile import Profile
 from madplan.shopping import ShoppingItem
 
@@ -154,7 +160,7 @@ async def test_household_goods_wait_for_the_food():
     cache.warm(Profile())
     await next(iter(cache._running.values()))
     assert set(asked[: len(PLAN_CATEGORIES)]) == set(PLAN_CATEGORIES)
-    assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES)
+    assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES + DRINK_CATEGORIES)
     await cache.aclose()
 
 

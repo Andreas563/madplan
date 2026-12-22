@@ -34,7 +34,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import ai, allergy, basket, groceries, offers_tab, own_recipes, planner, shopping
+from . import ai, allergy, basket, everyday, groceries, offers_tab, own_recipes, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
 from .allergens import conflicts
@@ -1318,6 +1318,43 @@ def create_app(
         stores = [s for s in profile.stores if store is None or s == store]
         async with stores_for(home, key) as gw:
             return await groceries.search(gw, " ".join(q.split()), stores, profile, declarations)
+
+    @app.get("/groceries/everyday")
+    async def everyday_goods(home: InHome) -> list[everyday.Group]:
+        """The long list of ordinary goods to pick from, without what the household cannot eat."""
+        return everyday.groups(home.load_profile())
+
+    @app.get("/groceries/offers")
+    async def everyday_offers(home: InHome, plan_id: str | None = None) -> dict[str, Any]:
+        """Everyday goods on offer that are not on the list yet. Asks no store when the offers
+        are fetched already."""
+        profile = home.offer_profile()
+        plan = shopping_plan(home, plan_id)
+        products: list[offers_mod.OfferProduct] = []
+        errors: list[str] = []
+        for cats in (
+            offers_mod.PLAN_CATEGORIES, offers_mod.HOME_CATEGORIES, offers_mod.DRINK_CATEGORIES
+        ):  # fmt: skip
+            found, failed = await home.offers.get(profile, cats)
+            products += found
+            errors += failed
+        book = home.storage.load_groceries()
+        plan_items = (
+            shopping.build(plan, home.load_profile(), home.storage.load_recipes()).items
+            if plan
+            else []
+        )
+        shown = await asyncio.to_thread(  # many goods against many offers
+            everyday.suggest,
+            products,
+            profile,
+            book.items(week_of(plan)),
+            book.regulars,
+            plan_items,
+        )
+        return {
+            "offers": [o.model_dump(mode="json") for o in shown], "errors": sorted(set(errors)),
+        }  # fmt: skip
 
     @app.post("/groceries/prices")
     async def grocery_prices(

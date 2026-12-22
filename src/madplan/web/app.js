@@ -1014,7 +1014,7 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
   };
   return `
     <h3>Ingredienser · ${portionsText(portions)}</h3>
-    <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}
+    <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}
       ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
       ${bought ? glutenChip(i) + productLine(chosenLine(i)) : ""}</span>
       <span class="muted">${esc(amount(i))}</span></li>`).join("")}</ul>
@@ -1070,7 +1070,7 @@ async function openDinner(day) {
         <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort, og på "Mere vejledning" for hjælp.</p>` : ""}
       ${doubled ? reheat : ""}
     ` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
-    ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${esc(calm(o.product))}
+    ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${goodsIcon(o.product, "", "s")}${esc(calm(o.product))}
       <div class="p">${o.brand && o.brand !== storeName(o.store) ? esc(o.brand) + " · " : ""}${esc(storeName(o.store))}${o.offer_text ? " · " + esc(o.offer_text) : ""}</div></div>
       <div class="price">${kr(o.price)}</div></div>`).join("")}` : ""}`);
 }
@@ -1522,7 +1522,7 @@ function offerRow(o) {
     !o.available ? `<span class="chip red">udsolgt</span>` : "",
   ].join(" ").trim();
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
-    <span class="pct">${o.percent ? `-${o.percent}%` : ""}</span>
+    <span class="pct">${goodsIcon(o.name, o.aisle)}${o.percent ? `-${o.percent}%` : ""}</span>
     <span class="what"><b>${esc(o.title)}</b>
       <small>${[o.short_size, o.brand === storeName(o.store) && state.offerStore === "alle" ? "" : o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
       ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
@@ -1532,8 +1532,11 @@ function offerRow(o) {
   </button>`;
 }
 
+/** Every offer fetched so far: the offers tab's and the everyday goods'. */
+const knownOffers = () => [...(state.offers || []), ...(state.homeOffers || []), ...(goods.offers || [])];
+
 function openOffer(store, id) {
-  const o = [...state.offers, ...(state.homeOffers || [])].find((x) => x.store === store && x.id === id);
+  const o = knownOffers().find((x) => x.store === store && x.id === id);
   if (!o) return;
   const food = o.section !== "home" || o.aisle === "kolonial";
   const facts = [
@@ -1552,7 +1555,7 @@ function openOffer(store, id) {
       : o.allergy.startsWith("Mærke: ") ? `Foreslået, fordi I har valgt mærket ${o.allergy.slice(7)}. Butikken oplyser ikke parfume eller allergimærke.`
       : `Mærket med ${o.allergy}.`],
   ];
-  openSheet(`<h2>${esc(o.name)}</h2>
+  openSheet(`<h2>${goodsIcon(o.name, o.aisle)}${esc(o.name)}</h2>
     ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}
     ${offerBuyHtml(o)}`);
 }
@@ -1830,7 +1833,7 @@ async function emptyShowSheet(store) {
     <h2>${n ? `Tøm kurven hos ${name}?` : `Kurven hos ${name} er tom`}</h2>
     ${n ? `<div class="note red"><b>${n} ${n === 1 ? "vare" : "varer"}${cart.total ? ` · ${esc(kr(cart.total))}` : ""}</b> bliver fjernet, også dem I selv har lagt i.
       Det kan ikke fortrydes.</div>
-    <div class="card" style="box-shadow:none;background:var(--bg)">${cart.lines.map((l) => `<div class="line"><div>${esc(l.name)}${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}</div>
+    <div class="card" style="box-shadow:none;background:var(--bg)">${cart.lines.map((l) => `<div class="line"><div>${goodsIcon(l.name, "", "s")}${esc(l.name)}${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}</div>
       <div class="price">${l.line_total ? kr(l.line_total) : ""}</div></div>`).join("")}</div>`
       : `<p class="muted">Der er intet at fjerne. Nulstil, så appen glemmer, at den har fyldt kurven. Har I betalt, så tryk "Jeg har købt" i stedet.</p>`}
     <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}" ${n ? "" : `data-reset="1"`}>${n ? `Ja, tøm kurven hos ${name}` : "Nulstil"}</button>
@@ -1888,7 +1891,7 @@ function listHtml(plan, stores) {
     ${pantryNote()}
     <h3>Indkøbsliste</h3>
     <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
-      ${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
+      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
       <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
     <div id="goods-list">${goodsTicks(plan, stores)}</div>
     <p class="muted small">Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri.${allergies().length ? ` Læs alle etiketter for ${esc(listed(allergies()))}.` : ""}</p>`;
@@ -1949,7 +1952,6 @@ async function renderShop() {
   }
   const sel = selectedQuote();
   const quotes = [...c.stores].sort((a, b) => (b.ok - a.ok) || Number(a.estimated_total) - Number(b.estimated_total));
-  const budget = Number(c.budget_per_week);
   const cheapestOther = quotes.filter((q) => q.ok && sel && q.store !== sel.store)[0];
 
   const storeCards = quotes.map((q) => {
@@ -1983,15 +1985,15 @@ async function renderShop() {
       ${tjek.length ? `<h3>Tjek etiketten</h3>
         <div class="card">${tjek.map((l) => checkLine(sel.store, l)).join("")}</div>` : ""}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
-        <div class="card">${missing.map((l) => `<div class="line"><div>${esc(lineName(l.item))}
+        <div class="card">${missing.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Ikke på lager lige nu")}</div></div><div class="muted small">${esc(lineAmount(l.item))}</div></div>`).join("")}
           <p class="muted small">Køb det et andet sted, eller byt retten ud.</p></div>` : ""}
       ${notGf.length ? `<h3>${allergies().length ? "Passer ikke til jer" : "Ikke glutenfri"}</h3>
-        <div class="card">${notGf.map((l) => `<div class="line"><div>${esc(lineName(l.item))}
+        <div class="card">${notGf.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
-        ${ok.map((l) => `<div class="line"><div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+        ${ok.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
@@ -1999,7 +2001,6 @@ async function renderShop() {
       </details>`;
   }
 
-  const pct = sel && budget ? Math.min(100, (Number(sel.total) / budget) * 100) : 0;
   $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
     ${withdrawnHtml(sel)}
@@ -2007,9 +2008,6 @@ async function renderShop() {
       <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
       <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
       ${goodsShare(sel)}
-      ${sel && budget ? `<div class="bar ${pct >= 100 ? "over" : ""}"><div style="width:${pct}%"></div></div>
-        <div class="bar-label"><span>${Number(sel.total) <= budget ? `${kr(budget - Number(sel.total))} under budget` : `${kr(Number(sel.total) - budget)} over budget`}</span>
-          <span>Budget ${kr(budget)}</span></div>` : ""}
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
@@ -2074,7 +2072,7 @@ function withdrawnHtml(q) {
     const w = l.withdrawn;
     const oldCart = inFilledCart(q.store, w.id);
     const other = l.product && `${[l.product.brand, calm(l.product.name)].filter(Boolean).join(" · ")}`;
-    return `<div class="check"><div><b>${esc([w.brand, calm(w.name)].filter(Boolean).join(" · "))}</b> <span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>
+    return `<div class="check"><div>${goodsIcon(w.name, "", "s")}<b>${esc([w.brand, calm(w.name)].filter(Boolean).join(" · "))}</b> <span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>
       <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w)}
       ${oldCart}
       <div class="small">${other ? `Til ${esc(lineName(l.item))} har appen valgt <b>${esc(other)}</b> i stedet.${l.status === "tjek" ? " Tjek dens etiket." : ""}`
@@ -2099,7 +2097,7 @@ function checkLine(store, l) {
   const approved = isApproved(store, l.product);
   const p = l.product;
   return `<div class="check">
-    <div><b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
+    <div>${goodsIcon(lineName(l.item), "", "s")}<b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
     ${p?.brand || p?.size ? `<div class="muted small">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div>` : ""}
     ${l.withdrawn?.id === p?.id && !approved
       ? `<div class="note red" style="margin:8px 0">⚠️ ${esc(l.gluten?.reason || l.note || "")}</div>${inFilledCart(store, p.id)}`
@@ -2304,8 +2302,6 @@ function renderSettings() {
 
     <h3>Ugen</h3>
     <div class="card">
-      <label class="field"><span>Budget pr. uge (kr.)</span>
-        <input type="number" inputmode="numeric" min="0" step="50" value="${Number(r.budget_per_week)}" data-rule="budget_per_week"></label>
       <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
         <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
       <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>
@@ -2341,7 +2337,7 @@ function renderSettings() {
     <h3>Tjekkede varer</h3>
     <div class="card">
       <b>Etiketter, I har godkendt</b>
-      ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${esc(calm(a.name))}
+      ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${goodsIcon(a.name, "", "s")}${esc(calm(a.name))}
         <div class="p">${esc([a.brand, storeName(a.store)].filter(Boolean).join(" · "))} · tjekket for ${esc(listed(["gluten", ...(a.checked_for || []).filter((x) => x !== "gluten")]))}</div></div>
         <button class="btn small" data-action="approved-del" data-i="${i}">Fjern</button></div>`).join("")
         : `<p class="muted small">Ingen endnu. Varer med "tjek" godkender I under Indkøb.</p>`}

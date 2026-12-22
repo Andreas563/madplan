@@ -211,7 +211,8 @@ def staple_kind(offer: OfferProduct) -> str | None:
 # The tab -----------------------------------------------------------------------------------
 
 
-def _view(offer: OfferProduct, section: Section, **extra: object) -> TabOffer:
+def view(offer: OfferProduct, section: Section, **extra: object) -> TabOffer:
+    """The offer as the app shows it."""
     multi = multi_buy(offer)
     return TabOffer(
         **{**offer.model_dump(), "brand": maker(offer.store, offer.brand, offer.size)},
@@ -248,14 +249,14 @@ def food(offers: list[OfferProduct], items: list[ShoppingItem]) -> list[TabOffer
     for o in offers:
         key = (o.store, o.id)
         if key in dishes:
-            shown.append(_view(o, Section.PLAN, dishes=dishes[key], best_in_store=key in best))
+            shown.append(view(o, Section.PLAN, dishes=dishes[key], best_in_store=key in best))
         elif o.available and (kind := staple_kind(o)):
-            shown.append(_view(o, Section.HOME, kind=kind, allergy="Glutenfri"))
+            shown.append(view(o, Section.HOME, kind=kind, allergy="Glutenfri"))
         else:
-            view = _view(o, Section.OTHER)
-            if view.percent and o.available:
-                view.section = Section.SAVING
-            shown.append(view)
+            other = view(o, Section.OTHER)
+            if other.percent and o.available:
+                other.section = Section.SAVING
+            shown.append(other)
     order = list(Section)
     return sorted(_by_saving(shown), key=lambda o: (order.index(o.section), not o.available))
 
@@ -263,7 +264,7 @@ def food(offers: list[OfferProduct], items: list[ShoppingItem]) -> list[TabOffer
 def household(offers: list[OfferProduct]) -> list[TabOffer]:
     """Everyday non-food goods, the ones with an allergy label first."""
     found = [
-        _view(o, Section.HOME, kind=kind, allergy=allergy_label(o))
+        view(o, Section.HOME, kind=kind, allergy=allergy_label(o))
         for o in offers
         if o.available and (kind := home_kind(o))
     ]

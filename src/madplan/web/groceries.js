@@ -2,7 +2,7 @@
 // helpers (state, api, esc, openSheet ...) are used here only after both are loaded.
 "use strict";
 
-const SUGGESTED = ["Letmælk", "Kaffe", "Sukker", "Smør", "Æg", "Toiletpapir", "Køkkenrulle", "Opvasketabs", "Vaskemiddel", "Tandpasta"];
+const FIRST_GOODS_OFFERS = 3;
 const goods = {
   list: null, // the server's answer: items, regulars, plan_id ...
   shown: undefined, // the plan it was asked for
@@ -11,6 +11,10 @@ const goods = {
   pick: null, // {id, store}: choosing another product for a good, not adding one
   store: "alle",
   pricing: null, // the price look that is running
+  groups: null, // the long list of everyday goods: [{name, goods}]
+  offers: null, // everyday goods on offer that are not on the list
+  offersFor: undefined, // the plan and the goods it was asked for
+  allOffers: false,
 };
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -118,6 +122,7 @@ function goodRow(g) {
   const made = p ? [p.brand, calm(p.name), p.size].filter(Boolean).join(" · ") : "";
   const price = p ? kr(p.line_total) : goodsHere() && goods.pricing ? "…" : "";
   return `<div class="good">
+    ${goodsIcon(g.name)}
     <button class="good-name" data-good="open" data-id="${esc(g.id)}"><b>${esc(capital(g.name))}</b>
       ${made ? `<small>${esc(made)}</small>` : ""}${goodChips(g, line)}</button>
     <span class="good-side"><span class="good-qty">
@@ -131,7 +136,7 @@ function goodRow(g) {
 function againChips(max) {
   const on = new Set(goodsItems().map((g) => g.name.toLowerCase()));
   return (goods.list?.regulars || []).filter((r) => !on.has(r.name.toLowerCase())).slice(0, max)
-    .map((r) => `<button class="add-chip" data-good="again" data-id="${esc(r.id)}">+ ${esc(capital(r.name))}</button>`).join("");
+    .map((r) => `<button class="add-chip" data-good="again" data-id="${esc(r.id)}">${goodsIcon(r.name, "", "s")}+ ${esc(capital(r.name))}</button>`).join("");
 }
 
 function goodsHtml() {
@@ -140,13 +145,67 @@ function goodsHtml() {
   const later = goods.list && !goodsHere();
   const when = later && goods.list.week_start ? `uge ${isoWeek(goods.list.week_start)}` : "jeres næste madplan";
   const chips = againChips(6);
-  return `<h3>Daglivarer</h3>
+  return `${goodsOffersHtml()}<h3>Daglivarer</h3>
     <div class="card goods">
       ${later ? `<p class="muted small">${state.plan ? "Denne uge er købt eller slut. " : ""}Varer her kommer med i ${esc(when)}.</p>` : ""}
       ${items.map(goodRow).join("") || `<p class="muted small">Mælk, kaffe, toiletpapir og andet, I mangler ved siden af madplanen.</p>`}
       ${chips ? `<div class="add-chips" aria-label="Køb igen">${chips}</div>` : ""}
-      <button class="btn" data-good="add">＋ Tilføj vare</button>
+      <button class="btn" data-good="add">＋ Tilføj daglivarer</button>
     </div>`;
+}
+
+// On offer --------------------------------------------------------------------------------------
+
+const onList = (name) => goodsItems().find((g) => g.name.toLowerCase() === name.toLowerCase());
+
+/** Ask for the offers when the shopping page shows another plan or another list. */
+async function loadGoodsOffers() {
+  if (!goods.list || !state.me || state.offline) return;
+  const key = `${goods.list.plan_id}|${state.profile.stores.join()}|${goodsItems().map((g) => g.name).sort().join("|")}`;
+  if (goods.offersFor === key) return;
+  goods.offersFor = key;
+  let found = [];
+  try {
+    found = (await api(`/groceries/offers${goodsQuery()}`)).offers;
+  } catch { /* the list works without them */ }
+  if (goods.offersFor !== key) return; // the list changed meanwhile, and a newer question is asked
+  goods.offers = found;
+  redrawGoods();
+}
+
+/** Everyday goods on offer in the chosen store. Before a store is chosen: in all of them. */
+function goodsOffersHtml() {
+  loadGoodsOffers(); // not awaited: the list is drawn again when they come
+  if (state.plan?.purchase && goodsHere()) return "";
+  const store = selectedQuote()?.store;
+  const list = (goods.offers || []).filter((o) => (!store || o.store === store) && !onList(o.good) && !onList(o.title));
+  if (goods.offers && !list.length) return "";
+  const rest = list.length - FIRST_GOODS_OFFERS;
+  return `<h3>Daglivarer på tilbud${store ? ` hos ${esc(storeName(store))}` : ""}</h3>
+    <div class="card goods">
+      ${!goods.offers ? `<p class="muted small">Ser efter ugens tilbud…</p>` : ""}
+      ${(goods.allOffers ? list : list.slice(0, FIRST_GOODS_OFFERS)).map((o) => goodsOfferRow(o, !store)).join("")}
+      ${rest > 0 ? `<button class="btn ghost" data-good="offers-more">${goods.allOffers ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}
+    </div>`;
+}
+
+function goodsOfferRow(o, withStore) {
+  const food = o.section !== "home";
+  const chips = [
+    o.percent ? `<span class="chip green">-${o.percent}%</span>` : "",
+    food ? "" : `<span class="chip green">${esc(o.allergy)}</span>`,
+    food && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
+    food ? traceChip(o.gluten) : "",
+    o.regular ? `<span class="chip">køber I tit</span>` : "",
+  ].join("");
+  return `<div class="good">
+    ${goodsIcon(o.name, o.aisle)}
+    <button class="good-name" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}"><b>${esc(o.title)}</b>
+      <small>${esc([o.brand, o.short_size, withStore ? storeName(o.store) : ""].filter(Boolean).join(" · "))}</small>
+      <span class="tags">${chips}</span></button>
+    <span class="good-side"><span class="good-qty"><b class="good-price">${o.multi ? `${o.multi.count} for ${kr(o.multi.total)}` : kr(o.price)}</b>
+      <button data-good="offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}" aria-label="Læg ${esc(o.title)} i indkøbet">+</button></span></span>
+  </div>`;
 }
 
 /** The goods on the list they tick off in the store. */
@@ -158,14 +217,14 @@ function goodsTicks(plan, stores = state.profile.stores) {
     const warn = g.gluten?.status === "contains" ? "skal være glutenfri" : g.gluten?.status === "uncertain" ? "tjek etiketten" : "";
     const pins = Object.entries(g.pins).filter(([s]) => stores.includes(s)).map(([s, p]) => `${storeName(s)}: ${calm(p.name)}`).join(" · ");
     return `<label class="line buy"><span><input type="checkbox" data-buy="${esc(key)}" ${ticked.has(key) ? "checked" : ""}>
-      ${esc(capital(g.name))}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
+      ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
       ${pins ? `<small class="made">${esc(pins)}</small>` : ""}</span><span class="muted small">${g.quantity} stk</span></label>`;
   }).join("")}</div>`;
 }
 
 const goodsText = (done) => (goodsHere() ? goodsItems().filter((g) => !done.has(`daglig:${g.id}`)).map((g) => `${capital(g.name)} ${g.quantity} stk`) : []);
 
-/** "Heraf daglivarer 120 kr", as the budget is for the whole shopping. */
+/** "Heraf daglivarer 120 kr", as the total is for the whole shopping. */
 function goodsShare(quote) {
   const sum = (quote?.lines || []).filter((l) => l.grocery && ["ok", "tjek"].includes(l.status))
     .reduce((n, l) => n + Number(l.product?.line_total || 0), 0);
@@ -176,7 +235,7 @@ function doublesHtml() {
   const list = openDoubles();
   return list.length ? `<h3>Købes også til madplanen</h3>
     <div class="card" style="box-shadow:none;background:var(--bg)">${list.map((g) => `<div class="check">
-      <div><b>${esc(capital(g.name))}</b> <span class="muted small">${g.quantity} stk. ekstra</span></div>
+      <div>${goodsIcon(g.name, "", "s")}<b>${esc(capital(g.name))}</b> <span class="muted small">${g.quantity} stk. ekstra</span></div>
       <div class="muted small">Madplanen køber ${esc(g.in_plan.name)} ${esc(lineAmount(g.in_plan.line))}.</div>
       <div class="btns"><button class="btn small primary" data-good="double-yes" data-id="${esc(g.id)}">Køb ekstra</button>
         <button class="btn small danger" data-good="double-no" data-id="${esc(g.id)}">Fjern den ekstra</button></div></div>`).join("")}</div>` : "";
@@ -186,25 +245,71 @@ function doublesHtml() {
 
 function addSheet(pick = null) {
   Object.assign(goods, { pick, found: null, store: "alle", query: pick ? pick.query : "" });
-  openSheet(`<h2>${pick ? `Vælg vare hos ${esc(storeName(pick.store))}` : "Tilføj vare"}</h2>
+  openSheet(`<h2>${pick ? `Vælg vare hos ${esc(storeName(pick.store))}` : "Tilføj daglivarer"}</h2>
     <form id="goods-form" class="addrow"><input type="search" id="goods-q" maxlength="60" enterkeyhint="search" autocomplete="off"
       aria-label="Søg efter en vare" placeholder="Fx kaffe eller toiletpapir" value="${esc(goods.query)}">
       <button class="btn small primary" type="submit">Søg</button></form>
     <div id="goods-found" aria-live="polite">${pick ? "" : beforeSearch()}</div>`);
-  if (pick) searchGoods(); else $("#goods-q").focus();
+  if (pick) return searchGoods();
+  $("#goods-q").addEventListener("input", (e) => { // the list narrows down while they type
+    searchNo++; // a search that is running is for the old words
+    goods.query = e.target.value.trim();
+    goods.found = null;
+    $("#goods-found").innerHTML = beforeSearch();
+  });
+  loadGoodsGroups();
 }
 
+async function loadGoodsGroups() {
+  try {
+    goods.groups = await api("/groceries/everyday"); // each time, as the allergies may have changed
+  } catch (err) {
+    if (err.status === 401) return;
+    goods.groups ||= []; // they can still search
+  }
+  redrawPicker();
+}
+
+/** The list in the sheet again, at the same place. */
+function redrawPicker() {
+  if (!$("#goods-found") || goods.pick || goods.found) return;
+  const box = $(".sheet-box");
+  const at = box.scrollTop;
+  const fromEnd = box.scrollHeight - at;
+  $("#goods-found").innerHTML = beforeSearch();
+  // "Køb igen" may have grown above what they look at.
+  box.scrollTop = at > 300 ? box.scrollHeight - fromEnd : at;
+}
+
+function goodTile(name) {
+  const item = onList(name);
+  return `<button class="good-tile ${item ? "on" : ""}" data-good="name" data-name="${esc(name)}"
+    aria-label="Tilføj ${esc(name)}${item ? `, ${item.quantity} på listen` : ""}">${item ? `<span class="good-count">${item.quantity > 1 ? item.quantity : "✓"}</span>` : ""}
+    ${goodsIcon(name)}<span>${esc(name)}</span></button>`;
+}
+
+/** What to pick from before a search in the stores: what they have bought, then the long list. */
 function beforeSearch() {
-  const known = new Set((goods.list?.regulars || []).map((r) => r.name.toLowerCase()));
-  const on = new Set(goodsItems().map((g) => g.name.toLowerCase()));
-  const again = (goods.list?.regulars || []).map((r) => `<div class="good">
+  const q = goods.query.toLowerCase();
+  const fits = (name) => name.toLowerCase().includes(q);
+  const regulars = (goods.list?.regulars || []).filter((r) => fits(r.name));
+  const again = regulars.map((r) => {
+    const item = onList(r.name);
+    return `<div class="good">
+      ${goodsIcon(r.name)}
       <button class="good-name" data-good="again" data-id="${esc(r.id)}"><b>${esc(capital(r.name))}</b>
-        <small>${on.has(r.name.toLowerCase()) ? "✓ på listen · " : ""}${r.weekly ? "købes hver uge · " : ""}${r.quantity} stk</small></button>
+        <small>${item ? "✓ på listen · " : ""}${r.weekly ? "købes hver uge · " : ""}${r.quantity} stk</small></button>
       <span class="good-qty"><button data-good="forget" data-id="${esc(r.id)}" aria-label="Glem ${esc(r.name)}">✕</button>
-        <button data-good="again" data-id="${esc(r.id)}" aria-label="Tilføj ${esc(r.name)}">+</button></span></div>`).join("");
-  const ideas = SUGGESTED.filter((s) => !known.has(s.toLowerCase()))
-    .map((s) => `<button class="add-chip" data-good="name" data-name="${esc(s)}">+ ${esc(s)}</button>`).join("");
-  return `${again ? `<h3>Køb igen</h3>${again}` : ""}${ideas ? `<h3>Forslag</h3><div class="add-chips">${ideas}</div>` : ""}`;
+        <button data-good="again" data-id="${esc(r.id)}" aria-label="Tilføj ${esc(r.name)}">+</button></span></div>`;
+  });
+  const shown = again.slice(0, q ? 5 : 4);
+  const folded = again.slice(shown.length);
+  const groups = (goods.groups || []).map((g, i) => ({ ...g, i, goods: g.goods.filter(fits) })).filter((g) => g.goods.length);
+  return `${q ? `<button class="btn by-name" data-good="search">🔍 Søg efter "${esc(goods.query)}" i butikkerne</button>` : ""}
+    ${shown.length ? `<h3>Køb igen</h3>${shown.join("")}${folded.length ? `<details class="decl"><summary>Vis ${folded.length} mere</summary>${folded.join("")}</details>` : ""}` : ""}
+    ${!q && groups.length ? `<div class="filters good-jump" role="group" aria-label="Gå til">${groups.map((g) => `<button data-good="jump" data-i="${g.i}">${esc(g.name)}</button>`).join("")}</div>` : ""}
+    ${groups.map((g) => `<h3 id="good-group-${g.i}">${esc(g.name)}</h3><div class="good-tiles">${g.goods.map(goodTile).join("")}</div>`).join("")}
+    ${!goods.groups ? `<div class="center"><div class="spinner"></div></div>` : ""}`;
 }
 
 let searchNo = 0;
@@ -241,6 +346,7 @@ function foundHtml() {
     ${products.length && !goods.pick ? `<h3>Eller vælg en bestemt vare</h3>` : ""}
     ${stores.length > 1 ? `<div class="filters">${stores.map((s) => `<button data-good="store" data-store="${esc(s)}" class="${s === goods.store ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
     ${rows.map(({ p, i }) => `<button class="offer found" data-good="take" data-i="${i}">
+      ${goodsIcon(p.name, p.category)}
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
         ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
@@ -265,7 +371,7 @@ function goodSheet(id) {
       ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>
       <button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button></div>`;
   }).join("");
-  openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${esc(capital(g.name))}</h2>
+  openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${goodsIcon(g.name)}${esc(capital(g.name))}</h2>
     ${g.in_plan ? `<div class="note">Madplanen køber også ${esc(g.in_plan.name)} ${esc(lineAmount(g.in_plan.line))} til ${esc(g.in_plan.used_in.join(", "))}. Den her er ekstra.</div>` : ""}
     <h3>Vare i hver butik</h3>${stores}
     ${known ? `<label class="toggle" style="margin-top:10px"><span>Køb hver uge<small>Kommer selv på listen i hver ny madplan</small></span>
@@ -295,7 +401,7 @@ async function addGood(name, quantity = 1, product = null) {
   const added = goodsItems().find((g) => g.name.toLowerCase() === name.trim().replace(/\s+/g, " ").slice(0, 60).toLowerCase());
   if (goodsHere() && added?.in_plan && !added.double_ok) return doubleSheet(added);
   toast(`${capital(name)} er på listen${goodsHere() ? "" : " til næste madplan"} ✓`);
-  if ($("#goods-found") && !goods.found) $("#goods-found").innerHTML = beforeSearch();
+  redrawPicker();
 }
 
 const patchGood = (id, change) => changeGoods(`/groceries/${encodeURIComponent(id)}`, { method: "PATCH", body: { plan_id: state.plan?.id ?? null, ...change } });
@@ -328,10 +434,12 @@ async function onGood(el) {
       if (!confirm(`Glem ${r.name}? Den forsvinder fra "Køb igen".`)) return;
       await api(`/groceries/regulars/${encodeURIComponent(id)}`, { method: "DELETE" });
       await loadGoods();
-      $("#goods-found").innerHTML = beforeSearch();
-      return;
+      return redrawPicker();
     }
     case "name": return await addGood(el.dataset.name);
+    case "search": if (await unlockStores()) searchGoods(); return;
+    case "jump": $(`#good-group-${el.dataset.i}`)?.scrollIntoView({ behavior: "smooth" }); return;
+    case "offers-more": goods.allOffers = !goods.allOffers; return redrawGoods();
     case "store": goods.store = el.dataset.store; $("#goods-found").innerHTML = foundHtml(); return;
     case "pick":
       if (!(await unlockStores())) return;
@@ -348,8 +456,10 @@ async function onGood(el) {
     case "double-yes": await patchGood(id, { double_ok: true }); return await afterDouble();
     case "double-no": await removeGood(id); return await afterDouble();
     case "offer": {
-      const o = [...state.offers, ...(state.homeOffers || [])].find((x) => x.store === el.dataset.store && x.id === id);
+      const o = knownOffers().find((x) => x.store === el.dataset.store && x.id === id);
       closeSheet();
+      // The offer is from the store they look at, so a new price must not move them to another.
+      if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store);
       return await addGood(o.title.slice(0, 60), o.multi?.count || 1, { store: o.store, id: o.id, name: o.name });
     }
   }

@@ -20,7 +20,7 @@ Så åbner den som en almindelig app. Fem faner:
 | Fane | Hvad |
 |---|---|
 | **Madplan** | Vælg selv antal dage (1-14, standard 7): flere dage, mere af pakkerne bliver brugt. Planen bruger resten af en pakke (fx 700 g kartofler efter mandag) i senere retter, sætter retter med frisk grønt først og siger, hvad der skal fryses ved levering. "I aften" øverst, ugens 7 aftensmåltider med madpakker, opskrift og mængder. Byt en dag, vælg selv, eller tryk **Ny plan** og behold de retter, I kan lide. ❤️ favoritter kommer oftere. "Start madlavning" giver stor tekst og holder skærmen tændt. |
-| **Indkøb** | Pris i hver butik inkl. levering, budget-bjælke, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. En godkendelse gælder kun den præcise vare i den butik, ikke samme vare fra et andet mærke. Mærket står med småt under varen, når butikken oplyser det. |
+| **Indkøb** | Pris i hver butik inkl. levering, daglivarer på tilbud og fra en lang liste i grupper, hvad der er udsolgt, og hvad der skal tjekkes. Godkend en "tjek"-vare én gang, så husker den det. En godkendelse gælder kun den præcise vare i den butik, ikke samme vare fra et andet mærke. Mærket står med småt under varen, når butikken oplyser det. |
 | **Tilbud** | Madplanens varer øverst, derefter de største besparelser i procent, og så ting til hjemmet (olie, salt, sæbe, toiletpapir). Procenten vises kun, når butikken oplyser en normalpris; ved "2 for 30" er den for prisen pr. stk. Ting til hjemmet foreslås kun, når butikken skriver Den Blå Krans, AllergyCertified eller uden parfume, eller når mærket er Neutral. Resten er foldet sammen under "Allergi ikke oplyst". "tjek gluten" betyder: læs etiketten. Tryk på en vare for detaljer. |
 | **Opskrifter** | Over 400 retter fra 77 lande, delt i Europa, Mellemøsten, Afrika, Asien, Amerika og Oceanien. De mest kendte står øverst i hvert land (vores egen vurdering). ❤️ tilvælg: retten kommer først i næste madplan, også uden tilbud. 🚫 fravælg: den kommer aldrig. Tryk på navnet for ingredienser, opskrift og allergener. Retter med gluten, vi ikke kan bytte, kan kun ses. Nye retter tilføjes som tekst i `src/madplan/world/`. |
 
@@ -32,7 +32,7 @@ hver butik.
 
 | Fane | Hvad |
 |---|---|
-| **Indstillinger** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, budget, kun tilbud, butikker. Gemmes automatisk. |
+| **Indstillinger** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, kun tilbud, butikker. Gemmes automatisk. |
 
 **Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Alt sker i browseren,
 I skal ikke køre noget på serveren:
@@ -152,6 +152,8 @@ Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet
 | `GET/POST /groceries?plan_id=` | Daglivarer til ugens indkøb, og det I har købt før |
 | `PATCH/DELETE /groceries/{id}` | Ret antal eller vare, eller fjern den |
 | `GET /groceries/search?q=` | Find varer i butikkerne (varer med gluten er skjult) |
+| `GET /groceries/everyday` | Den lange liste med daglivarer, uden husstandens allergener |
+| `GET /groceries/offers?plan_id=` | Daglivarer på tilbud, som ikke er på listen endnu |
 | `POST /groceries/prices?plan_id=` | Læg daglivarernes priser til sammenligningen |
 | `POST /plans/{id}/checkout` | Fyld kurven (`{"confirm": true}`), få linket til at betale |
 | `GET/POST /recipes` | Opskrifter, og tilføj jeres egne (afvises hvis de har gluten) |
@@ -172,6 +174,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/declarations.py` | Henter varedeklarationer hos butikkerne (uden login, gemt i 7 dage) |
 | `src/madplan/recipes.py` | Glutenfri opskrifter og madpakker |
 | `src/madplan/own_recipes.py` | Husstandens egne opskrifter: læser teksten og tjekker for gluten |
+| `src/madplan/everyday.py` | Den lange liste med daglivarer, og dem der er på tilbud |
+| `src/madplan/web/icons.js` | Hvilket ikon en vare får. Billedet laves af `scripts/make_goods.js` |
 | `src/madplan/planner.py` | Ugeplanen |
 | `src/madplan/kostraad.py` | Tjek mod kostrådene |
 | `src/madplan/shopping.py` | Indkøbslisten |

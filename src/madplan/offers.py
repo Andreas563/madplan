@@ -24,6 +24,8 @@ log = logging.getLogger(__name__)
 PLAN_CATEGORIES = ["kød og fisk", "frugt og grønt", "mejeri og æg", "kolonial", "frost"]
 # Everyday goods that are not food, for the offers tab. Never part of a plan.
 HOME_CATEGORIES = ["husholdning", "pleje"]
+# Coffee, juice ..., only for the everyday goods we suggest.
+DRINK_CATEGORIES = ["drikkevarer"]
 
 
 # handle-mcp's page size and highest offset for list_offers.
@@ -172,7 +174,7 @@ class OfferCache:
         Food first: the household goods wait for it, so they never slow down a plan."""
         stores = tuple(sorted(profile.stores))
         stale = []
-        for cats in (PLAN_CATEGORIES, HOME_CATEGORIES):
+        for cats in (PLAN_CATEGORIES, HOME_CATEGORIES, DRINK_CATEGORIES):
             kept = self._kept.get((stores, tuple(cats)))
             if kept is None or time.monotonic() - kept[0] >= self.FRESH:
                 stale.append((stores, tuple(cats)))
