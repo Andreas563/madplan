@@ -149,7 +149,9 @@ Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet
 | `POST /plans/{id}/dinners/{dag}/swap` | Byt en dag (0 = mandag) |
 | `GET /plans/{id}/shopping-list` | Indkøbslisten |
 | `POST /plans/{id}/compare` | Priser i hver butik + anbefaling |
-| `GET/POST /groceries?plan_id=` | Daglivarer til ugens indkøb, og det I har købt før |
+| `GET/POST /groceries?plan_id=` | Daglivarer til ugens indkøb, det I har købt før, og det der er tid til at købe igen |
+| `POST /profile/favourite-products` | Fast favorit: en vare, eller mærke og krav (`only`: aldrig andet) |
+| `DELETE /profile/favourite-products/{id}` | Fjern favoritten |
 | `PATCH/DELETE /groceries/{id}` | Ret antal eller vare, eller fjern den |
 | `GET /groceries/search?q=` | Find varer i butikkerne (varer med gluten er skjult) |
 | `GET /groceries/everyday` | Den lange liste med daglivarer, uden husstandens allergener |
@@ -179,6 +181,7 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/planner.py` | Ugeplanen |
 | `src/madplan/kostraad.py` | Tjek mod kostrådene |
 | `src/madplan/shopping.py` | Indkøbslisten |
+| `src/madplan/favourites.py` | Faste favoritter og regler, fx laktosefri mælk fra Arla og 3-lags toiletpapir |
 | `src/madplan/groceries.py` | Daglivarer: faste varer, søgning, valg af vare og pris |
 | `src/madplan/basket.py` | Prissammenligning, lager, gluten pr. vare, fyld kurv |
 | `src/madplan/stores.py` | Forbindelsen til handle-mcp (hostet URL eller lokalt) |

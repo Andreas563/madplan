@@ -48,7 +48,14 @@ class OfferProduct(BaseModel):
     max_per_order: int | None = None
     price_over_limit: Decimal | None = None  # what one costs above the limit
     available: bool = True
+    layers: int | None = None  # toilet paper and kitchen roll, when the store says it
     gluten: GlutenVerdict
+
+    def label(self) -> dict[str, Any]:
+        """As the store gives a product, for ``favourites.py``."""
+        page = f"antal lag: {self.layers}" if self.layers else ""
+        return {**self.model_dump(include={"id", "name", "size", "brand", "available"}),
+                **({"declaration": page} if page else {})}  # fmt: skip
 
 
 def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProduct], list[str]]:

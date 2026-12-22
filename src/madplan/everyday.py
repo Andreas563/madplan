@@ -10,6 +10,7 @@ Nobody asked for the offers, so they must be sure to fit:
   is not suggested at all for goods that must be labelled gluten-free (bread, flour, pasta ...).
 * It holds none of the household's allergens, and the store's text does not leave it open. What
   they would rather avoid is left out too.
+* Of a good with a favourite, only the favourite. Never one that breaks a rule (``favourites``).
 * Goods for the home need an allergy label, or a brand the household trusts (``offers_tab``).
 """
 
@@ -21,7 +22,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from . import allergy
+from . import allergy, favourites
 from .gluten import GlutenStatus
 from .groceries import Good, Grocery, Regular, in_the_plan, not_food
 from .matching import right_aisle, same_grocery, special
@@ -102,6 +103,7 @@ class Group(BaseModel):
 class EverydayOffer(TabOffer):
     good: str  # what it is on their list or ours: "Kaffe"
     regular: bool = False  # they have bought it before
+    favourite: bool = False
 
 
 def groups(profile: Profile) -> list[Group]:
@@ -145,12 +147,12 @@ def _on_our_list(name: str, details: str, aisle: str | None, home: bool) -> str 
     )  # fmt: skip
 
 
-def _sure(offer: OfferProduct, home: bool, profile: Profile) -> bool:
+def _sure(offer: OfferProduct, home: bool, profile: Profile, chosen: bool) -> bool:
     """Whether it can be suggested to this household at all."""
     if not offer.available or offer.gluten.status == GlutenStatus.CONTAINS:
         return False
     if home:
-        return allergy_label(offer) is not None
+        return chosen or allergy_label(offer) is not None
     product: dict[str, Any] = {"name": offer.name, "size": offer.size, "brand": offer.brand}
     found = allergy.check(product, profile.allergies())
     return not (found.has or found.unsure or allergy.check(product, profile.avoids()).has)
@@ -165,11 +167,16 @@ def suggest(
 ) -> list[EverydayOffer]:
     """Everyday goods on offer that they do not already get: what they have bought before first,
     then the largest saving. One product for each good in each store."""
-    ours = {g for group in groups(profile) for g in group.goods}
+    listed = {g for group in groups(profile) for g in group.goods}
     best: dict[tuple[str, str], EverydayOffer] = {}
     for offer in offers:
         home = not_food(offer.name, offer.aisle)
-        if not _sure(offer, home, profile):
+        product = offer.label()
+        ours = next(
+            (f for f in profile.favourite_products
+             if not f.only and favourites.fits(f, offer.store, product)), None,
+        )  # fmt: skip
+        if not _sure(offer, home, profile, chosen=ours is not None):
             continue
         details = f"{offer.size or ''} {offer.brand or ''}"
         known = next(
@@ -177,16 +184,28 @@ def suggest(
              if not_food(r.query) == home and _same(r.query, offer.name, details, offer.aisle)),
             None,
         )  # fmt: skip
-        good = known.name if known else _on_our_list(offer.name, details, offer.aisle, home)
-        if good is None or not known and good not in ours:
+        good = (
+            known.name
+            if known
+            else ours.good
+            if ours
+            else _on_our_list(offer.name, details, offer.aisle, home)
+        )
+        if good is None or not known and not ours and good not in listed:
             continue
         query = known.query if known else good
+        wish = favourites.wish_for(query, profile) or favourites.wish_for(offer.name, profile)
+        if wish:
+            stands = favourites.standing(wish, offer.store, product)
+            if stands >= favourites.Standing.UNKNOWN or wish.likes and not ours:
+                continue
         if offer.gluten.status != GlutenStatus.SAFE and not home and "glutenfri" in query.lower():
             continue
         on_list = any(
             i.name.casefold() == good.casefold()
             or (pin := i.pins.get(offer.store)) and pin.id == offer.id
             or _same(i.query, offer.name, details, offer.aisle)
+            or ours and favourites.stands_for(ours, i.query)
             for i in items
         )  # fmt: skip
         if on_list or in_the_plan(Good(name=good, query=query), plan_items):
@@ -196,7 +215,7 @@ def suggest(
                 offer, Section.HOME if home else Section.OTHER,
                 allergy=allergy_label(offer) if home else None,
             ).model_dump(),
-            good=good, regular=known is not None,
+            good=good[:1].upper() + good[1:], regular=known is not None, favourite=ours is not None,
         )  # fmt: skip
         key = (offer.store, good.casefold())
         if key not in best or _rank(shown) < _rank(best[key]):
@@ -210,4 +229,10 @@ def suggest(
 
 def _rank(offer: EverydayOffer) -> tuple:
     unsure = offer.section != Section.HOME and offer.gluten.status != GlutenStatus.SAFE
-    return (not offer.regular, unsure, -(offer.percent or 0), offer.title.lower())
+    return (
+        not offer.favourite,
+        not offer.regular,
+        unsure,
+        -(offer.percent or 0),
+        offer.title.lower(),
+    )

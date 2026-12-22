@@ -22,8 +22,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from . import favourites
 from .brands import maker
 from .offers import OfferProduct, matching_offers, price_per_unit
+from .profile import Profile
 from .shopping import ShoppingItem
 
 
@@ -51,6 +53,7 @@ class TabOffer(OfferProduct):
     dishes: list[str] = Field(default_factory=list)  # the plan's dishes that use it
     best_in_store: bool = False  # the cheapest per kg for its ingredient, in its store
     kind: str | None = None  # for household goods: "Toiletpapir"
+    rule_note: str | None = None  # the store does not say whether it keeps one of their rules
     allergy: str | None = None  # why we suggest it, e.g. "Uden parfume"; None is unknown
 
 
@@ -230,14 +233,22 @@ def _by_saving(offers: Iterable[TabOffer]) -> list[TabOffer]:
     return sorted(offers, key=lambda o: (-(o.percent or 0), o.title.lower()))
 
 
-def food(offers: list[OfferProduct], items: list[ShoppingItem]) -> list[TabOffer]:
+def food(
+    offers: list[OfferProduct], items: list[ShoppingItem], profile: Profile | None = None
+) -> list[TabOffer]:
     """The food offers in the order they are shown: what the plan needs, then the largest
-    saving. ``items`` is the plan's shopping list."""
+    saving. ``items`` is the plan's shopping list. For a good with a favourite in ``profile``, only
+    the favourite is an offer for the plan."""
     dishes: dict[tuple[str, str], list[str]] = {}
     best: set[tuple[str, str]] = set()
     for item in items:
         cheapest: dict[str, OfferProduct] = {}
+        wish = favourites.wish_for(item.name, profile) if profile else None
         for o in matching_offers(item.name, offers):
+            if wish and favourites.standing(wish, o.store, o.label()) > (
+                favourites.Standing.FAVOURITE if wish.likes else favourites.Standing.ALLOWED
+            ):
+                continue
             used = dishes.setdefault((o.store, o.id), [])
             used += [d for d in item.used_in if d not in used]
             kept = cheapest.get(o.store)
@@ -261,11 +272,20 @@ def food(offers: list[OfferProduct], items: list[ShoppingItem]) -> list[TabOffer
     return sorted(_by_saving(shown), key=lambda o: (order.index(o.section), not o.available))
 
 
-def household(offers: list[OfferProduct]) -> list[TabOffer]:
-    """Everyday non-food goods, the ones with an allergy label first."""
-    found = [
-        view(o, Section.HOME, kind=kind, allergy=allergy_label(o))
-        for o in offers
-        if o.available and (kind := home_kind(o))
-    ]
+def household(offers: list[OfferProduct], profile: Profile | None = None) -> list[TabOffer]:
+    """Everyday non-food goods, the ones with an allergy label first. Never one that breaks the
+    household's rules, such as toilet paper with 3 layers."""
+    found = []
+    for o in offers:
+        kind = home_kind(o)
+        if not o.available or not kind:
+            continue
+        wish = favourites.wish_for(o.name, profile) if profile else None
+        stands = favourites.standing(wish, o.store, o.label()) if wish else None
+        if stands == favourites.Standing.AGAINST:
+            continue
+        note = None
+        if wish and stands == favourites.Standing.UNKNOWN:
+            note = f"{favourites.rule_text(wish)} ikke oplyst"
+        found.append(view(o, Section.HOME, kind=kind, allergy=allergy_label(o), rule_note=note))
     return sorted(_by_saving(found), key=lambda o: o.allergy is None)

@@ -1520,6 +1520,7 @@ function offerRow(o) {
     o.section !== "home" && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
     o.section !== "home" || o.aisle === "kolonial" ? traceChip(o.gluten) : "",
     !o.available ? `<span class="chip red">udsolgt</span>` : "",
+    o.rule_note ? `<span class="chip yellow">${esc(o.rule_note)}</span>` : "",
   ].join(" ").trim();
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
     <span class="pct">${goodsIcon(o.name, o.aisle)}${o.percent ? `-${o.percent}%` : ""}</span>
@@ -1984,6 +1985,7 @@ async function renderShop() {
       ${pantryNote()}
       ${tjek.length ? `<h3>Tjek etiketten</h3>
         <div class="card">${tjek.map((l) => checkLine(sel.store, l)).join("")}</div>` : ""}
+      ${favouritesMissing(sel)}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
         <div class="card">${missing.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Ikke på lager lige nu")}</div></div><div class="muted small">${esc(lineAmount(l.item))}</div></div>`).join("")}
@@ -1994,7 +1996,7 @@ async function renderShop() {
       <h3>Kurven</h3>
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
         ${ok.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-          ${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
+          ${l.favourite ? ` ${favouriteChip}` : ""}${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
           <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}
@@ -2333,6 +2335,8 @@ function renderSettings() {
 
     <h3>Basisvarer I altid har</h3>
     ${chipEditor("pantry", "Kommer ikke på indkøbslisten", "fx mel, bouillon")}
+
+    ${favouritesHtml()}
 
     <h3>Tjekkede varer</h3>
     <div class="card">

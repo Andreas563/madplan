@@ -377,7 +377,7 @@ _NOT_THE_SAME = {
     "shampoo": r"tørshampoo|hund|gave",
     "tandpasta": r"gave|tandbørste",
     "mælk": r"kokos|havre|soja|mandel|\bris|kakao|kærne|konden|nødde?mælk|chokolade|moder|drik|"
-    r"pulver",
+    r"pulver|tyk|snitte",
     "smør": r"jordnød|peanut|kakao|mandel|nødde|hvidløg|krydder|persille|purløg|chili|citron|trøffel|urte|smørbar|plante|vegan|body",
     "kaffe": r"iskaffe|likør|creamer|filt(?:er\b|re)|kapsel|kapsler|pude|\bpods|fløde|latte|"
     r"cappuccino|drik|\bis\b",
