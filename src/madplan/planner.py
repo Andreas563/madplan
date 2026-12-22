@@ -266,9 +266,7 @@ def _disliked(recipe: Recipe, dislikes: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(word)}", text) for word in dislikes)
 
 
-def _offer_hits(
-    recipe: Recipe, offers: list[OfferProduct], omit: list[str]
-) -> list[OfferHit]:
+def _offer_hits(recipe: Recipe, offers: list[OfferProduct], omit: list[str]) -> list[OfferHit]:
     hits = []
     for ing in recipe.ingredients:
         if ing.pantry or leaves_out(ing, omit):
@@ -418,7 +416,7 @@ def make_plan(
         warnings.append("Tilbud kunne ikke hentes, så retterne er valgt uden tilbud.")
 
     likes = [w.lower() for w in profile.likes]
-    portions = profile.portions(start)
+    portions = profile.portions()
     stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry}, omit=omit)
     stock.seed([c.model_dump() for c in carried or []])
     current_day = [0]
