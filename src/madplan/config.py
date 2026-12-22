@@ -32,6 +32,10 @@ class Settings:
     # The app's address, e.g. https://madplan.example.dk. Passkeys are tied to it. Empty: taken
     # from the request (Host and X-Forwarded-Proto from the proxy).
     public_url: str | None = None
+    # Optional AI suggestions (ai.py). Empty key: off. Never shown, logged or sent to the app.
+    ai_key: str | None = field(default=None, repr=False)
+    ai_model: str | None = None
+    ai_monthly_usd: float = 1.0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -51,4 +55,7 @@ class Settings:
             api_token=os.environ.get("MADPLAN_API_TOKEN") or None,
             cors_origins=[o for o in origins if o],
             public_url=os.environ.get("MADPLAN_PUBLIC_URL") or None,
+            ai_key=(os.environ.get("ANTHROPIC_API_KEY") or "").strip() or None,
+            ai_model=os.environ.get("MADPLAN_AI_MODEL") or None,
+            ai_monthly_usd=float(os.environ.get("MADPLAN_AI_MONTHLY_USD") or 1),
         )

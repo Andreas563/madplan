@@ -103,6 +103,28 @@ på Android i Chrome med ⋮ → **Installer app**.
 Appen kommer fra samme server og adresse som API'et, så der skal ikke sættes noget ekstra op
 (heller ikke `MADPLAN_CORS_ORIGINS`).
 
+## 8. AI-forslag (valgfrit)
+
+Uden en nøgle er AI slået fra, og resten af appen virker som altid. Sådan slås det til:
+
+1. Opret en konto på [platform.claude.com](https://platform.claude.com), og køb kredit under
+   **Billing** (mindst 5 dollars). Lad automatisk genopfyldning være slået fra.
+2. Lav en nøgle under **API keys**. Nøglen vises kun én gang. Send den aldrig i en chat eller mail.
+3. På serveren: `nano .env`, sæt nøglen ind efter `ANTHROPIC_API_KEY=`, og gem.
+4. `chmod 600 .env && docker compose up -d`.
+
+Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I vælger en ret.
+
+- **Pris**: under 5 øre pr. forslag med standardmodellen `claude-haiku-5-5`. Serveren stopper ved
+  `MADPLAN_AI_MONTHLY_USD` (1 dollar om måneden). `MADPLAN_AI_MODEL=claude-sonnet-5-6` giver måske
+  bedre opskrifter, men koster 20 gange så meget pr. ord.
+- **Hvem**: kun husstanden, der ejer serveren. Andre husstande kan hverken se eller bruge knappen.
+- **Hvad sendes**: ønsket og navnene på appens indbyggede retter. Familiens navne, sygdom, telefonnumre
+  og mailadresser fjernes fra ønsket først. Profil, egne opskrifter og butikslogin sendes aldrig.
+- **Gluten**: AI'en afgør intet. Dens egne "glutenfri" slettes, og opskriften går gennem samme faste
+  tjek som jeres egne.
+- **Slå fra**: tøm `ANTHROPIC_API_KEY`, kør `docker compose up -d`, og slet nøglen i Claude Console.
+
 ## Flere projekter på samme server
 
 - `docker-overblik` viser alle projekter, deres containere, hukommelse og diskplads.

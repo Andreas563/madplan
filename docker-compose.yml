@@ -54,6 +54,9 @@ services:
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
       MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}
       MADPLAN_PUBLIC_URL: ${MADPLAN_PUBLIC_URL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # optional AI suggestions; only this container has it
+      MADPLAN_AI_MODEL: ${MADPLAN_AI_MODEL:-}
+      MADPLAN_AI_MONTHLY_USD: ${MADPLAN_AI_MONTHLY_USD:-1}
     volumes:
       - madplan-data:/data
     networks: [internal, guest, web]

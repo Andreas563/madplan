@@ -1105,6 +1105,7 @@ function findSheet() {
     <div class="spacer" style="height:8px"></div>
     <div class="filters">${kinds.map((k) => `<button data-action="find-filter" data-kind="${k}" class="${f.filter === k ? "on" : ""}" aria-pressed="${f.filter === k}">${KIND_FILTERS[k]}</button>`).join("")}</div>
     <button class="btn" data-action="own-new">📝 Skriv jeres egen opskrift</button>
+    ${aiButton()}
     <div class="spacer" style="height:10px"></div>
     <div id="find-list">${findList()}</div>`);
   $("#find-q").addEventListener("input", (e) => {
@@ -1247,22 +1248,27 @@ function readDraft() {
   return body;
 }
 
+/** What the gluten check says about each line. */
+function checkedHtml(res) {
+  const group = (status) => res.lines.filter((l) => l.status === status);
+  const box = (color, title, lines, row) => (lines.length ? `<div class="note ${color}"><b>${title}</b><ul class="plain-list">${lines.map((l) => `<li>${row(l)}</li>`).join("")}</ul></div>` : "");
+  const many = (l) => (l.to_taste ? "efter smag" : `${l.amount.toLocaleString("da-DK")} ${l.unit}`);
+  return `
+    ${box("red", "Skal ændres, før I kan gemme", group("refused"), (l) => `<b>${esc(l.text)}</b>: ${esc(l.note)}`)}
+    ${res.lines.length ? "" : `<div class="note red">${esc(res.problems.join(" "))}</div>`}
+    ${box("green", "Byttet til glutenfri", group("swapped"), (l) => `${esc(l.text)} → <b>${esc(l.name)}</b> (${esc(many(l))})`)}
+    ${box("", "Tjek etiketten, når I køber dem", group("check"), (l) => `${esc(l.name)} (${esc(many(l))})${/nævner/.test(l.note) ? `: ${esc(l.note)}` : ""}`)}
+    ${box("green", "Glutenfri råvarer", group("ok"), (l) => `${esc(l.name)} (${esc(many(l))})`)}`;
+}
+
 async function checkOwn() {
   const body = readDraft();
   if (body.name.trim().length < 2) return toast("Giv opskriften et navn.", true);
   if (!(body.servings >= 1 && body.servings <= 50)) return toast("Portioner skal være mellem 1 og 50.", true);
   if (!(body.minutes >= 1 && body.minutes <= 1440)) return toast("Skriv, hvor mange minutter retten tager.", true);
   const res = await busy("Tjekker ingredienserne…", () => api("/recipes/own/check", { method: "POST", body }));
-  const group = (status) => res.lines.filter((l) => l.status === status);
-  const box = (color, title, lines, row) => (lines.length ? `<div class="note ${color}"><b>${title}</b><ul class="plain-list">${lines.map((l) => `<li>${row(l)}</li>`).join("")}</ul></div>` : "");
-  const many = (l) => (l.to_taste ? "efter smag" : `${l.amount.toLocaleString("da-DK")} ${l.unit}`);
-  $("#own-result").innerHTML = `
-    ${box("red", "Skal ændres, før I kan gemme", group("refused"), (l) => `<b>${esc(l.text)}</b>: ${esc(l.note)}`)}
-    ${res.lines.length ? "" : `<div class="note red">${esc(res.problems.join(" "))}</div>`}
-    ${box("green", "Byttet til glutenfri", group("swapped"), (l) => `${esc(l.text)} → <b>${esc(l.name)}</b> (${esc(many(l))})`)}
-    ${box("", "Tjek etiketten, når I køber dem", group("check"), (l) => `${esc(l.name)} (${esc(many(l))})${/nævner/.test(l.note) ? `: ${esc(l.note)}` : ""}`)}
-    ${box("green", "Glutenfri råvarer", group("ok"), (l) => `${esc(l.name)} (${esc(many(l))})`)}
-    ${res.recipe ? `<button class="btn primary" data-action="own-save">✓ Gem opskriften</button>` : res.lines.length && !group("refused").length ? `<div class="note red">${esc(res.problems.join(" "))}</div>` : ""}`;
+  $("#own-result").innerHTML = `${checkedHtml(res)}
+    ${res.recipe ? `<button class="btn primary" data-action="own-save">✓ Gem opskriften</button>` : res.lines.length && !res.lines.some((l) => l.status === "refused") ? `<div class="note red">${esc(res.problems.join(" "))}</div>` : ""}`;
   $("#own-go").hidden = !!res.recipe;
   $("#own-result").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -2151,6 +2157,7 @@ function renderSettings() {
     ${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
     ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", true)}
     ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
+    ${aiButton()}
 
     <h3>Ugen</h3>
     <div class="card">
@@ -2497,6 +2504,12 @@ document.addEventListener("click", async (e) => {
       case "open-extra": return await openExtra(el.dataset.id);
       case "extra-remove": return await removeExtra(el.dataset.id);
       case "own-new": return ownSheet();
+      case "ai": return aiSheet();
+      case "ai-example": $("#ai-wish").value = el.textContent.trim(); return;
+      case "ai-ask": return await askAi();
+      case "ai-open": return await openAi(el.dataset.kind, Number(el.dataset.i));
+      case "ai-edit": return editAi(Number(el.dataset.i));
+      case "ai-use": return await useAi(el.dataset.kind, Number(el.dataset.i), el.dataset.how);
       case "own-edit": return ownSheet(state.recipes.find((r) => r.id === el.dataset.recipe));
       case "own-check": return await checkOwn();
       case "own-save": return await saveOwn();

@@ -67,6 +67,9 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.
 - **Budget**: 1000 kr. om ugen som standard, kan justeres.
 - **Ønsker, kan lide / kan ikke lide**: "laks", "ikke rosenkål", "tacos fredag".
+- **AI-forslag** (valgfrit, slået fra som standard): skriv et frit ønske som "noget hurtigt, børnene kan lide",
+  og få retter fra appen og nye opskrifter. AI'en afgør aldrig gluten: opskriften går gennem samme faste
+  tjek som jeres egne. Serveren holder et månedligt loft. Se [docs/HOSTING.md](docs/HOSTING.md).
 - **Madpakker** (valgfrit): rester fra aftensmaden eller glutenfrit rugbrød med pålæg.
 - **Fornuftige mængder**: mangler der kun lidt til den sidste person, købes der ikke en ekstra
   pose. Så spiser I bare lidt mindre (15 % som standard, `pack_tolerance`).
