@@ -127,10 +127,10 @@ _NOT_THE_SAME = {
     "kaffe": r"iskaffe|likør|creamer|filt(?:er\b|re)|kapsel|kapsler|pude|\bpods|fløde|latte|"
     r"cappuccino|drik|\bis\b",
     "te": r"iste\b|kande|lys",
-    "sukker": r"vanill|perle|kandis|mandel|ærte|\bfri\b|sukkerfri|farin|flormelis|puder|sirup|"
-    r"(?:uden|tilsat|mindre|zero|reduceret)\b.*sukker",
-    "æg": r"påske|chokolade|marcipan|farve|kogte|vagtel|pasteuriser|hvide|blomme|nudler",
-    "salt": r"lakrids|opvask|bade|vej|chips|mandler|smør|nødder|popcorn|peanut|kiks|karamel|snack|"
+    "sukker": r"vanil|kokos|muscovado|perle|kandis|mandel|ærte|\bfri\b|sukkerfri|farin|flormelis|puder|sirup|"
+    r"(?:uden|tilsat|mindre|zero|nul|reduceret|\bu/)\s*.*sukker",
+    "æg": r"sandwich|bacon|salat|påske|chokolade|marcipan|farve|kogte|vagtel|pasteuriser|hvide|blomme|nudler",
+    "salt": r"hjortetak|lakrids|opvask|bade|vej|chips|mandler|smør|nødder|popcorn|peanut|kiks|karamel|snack|"
     r"pastil|urte|hvidløg|krydder|regenerer|filter|kød|sild|(?:uden|mindre|tilsat)\b.*salt",
     "olie": r"sesam|trøffel|chili|hud|baby|massage|kokos|fisk|lampe|bade|hvidløg|æterisk|møbel|"
     r"motor|krop|hår|citron|basilikum|\bspray",
@@ -157,7 +157,8 @@ _SAME_WORD = {
 }  # fmt: skip
 # Fine when asked for, but not what someone who writes just "kaffe" or "shampoo" means.
 _SPECIAL = re.compile(
-    r"laktosefri|koffeinfri|decaf|instant|frysetørr|refill|rejse|\bmini\b|baby|børn|vegan|plante|"
+    r"laktosefri|lactofree|langtidsholdbar|\buht\b|skolemælk|hele bønner|kaffebønner|espresso|hugget|hvid vask|sort vask|finvask|"
+    r"koffeinfri|decaf|instant|frysetørr|refill|rejse|\bmini\b|baby|børn|vegan|plante|"
     r"vanilje|til sort|til hvid|\buld|silke|sport|\bgave|skum\b|jersey|farve[dt]|smagt|røget"
 )
 

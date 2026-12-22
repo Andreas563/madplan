@@ -217,7 +217,7 @@ def _key(item: Good, store: str) -> str:
 
 def _line_key(item: Good, store: str) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
-    return f"2|{_key(item, store)}"
+    return f"3|{_key(item, store)}"
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -271,8 +271,8 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         price = Decimal(str(c["price"]))
         labelled = v is None and allergy_text(store, c["name"], c.get("brand"), c.get("size"))
         return (
-            v is not None and v.status != GlutenStatus.SAFE,
             special(item.query, c["name"], _details(c)),
+            v is not None and v.status != GlutenStatus.SAFE,
             v is None and not labelled,  # for the home they prefer allergy-friendly
             price > usual * Decimal("1.5"),
             Decimal(str((per_unit and c.get("unit_price")) or price)),
