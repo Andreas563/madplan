@@ -1,13 +1,14 @@
 // Keeps the app itself on the phone, so it opens fast and also without internet.
 // API answers are never cached here: the app keeps the latest plan itself.
-const CACHE = "madplan-v47";
+// The server writes the version here and on the files below, so nobody has to count it up.
+const CACHE = "madplan-__VERSION__";
 const SHELL = [
   "/", "/app/app.css", "/app/app.js", "/app/icons.js", "/app/groceries.js", "/app/ai.js", "/app/places.js", "/app/recipes.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
   "/app/icons/icon-192.png", "/app/icons/icon-512.png", "/app/icons/apple-touch-icon.png", "/app/icons/flags.webp", "/app/icons/goods.webp",
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -27,8 +28,10 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(url.pathname === "/" ? "/" : e.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(url.pathname === "/" ? "/" : e.request, copy));
+        }
         return res;
       })
       .catch(() => caches.match(url.pathname === "/" ? "/" : e.request)),

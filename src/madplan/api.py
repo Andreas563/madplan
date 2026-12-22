@@ -16,7 +16,10 @@ Typical flow in the app:
 from __future__ import annotations
 
 import asyncio
+import functools
 import gzip
+import hashlib
+import re
 import secrets
 import shutil
 import time
@@ -113,6 +116,28 @@ class Home:
         """Offers are shared and fetched without a login, so only from the stores that allow it."""
         profile = self.load_profile()
         return profile if self.is_main else only_stores(profile, set(GUEST_STORES))
+
+
+class WebFiles(StaticFiles):
+    """The app's own files. The browser must ask each time whether they are changed (a short 304):
+    without this it keeps some of them for hours, and old scripts then run beside new ones."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+@functools.cache
+def web_version() -> str:
+    """Changes when any of the app's files change. It is part of their addresses, so one page never
+    gets scripts from two releases, also in a browser that has old files saved."""
+    digest = hashlib.sha256()
+    for path in sorted(WEB_DIR.rglob("*")):
+        if path.is_file():
+            digest.update(path.relative_to(WEB_DIR).as_posix().encode() + b"\0")
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
 
 
 def auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> Home:
@@ -1674,6 +1699,14 @@ def create_app(
     # Served from the same address as the API, so the phone only needs one link. The files are
     # public; everything they show comes from the API, which needs the token.
 
+    version = web_version()
+
+    def web_text(name: str) -> str:
+        """A page or script with the version on every file it asks for."""
+        text = (WEB_DIR / name).read_text(encoding="utf-8")
+        text = re.sub(r"(/app/[\w-]+\.(?:js|css))(?=\")", rf"\1?v={version}", text)
+        return text.replace("__VERSION__", version)
+
     no_cache = {
         "Cache-Control": "no-cache",
         # The session is kept in the browser, so only our own scripts may run in the page.
@@ -1687,13 +1720,13 @@ def create_app(
     }
 
     @app.get("/", include_in_schema=False)
-    async def web_index() -> FileResponse:
-        return FileResponse(WEB_DIR / "index.html", headers=no_cache)
+    async def web_index() -> Response:
+        return Response(web_text("index.html"), media_type="text/html", headers=no_cache)
 
     @app.get("/sw.js", include_in_schema=False)
-    async def web_service_worker() -> FileResponse:
+    async def web_service_worker() -> Response:
         # At the root, so the service worker may control the whole app.
-        return FileResponse(WEB_DIR / "sw.js", media_type="text/javascript", headers=no_cache)
+        return Response(web_text("sw.js"), media_type="text/javascript", headers=no_cache)
 
     @app.get("/manifest.webmanifest", include_in_schema=False)
     async def web_manifest() -> FileResponse:
@@ -1701,6 +1734,6 @@ def create_app(
             WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json"
         )
 
-    app.mount("/app", StaticFiles(directory=WEB_DIR), name="app")
+    app.mount("/app", WebFiles(directory=WEB_DIR), name="app")
 
     return app

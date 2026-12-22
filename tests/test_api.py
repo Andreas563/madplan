@@ -1,6 +1,9 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
+from madplan import api
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
@@ -280,3 +283,28 @@ def test_prices_are_found_again_when_the_dishes_change(client):
     assert client.post(f"{url}/checkout", json={"confirm": True}).status_code == 409
     client.post(f"{url}/compare")
     assert client.post(f"{url}/checkout", json={"confirm": True}).status_code == 200
+
+
+def test_a_page_never_mixes_files_from_two_releases(tmp_path):
+    """New and old scripts together left Indkøb and Indstillinger dead (22 December)."""
+    app = create_app(Settings(data_dir=tmp_path, api_token="x"), DemoGateway())
+    with TestClient(app) as c:
+        page, worker = c.get("/"), c.get("/sw.js")
+        files = re.findall(r'(?:src|href)="(/app/[^"]+\.(?:js|css)[^"]*)"', page.text)
+        assert len(files) > 5
+        assert len({f.partition("?v=")[2] for f in files}) == 1 and "?v=" in files[0]
+        for f in files:
+            assert f'"{f}"' in worker.text  # the same address, so it works offline too
+        for f in [*files, "/app/icons/goods.webp", "/", "/sw.js"]:
+            res = c.get(f)
+            assert res.status_code == 200 and res.headers["cache-control"] == "no-cache", f
+        assert "__VERSION__" not in worker.text
+
+
+def test_the_version_follows_the_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "WEB_DIR", tmp_path)
+    seen = set()
+    for text in ("a", "b", "a"):
+        (tmp_path / "app.js").write_text(text)
+        seen.add(api.web_version.__wrapped__())
+    assert len(seen) == 2

@@ -1,0 +1,119 @@
+"""Press every button in the menu in a real browser, with data like a household's. Needs a browser,
+so it is skipped where there is none: ``uv run --with playwright pytest tests/test_browser.py``."""
+
+import os
+import socket
+import threading
+import time
+from datetime import date
+from pathlib import Path
+
+import httpx
+import pytest
+import uvicorn
+
+from madplan.api import WEB_DIR, create_app
+from madplan.config import Settings
+from madplan.demo import DemoGateway
+
+playwright = pytest.importorskip("playwright.sync_api")
+TABS = {
+    "indkob": "Indkøb", "tilbud": "Ugens tilbud", "os": "Indstillinger", "retter": "Opskrifter",
+    "uge": "Madplan",
+}  # fmt: skip
+FAILED = "Siden kunne ikke vises"
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    settings = Settings(store_mode="demo", data_dir=tmp_path_factory.mktemp("data"), api_token="t")
+    app = create_app(settings, DemoGateway())
+    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.05)
+    base = f"http://127.0.0.1:{port}"
+    auth = {"Authorization": "Bearer t"}
+    with httpx.Client(base_url=base, headers=auth, timeout=60) as c:
+
+        def post(path, **body):
+            res = c.post(path, json=body)
+            assert res.is_success, res.text
+            return res.json()
+
+        plan = post("/plans", seed=1, week_start=date.today().isoformat())["id"]
+        post("/profile/favourite-products", good="toiletpapir", needs=["3-lags"], only=True)
+        post("/profile/favourite-products", good="kaffe", brand="Merrild")
+        post(f"/groceries?plan_id={plan}", name="Kaffe", quantity=1)
+        post(f"/plans/{plan}/compare")
+        post(f"/plans/{plan}/checkout", store="nemlig", confirm=True)
+    yield base
+    server.should_exit = True
+    thread.join(5)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    own = Path("/opt/pw-browsers/chromium")
+    path = os.environ.get("CHROMIUM") or (str(own) if own.exists() else None)
+    with playwright.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(executable_path=path)
+        except playwright.Error as exc:
+            pytest.skip(f"no browser: {exc}")
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def page(site, browser):
+    context = browser.new_context(service_workers="block")
+    context.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    page = context.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.on("console", lambda m: m.type == "error" and page.errors.append(m.text))
+    yield page
+    context.close()
+
+
+def press(page, tab):
+    page.evaluate("document.querySelector('#main').innerHTML = '<i id=old></i>'")
+    page.click(f"[data-tab={tab}]")
+    page.wait_for_selector("#old", state="detached")  # stays when the screen is never drawn
+    page.wait_for_selector("#main .spinner", state="detached")
+    assert page.inner_text("#title") == TABS[tab]
+
+
+def test_every_button_in_the_menu_opens_its_screen(site, page):
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    buttons = page.eval_on_selector_all(".tabs button", "bs => bs.map(b => b.dataset.tab)")
+    assert sorted(buttons) == sorted(TABS)
+    for tab in [*TABS, *reversed(TABS)]:
+        press(page, tab)
+        for _ in range(100):  # the screens that fetch first show a short text meanwhile
+            if len(text := page.inner_text("#main")) > 100:
+                break
+            page.wait_for_timeout(100)
+        assert len(text) > 100, text
+        assert FAILED not in text
+    # A 404 is an answer here: no cart is filled yet.
+    assert [e for e in page.errors if "Failed to load resource" not in e] == []
+
+
+def test_a_broken_screen_says_so_and_the_others_still_work(site, page):
+    broken = (WEB_DIR / "groceries.js").read_text().replace("favouritesHtml", "gone")
+    broken = broken.replace("favouritesMissing", "gone2")
+    page.route("**/app/groceries.js*", lambda r: r.fulfill(
+        body=broken, content_type="text/javascript"))  # fmt: skip
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    for tab in TABS:
+        press(page, tab)
+        assert (FAILED in page.inner_text("#main")) == (tab in ("indkob", "os"))
+    assert page.is_visible(".tabs")

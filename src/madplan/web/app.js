@@ -481,8 +481,22 @@ function render() {
   $("#title").textContent = titles[state.tab];
   $("#top-action").innerHTML = state.tab === "uge" && state.plan
     ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
-  renderCta();
-  views[state.tab]();
+  const { tab } = state;
+  try {
+    renderCta();
+    Promise.resolve(views[tab]()).catch((err) => screenFailed(tab, err)); // some of them fetch first
+  } catch (err) { screenFailed(tab, err); }
+}
+
+/** Say it when a screen cannot be drawn. Otherwise the old one stays, and the button looks dead. */
+function screenFailed(tab, err) {
+  console.error(err);
+  if (state.tab !== tab || err?.status === 401) return; // they went on, or the login is shown
+  $("#cta").hidden = true;
+  $("#main").innerHTML = `<div class="hero"><div class="emo">🛠️</div><h2>Siden kunne ikke vises</h2>
+    <p class="sub">Der er en fejl i appen. Jeres madplan og indkøb er gemt. Prøv at genindlæse. De andre faner kan stadig bruges.</p></div>
+    <button class="btn primary" data-action="reload">Genindlæs appen</button>
+    <p class="muted small center">Hjælper det ikke, så send denne besked videre: ${esc(tab)}: ${esc(String(err?.message || err).slice(0, 200))}</p>`;
 }
 
 // Madplan -----------------------------------------------------------------------------------
@@ -2627,6 +2641,7 @@ document.addEventListener("click", async (e) => {
     switch (a) {
       case "close-sheet": return closeSheet();
       case "retry": return start();
+      case "reload": return location.reload();
       case "new-plan": e.preventDefault(); return newPlanSheet(el.dataset.start || null, Number(el.dataset.max) || null);
       case "weeks": return weeksSheet();
       case "week-today": return showWeek(mondayOf(todayIso()));
