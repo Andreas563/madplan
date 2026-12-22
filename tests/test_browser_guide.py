@@ -1,0 +1,265 @@
+"""The guide and a partner's own passkey, in a real browser with one virtual passkey for each phone.
+Run by hand like ``test_browser.py``: ``uv run --with playwright pytest tests/test_browser_guide.py``.
+"""
+
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+import uvicorn
+
+from madplan.api import create_app
+from madplan.auth import PasskeyAuth
+from madplan.config import Settings
+from madplan.demo import DemoGateway
+from madplan.storage import Storage, household_dir
+
+from .test_browser import browser, playwright  # noqa: F401
+
+ROOT = Path(__file__).parent.parent
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """An empty server, with stores that other households can log in to."""
+    memory, data = tmp_path / "memory", tmp_path / "data"
+    memory.mkdir()
+    fake = f"{sys.executable} {ROOT / 'tests' / 'fake_handle_mcp.py'}"
+    monkeypatch.setenv("HANDLE_LOGIN_COMMAND", fake)
+    monkeypatch.setenv("HANDLE_COMMAND", fake)
+    monkeypatch.setenv("GUEST_LOGIN_DIR", str(memory))
+    monkeypatch.syspath_prepend(str(ROOT / "deploy"))
+    for name in ("store_login", "guest_stores"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    import guest_stores
+
+    stores = guest_stores.serve(0)
+    threading.Thread(target=stores.serve_forever, daemon=True).start()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    settings = Settings(
+        store_mode="demo", api_token="t", data_dir=data, guest_store_url=f"http://127.0.0.1:{stores.server_port}"
+    )
+    app = create_app(settings, DemoGateway(), DemoGateway())
+    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.05)
+    yield f"http://localhost:{port}", data
+    server.should_exit = True
+    thread.join(5)
+    stores.shutdown()
+
+
+@pytest.fixture
+def phone(browser):  # noqa: F811
+    """Makes a phone: its own browser with its own passkeys, which no other phone can use."""
+    contexts = []
+
+    def new():
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 390, "height": 844}, locale="da-DK"
+        )
+        context.set_default_timeout(8_000)
+        contexts.append(context)
+        page = context.new_page()
+        page.errors, page.sent = [], []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.on("request", lambda r: page.sent.append((r.url, r.post_data or "")))
+        page.on("dialog", lambda d: d.accept())
+        cdp = context.new_cdp_session(page)
+        cdp.send("WebAuthn.enable")
+        cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+            "protocol": "ctap2", "ctap2Version": "ctap2_1", "transport": "internal",
+            "hasResidentKey": True, "hasUserVerification": True, "isUserVerified": True,
+            "hasPrf": True, "automaticPresenceSimulation": True,
+        }})  # fmt: skip
+        return page
+
+    yield new
+    for c in contexts:
+        c.close()
+
+
+def go(page, text="Videre"):
+    step = page.locator(".guide-bar i.on").count()
+    page.click(f"#guide-next:has-text('{text}')")
+    page.wait_for_selector(f".guide-bar i.on:nth-child({step + 1})")
+
+
+def add(page, key, words):
+    page.fill(f"[data-chip-add='{key}'] input", words)
+    page.click(f"[data-chip-add='{key}'] button")
+
+
+def saved_code(page):
+    page.check("#rc-ok")
+    page.click("#rc-done")
+
+
+def close_guide(page):
+    page.click("[data-action=guide-close]")
+    page.wait_for_selector("#tabs:not([hidden])")
+
+
+def settings(page):
+    page.click("[data-tab=os]")
+    page.wait_for_selector("#passkeys .line")
+
+
+def link(page, family=None):
+    settings(page)
+    if family:
+        page.click("[data-action=invite-family]")
+        page.fill("#family-form input", family)
+        page.click("#family-form button")
+    else:
+        page.click("[data-action=invite]")
+    page.wait_for_selector("#invite-url")
+    url = page.input_value("#invite-url")
+    page.click(".sheet-x")
+    return url
+
+
+def join(page, url, name):
+    page.goto(url)
+    page.fill("#invite input", name)
+    page.click("#invite button")
+    page.wait_for_selector(".guide-bar")
+
+
+def owner_through_the_guide(page, base):
+    page.goto(base)
+    page.click("[data-action=setup]")
+    saved_code(page)
+    page.fill("[data-member='0'][data-field=name]", "Anna")
+    page.click("[data-action=member-add]")
+    page.fill("[data-member='1'][data-field=name]", "Voksen 2")
+    go(page)
+    assert "Ingen har allergier" in page.inner_text("#guide-next")
+    page.check("[data-member='0'][data-field=celiac]")
+    assert page.inner_text("#guide-next") == "Videre"
+    go(page)
+
+
+def test_the_guide_saves_as_it_goes_and_is_only_shown_once(site, phone):
+    base, data = site
+    page = phone()
+    owner_through_the_guide(page, base)
+    page.fill("[data-chip-add=likes] input", "laks, tacos")  # typed, but "Tilføj" is not pressed
+    go(page)
+    page.reload()  # the phone was closed: the guide goes on where it was
+    page.wait_for_selector("text=Noget, I aldrig vil købe?")
+    add(page, "never_buy", "koriander, blåhval")
+    page.wait_for_selector("#never-hits :text('stødt koriander')")
+    assert "blåhval" in page.inner_text("#never-hits")
+    go(page)
+    page.select_option("[data-rule=max_cook_minutes]", "30")
+    for _ in range(3):
+        go(page)
+    page.wait_for_selector("text=I er klar")
+    assert "Højst 30 min" in page.inner_text("#main")
+    page.click("[data-action=guide-close]")
+    profile = Storage(data).load_profile()
+    assert profile.guide_step is None and profile.likes == ["laks", "tacos"]
+    assert profile.never_buy == ["koriander", "blåhval"] and profile.rules.max_cook_minutes == 30
+    assert [(m.name, m.celiac) for m in profile.members] == [("Anna", True), ("Voksen 2", False)]
+    page.reload()
+    page.wait_for_selector("#tabs:not([hidden])")
+    # They can open it themselves, and looking changes nothing.
+    settings(page)
+    page.click("[data-action=guide-open]")
+    page.wait_for_selector("text=Hvem spiser med?")
+    page.click("[data-action=guide-close]")
+    page.wait_for_selector("#tabs:not([hidden])")
+    assert Storage(data).load_profile() == profile
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("guests", [False, True])
+def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
+    base, data = site
+    ours, theirs = phone(), phone()
+    owner_through_the_guide(ours, base)
+    ours.click("[data-action=guide-skip]")
+    close_guide(ours)
+    home = "main"
+    if guests:
+        url = link(ours, "Familien Hansen")
+        ours = phone()
+        join(ours, url, "Bo")
+        saved_code(ours)
+        ours.fill("[data-member='0'][data-field=name]", "Anna")
+        ours.click("[data-action=member-add]")
+        ours.fill("[data-member='1'][data-field=name]", "Voksen 2")
+        go(ours)
+        ours.check("[data-member='0'][data-field=celiac]")
+        go(ours)
+        ours.click("[data-action=guide-skip]")
+        close_guide(ours)
+        settings(ours)
+        ours.click("[data-login-row=nemlig] [data-action=store-login]")
+        ours.fill("#store-login [name=email]", "gaest@b.dk")
+        ours.fill("#store-login [name=password]", "hemmeligt-kodeord-123")
+        ours.click("#store-login button")
+        ours.wait_for_selector("[data-login-row=nemlig] .ok")
+        home = PasskeyAuth(data).households()[0].id
+        assert PasskeyAuth(data).households()[0].label == "Familien Hansen"
+    storage = Storage(household_dir(data, home))
+    before = storage.load_profile()
+
+    url = link(ours)
+    assert ("~" in url) == guests  # the key to the store logins, after "#"
+    join(theirs, url, "Marie")
+    if guests:
+        theirs.click("#join-key")
+        theirs.wait_for_selector("#sheet", state="hidden")
+        key = url.split("~")[1]
+        assert not any(key in part for r in theirs.sent for part in r)  # never sent to join
+    theirs.click("[data-action=guide-me][data-i='1']")
+    assert theirs.input_value("[data-member='1'][data-field=name]") == "Marie"
+    theirs.click(".allergies summary")
+    theirs.click("[data-a=mælk]")
+    go(theirs)
+    add(theirs, "members.1.dislikes", "lever")
+    add(theirs, "never_buy", "koriander")
+    theirs.wait_for_selector("[data-chip-add=never_buy]")
+    go(theirs)
+    close_guide(theirs)
+
+    after = storage.load_profile()
+    assert after.members[0] == before.members[0]  # the household's answers stand
+    assert after.members[1].name == "Marie" and after.members[1].allergies == ["mælk"]
+    assert after.members[1].dislikes == ["lever"] and after.never_buy == ["koriander"]
+    assert after.stores == before.stores and after.rules == before.rules
+
+    # Two passkeys, two phones, one household. Each logs in with its own.
+    ids = {p.evaluate("state.me.passkey_id") for p in (ours, theirs)}
+    assert len(ids) == 2 and {p.id for p in PasskeyAuth(data).passkeys(home)} == ids
+    settings(theirs)
+    theirs.click("[data-action=logout]")
+    theirs.click("[data-action=passkey-login]")
+    theirs.wait_for_selector("#tabs:not([hidden])")  # and the guide does not come again
+    assert theirs.evaluate("state.me.guide") == "done"
+    if guests:  # their own passkey opens the store login
+        assert theirs.evaluate("Vault.current()") is None
+        opened = theirs.evaluate("unlockStores().then((ok) => ok && Vault.current())")
+        assert opened == key
+
+    # The link works once, and whoever is removed is out.
+    again = phone()
+    again.goto(url)
+    again.fill("#invite input", "Fremmed")
+    again.click("#invite button")
+    again.wait_for_selector("#toast.err")
+    settings(ours)
+    ours.click("#passkeys .line:has-text('Marie') [data-action=passkey-del]")
+    ours.wait_for_selector("text=er fjernet")
+    theirs.reload()
+    theirs.wait_for_selector("[data-action=passkey-login]")
+    assert ours.errors == [] and theirs.errors == []

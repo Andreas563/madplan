@@ -520,3 +520,16 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .alg-level button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; }
 .alg-level button[aria-pressed="true"] { background: var(--red-soft); border-color: var(--red); color: var(--red); font-weight: 600; }
 .alg-level button[data-how="avoids"][aria-pressed="true"] { background: var(--yellow-soft); border-color: var(--yellow); color: var(--yellow); }
+
+/* The guide for new households */
+.guide-bar { display: flex; gap: 5px; margin: 2px 2px 14px; }
+.guide-bar i { flex: 1; height: 5px; border-radius: 99px; background: var(--line); }
+.guide-bar i.on { background: var(--green); }
+.guide-nav { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 16px; }
+.guide-nav .btn:only-child { grid-column: 1 / -1; }
+.guide-nav .back { padding: 12px 20px; }
+.who { display: grid; gap: 8px; }
+.who .btn { justify-content: flex-start; text-align: left; }
+.chips .tag.fixed { padding-right: 12px; opacity: .75; }
+ul.ing li.without { cursor: default; color: var(--muted); }
+.chips .tag { max-width: 100%; }

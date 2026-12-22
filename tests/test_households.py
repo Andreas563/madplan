@@ -127,7 +127,7 @@ def test_invitations_join_or_start_a_household(world, monkeypatch):
     assert "/#ny=" in url and answer["recovery_code"]
     assert world.get("/me", headers=family).json() == {
         "main": False, "store_login": False, "sealed_login": False, "can_invite_households": False,
-        "ai": False,
+        "ai": False, "passkey_id": world.get("/auth/passkeys", headers=family).json()[0]["id"], "guide": None,
     }  # fmt: skip
 
     _, answer, partner = accept(family)  # their partner joins them, not us

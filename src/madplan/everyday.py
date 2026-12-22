@@ -28,6 +28,7 @@ from .groceries import Good, Grocery, Regular, in_the_plan, not_food
 from .matching import right_aisle, same_grocery, special
 from .offers import OfferProduct
 from .offers_tab import Section, TabOffer, allergy_label, view
+from .omit import found_in
 from .profile import Profile
 
 MOST = 12  # suggestions for each store
@@ -108,9 +109,16 @@ class EverydayOffer(TabOffer):
 
 def groups(profile: Profile) -> list[Group]:
     """The list for this household."""
-    asked = profile.allergies()
+    asked, omit = profile.allergies(), profile.omitted()
     shown = [
-        Group(name=name, goods=[g for g in goods if not allergy.check({"name": g}, asked).has])
+        Group(
+            name=name,
+            goods=[
+                g
+                for g in goods
+                if not allergy.check({"name": g}, asked).has and not found_in(g, omit)
+            ],
+        )
         for name, goods in GROUPS.items()
     ]
     return [g for g in shown if g.goods]
@@ -150,6 +158,8 @@ def _on_our_list(name: str, details: str, aisle: str | None, home: bool) -> str 
 def _sure(offer: OfferProduct, home: bool, profile: Profile, chosen: bool) -> bool:
     """Whether it can be suggested to this household at all."""
     if not offer.available or offer.gluten.status == GlutenStatus.CONTAINS:
+        return False
+    if found_in(offer.name, profile.omitted()):
         return False
     if home:
         return chosen or allergy_label(offer) is not None

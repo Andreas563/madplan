@@ -29,7 +29,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,6 +45,7 @@ from . import (
     favourites,
     groceries,
     offers_tab,
+    omit,
     own_recipes,
     planner,
     shopping,
@@ -52,7 +53,7 @@ from . import (
 from . import offers as offers_mod
 from . import stores as st
 from .allergens import conflicts
-from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
+from .auth import MAIN, AuthError, HouseholdInfo, InviteInfo, PasskeyAuth, PasskeyInfo
 from .catalog import Catalog, catalog
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
@@ -342,6 +343,7 @@ class InviteRequest(BaseModel):
     new_household: bool = Field(
         False, description="true: linket starter en ny, adskilt husstand. false: samme madplan."
     )
+    label: str | None = Field(None, max_length=60, description="Hvem en ny husstand er til.")
 
 
 class Me(BaseModel):
@@ -350,6 +352,26 @@ class Me(BaseModel):
     sealed_login: bool = Field(description="Kan logge ind på butikker, låst med passkey.")
     can_invite_households: bool
     ai: bool = Field(description="Kan få forslag fra en AI (kun ejeren, som betaler).")
+    passkey_id: str | None = Field(None, description="Passkeyen, denne telefon er logget ind med.")
+    guide: Literal["own", "done"] | None = Field(
+        None, description="own: er kommet med i husstanden og mangler at fortælle om sig selv."
+    )
+
+
+class NeverBuy(BaseModel):
+    word: str
+    hits: list[str] = Field(description="Ingredienser i appens retter, som ordet udelader.")
+
+
+class NeverBuyAnswer(BaseModel):
+    words: list[NeverBuy]
+    known: list[str] = Field(description="Alle ingredienser i appens retter, til at vælge fra.")
+
+
+class RecipeView(Recipe):
+    left_out: list[str] = Field(
+        default_factory=list, description="Ingredienser, husstanden aldrig køber: laves uden."
+    )
 
 
 class AiStatus(BaseModel):
@@ -730,29 +752,50 @@ def create_app(
     async def create_invite(
         home: InHome, request: Request, req: InviteRequest | None = None
     ) -> InviteAnswer:
-        """A link that opens the app and creates a passkey. 30 minutes, once. It joins this
-        household, or starts a new one that shares nothing with ours."""
+        """A link that opens the app and creates a passkey. It works once, and joins this household
+        (30 minutes) or starts a new one that shares nothing with ours (7 days)."""
         new = bool(req and req.new_household)
         if new and not home.is_main:
             raise HTTPException(403, "Det kan kun den husstand, der ejer serveren.")
         if new and guest_gw is None:
             raise HTTPException(404, "Andre husstande er ikke slået til på serveren.")
-        code, expires = passkeys.new_invite(None if new else home.id)
+        label = " ".join((req.label or "").split()) if new and req else ""
+        code, expires = passkeys.new_invite(None if new else home.id, home.id, label or None)
         kind = "ny" if new else "tilmeld"
         return InviteAnswer(
             code=code, url=f"{public_url(request)}/#{kind}={code}", expires=expires.isoformat()
         )
 
+    @app.get("/auth/invites")
+    async def list_invites(home: InHome) -> list[InviteInfo]:
+        """Links from this household that nobody has used yet."""
+        return passkeys.invites(home.id)
+
+    @app.delete("/auth/invites/{invite_id}")
+    async def cancel_invite(home: InHome, invite_id: str) -> dict[str, bool]:
+        if not passkeys.cancel_invite(invite_id, home.id):
+            raise HTTPException(404, "Linket er brugt eller udløbet.")
+        return {"ok": True}
+
     # Households ------------------------------------------------------------------------------
 
     @app.get("/me")
-    async def me(home: InHome) -> Me:
+    async def me(home: InHome, authorization: Annotated[str | None, Header()] = None) -> Me:
+        passkey = passkeys.passkey_of(bearer(authorization))
         return Me(
+            passkey_id=passkey.id if passkey else None, guide=passkey.guide if passkey else None,
             main=home.is_main, store_login=home.is_main,
             sealed_login=not home.is_main and guest_stores is not None,
             can_invite_households=home.is_main and guest_gw is not None,
             ai=home.is_main and suggester is not None,
         )  # fmt: skip
+
+    @app.post("/me/guide-done", dependencies=[Depends(auth)])
+    async def guide_done(authorization: Annotated[str | None, Header()] = None) -> dict[str, bool]:
+        """The person who joined has told about themselves, or did not want to."""
+        if passkey := passkeys.passkey_of(bearer(authorization)):
+            passkeys.finish_guide(passkey.id)
+        return {"ok": True}
 
     @app.get("/households")
     async def list_households(home: InMain) -> list[HouseholdInfo]:
@@ -797,6 +840,14 @@ def create_app(
             profile = home.allowed(profile)
         home.storage.save_profile(profile)
         return profile
+
+    @app.get("/profile/never-buy")
+    async def never_buy(home: InHome) -> NeverBuyAnswer:
+        """What each word under "Undgå" leaves out, so a misspelled one is seen."""
+        words = home.load_profile().never_buy
+        return NeverBuyAnswer(
+            words=[NeverBuy(word=w, hits=omit.hits(w)) for w in words], known=omit.known()
+        )
 
     @app.post("/profile/approved-products")
     async def approve_product(home: InHome, product: ApprovedProduct) -> Profile:
@@ -900,11 +951,12 @@ def create_app(
         return Response(body, media_type="application/json", headers=headers)
 
     @app.get("/recipes/{recipe_id}")
-    async def read_recipe(home: InHome, recipe_id: str) -> Recipe:
+    async def read_recipe(home: InHome, recipe_id: str) -> RecipeView:
         recipe = find(recipe_id, home.storage.load_recipes())
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
-        return recipe
+        without = omit.left_out(recipe, home.load_profile().omitted())
+        return RecipeView(**recipe.model_dump(), left_out=without)
 
     @app.post("/recipes")
     async def add_recipe(home: InHome, recipe: Recipe) -> Recipe:
@@ -1428,6 +1480,8 @@ def create_app(
         name = " ".join(req.name.split())
         if not name:
             raise HTTPException(422, "Skriv, hvad I vil købe.")
+        if word := omit.found_in(name, home.load_profile().omitted()):
+            raise HTTPException(422, groceries.never_text(word))
         pins = {}
         if req.product:
             refuse_gluten(req.product)

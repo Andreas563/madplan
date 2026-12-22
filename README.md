@@ -32,7 +32,7 @@ hver butik.
 
 | Fane | Hvad |
 |---|---|
-| **Indstillinger** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, ønsker, kun tilbud, butikker. Gemmes automatisk. |
+| **Indstillinger** | Familien (også baby, der spiser med fra 6 måneder), cøliaki, madpakker, kan lide / ikke lide, undgå, ønsker, kun tilbud, butikker. Gemmes automatisk. En ny husstand bliver ført gennem det hele af en opstartsguide første gang, og den kan altid åbnes igen herfra. |
 
 **Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Alt sker i browseren,
 I skal ikke køre noget på serveren:
@@ -41,8 +41,11 @@ I skal ikke køre noget på serveren:
    jer, og ingen andre kan sætte den op. I får en **genoprettelseskode**, som kun vises den ene
    gang. Gem den (fx i Noter eller jeres adgangskode-app).
 2. **Din partner**: gå til **Indstillinger → Del madplanen med din partner** og send
-   linket. Det virker én gang og i 30 minutter.
-3. **En anden familie**: tryk på **Indstillinger → Andre familier → Invitér en anden familie**. De får deres egen
+   linket. Det virker én gang og i 30 minutter. Din partner opretter sin
+   egen passkey på sin egen telefon, kommer med i den samme husstand og svarer kun for sig selv. Under
+   **Indstillinger → Login** kan I se, hvem der er med, og fjerne en igen.
+3. **En anden familie**: tryk på **Indstillinger → Andre familier → Invitér en anden familie**. Hver familie skal
+   have sit eget link, som virker én gang og i 7 dage. De får deres egen
    madplan og deres egen genoprettelseskode og deler intet med jer. Send aldrig partner-linket til dem:
    det giver adgang til jeres butikslogin.
 4. **Mistet alle telefoner**: vælg "Mistet adgang?" og skriv genoprettelseskoden. Så bliver den
@@ -72,6 +75,9 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
   bliver varen **"tjek"**, til I har læst etiketten. En godkendelse gælder kun de allergener, I havde valgt,
   da I godkendte. Glutenreglerne er de samme som før. **Etiketten på pakken afgør det altid.** Valget
   gemmes hos husstanden, skrives ikke i loggen og sendes ikke til AI'en.
+- **Undgå (købes aldrig)**: skriv fx koriander. Retten kan stadig komme, men ingrediensen købes ikke og er
+  streget over i opskriften. Er det rettens hovedingrediens, det i rettens navn eller risene, pastaen eller
+  kartoflerne til, kommer retten ikke. Det er smag og ikke allergi: se `src/madplan/omit.py`.
 - **Helst undgå**: et valgt allergen er en allergi, til I sætter det til "Helst undgå". Så vælger planen
   retter uden det først, men må bruge en, når der er for få andre, eller I selv har valgt den, og siger det
   tydeligt. Er det en allergi for en anden i familien, gælder allergien. Gluten kan ikke sættes til "Helst undgå".

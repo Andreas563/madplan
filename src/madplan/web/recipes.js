@@ -60,6 +60,7 @@ function pickAllergy(el) {
   box.querySelector(`[data-a="${a}"][data-how="${how}"]`)?.focus({ preventScroll: true });
   document.querySelector(`[data-allergy-text="${el.dataset.i}"]`).textContent = allergyText(m);
   $("#allergy-box").innerHTML = allergyNote();
+  guideLabel();
   forgetFood();
   return saveProfile().then(forgetFood); // again: something may have been fetched while it saved
 }
@@ -69,6 +70,7 @@ function forgetFood() {
   forgetOffers();
   resetShop();
   state.list = state.listFor = null;
+  state.fullRecipes = {}; // they say what is left out
 }
 
 /** Dishes in the plan from before the allergy was set. */
