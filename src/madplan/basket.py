@@ -11,6 +11,7 @@ cart unless the household says yes. A line where every candidate has gluten is "
 
 from __future__ import annotations
 
+import asyncio
 import re
 import statistics
 from decimal import ROUND_HALF_UP, Decimal
@@ -20,7 +21,14 @@ from pydantic import BaseModel, Field
 
 from . import stores as st
 from .brands import maker
-from .gluten import GlutenStatus, GlutenVerdict, classify_product, product_key
+from .declarations import DeclarationSource, add_to
+from .gluten import (
+    GlutenStatus,
+    GlutenVerdict,
+    classify_product,
+    labelled_gluten_free,
+    product_key,
+)
 from .matching import same_food, search_query
 from .profile import Profile
 from .shopping import ShoppingList
@@ -28,6 +36,9 @@ from .units import PIECE_GRAMS, packs_needed, parse_size
 
 LineStatus = Literal["ok", "tjek", "ikke_glutenfri", "mangler"]
 CENT = Decimal("0.01")
+LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
+ROUNDS = 3
+CHECK = 1  # raise it when the gluten check learns something, so saved prices are found again
 MAX_LINES = 50  # handle-mcp's limit for compare_basket
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 
@@ -43,6 +54,12 @@ class ChosenProduct(BaseModel):
     brand: str | None = Field(None, description="Mærket, når butikken oplyser det.")
     check: GlutenStatus | None = Field(
         None, description="Glutentjekket af netop denne vare, uden jeres godkendelse."
+    )
+    declaration: str | None = Field(
+        None, description="Butikkens varedeklaration, når den afgjorde glutentjekket."
+    )
+    labels: list[str] = Field(
+        default_factory=list, description="Glutenfri, når butikken siger det."
     )
     allergy: str | None = Field(None, description="Til hjemmet: hvad butikken skriver, fx mærke.")
 
@@ -91,6 +108,7 @@ class Comparison(BaseModel):
     budget_per_week: Decimal
     within_budget: bool | None = None
     lines: list[str] | None = Field(None, description="Indkøbslisten, som priserne gælder for.")
+    check: int = Field(0, description="Udgaven af glutentjekket, som priserne er fundet med.")
 
 
 def _dec(value: Any) -> Decimal | None:
@@ -116,15 +134,29 @@ def _product(store: str, c: dict[str, Any], quantity: int | None = None) -> Chos
     return ChosenProduct(
         id=str(c.get("id")), name=c.get("name", ""), size=c.get("size"),
         price=price, quantity=q, line_total=total, offer_text=c.get("offer_text"),
-        brand=maker(store, c.get("brand"), c.get("size")), check=classify_product(c).status,
+        brand=maker(store, c.get("brand"), c.get("size")), **evidence(c),
     )  # fmt: skip
 
 
+def evidence(c: dict[str, Any]) -> dict[str, Any]:
+    """The gluten check of a product, and what it rests on besides the name."""
+    verdict = classify_product(c)
+    return {
+        "check": verdict.status,
+        "declaration": c.get("declaration") if verdict.declared else None,
+        "labels": ["Glutenfri"] if labelled_gluten_free(c) else [],
+    }
+
+
 def rules_changed(comparison: Comparison) -> bool:
-    """Saved prices hold a product that was called gluten-free by an older, looser check."""
-    return any(
+    """Saved prices were found with an older gluten check, or hold a product that was called
+    gluten-free by a looser one."""
+    return comparison.check < CHECK or any(
         p.check == GlutenStatus.SAFE
-        and classify_product({"name": p.name, "size": p.size}).status != GlutenStatus.SAFE
+        and classify_product(
+            {"name": p.name, "size": p.size, "declaration": p.declaration, "labels": p.labels}
+        ).status
+        != GlutenStatus.SAFE
         for q in comparison.stores
         for ln in q.lines
         for p in [ln.product, *ln.alternatives]
@@ -167,16 +199,17 @@ def _packs(item: str, c: dict[str, Any], tolerance: float) -> int | None:
     return packs_needed(amount, size[0], tolerance) if unit == size[1] else None
 
 
-def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
-    """The cheapest product that is the right food, enough of it, and gluten-free."""
-    item = line.get("item", "")
-    name = item_name(item)
+Rated = tuple[dict[str, Any], GlutenVerdict]
+
+
+def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
+    """The line's products in stock, each with a gluten verdict."""
     approved, blocked = profile.approved_keys(), set(profile.blocked_products)
     candidates = list(line.get("candidates") or [])
     if not candidates and line.get("product"):
         candidates = [{**line["product"], "quantity": line.get("quantity"),
                        "line_total": line.get("line_total")}]  # fmt: skip
-    rated: list[tuple[dict[str, Any], GlutenVerdict]] = []
+    rated: list[Rated] = []
     for c in candidates:
         key = product_key(store, str(c.get("id")))
         if key in blocked or c.get("available") is False:
@@ -187,14 +220,43 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
             else classify_product(c)
         )
         rated.append((c, verdict))
-    if not rated:
-        return LineChoice(item=item, status="mangler", note="Ikke på lager eller ikke fundet.")
+    return rated
+
+
+def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rated], list[Rated]]:
+    """The products that are the right food, and the ones of them we may use, best first."""
+    name = item_name(item)
     fitting = [
         (c, v)
         for c, v in rated
         if same_food(name, c.get("name", "")) and not _NOT_FOOD.search(c.get("category") or "")
     ]
+
+    def rank(cv: Rated) -> tuple[bool, bool, bool, Decimal, bool]:
+        c, v = cv
+        return (
+            v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
+            v.declared,  # the pack's own mark is better proof than the text on a website
+            not _is_fresh(c),  # fresh before cans and frozen
+            _product("", c, _packs(item, c, profile.rules.pack_tolerance)).line_total,
+            not c.get("offer_text"),
+        )
+
     usable = [(c, v) for c, v in fitting if v.status != GlutenStatus.CONTAINS]
+    return fitting, sorted(usable, key=rank)
+
+
+def _is_fresh(c: dict[str, Any]) -> bool:
+    return "grønt" in (c.get("category") or "").lower()
+
+
+def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
+    """The cheapest product that is the right food, enough of it, and gluten-free."""
+    item = line.get("item", "")
+    rated = _rate(line, store, profile)
+    if not rated:
+        return LineChoice(item=item, status="mangler", note="Ikke på lager eller ikke fundet.")
+    fitting, usable = _fitting(item, rated, profile)
     others = [c for c, v in rated if v.status != GlutenStatus.CONTAINS]
     if not usable:
         if fitting or not others:
@@ -210,17 +272,6 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
     def built(c: dict[str, Any]) -> ChosenProduct:
         return _product(store, c, _packs(item, c, profile.rules.pack_tolerance))
 
-    def rank(cv: tuple[dict[str, Any], GlutenVerdict]) -> tuple[bool, bool, Decimal, bool]:
-        c, v = cv
-        fresh = "grønt" in (c.get("category") or "").lower()
-        return (
-            v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
-            not fresh,  # fresh before cans and frozen
-            built(c).line_total,
-            not c.get("offer_text"),
-        )
-
-    usable.sort(key=rank)
     chosen, verdict = usable[0]
     return LineChoice(
         item=item, status="ok" if verdict.status == GlutenStatus.SAFE else "tjek",
@@ -372,6 +423,41 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
         quote["lines"], quote["missing"] = lines, []
 
 
+async def read_lists(
+    source: DeclarationSource | None, raw: dict[str, Any], profile: Profile
+) -> None:
+    """Read the ingredient list of the product we are about to choose for each line, and of the
+    next best ones while there is still a doubt. What it says can move the choice to another
+    product, so look again a few times."""
+    if source is None:
+        return
+    approved = profile.approved_keys()
+
+    async def in_store(store: str, lines: list[dict[str, Any]]) -> None:
+        for _ in range(ROUNDS):
+            ask: list[dict[str, Any]] = []
+            for line in lines:
+                rated = _rate(line, store, profile)
+                _, usable = _fitting(line.get("item", ""), rated, profile)
+                if not usable:
+                    continue
+                best, verdict = usable[0]
+                if product_key(store, str(best.get("id"))) in approved:
+                    continue  # they have read the label themselves
+                if verdict.status == GlutenStatus.SAFE:
+                    unread = [] if _is_fresh(best) or "declaration" in best else [best]
+                else:
+                    unread = [c for c, _ in usable if "declaration" not in c][:LOOK_UP]
+                ask += unread
+            if not ask:
+                return
+            await add_to(source, store, ask)
+
+    await asyncio.gather(
+        *(in_store(s, q.get("lines", [])) for s, q in raw["stores"].items() if "error" not in q)
+    )
+
+
 def for_days(profile: Profile, days: int) -> Profile:
     """The weekly budget scaled to the plan's length (14 days: twice as much)."""
     if days == 7:
@@ -382,13 +468,21 @@ def for_days(profile: Profile, days: int) -> Profile:
 
 
 async def compare(
-    gw: st.StoreGateway, shopping: ShoppingList, profile: Profile, days: int = 7
+    gw: st.StoreGateway,
+    shopping: ShoppingList,
+    profile: Profile,
+    days: int = 7,
+    source: DeclarationSource | None = None,
 ) -> Comparison:
-    """``days``: the plan's length (see ``for_days``)."""
+    """``days``: the plan's length (see ``for_days``). ``source``: where ingredient lists are."""
     profile = for_days(profile, days)
     raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
+    await read_lists(source, raw, profile)  # it may settle a line without another search
     await _search_again(gw, raw, profile)
-    return analyse(raw, profile, shopping.plan_id).model_copy(update={"lines": shopping.lines})
+    await read_lists(source, raw, profile)
+    return analyse(raw, profile, shopping.plan_id).model_copy(
+        update={"lines": shopping.lines, "check": CHECK}
+    )
 
 
 class CheckoutResult(BaseModel):

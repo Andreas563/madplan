@@ -56,10 +56,10 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
 - **Familien**: 2 voksne + baby som standard. Babyen spiser ikke med før 6 måneder, og
   portionen vokser derefter (sæt `birth_date`). Flere personer og børn kan tilføjes.
 - **Glutenfrit, altid**: med cøliaki i huset er hele planen glutenfri. Alle opskrifter er skrevet
-  glutenfri fra start. Varer i butikken tjekkes efter navn: hvede, rug, byg, spelt, almindelig
-  havre, pasta, brød, sojasauce osv. bliver aldrig valgt. Forarbejdede varer, vi ikke kan være
-  sikre på (pølser, leverpostej, saucer), markeres **"tjek"** og kommer ikke i kurven, før I har
-  tjekket etiketten og godkendt varen én gang. Så husker den det.
+  glutenfri fra start. Varer i butikken tjekkes efter navn, butikkens glutenfri-mærke og
+  **butikkens varedeklaration**: nævner den hvede, rug, byg, spelt, malt eller havre, vælger appen
+  selv en anden vare. Mangler deklarationen, eller er den ikke til at stole på, markeres varen
+  **"tjek"** og kommer ikke i kurven, før I har tjekket etiketten og godkendt den én gang.
 - **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.
@@ -148,6 +148,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 |---|---|
 | `src/madplan/profile.py` | Familien og reglerne (`Profile`, `PlanRules`) |
 | `src/madplan/gluten.py` | Gluten-tjek: `safe`, `uncertain`, `contains` |
+| `src/madplan/ingredients.py` | Læser en varedeklaration: nævner den gluten, og er den hel? |
+| `src/madplan/declarations.py` | Henter varedeklarationer hos butikkerne (uden login, gemt i 7 dage) |
 | `src/madplan/recipes.py` | Glutenfri opskrifter og madpakker |
 | `src/madplan/own_recipes.py` | Husstandens egne opskrifter: læser teksten og tjekker for gluten |
 | `src/madplan/planner.py` | Ugeplanen |
@@ -162,8 +164,9 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 
 ## Vigtigt
 
-- Gluten-tjekket ser kun varens navn og kategori, ikke etiketten. Det er derfor forsigtigt, men
-  tjek altid etiketten på nye forarbejdede varer. Står der kun "kan indeholde spor af gluten",
+- Gluten-tjekket læser butikkens varedeklaration på nettet, ikke pakken i hånden. Den kan være
+  forældet, så kig altid på pakken af nye forarbejdede varer. Appen skriver, når et svar bygger på
+  varedeklarationen, og viser den. Mel, gryn og flager skal altid være mærket glutenfri. Står der kun "kan indeholde spor af gluten",
   er varen fin ifølge Sundhedsstyrelsen. Det gælder dog ikke mel, brød, bagværk og havre, som
   skal være mærket glutenfri (`TRACE_NEEDS_LABEL` i `src/madplan/gluten.py`).
 - handle-mcp er uofficielt og bruger butikkernes egne hjemmeside-API'er, så det kan gå i stykker,

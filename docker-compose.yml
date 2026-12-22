@@ -50,6 +50,7 @@ services:
       GUEST_STORES_URL: http://handle-mcp-guest:8091 # their own logins, locked with their passkeys
       STORE_LOGIN_URL: http://handle-mcp:8091 # store logins from the app
       HANDLE_MCP_TOKEN: ${HANDLE_MCP_TOKEN}
+      STORE_PROXY: ${HANDLE_PROXY:-} # ingredient lists from BilkaToGo and REMA 1000
       MADPLAN_API_TOKEN: ${MADPLAN_API_TOKEN:?sæt MADPLAN_API_TOKEN i .env}
       MADPLAN_CORS_ORIGINS: ${MADPLAN_CORS_ORIGINS:-}
       MADPLAN_PUBLIC_URL: ${MADPLAN_PUBLIC_URL:-}

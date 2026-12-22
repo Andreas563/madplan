@@ -428,3 +428,10 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .by-name { margin-top: 12px; }
 .by-name small { display: block; font-weight: 500; font-size: 13px; opacity: .85; }
 .offer.found { grid-template-columns: 1fr auto; }
+
+/* The store's ingredient list, folded together under a product */
+details.decl { margin-top: 4px; font-size: 13px; color: var(--muted); }
+details.decl summary, details.card details.decl summary { display: inline-flex; align-items: center; min-height: 44px; margin: 0; font-weight: 550; font-size: 13px; text-decoration: underline; cursor: pointer; list-style: none; }
+details.card details.decl summary::after { content: none; }
+details.decl summary::-webkit-details-marker { display: none; }
+details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line; }
