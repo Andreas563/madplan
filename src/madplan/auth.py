@@ -58,6 +58,8 @@ SESSION_DAYS = 365
 INVITE_MINUTES = 30  # it opens the whole household, so only while they sit together
 FAMILY_INVITE_DAYS = 7  # it opens nothing of ours, and a friend may first read it tomorrow
 CHALLENGE_SECONDS = 300
+MAX_USERS = 6  # in one household, until the administrator chooses another limit for it
+MOST_USERS = 20
 MAX_CHALLENGES = 5000  # anyone can ask for one, so there is a limit to what they take up
 RP_NAME = "Madplan"
 MAIN = "main"
@@ -120,6 +122,7 @@ class HouseholdInfo(BaseModel):
     created: datetime | None
     own: bool = Field(False, description="Administratorens egen. Kan ikke slettes.")
     users: list[UserInfo]
+    limit: int = Field(description="Så mange brugere kan der højst komme.")
 
 
 class OpenInvite(BaseModel):
@@ -136,6 +139,7 @@ class AuthData(BaseModel):
     labels: dict[str, str] = Field(default_factory=dict)  # {household: who it was made for}
     # {household: when it was made}. Every household except main, also while nobody has joined yet.
     made: dict[str, datetime] = Field(default_factory=dict)
+    limits: dict[str, int] = Field(default_factory=dict)  # {household: users}, when not MAX_USERS
     recovery_hash: str | None = None  # the main household's
     recovery_hashes: dict[str, str] = Field(default_factory=dict)  # the other households'
 
@@ -151,6 +155,17 @@ class AuthData(BaseModel):
                 if i.label:
                     self.labels.setdefault(i.household, i.label)
         return self
+
+    def limit(self, household: str) -> int:
+        return self.limits.get(household, MAX_USERS)
+
+    def check_room(self, household: str) -> None:
+        """Only stops new people. A lower limit never removes anyone."""
+        if len(self.users(household)) >= self.limit(household):
+            raise AuthError(
+                f"Husstanden har plads til {self.limit(household)} brugere, og den er fuld. "
+                "Fjern en, der ikke bruges, eller bed administratoren om flere pladser."
+            )
 
     def exists(self, household: str) -> bool:
         return household == MAIN or household in self.made
@@ -360,6 +375,7 @@ class PasskeyAuth:
             data.recovery_hashes.pop(household, None)
             data.labels.pop(household, None)
             data.made.pop(household, None)
+            data.limits.pop(household, None)
             self._save(data)
         return True
 
@@ -391,6 +407,7 @@ class PasskeyAuth:
                     UserInfo(id=p.id, name=p.name, created=p.created, you=p.id == you)
                     for p in data.users(h)
                 ],
+                limit=data.limit(h),
             )
             for h in (MAIN, *sorted(data.made, key=lambda h: data.made[h]))
         ]  # fmt: skip
@@ -439,6 +456,14 @@ class PasskeyAuth:
         code, expires = secrets.token_urlsafe(24), _now() + timedelta(days=FAMILY_INVITE_DAYS)
         data.invites.append(Invite(hash=_hash(code), expires=expires, household=household))
         return code, expires
+
+    def set_limit(self, household: str, limit: int) -> None:
+        with self._lock():
+            data = self._load()
+            if not data.exists(household):
+                raise AuthError("Husstanden findes ikke længere.")
+            data.limits[household] = limit
+            self._save(data)
 
     def withdraw_invite(self, invite_id: str) -> bool:
         """Any household's link, by the administrator."""
@@ -550,6 +575,7 @@ class PasskeyAuth:
             data = self._load()
             if not data.exists(household):  # deleted while they asked
                 raise AuthError("Husstanden findes ikke længere.")
+            data.check_room(household)
             data.invites.append(
                 Invite(hash=_hash(code), expires=expires, household=household, by=household)
             )
@@ -597,6 +623,15 @@ class PasskeyAuth:
         return entry[0]
 
     # Register --------------------------------------------------------------------------------
+
+    def check_room(self, household: str | None = None, invite: str | None = None) -> None:
+        """Before the phone makes a passkey it cannot use. ``register`` checks again."""
+        data = self._load()
+        if invite is not None:
+            h = _hash(invite)
+            household = next((i.household for i in data.invites if i.hash == h), None)
+        if household:
+            data.check_room(household)
 
     def registration_options(
         self, public_url: str, name: str, household: str | None = None
@@ -688,6 +723,8 @@ class PasskeyAuth:
             if any(p.id == pid and p.household != household for p in data.passkeys):
                 raise AuthError("Den passkey hører til en anden madplan.")
             data.passkeys = [p for p in data.passkeys if p.id != pid]
+            if recovery is None:  # who has lost every phone must always get in again
+                data.check_room(household)
             data.passkeys.append(
                 Passkey(
                     id=pid,

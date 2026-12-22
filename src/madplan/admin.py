@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .auth import MAIN, AuthError, HouseholdInfo, OpenInvite, Passkey, PasskeyAuth
+from .auth import MAIN, MOST_USERS, AuthError, HouseholdInfo, OpenInvite, Passkey, PasskeyAuth
 from .storage import household_dir, remove_household
 from .vault import Vault
 
@@ -27,6 +27,10 @@ class Overview(BaseModel):
 
 class NewHousehold(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+
+
+class Limit(BaseModel):
+    limit: int = Field(ge=1, le=MOST_USERS)
 
 
 class FirstLink(BaseModel):
@@ -119,6 +123,12 @@ def make_router(
         name = find(household).name
         code, expires = call(passkeys.new_first_link, household)
         return link(request, household, name, code, expires)
+
+    @router.put("/households/{household}/limit")
+    async def set_limit(household: str, req: Limit) -> dict[str, bool]:
+        """How many can be in the household. Those who are there already always stay."""
+        call(passkeys.set_limit, household, req.limit)
+        return {"ok": True}
 
     @router.delete("/invites/{invite_id}")
     async def withdraw_invite(invite_id: str) -> dict[str, bool]:

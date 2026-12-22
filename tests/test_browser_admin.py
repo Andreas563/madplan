@@ -88,6 +88,10 @@ def test_the_administrator_invites_and_deletes(site, phone):  # noqa: F811
     assert andreas.locator(f"{card} b b").count() == 0  # the name is text, not HTML
     shot(andreas, "administrator")
 
+    andreas.click(f"{card} [data-action=admin-limit][aria-label='Færre pladser']")
+    andreas.wait_for_selector(f"{card} .stepper b:has-text('5')")
+    assert "2 af 5" in andreas.inner_text(card)
+    shot(andreas, "loft")
     andreas.click(f"{card} .line:has-text('Ida') [data-action=admin-del-user]")
     andreas.click("#admin-del-user")
     andreas.wait_for_selector("#toast:has-text('er slettet')")
