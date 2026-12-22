@@ -416,7 +416,7 @@ def make_plan(
 
     likes = {w.strip().lower() for w in profile.likes if w.strip()}
     liked: dict[str, int] = {}  # how many of their words each dish fits
-    portions = profile.portions(start)
+    portions = profile.portions()
     stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry}, omit=omit)
     stock.seed([c.model_dump() for c in carried or []])
     current_day = [0]

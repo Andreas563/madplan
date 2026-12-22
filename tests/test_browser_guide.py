@@ -6,6 +6,7 @@ import socket
 import sys
 import threading
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from madplan.api import create_app
 from madplan.auth import PasskeyAuth
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.profile import Member, Profile
 from madplan.storage import Storage, household_dir
 
 from .test_browser import browser, playwright  # noqa: F401
@@ -42,7 +44,10 @@ def site(tmp_path, monkeypatch):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     settings = Settings(
-        store_mode="demo", api_token="t", data_dir=data, guest_store_url=f"http://127.0.0.1:{stores.server_port}"
+        store_mode="demo",
+        api_token="t",
+        data_dir=data,
+        guest_store_url=f"http://127.0.0.1:{stores.server_port}",
     )
     app = create_app(settings, DemoGateway(), DemoGateway())
     server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
@@ -71,7 +76,8 @@ def phone(browser):  # noqa: F811
         page.errors, page.sent = [], []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
         page.on("request", lambda r: page.sent.append((r.url, r.post_data or "")))
-        page.on("dialog", lambda d: d.accept())
+        page.answer = lambda d: d.accept()
+        page.on("dialog", page.answer)
         cdp = context.new_cdp_session(page)
         cdp.send("WebAuthn.enable")
         cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
@@ -133,6 +139,16 @@ def join(page, url, name):
     page.wait_for_selector(".guide-bar")
 
 
+def celiac(page, i=0):
+    """Gluten first, and then coeliac disease below it."""
+    box = page.locator(f"[data-allergy-pick='{i}']")
+    assert box.locator("[data-what=celiac]").count() == 0
+    box.locator("[data-a=gluten]").click()
+    assert box.locator("[data-what=traces]").is_disabled()
+    box.locator("[data-what=celiac]").check()
+    box.locator("[data-what=traces]").uncheck()
+
+
 def owner_through_the_guide(page, base):
     page.goto(base)
     page.click("[data-action=setup]")
@@ -142,7 +158,7 @@ def owner_through_the_guide(page, base):
     page.fill("[data-member='1'][data-field=name]", "Voksen 2")
     go(page)
     assert "Ingen har allergier" in page.inner_text("#guide-next")
-    page.check("[data-member='0'][data-field=celiac]")
+    celiac(page)
     assert page.inner_text("#guide-next") == "Videre"
     go(page)
 
@@ -198,7 +214,7 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
         ours.click("[data-action=member-add]")
         ours.fill("[data-member='1'][data-field=name]", "Voksen 2")
         go(ours)
-        ours.check("[data-member='0'][data-field=celiac]")
+        celiac(ours)
         go(ours)
         ours.click("[data-action=guide-skip]")
         close_guide(ours)
@@ -223,7 +239,6 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
         assert not any(key in part for r in theirs.sent for part in r)  # never sent to join
     theirs.click("[data-action=guide-me][data-i='1']")
     assert theirs.input_value("[data-member='1'][data-field=name]") == "Marie"
-    theirs.click(".allergies summary")
     theirs.click("[data-a=mælk]")
     go(theirs)
     add(theirs, "members.1.dislikes", "lever")
@@ -263,3 +278,89 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
     theirs.reload()
     theirs.wait_for_selector("[data-action=passkey-login]")
     assert ours.errors == [] and theirs.errors == []
+
+
+def test_coeliac_disease_is_under_gluten_and_old_choices_stand(site, phone):
+    """One person from before it was moved, for each way it could be saved."""
+    base, data = site
+    people = [
+        Member(name="Kun", celiac=True), Member(name="Begge", celiac=True, allergies=["gluten"]),
+        Member(name="Allergi", allergies=["gluten", "mælk"]), Member(name="Ingen"),
+    ]  # fmt: skip
+    Storage(data).save_profile(Profile(members=people))
+    old = Storage(data).load_profile()
+    page = phone()
+    answers = []
+    page.remove_listener("dialog", page.answer)
+    page.on("dialog", lambda d: d.accept() if answers.pop(0) else d.dismiss())
+    page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    page.goto(base)
+    page.click("[data-tab=os]")
+    texts = page.locator("[data-allergy-text]").all_inner_texts()
+    assert texts == ["gluten (cøliaki)", "gluten (cøliaki)", "gluten, mælk", "ingen"]
+    for summary in page.locator(".allergies summary").all():
+        summary.click()
+
+    def shown(i):
+        box = page.locator(f"[data-allergy-pick='{i}']")
+        gluten = box.locator("[data-a=gluten]").get_attribute("aria-pressed") == "true"
+        return gluten, *(
+            box.locator(f"[data-what={w}]").is_checked() if gluten else None
+            for w in ("celiac", "traces")
+        )
+
+    assert [shown(i) for i in range(4)] == [
+        (True, True, False), (True, True, True), (True, False, True), (False, None, None)
+    ]  # fmt: skip
+    assert Storage(data).load_profile() == old  # looking changes nothing
+
+    def saved(i):
+        page.evaluate("saving")
+        m = Storage(data).load_profile().members[i]
+        return m.celiac, m.allergies
+
+    first = page.locator("[data-allergy-pick='0']")
+    answers.append(False)
+    first.locator("[data-a=gluten]").click()  # asked first, and they said no
+    assert shown(0) == (True, True, False) and saved(0) == (True, []) and answers == []
+    first.locator("[data-what=celiac]").uncheck()  # gluten stays, and is never checked less
+    assert shown(0) == (True, False, True) and saved(0) == (False, ["gluten"])
+    first.locator("[data-what=celiac]").check()
+    assert saved(0) == (True, ["gluten"])  # traces are only let through when they say so
+    answers.append(True)
+    first.locator("[data-a=gluten]").click()
+    assert shown(0) == (False, None, None) and saved(0) == (False, [])
+    assert page.locator("[data-rule-root=strict_gluten_free]").is_disabled()  # the others
+    assert page.locator("[data-a=gluten][data-how=avoids]").count() == 0
+    assert page.errors == []
+
+
+def test_a_baby_needs_no_birth_date_and_the_app_asks_later(site, phone):
+    base, data = site
+    long_ago = date.today() - timedelta(days=200)
+    people = [Member(name="Anna"), Member(name="Bo", age_group="baby", age_checked=long_ago)]
+    Storage(data).save_profile(Profile(members=people))
+    page = phone()
+    page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    page.goto(base)
+    page.click("[data-tab=os]")
+    assert page.locator("input[type=date]").count() == 0
+    page.select_option("[data-member='0'][data-field=age_group]", "baby")
+    page.evaluate("saveProfile()")
+    assert Storage(data).load_profile().members[0].age_checked == date.today()
+    page.select_option("[data-member='0'][data-field=age_group]", "voksen")
+    page.evaluate("saveProfile()")
+    page.click("[data-tab=uge]")
+    page.click("[data-action=new-plan]")
+    page.click("[data-action=make-plan]")
+    page.wait_for_selector("#baby-ask", timeout=60000)
+    page.click("[data-action=baby-still]", timeout=60000)
+    assert page.locator("#baby-ask").count() == 0
+    page.evaluate("saving")
+    assert Storage(data).load_profile().members[1].age_group == "baby"
+    page.evaluate("state.profile.members[1].age_checked = '2026-01-01'; renderWeek()")
+    page.click("[data-action=baby-older]")
+    page.evaluate("saving")
+    bo = Storage(data).load_profile().members[1]
+    assert (bo.age_group, bo.age_checked) == ("småbarn", None)
+    assert page.errors == []

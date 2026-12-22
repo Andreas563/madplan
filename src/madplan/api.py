@@ -62,7 +62,7 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import PlanInfo, Storage, household_dir, tidy
+from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, tidy
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
 
@@ -453,6 +453,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
+    forget_birth_dates(settings.data_dir)
     main_gw = gateway or make_gateway(settings)
     main_offers = offers_mod.OfferCache(main_gw)
     guest_gw = guest_gateway or make_guest_gateway(settings)
@@ -1727,6 +1728,8 @@ def create_app(
         week = plan.week_start.isoformat()
         async with cart_locks[home.id], stores_for(home, key, need=store) as gw:
             previous = home.storage.load_orders(week).get(store)
+            if previous and home.storage.is_paid(previous.plan_id):
+                previous = None  # those left with the order: what is there now is their own
             async with grocery_locks[home.id]:  # the other phone may have added something
                 goods = home.storage.load_groceries().items(week)
                 comparison = await price_groceries(home, plan, comparison, gw)
@@ -1757,9 +1760,13 @@ def create_app(
 
     @app.get("/carts/{store}")
     async def show_cart(home: InHome, store: StoreName, key: StoreKey = None) -> basket.StoreCart:
-        """What is in the store's cart now, to show before it is emptied."""
+        """What is in the store's cart now (read only), also what they put there themselves."""
         async with stores_for(home, key, need=store) as gw:
-            return await store_call(basket.read_cart(gw, store))
+            return with_own(home, await store_call(basket.read_cart(gw, store)))
+
+    def with_own(home: Home, cart: basket.StoreCart) -> basket.StoreCart:
+        own = basket.own_products(cart, home.storage.put_in_cart(cart.store))
+        return cart.model_copy(update={"own": own})
 
     @app.post("/carts/{store}/empty")
     async def empty_cart(
@@ -1812,7 +1819,7 @@ def create_app(
             return unknown.model_copy(update={"status": "bought"})
         try:
             async with cart_locks[home.id], stores_for(home, key, need=order.store) as gw:
-                cart = await basket.read_cart(gw, order.store)
+                cart = with_own(home, await basket.read_cart(gw, order.store))
         except (st.StoreError, HTTPException):
             return unknown
         return basket.check_cart(order, cart, home.storage.load_comparison(plan_id))

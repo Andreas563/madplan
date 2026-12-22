@@ -207,9 +207,6 @@ textarea { resize: vertical; line-height: 1.5; }
 .chip.red { background: var(--red-soft); color: var(--red); }
 
 .note { border-radius: 14px; padding: 11px 13px; margin-bottom: 10px; font-size: 14px; background: var(--yellow-soft); color: var(--yellow); }
-.note-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.note-links:empty { display: none; }
-.note-links a { padding: 8px 0 4px; }
 .note.green { background: var(--green-soft); color: var(--green); }
 .note.red { background: var(--red-soft); color: var(--red); }
 
@@ -245,9 +242,14 @@ textarea { resize: vertical; line-height: 1.5; }
 .store.sel .radio { border: 7px solid var(--green); }
 .store .total { font-size: 19px; font-weight: 750; text-align: right; white-space: nowrap; }
 .store .facts { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; }
-.store-empty { grid-column: 1 / -1; justify-self: start; margin: 0; }
-.store.plain { grid-template-columns: 1fr auto; cursor: default; }
-.store.plain .store-empty { grid-column: auto; }
+.store-cart { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.store.plain { grid-template-columns: 1fr; cursor: default; }
+.cart-head { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; }
+.cart-head > * { min-width: 0; }
+.cart-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--green-soft); display: grid; place-items: center; font-size: 19px; }
+.cart-more { margin: 10px 0 0; }
+.cart-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.store.plain .store-cart { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .store.bad { opacity: .6; cursor: default; }
 
 .line { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; align-items: center; }
@@ -533,3 +535,4 @@ details.decl p { margin: 0 0 8px; overflow-wrap: anywhere; white-space: pre-line
 .chips .tag.fixed { padding-right: 12px; opacity: .75; }
 ul.ing li.without { cursor: default; color: var(--muted); }
 .chips .tag { max-width: 100%; }
+.alg-gluten { margin-top: 12px; border-top: 1px solid var(--line); }

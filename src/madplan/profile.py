@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from .foodwords import MAX_WORD
 
@@ -29,30 +29,9 @@ Avoidable = Literal[
 AgeGroup = Literal["voksen", "teenager", "barn", "småbarn", "baby"]
 
 # How much a member eats compared with an adult (used to scale recipes).
-PORTIONS: dict[str, float] = {"voksen": 1.0, "teenager": 1.0, "barn": 0.6, "småbarn": 0.4}
-
-
-def months_between(born: date, today: date) -> int:
-    months = (today.year - born.year) * 12 + today.month - born.month
-    return months - 1 if today.day < born.day else months
-
-
-def baby_portion(born: date | None, today: date) -> float:
-    """A baby eats nothing from the family dinner until 6 months, then a little more each month.
-
-    0-5 months: 0 (milk only). 6-8 months: 0.1 (smagsprøver, moset). 9-11 months: 0.25.
-    From 12 months the child counts as "småbarn" (0.4).
-    """
-    if born is None:
-        return 0.0
-    months = months_between(born, today)
-    if months < 6:
-        return 0.0
-    if months < 9:
-        return 0.1
-    if months < 12:
-        return 0.25
-    return PORTIONS["småbarn"]
+PORTIONS: dict[str, float] = {
+    "voksen": 1.0, "teenager": 1.0, "barn": 0.6, "småbarn": 0.4, "baby": 0.25,
+}  # fmt: skip
 
 
 MAX_WORDS = 200
@@ -72,8 +51,10 @@ Words = Annotated[list[str], BeforeValidator(_short)]
 class Member(BaseModel):
     name: str
     age_group: AgeGroup = "voksen"
-    birth_date: date | None = Field(
-        None, description="Bruges for baby: spiser med fra 6 måneder, portionen vokser med alderen."
+    age_checked: date | None = Field(
+        None,
+        description="Kun for baby: da I sidst sagde, at barnet er under 1 år. Så kan appen spørge "
+        "igen efter et halvt år. Ikke en fødselsdato.",
     )
     celiac: bool = Field(False, description="Cøliaki: alt skal være glutenfrit.")
     allergies: list[Allergen] = Field(
@@ -90,6 +71,26 @@ class Member(BaseModel):
     dislikes: Words = Field(
         default_factory=list, description="Ting kun denne person ikke vil have."
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_birth_date(cls, data: Any) -> Any:
+        """The app no longer keeps birth dates. A baby that had turned 1 was already counted as a
+        toddler, and still is."""
+        if not isinstance(data, dict) or "birth_date" not in data:
+            return data
+        data = dict(data)
+        try:
+            born = date.fromisoformat(str(data.pop("birth_date")))
+        except ValueError:
+            return data
+        today = date.today()
+        if data.get("age_group") == "baby":
+            if (today.year - 1, today.month, today.day) >= (born.year, born.month, born.day):
+                data["age_group"] = "småbarn"
+            else:
+                data.setdefault("age_checked", today)
+        return data
 
 
 class ApprovedProduct(BaseModel):
@@ -280,25 +281,9 @@ class Profile(BaseModel):
             for a in p.checked_for
         }
 
-    def portions(self, today: date | None = None) -> float:
+    def portions(self) -> float:
         """How many adult portions the household eats at dinner."""
-        today = today or date.today()
-        total = 0.0
-        for m in self.members:
-            total += (
-                baby_portion(m.birth_date, today)
-                if m.age_group == "baby"
-                else PORTIONS[m.age_group]
-            )
-        return total or 1.0
-
-    def eaters(self, today: date | None = None) -> list[Member]:
-        today = today or date.today()
-        return [
-            m
-            for m in self.members
-            if m.age_group != "baby" or baby_portion(m.birth_date, today) > 0
-        ]
+        return sum(PORTIONS[m.age_group] for m in self.members) or 1.0
 
     def all_dislikes(self) -> list[str]:
         words = [*self.dislikes, *(d for m in self.members for d in m.dislikes)]

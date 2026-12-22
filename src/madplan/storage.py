@@ -179,6 +179,21 @@ class Storage:
         weeks = (self.load_orders(p.stem) for p in (self.root / "orders").glob("*.json"))
         return {o[store].plan_id for o in weeks if store in o}
 
+    def put_in_cart(self, store: str) -> dict[str, int]:
+        """{product: quantity} the app put in the store's cart and that is not paid for yet."""
+        ours: dict[str, int] = {}
+        for path in (self.root / "orders").glob("*.json"):
+            order = self.load_orders(path.stem).get(store)
+            if order is None or self.is_paid(order.plan_id):
+                continue
+            for pid, n in order.added.items():
+                ours[pid] = ours.get(pid, 0) + n
+        return ours
+
+    def is_paid(self, plan_id: str) -> bool:
+        plan = self.load_plan(plan_id)
+        return plan is not None and plan.purchase is not None
+
     def save_order(self, order: CartOrder) -> None:
         orders = self.load_orders(order.week_start)
         orders[order.store] = order
@@ -251,6 +266,19 @@ def _plan_infos(root: Path) -> list[PlanInfo]:
         else:
             _index.pop(str(folder), None)
     return sorted((i for _, i in now.values()), key=lambda i: i.created, reverse=True)
+
+
+def forget_birth_dates(data_dir: Path) -> None:
+    """Birth dates from before the app stopped asking for them go from the disk, and everything
+    else the household chose stays. Runs before the app answers anyone, so no save is lost."""
+    for root in household_dirs(data_dir):
+        path = root / "profile.json"
+        try:
+            if path.exists() and '"birth_date"' in path.read_text(encoding="utf-8"):
+                storage = Storage(root)
+                storage.save_profile(storage.load_profile())
+        except (OSError, ValueError):  # never with what is in it: it is about a family
+            log.warning("could not remove birth dates in one household")
 
 
 def tidy(data_dir: Path, today: date | None = None) -> int:

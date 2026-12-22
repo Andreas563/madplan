@@ -22,23 +22,51 @@ const avoids = () => Object.keys(ALLERGEN_ICONS).filter((a) => !allergies().incl
 const unwanted = (r) => avoids().filter((a) => r.allergens?.has.includes(a));
 const unwantedChip = (r) => (unwanted(r).length ? `<span class="chip yellow">Har ${esc(listed(unwanted(r)))}</span>` : "");
 
-function allergyPicker(m, i) {
-  return `<details class="allergies"><summary><span>Allergier</span><small data-allergy-text="${i}">${esc(allergyText(m))}</small></summary>
+/** ``open``: in the guide, where it is what the step is about. */
+function allergyPicker(m, i, open = false) {
+  return `<details class="allergies" ${open ? "open" : ""}><summary><span>Allergier</span><small data-allergy-text="${i}">${esc(allergyText(m))}</small></summary>
     <p class="muted small" style="margin:0 0 8px">Tryk på det, maden skal undgå. Det gælder hele husstanden, fordi køkken og gryder deles.</p>
-    <div data-allergy-pick="${i}">${allergyChoices(m, i)}</div>
-    <p class="muted small" style="margin:8px 0 0">Gluten her er til hvede- og glutenallergi, så også spor skal tjekkes. Cøliaki vælges ovenfor.</p></details>`;
+    <div data-allergy-pick="${i}">${allergyChoices(m, i)}</div></details>`;
 }
 const picked = (m, field) => Object.keys(ALLERGEN_ICONS).filter((a) => (m[field] || []).includes(a));
-const allergyText = (m) => [listed(picked(m, "allergies")), picked(m, "avoids").length ? `helst ikke ${listed(picked(m, "avoids"))}` : ""].filter(Boolean).join(", ") || "ingen";
+
+// Gluten is on for a person with coeliac disease, with "gluten" among the allergies, or both. The
+// two are saved apart because they differ in one thing: "gluten" also asks about traces. So
+// coeliac disease from before it was moved in here shows as gluten too, and is checked as before.
+const hasGluten = (m) => m.celiac || (m.allergies || []).includes("gluten");
+const isOn = (m, a) => (a === "gluten" ? hasGluten(m) : [...(m.allergies || []), ...(m.avoids || [])].includes(a));
+const allergyText = (m) => [hasGluten(m) ? (m.celiac ? "gluten (cøliaki)" : "gluten") : "", listed(picked(m, "allergies").filter((a) => a !== "gluten")), picked(m, "avoids").length ? `helst ikke ${listed(picked(m, "avoids"))}` : ""].filter(Boolean).join(", ") || "ingen";
 
 /** The 14 to tap, and below them how strict each chosen one is. */
 function allergyChoices(m, i) {
   const [strict, soft] = [picked(m, "allergies"), picked(m, "avoids")];
   const level = (a, how, text) => `<button data-action="member-allergy" data-i="${i}" data-a="${a}" data-how="${how}" aria-pressed="${(how === "avoids" ? soft : strict).includes(a)}">${text}</button>`;
   const rows = Object.keys(ALLERGEN_ICONS).filter((a) => a !== "gluten" && (strict.includes(a) || soft.includes(a)));
-  return `<div class="alg-pick">${Object.keys(ALLERGEN_ICONS).map((a) => `<button data-action="member-allergy" data-i="${i}" data-a="${a}" data-how="" ${soft.includes(a) ? `class="soft"` : ""} aria-pressed="${strict.includes(a) || soft.includes(a)}">${ALLERGEN_ICONS[a]} ${a}</button>`).join("")}</div>
+  return `<div class="alg-pick">${Object.keys(ALLERGEN_ICONS).map((a) => `<button data-action="member-allergy" data-i="${i}" data-a="${a}" data-how="" ${soft.includes(a) ? `class="soft"` : ""} aria-pressed="${isOn(m, a)}">${ALLERGEN_ICONS[a]} ${a}</button>`).join("")}</div>
+    ${glutenChoices(m, i)}
     ${rows.length ? `<div class="alg-levels">${rows.map((a) => `<div role="group" aria-label="Hvor strengt: ${a}"><span>${ALLERGEN_ICONS[a]} ${a}</span><span class="alg-level">${level(a, "allergies", "Allergi")}${level(a, "avoids", "Helst undgå")}</span></div>`).join("")}</div>
     <p class="muted small" style="margin:8px 0 0"><b>Allergi:</b> kommer aldrig i madplanen eller kurven. <b>Helst undgå:</b> kan komme med, når der er for få andre retter, eller I selv vælger retten. Appen beder ikke om at læse etiketten.</p>` : ""}`;
+}
+
+/** Below a chosen gluten. Traces can only be let through with coeliac disease. */
+function glutenChoices(m, i) {
+  if (!hasGluten(m)) return "";
+  const traces = (m.allergies || []).includes("gluten");
+  return `<div class="alg-gluten">
+    <label class="toggle"><span>Cøliaki<small>Maden er lige glutenfri. Ved cøliaki kan I selv vælge, om spor skal tjekkes.</small></span>
+      <input type="checkbox" data-action="member-gluten" data-i="${i}" data-what="celiac" ${m.celiac ? "checked" : ""}></label>
+    <label class="toggle"><span>Tjek også for spor<small>${m.celiac && !traces ? `"Kan indeholde spor af gluten" er i orden. Det siger Sundhedsstyrelsen om cøliaki.` : m.celiac ? `Appen beder jer tjekke varer med "kan indeholde spor af gluten".` : "Altid slået til, når cøliaki ikke er valgt."}</small></span>
+      <input type="checkbox" data-action="member-gluten" data-i="${i}" data-what="traces" ${traces ? "checked" : ""} ${m.celiac ? "" : "disabled"}></label></div>`;
+}
+
+/** Coeliac disease or traces, on or off. Gluten itself always stays on. */
+function pickGluten(el) {
+  const m = state.profile.members[Number(el.dataset.i)];
+  const rest = (m.allergies || []).filter((a) => a !== "gluten");
+  if (el.dataset.what === "celiac") m.celiac = el.checked;
+  const traces = el.dataset.what === "traces" ? el.checked : (m.allergies || []).includes("gluten");
+  m.allergies = traces || !m.celiac ? [...rest, "gluten"] : rest;
+  return allergyChanged(el.dataset.i, `[data-what="${el.dataset.what}"]`);
 }
 
 function allergyNote() {
@@ -52,14 +80,24 @@ function allergyNote() {
 function pickAllergy(el) {
   const m = state.profile.members[Number(el.dataset.i)];
   const { a, how, i } = el.dataset;
-  const on = [...(m.allergies || []), ...(m.avoids || [])].includes(a);
+  const on = isOn(m, a);
+  if (a === "gluten" && m.celiac) {
+    if (!confirm(`${m.name || "Personen"} har cøliaki. Slå både gluten og cøliaki fra?`)) return;
+    m.celiac = false;
+  }
   const to = how || (on ? "" : "allergies");
   for (const field of ["allergies", "avoids"]) m[field] = (m[field] || []).filter((x) => x !== a).concat(to === field ? [a] : []);
+  return allergyChanged(i, `[data-a="${a}"][data-how="${how}"]`);
+}
+
+function allergyChanged(i, focus) {
+  const m = state.profile.members[Number(i)];
   const box = document.querySelector(`[data-allergy-pick="${i}"]`);
   box.innerHTML = allergyChoices(m, Number(i));
-  box.querySelector(`[data-a="${a}"][data-how="${how}"]`)?.focus({ preventScroll: true });
-  document.querySelector(`[data-allergy-text="${el.dataset.i}"]`).textContent = allergyText(m);
+  box.querySelector(focus)?.focus({ preventScroll: true });
+  document.querySelector(`[data-allergy-text="${i}"]`).textContent = allergyText(m);
   $("#allergy-box").innerHTML = allergyNote();
+  showGlutenFree();
   guideLabel();
   forgetFood();
   return saveProfile().then(forgetFood); // again: something may have been fetched while it saved
