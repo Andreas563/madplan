@@ -17,6 +17,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from .desserts import DESSERTS_DATA
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
 from .more_dinners import MORE_DINNERS
 
@@ -41,10 +42,22 @@ class Ingredient(BaseModel):
     group: FoodGroup
     shop_as: str | None = Field(None, description="Søgeord i butikken, hvis det ikke er navnet.")
     pantry: bool = Field(False, description="Har de fleste hjemme (krydderier o.l.).")
+    to_taste: bool = Field(False, description="Uden mængde i opskriften: efter smag.")
 
     @property
     def shop_name(self) -> str:
         return self.shop_as or self.name
+
+
+class OwnDraft(BaseModel):
+    """A recipe as the household wrote it (see ``own_recipes.py``). Kept, so it can be edited."""
+
+    name: str = Field(min_length=2, max_length=100, pattern=r"\S")
+    kind: Literal["aftensmad", "dessert"] = "aftensmad"
+    minutes: int = Field(30, ge=1, le=1440)
+    servings: int = Field(4, ge=1, le=50)
+    ingredients: str = Field(max_length=6000, description="En ingrediens pr. linje.")
+    steps: str = Field("", max_length=12000, description="Et trin pr. linje.")
 
 
 class Recipe(BaseModel):
@@ -64,7 +77,8 @@ class Recipe(BaseModel):
     leftovers_guide: str | None = Field(
         None, description="Sådan gemmes og varmes resterne, når der laves dobbelt."
     )
-    kind: Literal["aftensmad", "madpakke"] = "aftensmad"
+    kind: Literal["aftensmad", "madpakke", "dessert"] = "aftensmad"
+    own: OwnDraft | None = Field(None, description="Husstandens egen opskrift, som den er skrevet.")
     cuisine: str | None = Field(
         None, description="Madområde, fx mexicansk. Uden: det første madområde i tags."
     )
@@ -662,7 +676,7 @@ for _recipe in DINNERS:
 
 
 def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
-    return [*DINNERS, *MADPAKKER, *(extra or [])]
+    return [*DINNERS, *MADPAKKER, *DESSERTS, *(extra or [])]
 
 
 def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
@@ -700,10 +714,7 @@ for _r in DINNERS:
 
 def _from_data(d: dict[str, Any]) -> Recipe:
     cuisine, dish, base = d["kind"]
-    ingredients = [
-        _i(name, amount, unit, group, shop_as=shop[0] if shop else None, pantry=shop == [None])
-        for name, amount, unit, group, *shop in d["ingredients"]
-    ]
+    ingredients = _ingredients(d)
     return Recipe(
         id=d["id"], name=d["name"], minutes=d["minutes"], protein=d["protein"], tags=d["tags"],
         leftovers_ok=d.get("leftovers_ok", False), ingredients=ingredients,
@@ -712,4 +723,20 @@ def _from_data(d: dict[str, Any]) -> Recipe:
     )  # fmt: skip
 
 
+def _ingredients(d: dict[str, Any]) -> list[Ingredient]:
+    return [
+        _i(name, amount, unit, group, shop_as=shop[0] if shop else None, pantry=shop == [None])
+        for name, amount, unit, group, *shop in d["ingredients"]
+    ]
+
+
+def _dessert(d: dict[str, Any]) -> Recipe:
+    return Recipe(
+        id=d["id"], name=d["name"], minutes=d["minutes"], servings=d.get("servings", 4),
+        protein="æg og mejeri", tags=d["tags"], ingredients=_ingredients(d), steps=d["steps"],
+        kind="dessert",
+    )  # fmt: skip
+
+
+DESSERTS: list[Recipe] = [_dessert(d) for d in DESSERTS_DATA]
 DINNERS += [_from_data(d) for d in MORE_DINNERS]

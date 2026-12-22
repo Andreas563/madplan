@@ -19,6 +19,7 @@ import asyncio
 import secrets
 import shutil
 import time
+import uuid
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -32,7 +33,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
-from . import basket, groceries, offers_tab, planner, shopping
+from . import basket, groceries, offers_tab, own_recipes, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
@@ -40,7 +41,7 @@ from .config import Settings
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Profile, StoreName, merge_profile
-from .recipes import Recipe, all_recipes, find
+from .recipes import OwnDraft, Recipe, all_recipes, find
 from .storage import Storage, household_dir
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
@@ -171,6 +172,12 @@ class EmptyCartRequest(BaseModel):
     only_if_empty: bool = Field(
         False, description="Glem kun, at kurven er fyldt. Fjern intet, hvis der ligger varer."
     )
+
+
+class ExtraRequest(BaseModel):
+    recipe_id: str = Field(max_length=100)
+    day: int = Field(ge=0, le=13, description="Dag i planen, 0 er den første.")
+    portions: float | None = Field(None, gt=0, le=50, description="Standard: som aftensmaden.")
 
 
 class LeftoversRequest(BaseModel):
@@ -754,6 +761,50 @@ def create_app(
         home.storage.save_recipes(own)
         return recipe
 
+    MAX_OWN = 300
+
+    @app.post("/recipes/own/check", dependencies=[Depends(auth)])
+    async def check_own_recipe(draft: OwnDraft) -> own_recipes.Checked:
+        """Read a recipe written as text and check it for gluten. Saves nothing."""
+        return own_recipes.check(draft, "egen-ny")
+
+    def save_own(home: Home, draft: OwnDraft, recipe_id: str) -> Recipe:
+        checked = own_recipes.check(draft, recipe_id)
+        if checked.recipe is None:
+            raise HTTPException(422, " ".join(checked.problems))
+        others = [r for r in home.storage.load_recipes() if r.id != recipe_id]
+        if len(others) >= MAX_OWN:
+            raise HTTPException(422, f"Der kan højst gemmes {MAX_OWN} egne opskrifter.")
+        home.storage.save_recipes([*others, checked.recipe])
+        return checked.recipe
+
+    def own_recipe(home: Home, recipe_id: str) -> Recipe:
+        found = next((r for r in home.storage.load_recipes() if r.id == recipe_id), None)
+        if found is None:
+            raise HTTPException(404, "Opskriften findes ikke.")
+        return found
+
+    @app.post("/recipes/own")
+    async def add_own_recipe(home: InHome, draft: OwnDraft) -> Recipe:
+        return save_own(home, draft, f"egen-{uuid.uuid4().hex[:10]}")
+
+    @app.put("/recipes/own/{recipe_id}")
+    async def edit_own_recipe(home: InHome, recipe_id: str, draft: OwnDraft) -> Recipe:
+        own_recipe(home, recipe_id)
+        return save_own(home, draft, recipe_id)
+
+    @app.delete("/recipes/own/{recipe_id}", status_code=204)
+    async def delete_own_recipe(home: InHome, recipe_id: str) -> None:
+        own_recipe(home, recipe_id)
+        today = date.today()
+        for plan in home.storage.list_plans():
+            used = [*plan.dinners, *plan.extras]
+            if any(d.recipe_id == recipe_id and d.date >= today for d in used):
+                raise HTTPException(
+                    409, "Opskriften er i en madplan. Byt eller fjern den dér først."
+                )
+        home.storage.remove_recipe(recipe_id)
+
     # Offers and gluten -----------------------------------------------------------------------
 
     @app.get("/offers")
@@ -833,6 +884,12 @@ def create_app(
                 eaten_before=planner.last_dinners(previous, start),
                 eaten=planner.eaten_dishes(home.storage.list_plans(), start),
             )  # fmt: skip
+            # Made again: what they added themselves stays.
+            old = next((p for p in home.storage.list_plans() if p.week_start == start), None)
+            last = start + timedelta(days=plan.days - 1)
+            kept = [e for e in old.extras if start <= e.date <= last] if old else []
+            if kept:
+                plan = planner.set_extras(plan, kept, profile, home.storage.load_recipes())
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         week = start.isoformat()
@@ -984,6 +1041,34 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        home.storage.save_plan(plan)
+        return plan
+
+    @app.post("/plans/{plan_id}/extras")
+    async def add_extra(home: InHome, plan_id: str, req: ExtraRequest) -> planner.WeekPlan:
+        """Add a dessert or one more dish on a day, next to the dinner."""
+        plan = get_plan(home, plan_id)
+        if req.day >= len(plan.dinners):
+            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        own = home.storage.load_recipes()
+        recipe = find(req.recipe_id, own)
+        if recipe is None:
+            raise HTTPException(404, "Opskriften findes ikke.")
+        try:
+            new = planner.new_extra(
+                recipe, plan.dinners[req.day].date, req.portions or plan.portions
+            )
+            plan = planner.set_extras(plan, [*plan.extras, new], home.load_profile(), own)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        home.storage.save_plan(plan)
+        return plan
+
+    @app.delete("/plans/{plan_id}/extras/{extra_id}")
+    async def remove_extra(home: InHome, plan_id: str, extra_id: str) -> planner.WeekPlan:
+        plan = get_plan(home, plan_id)
+        left = [e for e in plan.extras if e.id != extra_id]
+        plan = planner.set_extras(plan, left, home.load_profile(), home.storage.load_recipes())
         home.storage.save_plan(plan)
         return plan
 
@@ -1263,7 +1348,7 @@ def create_app(
                 week_start=week, store=store, plan_id=plan_id, added=result.added,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                known_orders=await order_ids(gw, store),
+                known_orders=await order_ids(gw, store), lines=comparison.lines,
                 groceries=groceries.signature(goods, store),
             ))  # fmt: skip
         return result
@@ -1308,7 +1393,11 @@ def create_app(
         ]  # fmt: skip
         if not orders:
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
-        return max(orders, key=lambda o: o.filled_at)
+        order = max(orders, key=lambda o: o.filled_at)
+        now = shopping.build(plan, home.load_profile(), home.storage.load_recipes()).lines
+        return order.model_copy(
+            update={"outdated": order.lines is not None and order.lines != now}
+        )
 
     @app.post("/plans/{plan_id}/checkout/check")
     async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:

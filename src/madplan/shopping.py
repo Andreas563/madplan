@@ -39,6 +39,9 @@ class ShoppingList(BaseModel):
         return [i.line for i in self.items]
 
 
+_ALWAYS_THERE = {"vand", "salt", "peber"}  # nothing to buy, and nothing to check
+
+
 def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -> ShoppingList:
     pantry = {p.lower() for p in profile.pantry}
     tolerance = profile.rules.pack_tolerance
@@ -50,6 +53,8 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     def add(recipe: Recipe, factor: float) -> None:
         for ing in recipe.ingredients:
             name = ing.shop_name
+            if name.lower() in _ALWAYS_THERE:
+                continue
             if ing.pantry or name.lower() in pantry or ing.name.lower() in pantry:
                 skipped.add(ing.name)
                 if classify(name).status != GlutenStatus.SAFE:
@@ -68,6 +73,11 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             recipe = find(mp.recipe_id, extra)
             if recipe:
                 add(recipe, len(mp.members) / recipe.servings)
+
+    for e in plan.extras:
+        recipe = find(e.recipe_id, extra)
+        if recipe:
+            add(recipe, e.portions / recipe.servings)
 
     # Left from the period before: buy only what is missing.
     have = {(c.name.lower(), c.unit): c.amount for c in plan.carried}
