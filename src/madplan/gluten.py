@@ -426,12 +426,20 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     return because(GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}")
 
 
+_FRESH_MIX = re.compile(
+    r"\b(chili|tomat(?:er)?|peberfrugt(?:er)?)\s+(?:snack)?mix\b", re.IGNORECASE
+)
+
+
 def _from_the_name(product: dict[str, Any]) -> GlutenVerdict:
     """The verdict without the ingredient list.
 
     The brand text can only make it stricter: REMA 1000 writes what is added there, such as
     "REMA 1000 M/KRYDDERI" on a product named just "HAKKEDE TOMATER"."""
-    verdict = classify(product.get("name") or "", product.get("category"), product.get("size"))
+    name, category = product.get("name") or "", product.get("category") or ""
+    if "grønt" in category.lower().split(">")[0]:  # "Chili mix" there is fresh chilies
+        name = _FRESH_MIX.sub(r"\1", name)
+    verdict = classify(name, category, product.get("size"))
     labelled = _GLUTEN_FREE.search(f"{product.get('name')} {product.get('size')}".lower())
     name = re.sub(r"\bsaltet\b", " ", (product.get("name") or "").lower())
     brand = (product.get("brand") or "").lower()
