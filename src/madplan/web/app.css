@@ -292,6 +292,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); box-shad
 .choices input:checked::after { content: "✓"; color: var(--on-green); font-size: 14px; font-weight: 800; line-height: 1; }
 .choices label:has(:checked) { border-color: var(--green); background: var(--green-soft); }
 .choices input:focus { box-shadow: none; outline: none; }
+.choices label:has(:disabled) { opacity: .6; cursor: default; }
 .choices label:has(:focus-visible) { outline: 3px solid var(--green); outline-offset: 2px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .toggle:last-child { border-bottom: 0; }

@@ -234,10 +234,10 @@ def test_another_recipe_can_be_chosen_under_a_dish(site, page):
         link = page.query_selector(f"{row} .options-now a")
         assert (source in link.get_attribute("href")) if source else link is None
     press(page, "os")
-    page.wait_for_selector("#recipe-source")
-    assert page.input_value("#recipe-source") == "valdemarsro"
+    page.wait_for_selector("[name=recipe-source]")
+    assert page.input_value("[name=recipe-source]:checked") == "valdemarsro"
     with page.expect_response(lambda r: r.request.method == "PATCH") as saved:
-        page.select_option("#recipe-source", "arla")
+        page.click(".choices label:has([name=recipe-source][value=arla])")
     assert saved.value.json()["recipe_source"] == "arla"
     assert broken_by(page) == []
 
