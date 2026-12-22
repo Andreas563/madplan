@@ -158,7 +158,7 @@ async def test_household_goods_wait_for_the_food():
     cache = OfferCache(Gateway())
     cache.warm(Profile())
     cache.warm(Profile())
-    await next(iter(cache._running.values()))
+    await next(iter(cache._warming.values()))
     assert set(asked[: len(PLAN_CATEGORIES)]) == set(PLAN_CATEGORIES)
     assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES + DRINK_CATEGORIES)
     await cache.aclose()

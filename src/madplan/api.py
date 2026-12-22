@@ -63,7 +63,7 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, tidy
+from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, household_dirs, tidy
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
 
@@ -453,9 +453,25 @@ def create_app(
     Storage(settings.data_dir)  # makes the folders, also for auth.json
     forget_birth_dates(settings.data_dir)
     main_gw = gateway or make_gateway(settings)
-    main_offers = offers_mod.OfferCache(main_gw)
+    # Two caches that never share: ours are fetched with our store logins. Demo offers are not saved.
+    offers_dir = settings.data_dir if settings.store_mode != "demo" else None
+    main_offers = offers_mod.OfferCache(main_gw, offers_dir and offers_dir / "offers.json.gz")
     guest_gw = guest_gateway or make_guest_gateway(settings)
-    guest_offers = offers_mod.OfferCache(guest_gw) if guest_gw else None
+    guest_offers = (
+        offers_mod.OfferCache(guest_gw, offers_dir and offers_dir / "offers-guests.json.gz")
+        if guest_gw
+        else None
+    )
+
+    def offers_to_fetch() -> list[tuple[offers_mod.OfferCache, Profile]]:
+        """What the morning fetch asks for: the stores in use, once for all the other households."""
+        found = [(main_offers, Storage(settings.data_dir).load_profile())]
+        others = [Storage(d).load_profile() for d in household_dirs(settings.data_dir)[1:]]
+        if guest_offers and others:
+            wanted = {s for p in others for s in only_stores(p, set(GUEST_STORES)).stores}
+            found.append((guest_offers, Profile(stores=sorted(wanted), home_store=None)))
+        return found
+
     # Demo products have no ingredient lists, and the tests must not ask the stores.
     own_declarations = (
         Declarations(settings.data_dir / "declarations.json", settings.store_proxy)
@@ -483,9 +499,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         tidying = asyncio.create_task(keep_tidy(settings.data_dir))
+        jobs = [tidying]
+        if settings.store_mode != "demo":
+            jobs.append(asyncio.create_task(offers_mod.fetch_every_morning(offers_to_fetch)))
         yield
-        tidying.cancel()
-        await asyncio.gather(tidying, return_exceptions=True)
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
         await main_offers.aclose()
         await main_gw.aclose()
         if guest_offers and guest_gw:
@@ -542,6 +562,11 @@ def create_app(
         return Home(household, Storage(root), guest_gw, guest_offers)
 
     app.state.open_home = open_home
+
+    def new_offers(home: Home) -> None:
+        """After a login or another store: fetch again at once, so they are ready."""
+        home.offers.clear()
+        home.offers.warm(home.offer_profile())
 
     def public_url(request: Request) -> str:
         if settings.public_url:
@@ -641,7 +666,7 @@ def create_app(
                 raise HTTPException(exc.status, str(exc)) from exc
             return {"ok": True}
         answer = await login_call(lambda s: s.login(store, email, password))
-        home.offers.clear()
+        new_offers(home)
         return answer
 
     @app.delete("/store-logins/{store}")
@@ -652,7 +677,7 @@ def create_app(
             home.vault.forget(store)
             return {"ok": True}
         answer = await login_call(lambda s: s.logout(store))
-        home.offers.clear()
+        new_offers(home)
         return answer
 
     @app.get("/vault")
@@ -683,7 +708,7 @@ def create_app(
     @app.put("/rema-store")
     async def choose_rema_store(home: InMain, req: PickupRequest) -> dict[str, Any]:
         answer = await login_call(lambda s: s.choose_rema(req.id))
-        home.offers.clear()
+        new_offers(home)
         return answer
 
     # Passkeys --------------------------------------------------------------------------------
@@ -1122,8 +1147,8 @@ def create_app(
         only_gluten_free: bool = True,
         refresh: bool = False,
     ) -> dict[str, Any]:
-        """This week's offers in our stores, each with a gluten verdict. They are kept for an
-        hour; ``refresh`` asks the stores again."""
+        """This week's offers in our stores, each with a gluten verdict. They are kept for some
+        hours; ``refresh`` asks the stores again, unless we just did."""
         profile = home.offer_profile()
         cats = [category] if category else None
         products, errors = await home.offers.get(profile, cats, refresh)
@@ -1131,26 +1156,44 @@ def create_app(
             products = [p for p in products if p.gluten.status != "contains"]
         return {"offers": [p.model_dump(mode="json") for p in products], "errors": errors}
 
+    def offer_status(home: Home) -> dict[str, Any]:
+        stores, marks = home.offers.status(home.offer_profile())
+        return {
+            "stores": {s: v.model_dump(mode="json") for s, v in stores.items()}, "marks": marks,
+        }  # fmt: skip
+
+    @app.get("/offers/status")
+    async def offers_status(home: InHome) -> dict[str, Any]:
+        """When each store's offers were updated, and whether new ones are on their way. Asks no
+        store. A mark changes when there are new offers in its group."""
+        return offer_status(home)
+
     @app.get("/offers/tab")
     async def offers_for_tab(
-        home: InHome, plan_id: str | None = None, refresh: bool = False
+        home: InHome, plan_id: str | None = None, refresh: bool = False, wait: bool = True
     ) -> dict[str, Any]:
         """The food offers in the order the app shows them: what the plan needs first, then the
-        largest saving. Products with gluten are left out."""
+        largest saving. Products with gluten are left out. ``wait=false``: what we have now, while
+        new ones are fetched in the background."""
         profile = home.offer_profile()
-        products, errors = await home.offers.get(profile, refresh=refresh)
+        ask = home.offers.get if wait else home.offers.ready
+        before = offer_status(home)["marks"]  # so offers that come meanwhile are seen as new
+        products, errors = await ask(profile, refresh=refresh)
+        status = {**offer_status(home), "marks": before}
         products = [p for p in products if p.gluten.status != "contains"]
         plan = home.storage.load_plan(plan_id) if plan_id else None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
         shown = offers_tab.food(products, items, profile)
-        return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
+        offers = [p.model_dump(mode="json") for p in shown]
+        return {"offers": offers, "errors": errors, **status}
 
     @app.get("/offers/household")
-    async def household_offers(home: InHome, refresh: bool = False) -> dict[str, Any]:
+    async def household_offers(
+        home: InHome, refresh: bool = False, wait: bool = True
+    ) -> dict[str, Any]:
         """Soap, toilet paper and the like. On its own, so the food never waits for it."""
-        products, errors = await home.offers.get(
-            home.offer_profile(), offers_mod.HOME_CATEGORIES, refresh
-        )
+        ask = home.offers.get if wait else home.offers.ready
+        products, errors = await ask(home.offer_profile(), offers_mod.HOME_CATEGORIES, refresh)
         products = await with_layers(home, [p for p in products if p.gluten.status != "contains"])
         shown = offers_tab.household(products, home.load_profile())
         return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
@@ -1609,7 +1652,9 @@ def create_app(
         return everyday.groups(home.load_profile())
 
     @app.get("/groceries/offers")
-    async def everyday_offers(home: InHome, plan_id: str | None = None) -> dict[str, Any]:
+    async def everyday_offers(
+        home: InHome, plan_id: str | None = None, wait: bool = True
+    ) -> dict[str, Any]:
         """Everyday goods on offer that are not on the list yet. Asks no store when the offers
         are fetched already."""
         profile = home.offer_profile()
@@ -1619,7 +1664,7 @@ def create_app(
         for cats in (
             offers_mod.PLAN_CATEGORIES, offers_mod.HOME_CATEGORIES, offers_mod.DRINK_CATEGORIES
         ):  # fmt: skip
-            found, failed = await home.offers.get(profile, cats)
+            found, failed = await (home.offers.get if wait else home.offers.ready)(profile, cats)
             products += found
             errors += failed
         products = await with_layers(home, products)

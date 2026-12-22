@@ -13,6 +13,7 @@ const goods = {
   pricing: null, // the price look that is running
   groups: null, // the long list of everyday goods: [{name, goods}]
   offers: null, // everyday goods on offer that are not on the list
+  offersProfile: null, // the settings they were rated for
   offersFor: undefined, // the plan and the goods it was asked for
   allOffers: false,
 };
@@ -226,12 +227,14 @@ const onList = (name) => goodsItems().find((g) => g.name.toLowerCase() === name.
 /** Ask for the offers when the shopping page shows another plan or another list. */
 async function loadGoodsOffers() {
   if (!goods.list || !state.me || state.offline) return;
-  const key = `${goods.list.plan_id}|${state.profile.stores.join()}|${goodsItems().map((g) => g.name).sort().join("|")}`;
+  if (goods.offersProfile !== offersProfile()) goods.offers = null; // rated for other allergies
+  goods.offersProfile = offersProfile();
+  const key = `${goods.list.plan_id}|${goods.offersProfile}|${goodsItems().map((g) => g.name).sort().join("|")}`;
   if (goods.offersFor === key) return;
   goods.offersFor = key;
-  let found = [];
+  let found = goods.offers || [];
   try {
-    found = (await api(`/groceries/offers${goodsQuery()}`)).offers;
+    found = (await api(`/groceries/offers${goodsQuery() || "?"}&wait=false`)).offers;
   } catch { /* the list works without them */ }
   if (goods.offersFor !== key) return; // the list changed meanwhile, and a newer question is asked
   goods.offers = found;
@@ -244,11 +247,12 @@ function goodsOffersHtml() {
   if (state.plan?.purchase && goodsHere()) return "";
   const store = selectedQuote()?.store;
   const list = (goods.offers || []).filter((o) => (!store || o.store === store) && !onList(o.good) && !onList(o.title));
-  if (goods.offers && !list.length) return "";
+  const looking = !goods.offers || (!goods.offers.length && offersUpdating());
+  if (!looking && !list.length) return "";
   const rest = list.length - FIRST_GOODS_OFFERS;
   return `<h3>Daglivarer på tilbud${store ? ` hos ${esc(storeName(store))}` : ""}</h3>
     <div class="card goods">
-      ${!goods.offers ? `<p class="muted small">Ser efter ugens tilbud…</p>` : ""}
+      ${looking ? `<p class="muted small">Ser efter ugens tilbud…</p>` : ""}
       ${(goods.allOffers ? list : list.slice(0, FIRST_GOODS_OFFERS)).map((o) => goodsOfferRow(o, !store)).join("")}
       ${rest > 0 ? `<button class="btn ghost" data-good="offers-more">${goods.allOffers ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}
     </div>`;
