@@ -40,7 +40,7 @@ const GUIDE_STEPS = {
         <div id="allergy-box">${allergyNote()}</div>` },
     { title: "Din smag", text: "Du kan tilføje til husstandens lister. Det, de andre har skrevet, bliver stående.",
       html: () => `${chipEditor(`members.${guide.person}.dislikes`, "Det kan jeg ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}
-        ${chipEditor("likes", "Det kan vi lide 😋", "fx laks, mexicansk", { fixed: guide.fixed.likes })}
+        ${chipEditor("likes", "Det kan vi lide 😋", "fx laks, mexicansk", { fixed: guide.fixed.likes })}<div id="taste-hits"></div>
         ${chipEditor("never_buy", "Undgå: købes aldrig 🌿", "fx koriander", { bad: true, options: "never-known", fixed: guide.fixed.never_buy,
           note: "Retten kan stadig komme, men laves uden." })}
         <datalist id="never-known"></datalist><div id="never-hits"></div>` },
@@ -100,6 +100,7 @@ function renderGuide() {
   bindSettingsInputs();
   if ($("[data-login-row]")) renderStoreLogins();
   showNeverHits();
+  showTasteHits();
 }
 
 /** Going on without an allergy is an answer, so the button says it. */

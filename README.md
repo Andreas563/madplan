@@ -98,6 +98,9 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.
 - **Budget**: 1000 kr. om ugen som standard, kan justeres.
 - **Ønsker, kan lide / kan ikke lide**: "laks", "ikke rosenkål", "tacos fredag".
+  Ental, flertal og sammensatte ord tæller med: "jordskok" rammer også "jordskokker" og "jordskokkesuppe",
+  men "is" rammer ikke "ris". Under Indstillinger kan I se, hvor mange retter hvert ord finder. Det er smag,
+  ikke allergi: gluten og allergener har deres egne, strengere tjek.
 - **AI-forslag** (valgfrit, slået fra som standard): skriv et frit ønske som "noget hurtigt, børnene kan lide",
   og få retter fra appen og nye opskrifter. AI'en afgør aldrig gluten: opskriften går gennem samme faste
   tjek som jeres egne. Serveren holder et månedligt loft. Se [docs/HOSTING.md](docs/HOSTING.md).

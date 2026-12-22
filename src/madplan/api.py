@@ -385,6 +385,18 @@ class NeverBuy(BaseModel):
     hits: list[str] = Field(description="Ingredienser i appens retter, som ordet udelader.")
 
 
+class TasteWord(BaseModel):
+    word: str
+    dishes: int = Field(description="Så mange af appens retter rammer ordet.")
+    examples: list[str] = Field(description="Navnet på nogle af dem.")
+
+
+class TasteAnswer(BaseModel):
+    likes: list[TasteWord]
+    dislikes: list[TasteWord] = Field(description="Hele husstandens, uden at sige hvis.")
+    hidden: list[str] = Field(description="Retter (id'er) med noget, nogen ikke kan lide.")
+
+
 class NeverBuyAnswer(BaseModel):
     words: list[NeverBuy]
     known: list[str] = Field(description="Alle ingredienser i appens retter, til at vælge fra.")
@@ -906,6 +918,25 @@ def create_app(
         return NeverBuyAnswer(
             words=[NeverBuy(word=w, hits=omit.hits(w)) for w in words], known=omit.known()
         )
+
+    @app.get("/profile/taste")
+    async def taste(home: InHome) -> TasteAnswer:
+        """Which dishes the words under "Kan lide" and "Kan ikke lide" are about."""
+        profile, recipes = home.load_profile(), all_recipes(home.storage.load_recipes())
+
+        def look(words: list[str]) -> tuple[list[TasteWord], set[str]]:
+            found, ids = [], set()
+            for word in words:
+                fits = [r for r in recipes if planner.about(r, word)]
+                ids |= {r.id for r in fits}
+                found.append(
+                    TasteWord(word=word, dishes=len(fits), examples=[r.name for r in fits[:2]])
+                )
+            return found, ids
+
+        likes, _ = look(profile.likes)
+        dislikes, hidden = look(profile.all_dislikes())
+        return TasteAnswer(likes=likes, dislikes=dislikes, hidden=sorted(hidden))
 
     @app.post("/profile/approved-products")
     async def approve_product(home: InHome, product: ApprovedProduct) -> Profile:

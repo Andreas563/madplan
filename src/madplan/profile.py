@@ -7,7 +7,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
+
+from .foodwords import MAX_WORD
 
 STORES = ("nemlig", "bilkatogo", "rema1000")
 StoreName = Literal["nemlig", "bilkatogo", "rema1000"]
@@ -32,6 +34,20 @@ PORTIONS: dict[str, float] = {
 }  # fmt: skip
 
 
+MAX_WORDS = 200
+
+
+def _short(words: Any) -> Any:
+    """Cut, never refused: a household saved before there was a limit must still open."""
+    if not isinstance(words, list):
+        return words
+    return [w[:MAX_WORD] if isinstance(w, str) else w for w in words[:MAX_WORDS]]
+
+
+# What someone likes or does not like, in their own words (see ``foodwords.py``).
+Words = Annotated[list[str], BeforeValidator(_short)]
+
+
 class Member(BaseModel):
     name: str
     age_group: AgeGroup = "voksen"
@@ -52,7 +68,7 @@ class Member(BaseModel):
         "med det kan komme med, når der er for få andre, eller I selv vælger den.",
     )
     madpakke: bool = Field(False, description="Skal have madpakke med på hverdage.")
-    dislikes: list[str] = Field(
+    dislikes: Words = Field(
         default_factory=list, description="Ting kun denne person ikke vil have."
     )
 
@@ -190,8 +206,8 @@ class Profile(BaseModel):
             "når én har cøliaki, fordi køkken og gryder deles."
         ),
     )
-    likes: list[str] = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
-    dislikes: list[str] = Field(default_factory=list, description='Fx "rosenkål", "lever".')
+    likes: Words = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
+    dislikes: Words = Field(default_factory=list, description='Fx "rosenkål", "lever".')
     never_buy: list[Annotated[str, Field(max_length=80)]] = Field(
         default_factory=list, max_length=100,
         description='Ingredienser, der aldrig købes, fx "koriander". Retten kan stadig komme, men '
@@ -213,7 +229,7 @@ class Profile(BaseModel):
         default_factory=dict, max_length=2000,
         description="Valgt opskrift til en ret: {rettens id: opskriftens nøgle}.",
     )  # fmt: skip
-    wishes: list[str] = Field(
+    wishes: Words = Field(
         default_factory=list,
         description='Frie ønsker til ugen, fx "tacos fredag". Vises i appen og kan læses af en AI.',
     )
