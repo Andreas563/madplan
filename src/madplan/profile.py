@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
@@ -197,6 +197,16 @@ class Profile(BaseModel):
     excluded_recipes: list[str] = Field(
         default_factory=list, description="Fravalgte retter (id'er): kommer aldrig i en madplan."
     )
+    recipe_source: str = Field(
+        "valdemarsro", max_length=40, pattern=r"^[a-z0-9]+$",
+        description="Foretrukken opskriftskilde, se GET /recipes/sources.",
+    )  # fmt: skip
+    recipe_choices: dict[
+        Annotated[str, Field(max_length=100)], Annotated[str, Field(max_length=40)]
+    ] = Field(
+        default_factory=dict, max_length=2000,
+        description="Valgt opskrift til en ret: {rettens id: opskriftens nøgle}.",
+    )  # fmt: skip
     wishes: list[str] = Field(
         default_factory=list,
         description='Frie ønsker til ugen, fx "tacos fredag". Vises i appen og kan læses af en AI.',
@@ -296,7 +306,8 @@ def _merge(before: Any, after: Any, now: Any) -> Any:
     if now == before:
         return after
     if isinstance(after, dict):
-        return {k: _merge(before.get(k), v, now.get(k)) for k, v in after.items()}
+        added = {k: v for k, v in now.items() if k not in before and k not in after}
+        return added | {k: _merge(before.get(k), v, now.get(k)) for k, v in after.items()}
     if isinstance(after, list):
         kept = [x for x in now if x in after or x not in before]
         return kept + [x for x in after if x not in before and x not in kept]

@@ -69,6 +69,14 @@ function forgetFood() {
   forgetOffers();
   resetShop();
   state.list = state.listFor = null;
+  forgetRecipes();
+}
+
+/** Which recipe a dish gets follows the allergies and the preferred source. */
+function forgetRecipes() {
+  state.recipes = null;
+  state.fullRecipes = {};
+  if (state.tab === "retter") renderRecipes();
 }
 
 /** Dishes in the plan from before the allergy was set. */
@@ -242,7 +250,7 @@ function retRow(r) {
     <div class="ret-row">
       <button class="ret-name" data-action="ret-open" data-id="${esc(r.id)}" aria-expanded="${open}">
         <b>${esc(r.name)}</b>${r.about ? `<small>${esc(r.about)}</small>` : ""}
-        <span class="ret-facts">${clash(r).length ? `<span class="chip red">⚠️ ${esc(listed(clash(r)))}</span>` : ""}${unwantedChip(r)}${glutenMark(r)}<span class="alg">⏱️ ${Number(r.minutes)} min</span>${allergenIcons(r)}</span></button>
+        <span class="ret-facts">${clash(r).length ? `<span class="chip red">⚠️ ${esc(listed(clash(r)))}</span>` : ""}${unwantedChip(r)}${glutenMark(r)}<span class="alg">⏱️ ${Number(r.minutes)} min</span>${r.options > 1 ? `<span class="alg">📖 ${Number(r.options)} opskrifter</span>` : ""}${allergenIcons(r)}</span></button>
       ${can ? `<button class="ret-pick" data-action="ret-choose" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="Tilvælg ${esc(r.name)}">${on ? "❤️" : "🤍"}</button>
       <button class="ret-pick" data-action="ret-exclude" data-id="${esc(r.id)}" aria-pressed="${off}" aria-label="Fravælg ${esc(r.name)}">🚫</button>` : ""}
     </div>
@@ -266,6 +274,84 @@ function retBody(r) {
     ${recipeHtml(full, full.servings, new Set(), false)}
     ${can && r.kind !== "aftensmad" ? `<p class="muted small">${KIND_NAMES[r.kind]} kommer ikke af sig selv i en madplan. Læg retten i planen herunder.</p>` : ""}
     ${plan ? `<button class="btn" data-action="ret-plan" data-id="${esc(r.id)}">📅 Læg i den nuværende madplan</button>` : ""}`;
+}
+
+/** Where the recipe is from, and the others for the same dish. Links only go to https pages. */
+function optionsHtml(recipe) {
+  const { options = [], source } = recipe;
+  const link = source?.url?.startsWith("https://") ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.name)} ↗</a>` : "";
+  if (options.length < 2) return link ? `<p class="small muted">Efter ${link}</p>` : "";
+  const count = {};
+  const label = (o) => { count[o.name] = (count[o.name] || 0) + 1; return count[o.name] > 1 ? `${o.name}, nr. ${count[o.name]}` : o.name; };
+  const locked = state.offline;
+  return `<div class="options">
+    <div class="options-now"><span>${link ? `Efter ${link}` : "Appens egen opskrift"}</span>
+      <button class="btn small" data-action="ret-options" aria-expanded="false">🔄 Skift opskrift</button></div>
+    ${source?.changes ? `<p class="small muted">🌾 ${esc(source.changes)}</p>` : ""}
+    <div class="options-list" role="group" aria-label="Vælg opskrift" hidden>${options.map((o) => {
+      const stop = o.allergens.length > 0;
+      const facts = [`${Number(o.minutes)} min`, stop ? `⚠️ har ${listed(o.allergens)}` : o.avoided.length ? `har ${listed(o.avoided)}` : ""].filter(Boolean).join(" · ");
+      return `<button data-action="ret-option" data-id="${esc(recipe.id)}" data-key="${esc(o.key)}" aria-pressed="${o.chosen}" ${stop || locked ? "disabled" : ""}>
+        <span><b>${esc(label(o))}</b><small>${esc(facts)}</small></span><span aria-hidden="true">${o.chosen ? "✓" : ""}</span></button>`;
+    }).join("")}
+    <p class="small muted">Valget huskes for hele husstanden. Fremgangsmåden er skrevet af os ud fra kildens ingredienser og mængder.</p></div></div>`;
+}
+
+/** Another recipe for the dish, from the plan, a sheet or the recipes tab. */
+async function chooseOption(el) {
+  const { id, key } = el.dataset;
+  if (el.getAttribute("aria-pressed") === "true") return;
+  const inSheet = !!el.closest("#sheet");
+  const day = state.plan ? state.plan.dinners.findIndex((d) => d.recipe_id === id && !d.leftover) : -1;
+  const extra = (state.plan?.extras || []).find((e) => e.recipe_id === id);
+  const finding = inSheet && !!$("#dish-body");
+  const planned = day >= 0 || !!extra;
+  await saveProfile(); // what waits to be saved goes first
+  const answer = await busy("Skifter opskrift…", () => api(`/recipes/${encodeURIComponent(id)}/choice`, {
+    method: "PUT", body: { key, plan_id: planned ? state.plan.id : null },
+  }));
+  state.profile.recipe_choices = answer.recipe_choices;
+  state.savedProfile.recipe_choices = clone(answer.recipe_choices);
+  delete state.fullRecipes[id];
+  if (state.recipes) {
+    const full = state.fullRecipes; // the lists show minutes and allergens of the chosen one
+    state.recipes = null;
+    try { await loadRecipes(); state.fullRecipes = full; } catch { /* fetched again when the tab opens */ }
+  }
+  if (answer.plan) await planChanged(answer.plan);
+  toast(answer.plan ? "Opskriften er skiftet, også på indkøbslisten" : planned ? "Skiftet til næste gang. Planen her er købt ind eller slut." : "Opskriften er skiftet");
+  if (state.tab === "retter") await renderRecipes(); else if (answer.plan) render();
+  if (finding) return dishSheet(id);
+  if (inSheet && day >= 0) return openDinner(day);
+  if (inSheet && extra) return openExtra(extra.id);
+  if (recipeTab.dish === id && state.tab === "retter") { await loadRecipe(id); redrawRow(id); }
+}
+
+function toggleOptions(el) {
+  const list = el.closest(".options").querySelector(".options-list");
+  list.hidden = !list.hidden;
+  el.setAttribute("aria-expanded", String(!list.hidden));
+}
+
+/** Settings: where new dishes get their recipe from. */
+async function sourcePicker() {
+  const box = $("#source-pick");
+  if (!box) return;
+  let list;
+  try { list = await api("/recipes/sources"); } catch {
+    if ($("#source-pick")) $("#source-pick").innerHTML = `<p class="muted small" style="margin:0">Kilderne kan ikke hentes lige nu.</p>`;
+    return;
+  }
+  if (!$("#source-pick")) return;
+  const now = state.profile.recipe_source;
+  $("#source-pick").innerHTML = `<label class="field"><span>Foretrukken opskrift</span><select id="recipe-source" ${state.offline ? "disabled" : ""}>${list.map((s) =>
+    `<option value="${esc(s.key)}" ${s.key === now ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+    <p class="muted small" style="margin:6px 0 0">Bruges, når en ret har flere opskrifter. Passer den ikke til jeres allergier, tager appen den næste. Under hver ret kan I vælge en anden.</p>`;
+  $("#recipe-source").addEventListener("change", async (e) => {
+    state.profile.recipe_source = e.target.value;
+    await saveProfile();
+    forgetRecipes();
+  });
 }
 
 const retCard = (id) => state.recipes.find((r) => r.id === id);
@@ -383,6 +469,8 @@ async function recipeAction(el) {
     case "ret-all": pickArea(el.dataset.area, el.dataset.how); return;
     case "ret-undo": undoArea(); return;
     case "ret-open": await openRet(id); return;
+    case "ret-options": toggleOptions(el); return;
+    case "ret-option": await chooseOption(el); return;
     case "ret-choose": pickRet(id, "favourite_recipes"); return;
     case "ret-exclude": pickRet(id, "excluded_recipes"); return;
     case "ret-plan": newFind(); await dishSheet(id); return;

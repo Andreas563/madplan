@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .allergens import Allergens, of
-from .recipes import DESSERTS, DINNERS, WORLD, Recipe, is_gluten_free
+from .recipes import DESSERTS, DINNERS, VARIANTS, WORLD, Recipe, is_gluten_free
 from .world import COUNTRIES, Country
 
 # Food that normally is wheat, barley or rye. Stock and curry paste are bought gluten-free too, but
@@ -38,6 +38,7 @@ class Card(BaseModel):
     )
     allergens: Allergens
     words: str = Field(description="Ingredienserne, til søgning.")
+    options: int = Field(1, description="Så mange opskrifter kan retten laves efter.")
 
 
 class CountryCards(BaseModel):
@@ -64,6 +65,7 @@ def card(recipe: Recipe) -> Card:
         minutes=recipe.minutes, protein=recipe.protein, cuisine=recipe.kitchen, tags=recipe.tags,
         own=recipe.own is not None, world=recipe.world, gluten=gluten, allergens=of(recipe),
         words=", ".join(i.name for i in recipe.ingredients),
+        options=1 + len(VARIANTS.get(recipe.id, ())),
     )  # fmt: skip
 
 
@@ -95,8 +97,13 @@ def _built_in() -> Catalog:
 
 
 def catalog(own: list[Recipe]) -> Catalog:
+    """``own``: the household's own recipes, and the ones it gets for the app's dishes."""
     built_in = _built_in()
-    mine = [r for r in own if r.kind != "madpakke"]
+    chosen = {r.id: card(r) for r in own if r.variant}
+    if chosen:
+        cards = [chosen.get(c.id, c) for c in built_in.recipes]
+        built_in = built_in.model_copy(update={"recipes": cards})
+    mine = [r for r in own if r.kind != "madpakke" and not r.variant]
     if not mine:
         return built_in
     first = CountryCards(code=None, name="Jeres egne", dishes=[r.id for r in mine])

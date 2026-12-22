@@ -117,3 +117,47 @@ def test_a_broken_screen_says_so_and_the_others_still_work(site, page):
         press(page, tab)
         assert (FAILED in page.inner_text("#main")) == (tab in ("indkob", "os"))
     assert page.is_visible(".tabs")
+
+
+def test_another_recipe_can_be_chosen_under_a_dish(site, page):
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    page.click("[data-tab=retter]")
+    page.fill("#ret-q", "lasagne kødsovs")
+    page.click("[data-action=ret-open][data-id=it-lasagne]")
+    row = "[data-ret=it-lasagne]"
+    assert page.get_attribute(f"{row} .options-now a", "href").startswith("https://www.valdem")
+    for key, source in [("arla", "arla.dk"), ("madplan", None)]:
+        page.click(f"{row} [data-action=ret-options]")
+        page.click(f"{row} [data-key={key}]")
+        page.wait_for_selector(f"{row} [data-key={key}][aria-pressed=true]", state="attached")
+        link = page.query_selector(f"{row} .options-now a")
+        assert (source in link.get_attribute("href")) if source else link is None
+    press(page, "os")
+    page.wait_for_selector("#recipe-source")
+    assert page.input_value("#recipe-source") == "valdemarsro"
+    with page.expect_response(lambda r: r.request.method == "PATCH") as saved:
+        page.select_option("#recipe-source", "arla")
+    assert saved.value.json()["recipe_source"] == "arla"
+    assert page.errors == []
+
+
+def test_a_recipe_can_be_changed_from_the_plan(site, page):
+    auth = {"Authorization": "Bearer t"}
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    plan = page.evaluate("state.plan.id")
+    day = page.evaluate("state.plan.dinners.findIndex(d => !d.leftover && d.date >= todayIso())")
+    url = f"{site}/plans/{plan}/dinners/{day}/swap"
+    body = {"recipe_id": "it-spaghetti-carbonara"}
+    assert httpx.post(url, json=body, headers=auth, timeout=60).is_success
+    page.reload()
+    page.wait_for_selector("#tabs:not([hidden])")
+    page.evaluate(f"openDinner({day})")
+    page.click("#sheet [data-action=ret-options]")
+    page.click("#sheet [data-key=valdemarsro2]")
+    page.wait_for_selector("#sheet [data-key=valdemarsro2][aria-pressed=true]", state="attached")
+    assert "piskefløde" in page.inner_text("#sheet")
+    kept = httpx.get(f"{site}/plans/{plan}", headers=auth).json()
+    assert kept["variants"]["it-spaghetti-carbonara"] == "valdemarsro2"
+    assert page.errors == []

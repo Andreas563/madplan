@@ -1004,6 +1004,9 @@ async function loadRecipe(id) {
   return (state.fullRecipes[id] ||= await api(`/recipes/${encodeURIComponent(id)}`));
 }
 
+/** The recipe the shown plan was made with. It can be another than the one chosen since. */
+const planRecipe = (id) => api(`/recipes/${encodeURIComponent(id)}?plan_id=${encodeURIComponent(state.plan.id)}`);
+
 /** What a search looks in. */
 const cardText = (r) => (r.text ||= [r.name, r.about, r.cuisine, r.area, r.protein, ...r.tags, r.words].join(" ").toLowerCase());
 
@@ -1020,13 +1023,14 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
   const scale = portions / recipe.servings;
   const amount = (i) => {
     // Our own dinners say "efter smag" for spices. A cake needs the right amount of sugar.
-    if (i.to_taste || (i.group === "smag" && !recipe.own && !recipe.country && recipe.kind === "aftensmad")) return "efter smag";
+    if (i.to_taste || (i.group === "smag" && !recipe.own && !recipe.country && !recipe.source && recipe.kind === "aftensmad")) return "efter smag";
     const n = i.amount * scale;
     if (i.unit === "stk") return `${Math.max(0.5, Math.round(n * 2) / 2).toLocaleString("da-DK")} stk`;
     const v = n < 20 ? Math.round(n) || 1 : Math.round(n / 5) * 5;
     return `${v.toLocaleString("da-DK")} ${i.unit}`;
   };
   return `
+    ${optionsHtml(recipe)}
     <h3>Ingredienser · ${portionsText(portions)}</h3>
     <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}
       ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
@@ -1043,7 +1047,7 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
 async function openDinner(day) {
   const d = state.plan.dinners[day];
   let recipe = null;
-  try { recipe = await api(`/recipes/${encodeURIComponent(d.recipe_id)}`); } catch { /* offline */ }
+  try { recipe = await planRecipe(d.recipe_id); } catch { /* offline */ }
   if (!state.offline) {
     await Promise.all([loadComparison(), ensureList(state.plan)].map((p) => p.catch(() => {})));
   }
@@ -1312,7 +1316,7 @@ async function openExtra(id) {
   const e = (state.plan.extras || []).find((x) => x.id === id);
   if (!e) return;
   let recipe = null;
-  try { recipe = await api(`/recipes/${encodeURIComponent(e.recipe_id)}`); } catch { /* offline */ }
+  try { recipe = await planRecipe(e.recipe_id); } catch { /* offline */ }
   if (!state.offline) await Promise.all([loadComparison(), ensureList(state.plan)].map((p) => p.catch(() => {})));
   const d = state.plan.dinners.find((x) => x.date === e.date);
   openSheet(`
@@ -2337,6 +2341,9 @@ function renderSettings() {
           `<option value="${v ?? ""}" ${r.weekend_max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     </div>
 
+    <h3>Opskrifter</h3>
+    <div class="card" id="source-pick"><p class="muted small" style="margin:0">Henter kilder…</p></div>
+
     <h3>Butikker</h3>
     <div class="card">
       ${Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
@@ -2561,6 +2568,7 @@ function bindSettingsInputs() {
       saveSoon();
     });
   });
+  sourcePicker();
   main.querySelectorAll("[data-rule-root]").forEach((el) => {
     el.addEventListener("change", () => { state.profile[el.dataset.ruleRoot] = el.checked; saveSoon(); });
   });
