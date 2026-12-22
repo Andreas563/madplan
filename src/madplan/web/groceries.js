@@ -16,7 +16,10 @@ const goods = {
   offersProfile: null, // the settings they were rated for
   offersFor: undefined, // the plan and the goods it was asked for
   allOffers: false,
+  open: { daily: true, drinks: false }, // the sections that are folded out
+  drinks: { groups: null, group: "", store: null, key: null, answer: null, error: null, locked: false, all: false },
 };
+try { Object.assign(goods.open, JSON.parse(localStorage.getItem("madplan.sektioner") || "{}")); } catch { /* not ours */ }
 
 const PAPER_RULE = { good: "toiletpapir", needs: ["3-lags"], only: true };
 const wished = () => state.profile?.favourite_products || [];
@@ -101,12 +104,39 @@ async function changeGoods(path, options) {
   priceGoods(); // not awaited: more can be added meanwhile
 }
 
+/** New contents, with the keyboard's place kept on the same button. */
+function redrawIn(el, html) {
+  const at = el.contains(document.activeElement) ? document.activeElement : null;
+  const same = at?.dataset.good && ["good", "id", "name", "store"].filter((k) => at.dataset[k])
+    .map((k) => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("");
+  const drink = at?.name === "drink" && `[name=drink][value="${CSS.escape(at.value)}"]`;
+  el.innerHTML = html;
+  if (same || drink) el.querySelector(same || drink)?.focus({ preventScroll: true });
+}
+
 function redrawGoods() {
   if (state.tab !== "indkob") return;
   const el = $("#goods");
-  if (el) el.innerHTML = goodsHtml();
+  if (el) redrawIn(el, goodsHtml());
   const list = $("#goods-list");
   if (list) list.innerHTML = goodsTicks(state.plan);
+}
+
+// What an offer saves ------------------------------------------------------------------------
+
+/** "−25%" when the store itself sells it as a percentage off, else whole kroner, rounded up.
+    Empty when the store does not say what it costs without the offer. */
+function savingText(offerText, normal, count, pay) {
+  const m = /(?:spar|rabat|[-−÷])\s*(\d{1,2})\s*%|(\d{1,2})\s*%\s*(?:rabat|off)/i.exec(offerText || "");
+  if (m) return `−${m[1] || m[2]}%`;
+  const ore = (n) => Math.round(Number(n) * 100);
+  const saved = normal == null ? 0 : ore(normal) * count - ore(pay);
+  return saved > 0 ? `−${Math.ceil(saved / 100)} kr` : "";
+}
+const offerSaving = (o) => savingText(o.offer_text, o.normal_price, o.multi?.count || 1, o.multi ? o.multi.total : o.price);
+function productSaving(p) {
+  const text = p && savingText(p.offer_text, p.normal_price, p.quantity, p.line_total);
+  return text || p?.offer_text ? `<span class="chip green">${text ? `tilbud ${text}` : "tilbud"}</span>` : "";
 }
 
 // On the shopping page -----------------------------------------------------------------------
@@ -120,7 +150,7 @@ function goodChips(g, line) {
   if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare passer ikke længere</span>`);
   if (line?.status === "ikke_glutenfri" && !line.withdrawn) chips.push(`<span class="chip red">${line.gluten?.allergens?.length ? `kun med ${esc(listed(line.gluten.allergens))}` : "ingen glutenfri fundet"}</span>`);
   if (line?.status === "mangler") chips.push(`<span class="chip red">ikke fundet</span>`);
-  if (line?.product?.offer_text) chips.push(`<span class="chip green">tilbud</span>`);
+  if (line?.product) chips.push(productSaving(line.product));
   if (!line && g.gluten?.status === "contains") chips.push(`<span class="chip yellow">skal være glutenfri</span>`);
   return chips.length ? `<span class="tags">${chips.join("")}</span>` : "";
 }
@@ -134,13 +164,17 @@ function goodRow(g) {
     ${goodsIcon(g.name)}
     <button class="good-name" data-good="open" data-id="${esc(g.id)}"><b>${esc(capital(g.name))}</b>
       ${made ? `<small>${esc(made)}</small>` : line?.status === "mangler" && line.note ? `<small>${esc(line.note)}</small>` : ""}${goodChips(g, line)}</button>
-    <span class="good-side"><span class="good-qty">
-      <button data-good="less" data-id="${esc(g.id)}" aria-label="${g.quantity > 1 ? "Én færre" : "Fjern"} ${esc(g.name)}">${g.quantity > 1 ? "−" : "🗑️"}</button>
-      <b>${g.quantity}</b>
-      <button data-good="more" data-id="${esc(g.id)}" aria-label="Én mere ${esc(g.name)}">+</button></span>
-      ${price ? `<small>${price}</small>` : ""}</span>
+    ${price ? `<b class="good-price">${price}</b>` : "<span></span>"}
+    <span class="good-tools">${goodStepper(g)}
+      <button class="good-bin" data-good="remove" data-id="${esc(g.id)}" aria-label="Fjern ${esc(g.name)}">🗑️ Fjern</button></span>
   </div>`;
 }
+
+/** − 2 + for something on the list. One less than one takes it off. */
+const goodStepper = (g) => `<span class="good-qty">
+  <button data-good="less" data-id="${esc(g.id)}" aria-label="${g.quantity > 1 ? "Én færre" : "Fjern"} ${esc(g.name)}">−</button>
+  <b>${g.quantity}</b>
+  <button data-good="more" data-id="${esc(g.id)}" aria-label="Én mere ${esc(g.name)}">+</button></span>`;
 
 function againChips(max) {
   const on = new Set(goodsItems().map((g) => g.name.toLowerCase()));
@@ -154,13 +188,114 @@ function goodsHtml() {
   const later = goods.list && !goodsHere();
   const when = later && goods.list.week_start ? `uge ${isoWeek(goods.list.week_start)}` : "jeres næste madplan";
   const chips = againChips(6);
-  return `${dueHtml()}${goodsOffersHtml()}<h3>Daglivarer</h3>
-    <div class="card goods">
+  return `${dueHtml()}
+    <details class="card goods" data-section="daily" ${goods.open.daily ? "open" : ""}>
+      <summary><span>Daglivarer${items.length ? ` <span class="chip">${items.length} på listen</span>` : ""}</span></summary>
       ${later ? `<p class="muted small">${state.plan ? "Denne uge er købt eller slut. " : ""}Varer her kommer med i ${esc(when)}.</p>` : ""}
       ${items.map(goodRow).join("") || `<p class="muted small">Mælk, kaffe, toiletpapir og andet, I mangler ved siden af madplanen.</p>`}
       ${chips ? `<div class="add-chips" aria-label="Køb igen">${chips}</div>` : ""}
       <button class="btn" data-good="add">＋ Tilføj daglivarer</button>
-    </div>`;
+      ${goodsOffersHtml()}
+    </details>
+    ${drinksHtml()}`;
+}
+
+// Drinks in the chosen store --------------------------------------------------------------------
+
+/** The store chosen above. Without one to choose there: the one they pick here. */
+function drinkStore() {
+  const stores = state.profile?.stores || [];
+  return selectedQuote()?.store || [goods.drinks.store, chosenStore(), state.profile?.home_store].find((s) => stores.includes(s)) || stores[0];
+}
+
+const drinkOnList = (o) => goodsItems().find((g) => g.pins[o.store]?.id === o.id);
+
+/** Ask when they look at another kind, or when another store is chosen. */
+async function loadDrinks() {
+  const d = goods.drinks;
+  if (!goods.open.drinks || !state.me || state.offline) return;
+  const rated = offersProfile(); // rated for these allergies
+  if (d.groupsFor !== rated) {
+    d.groupsFor = rated;
+    try {
+      d.groups = await api("/groceries/drinks");
+      if (!d.groups.some((g) => g.key === d.group)) d.group = "";
+    } catch (err) {
+      if (err.status === 401) return;
+      d.groups ||= [];
+      d.error = err.message;
+    }
+    redrawGoods();
+  }
+  const store = drinkStore();
+  const key = `${d.group}|${store}|${rated}`;
+  if (!d.group || !store || d.key === key) return;
+  Object.assign(d, { key, answer: null, error: null, locked: false, all: false });
+  redrawGoods();
+  let answer = null, problem = {};
+  try {
+    answer = await api(`/groceries/drinks/${encodeURIComponent(d.group)}?store=${encodeURIComponent(store)}`, { unlocked: true });
+  } catch (err) {
+    if (err.status === 401) return;
+    problem = err.status === 423 ? { locked: true } : { error: err.message };
+  }
+  if (d.key !== key) return; // another kind or store meanwhile
+  Object.assign(d, { answer, ...problem });
+  redrawGoods();
+}
+
+const FIRST_DRINKS = 12;
+
+const drinksHead = (store) => `<summary><span>Drikkevarer <span class="chip">${esc(storeName(store))}</span></span></summary>`;
+
+function drinksHtml() {
+  loadDrinks(); // not awaited: drawn again when they come
+  const d = goods.drinks;
+  const store = drinkStore();
+  if (!store) return "";
+  const stores = selectedQuote() ? [] : state.profile.stores;
+  if (!goods.open.drinks) return `<details class="card goods" data-section="drinks">${drinksHead(store)}</details>`;
+  return `<details class="card goods" data-section="drinks" open>${drinksHead(store)}
+    ${stores.length > 1 ? `<div class="filters" role="group" aria-label="Butik">${stores.map((s) => `<button data-good="drink-store" data-store="${esc(s)}" aria-pressed="${s === store}" class="${s === store ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
+    ${d.groups?.length ? choices("drink", "Hvad vil I se?", d.groups.map((g) => [g.key, g.name]), d.group)
+      : d.error ? "" : `<div class="center"><div class="spinner"></div></div>`}
+    <div aria-live="polite">${drinksFoundHtml(store)}</div>
+  </details>`;
+}
+
+function drinksFoundHtml(store) {
+  const d = goods.drinks;
+  if (d.error) return `<div class="note">${esc(friendlyStoreError(d.error))}</div>`;
+  if (!d.group) return "";
+  if (d.locked) return `<p class="muted small">${esc(storeName(store))} kræver jeres login.</p><button class="btn" data-good="drink-unlock">Lås op og vis varerne</button>`;
+  if (!d.answer) return `<div class="center"><div class="spinner"></div><p class="muted">Ser hos ${esc(storeName(store))}…</p></div>`;
+  const { products, hidden, more, failed } = d.answer;
+  const name = d.groups.find((g) => g.key === d.group).name;
+  const rest = products.length - FIRST_DRINKS;
+  const free = d.group === "glutenfri-ol";
+  return `
+    ${failed ? `<div class="note">${products.length ? "Ikke alt kunne hentes. " : ""}${esc(friendlyStoreError(failed))}</div>` : ""}
+    ${products.length ? `<p class="muted small">${plural(products.length)} hos ${esc(storeName(store))}. Tryk på en vare for at vælge den til eller fra.</p>`
+      : failed ? "" : `<p class="muted">${esc(storeName(store))} viser ingen varer under ${esc(name)} lige nu.</p>`}
+    ${(d.all ? products : products.slice(0, FIRST_DRINKS)).map(drinkRow).join("")}
+    ${rest > 0 ? `<button class="btn ghost" data-good="drinks-more">${d.all ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}
+    ${hidden ? `<p class="muted small">${free ? `${plural(hidden)} med gluten er skjult, fordi øl brygges på byg eller hvede.` : `${plural(hidden)}, der ikke passer til jer, er skjult.`}</p>` : ""}
+    ${more ? `<p class="muted small">Butikken viser kun et udvalg her. Mangler I en bestemt, så søg på navnet under Tilføj daglivarer.</p>` : ""}`;
+}
+
+function drinkRow(o) {
+  const item = drinkOnList(o);
+  const unsure = o.gluten?.status === "uncertain";
+  return `<div class="good ${item ? "on" : ""}">
+    ${goodsIcon(o.name, "drikkevarer")}
+    <button class="good-name" data-good="drink" data-store="${esc(o.store)}" data-id="${esc(o.id)}" aria-pressed="${!!item}"><b>${item ? "✓ " : ""}${esc(o.title)}</b>
+      <small>${esc([o.brand, o.short_size, kr(o.price)].filter(Boolean).join(" · "))}</small>
+      ${unsure ? `<small>${esc(o.gluten.reason)}</small>` : ""}
+      <span class="tags">${o.gluten?.status === "safe" && goods.drinks.group === "glutenfri-ol" ? `<span class="chip green">glutenfri</span>` : ""}
+        ${unsure ? `<span class="chip yellow">tjek etiketten</span>` : ""}${traceChip(o.gluten)}
+        ${o.multi ? `<span class="chip">${o.multi.count} for ${kr(o.multi.total)}</span>` : ""}${offerSaving(o) ? `<span class="chip green">${offerSaving(o)}</span>` : ""}</span></button>
+    ${item ? goodStepper(item) : `<span class="good-qty"><button data-good="drink" data-store="${esc(o.store)}" data-id="${esc(o.id)}" aria-label="Tilføj ${esc(o.title)}">+</button></span>`}
+  </div>`;
 }
 
 // Time to buy again, and favourites --------------------------------------------------------------
@@ -250,19 +385,17 @@ function goodsOffersHtml() {
   const looking = !goods.offers || (!goods.offers.length && offersUpdating());
   if (!looking && !list.length) return "";
   const rest = list.length - FIRST_GOODS_OFFERS;
-  return `<h3>Daglivarer på tilbud${store ? ` hos ${esc(storeName(store))}` : ""}</h3>
-    <div class="card goods">
+  return `<h3 class="inner">På tilbud${store ? ` hos ${esc(storeName(store))}` : ""}</h3>
       ${looking ? `<p class="muted small">Ser efter ugens tilbud…</p>` : ""}
       ${(goods.allOffers ? list : list.slice(0, FIRST_GOODS_OFFERS)).map((o) => goodsOfferRow(o, !store)).join("")}
-      ${rest > 0 ? `<button class="btn ghost" data-good="offers-more">${goods.allOffers ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}
-    </div>`;
+      ${rest > 0 ? `<button class="btn ghost" data-good="offers-more">${goods.allOffers ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}`;
 }
 
 function goodsOfferRow(o, withStore) {
   const food = o.section !== "home";
   const chips = [
     o.favourite ? favouriteChip : "",
-    o.percent ? `<span class="chip green">-${o.percent}%</span>` : "",
+    offerSaving(o) ? `<span class="chip green">${offerSaving(o)}</span>` : "",
     food || !o.allergy ? "" : `<span class="chip green">${esc(o.allergy)}</span>`,
     food && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
     food ? traceChip(o.gluten) : "",
@@ -346,16 +479,17 @@ function redrawPicker() {
   const box = $(".sheet-box");
   const at = box.scrollTop;
   const fromEnd = box.scrollHeight - at;
-  $("#goods-found").innerHTML = beforeSearch();
+  redrawIn($("#goods-found"), beforeSearch());
   // "Køb igen" may have grown above what they look at.
   box.scrollTop = at > 300 ? box.scrollHeight - fromEnd : at;
 }
 
+/** One tap puts it on the list, and the next takes it off. − and + show when it is on. */
 function goodTile(name) {
   const item = onList(name);
-  return `<button class="good-tile ${item ? "on" : ""}" data-good="name" data-name="${esc(name)}"
-    aria-label="Tilføj ${esc(name)}${item ? `, ${item.quantity} på listen` : ""}">${item ? `<span class="good-count">${item.quantity > 1 ? item.quantity : "✓"}</span>` : ""}
-    ${goodsIcon(name)}<span>${esc(name)}</span></button>`;
+  return `<div class="good-tile ${item ? "on" : ""}">
+    <button class="good-tap" data-good="tile" data-name="${esc(name)}" aria-pressed="${!!item}">
+      ${goodsIcon(name)}<span>${esc(name)}</span></button>${item ? goodStepper(item) : ""}</div>`;
 }
 
 /** What to pick from before a search in the stores: what they have bought, then the long list. */
@@ -367,18 +501,18 @@ function beforeSearch() {
     const item = onList(r.name);
     return `<div class="good">
       ${goodsIcon(r.name)}
-      <button class="good-name" data-good="again" data-id="${esc(r.id)}"><b>${esc(capital(r.name))}</b>
+      <button class="good-name" data-good="tile" data-name="${esc(r.name)}" aria-pressed="${!!item}"><b>${esc(capital(r.name))}</b>
         <small>${item ? "✓ på listen · " : ""}${r.weekly ? "købes hver uge · " : ""}${r.quantity} stk</small></button>
-      <span class="good-qty"><button data-good="forget" data-id="${esc(r.id)}" aria-label="Glem ${esc(r.name)}">✕</button>
-        <button data-good="again" data-id="${esc(r.id)}" aria-label="Tilføj ${esc(r.name)}">+</button></span></div>`;
+      ${item ? goodStepper(item) : `<span class="good-qty"><button data-good="forget" data-id="${esc(r.id)}" aria-label="Glem ${esc(r.name)}">✕</button>
+        <button data-good="again" data-id="${esc(r.id)}" aria-label="Tilføj ${esc(r.name)}">+</button></span>`}</div>`;
   });
   const shown = again.slice(0, q ? 5 : 4);
   const folded = again.slice(shown.length);
   const ours = favourites().filter((f) => fits(f.good) || fits(f.name)).map((f) => `<div class="good">
       ${goodsIcon(f.good)}
-      <button class="good-name" data-good="name" data-name="${esc(capital(f.good))}"><b>${esc(f.name)}</b>
+      <button class="good-name" data-good="tile" data-name="${esc(capital(f.good))}" aria-pressed="${!!onList(f.good)}"><b>${esc(f.name)}</b>
         <small>${onList(f.good) ? "✓ på listen · " : ""}${esc(f.good)}</small></button>
-      <span class="good-qty"><button data-good="name" data-name="${esc(capital(f.good))}" aria-label="Tilføj ${esc(f.name)}">+</button></span></div>`);
+      ${onList(f.good) ? goodStepper(onList(f.good)) : `<span class="good-qty"><button data-good="tile" data-name="${esc(capital(f.good))}" aria-label="Tilføj ${esc(f.name)}">+</button></span>`}</div>`);
   const groups = (goods.groups || []).map((g, i) => ({ ...g, i, goods: g.goods.filter(fits) })).filter((g) => g.goods.length);
   return `${q ? `<button class="btn by-name" data-good="search">🔍 Søg efter "${esc(goods.query)}" i butikkerne</button>` : ""}
     ${ours.length ? `<h3>Jeres favoritter</h3>${ours.join("")}` : ""}
@@ -474,8 +608,8 @@ function offerBuyHtml(o) {
 
 // Actions ------------------------------------------------------------------------------------
 
-async function addGood(name, quantity = 1, product = null) {
-  await changeGoods("/groceries", { method: "POST", body: { name, quantity, product, plan_id: state.plan?.id ?? null } });
+async function addGood(name, quantity = 1, product = null, query = null) {
+  await changeGoods("/groceries", { method: "POST", body: { name, quantity, product, query, plan_id: state.plan?.id ?? null } });
   const added = goodsItems().find((g) => g.name.toLowerCase() === name.trim().replace(/\s+/g, " ").slice(0, 60).toLowerCase());
   if (goodsHere() && added?.in_plan && !added.double_ok) return doubleSheet(added);
   toast(`${capital(name)} er på listen${goodsHere() ? "" : " til næste madplan"} ✓`);
@@ -485,11 +619,22 @@ async function addGood(name, quantity = 1, product = null) {
 const patchGood = (id, change) => changeGoods(`/groceries/${encodeURIComponent(id)}`, { method: "PATCH", body: { plan_id: state.plan?.id ?? null, ...change } });
 const removeGood = (id) => changeGoods(`/groceries/${encodeURIComponent(id)}${goodsQuery()}`, { method: "DELETE" });
 
+/** Off the list at once. "Fortryd" puts back the same product and number. */
+async function takeOff(item) {
+  const path = `/groceries/${encodeURIComponent(item.id)}/restore${goodsQuery()}`;
+  await removeGood(item.id);
+  redrawPicker();
+  toast(`${capital(item.name)} er fjernet`, false, { text: "Fortryd", run: () => changeGoods(path, { method: "POST" }).then(redrawPicker, () => {}) });
+}
+
 async function afterDouble() {
   if (!$("#order-sheet")) return closeSheet();
   if (goods.pricing) await busy("Henter priser…", () => goods.pricing.promise);
   orderSheet();
 }
+
+/** The exact product, with what the store writes on it: "glutenfri" may stand in the size. */
+const chosenGood = ({ store, id, name, size, brand }) => ({ store, id, name, size: size?.slice(0, 200), brand: brand?.slice(0, 200) });
 
 async function onGood(el) {
   const { good: action, id } = el.dataset;
@@ -497,12 +642,37 @@ async function onGood(el) {
   switch (action) {
     case "add": return addSheet();
     case "open": return goodSheet(id);
-    case "more": return item.quantity < 20 ? await patchGood(id, { quantity: item.quantity + 1 }) : toast("Højst 20 stk.", true);
+    case "more":
+      if (!item) return; // taken off meanwhile
+      if (item.quantity >= 20) return toast("Højst 20 stk.", true);
+      await patchGood(id, { quantity: item.quantity + 1 });
+      return redrawPicker();
     case "less":
-      if (item.quantity > 1) return await patchGood(id, { quantity: item.quantity - 1 });
-      await removeGood(id);
-      return toast(`${capital(item.name)} er fjernet`);
-    case "remove": await removeGood(id); return closeSheet();
+      if (!item) return;
+      if (item.quantity === 1) return await takeOff(item);
+      await patchGood(id, { quantity: item.quantity - 1 });
+      return redrawPicker();
+    case "remove":
+      if ($("#good-sheet")) closeSheet();
+      return item && await takeOff(item);
+    case "tile": {
+      const { name } = el.dataset;
+      const on = onList(name);
+      if (on) return await takeOff(on);
+      return await addGood(name, (goods.list?.regulars || []).find((r) => r.name.toLowerCase() === name.toLowerCase())?.quantity || 1);
+    }
+    case "drink": {
+      const o = goods.drinks.answer.products.find((x) => x.store === el.dataset.store && x.id === id);
+      const on = drinkOnList(o);
+      if (on) return await takeOff(on);
+      if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store); // a new price must not move them
+      return await addGood(o.good, 1, chosenGood(o), o.query);
+    }
+    case "drink-store": goods.drinks.store = el.dataset.store; return redrawGoods();
+    case "drink-unlock":
+      if (await unlockStores()) { goods.drinks.key = null; redrawGoods(); }
+      return;
+    case "drinks-more": goods.drinks.all = !goods.drinks.all; return redrawGoods();
     case "again": {
       const r = goods.list.regulars.find((x) => x.id === id);
       return await addGood(r.name, r.quantity);
@@ -524,10 +694,12 @@ async function onGood(el) {
     case "unfavourite": await removeFavourite(id); return toast("Fjernet fra favoritterne");
     case "forget": {
       const r = goods.list.regulars.find((x) => x.id === id);
-      if (!confirm(`Glem ${r.name}? Den forsvinder fra "Køb igen".`)) return;
-      await api(`/groceries/regulars/${encodeURIComponent(id)}`, { method: "DELETE" });
-      await loadGoods();
-      return redrawPicker();
+      const path = `/groceries/regulars/${encodeURIComponent(id)}`;
+      const again = async () => { await loadGoods(); redrawPicker(); };
+      await api(path, { method: "DELETE" });
+      await again();
+      return toast(`${capital(r.name)} er væk fra "Køb igen"`, false, { text: "Fortryd",
+        run: () => api(`${path}/restore`, { method: "POST" }).then(again).catch((err) => err.status !== 401 && toast(err.message, true)) });
     }
     case "name": return await addGood(el.dataset.name);
     case "search": if (await unlockStores()) searchGoods(); return;
@@ -539,7 +711,7 @@ async function onGood(el) {
       return addSheet({ id, store: el.dataset.store, query: item.query });
     case "take": {
       const p = goods.found.products[Number(el.dataset.i)];
-      const product = { store: p.store, id: p.id, name: p.name };
+      const product = chosenGood(p);
       if (!goods.pick) return await addGood(goods.query, 1, product);
       const { id: gid } = goods.pick;
       await patchGood(gid, { product });
@@ -555,21 +727,39 @@ async function onGood(el) {
       if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store);
       // Under the name they know it by, so "mælk" is one thing to remember.
       const name = o.favourite || o.regular ? o.good : o.title;
-      return await addGood(name.slice(0, 60), o.multi?.count || 1, { store: o.store, id: o.id, name: o.name });
+      return await addGood(name.slice(0, 60), o.multi?.count || 1, chosenGood(o));
     }
   }
 }
 
-let goodBusy = false; // two quick taps must not add twice
+// Two quick taps must not add twice, but every tap on − and + counts, one after the other.
+let goodRun = null;
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-good]");
-  if (!el || goodBusy) return;
-  goodBusy = true;
-  try {
-    await onGood(el);
-  } catch (err) {
-    if (err?.status === undefined) toast(String(err?.message || err), true);
-  } finally { goodBusy = false; }
+  if (!el || goodRun && !["more", "less"].includes(el.dataset.good)) return;
+  const before = goodRun;
+  const run = goodRun = (async () => {
+    await before;
+    try {
+      await onGood(el);
+    } catch (err) {
+      if (err?.status === undefined) toast(String(err?.message || err), true);
+    }
+  })();
+  await run;
+  if (goodRun === run) goodRun = null;
+});
+document.addEventListener("toggle", (e) => { // does not bubble, so it is caught on the way down
+  const name = e.target.dataset?.section;
+  if (!name || goods.open[name] === e.target.open) return;
+  goods.open[name] = e.target.open;
+  localStorage.setItem("madplan.sektioner", JSON.stringify(goods.open));
+  if (name === "drinks") redrawGoods(); // it is empty until it is opened
+}, true);
+document.addEventListener("change", (e) => {
+  if (e.target.name !== "drink") return;
+  goods.drinks.group = e.target.value;
+  loadDrinks();
 });
 document.addEventListener("submit", async (e) => {
   if (e.target.id !== "goods-form") return;

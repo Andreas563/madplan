@@ -42,6 +42,7 @@ from . import (
     allergy,
     basket,
     choices,
+    drinks,
     everyday,
     favourites,
     groceries,
@@ -110,6 +111,7 @@ class Home:
     storage: Storage
     gw: st.StoreGateway
     offers: offers_mod.OfferCache
+    drinks: drinks.DrinkCache
 
     @property
     def is_main(self) -> bool:
@@ -282,11 +284,16 @@ class ChosenGood(BaseModel):
     store: StoreName
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=200)
+    size: str | None = Field(None, max_length=200, description="Kan sige glutenfri.")
+    brand: str | None = Field(None, max_length=200)
 
 
 class GroceryRequest(BaseModel):
     plan_id: str | None = Field(None, description="Planen, appen viser.")
     name: str = Field(min_length=1, max_length=200, description='Fx "kaffe".')
+    query: str | None = Field(
+        None, min_length=1, max_length=60, description="Det, vi leder efter i de andre butikker."
+    )
     quantity: int = Field(1, ge=1, le=groceries.MAX_QUANTITY, description="Pakker.")
     product: ChosenGood | None = Field(None, description="Den præcise vare i én butik.")
 
@@ -491,6 +498,14 @@ def create_app(
         if guest_gw
         else None
     )
+    # Searches for drinks are kept in the same way, and apart in the same way.
+    main_drinks = drinks.DrinkCache(main_gw, offers_dir and offers_dir / "drinks.json.gz")
+    guest_drinks = (
+        drinks.DrinkCache(guest_gw, offers_dir and offers_dir / "drinks-guests.json.gz")
+        if guest_gw
+        else None
+    )
+    own_searches = drinks.OwnSearches()
 
     def offers_to_fetch() -> list[tuple[offers_mod.OfferCache, Profile]]:
         """What the morning fetch asks for: the stores in use, once for all the other households."""
@@ -536,9 +551,11 @@ def create_app(
             job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
         await main_offers.aclose()
+        await main_drinks.aclose()
         await main_gw.aclose()
-        if guest_offers and guest_gw:
+        if guest_offers and guest_drinks and guest_gw:
             await guest_offers.aclose()
+            await guest_drinks.aclose()
             await guest_gw.aclose()
         if own_declarations:
             await own_declarations.aclose()
@@ -590,12 +607,13 @@ def create_app(
     def open_home(authorization: str | None) -> Home:
         household = household_of(authorization)
         if household == MAIN:
-            return Home(MAIN, Storage(settings.data_dir), main_gw, main_offers)
-        if guest_gw is None or guest_offers is None:
+            return Home(MAIN, Storage(settings.data_dir), main_gw, main_offers, main_drinks)
+        if guest_gw is None or guest_offers is None or guest_drinks is None:
             raise HTTPException(503, "Andre husstande er ikke slået til på serveren lige nu.")
         home = Home(
-            household, Storage(household_dir(settings.data_dir, household)), guest_gw, guest_offers
-        )
+            household, Storage(household_dir(settings.data_dir, household)),
+            guest_gw, guest_offers, guest_drinks,
+        )  # fmt: skip
         if not passkeys.exists(household):  # deleted just now, so the folder must not come back
             remove_household(settings.data_dir, household)
             raise HTTPException(401, "Husstanden er slettet.")
@@ -606,6 +624,7 @@ def create_app(
     def new_offers(home: Home) -> None:
         """After a login or another store: fetch again at once, so they are ready."""
         home.offers.clear()
+        home.drinks.clear()
         home.offers.warm(home.offer_profile())
 
     def public_url(request: Request) -> str:
@@ -704,6 +723,7 @@ def create_app(
                 raise HTTPException(423, str(exc)) from exc
             except LoginRefused as exc:
                 raise HTTPException(exc.status, str(exc)) from exc
+            own_searches.forget(home.id)
             return {"ok": True}
         answer = await login_call(lambda s: s.login(store, email, password))
         new_offers(home)
@@ -715,6 +735,7 @@ def create_app(
         if not home.is_main:
             sealed_stores(home, store)
             home.vault.forget(store)
+            own_searches.forget(home.id)
             return {"ok": True}
         answer = await login_call(lambda s: s.logout(store))
         new_offers(home)
@@ -738,6 +759,7 @@ def create_app(
     async def clear_vault(home: InHome) -> dict[str, bool]:
         """Start over when no phone has the key any more: deletes the logins too."""
         home.vault.clear()
+        own_searches.forget(home.id)
         return {"ok": True}
 
     @app.get("/rema-stores")
@@ -922,6 +944,7 @@ def create_app(
         if home.is_main:
             raise HTTPException(400, "Den første husstand kan ikke slettes her.")
         delete_everything(passkeys, settings.data_dir, home.id)
+        own_searches.forget(home.id)
         return {"ok": True}
 
     app.include_router(
@@ -1701,7 +1724,11 @@ def create_app(
         )  # fmt: skip
 
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
-        verdict = groceries.rate_name(product.name, home.load_profile())
+        """On what the app says of it. The store's own answer is checked again before the cart."""
+        verdict = groceries.rate(
+            product.store, product.model_dump(include={"id", "name", "size", "brand"}),
+            home.load_profile(),
+        )  # fmt: skip
         if verdict and verdict.status == "contains":
             raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en glutenfri vare.")
 
@@ -1730,7 +1757,7 @@ def create_app(
         if known:
             pins = {**known.pins, **pins}
         book.add(week_of(plan), groceries.Grocery(
-            name=name[:60], query=known.query if known else groceries.short_query(name)[:60],
+            name=name[:60], query=known.query if known else req.query or groceries.short_query(name)[:60],
             quantity=req.quantity, pins=pins,
         ))  # fmt: skip
         forget_pins(book.regular(name[:60]), home.load_profile())
@@ -1760,6 +1787,29 @@ def create_app(
     async def everyday_goods(home: InHome) -> list[everyday.Group]:
         """The long list of ordinary goods to pick from, without what the household cannot eat."""
         return everyday.groups(home.load_profile())
+
+    @app.get("/groceries/drinks")
+    async def drink_groups(home: InHome) -> list[drinks.Group]:
+        """The kinds of drinks this household can look at in a store."""
+        return drinks.groups(home.load_profile())
+
+    @app.get("/groceries/drinks/{group}")
+    async def drinks_in_store(
+        home: InHome, group: str, store: StoreName, key: StoreKey = None
+    ) -> drinks.DrinkAnswer:
+        """The store's drinks of one kind. Asks the store a few times a day at most."""
+        profile = home.load_profile()
+        wanted = drinks.find_group(group, profile)
+        if wanted is None:
+            raise HTTPException(404, "Den slags drikkevarer findes ikke.")
+        if store not in profile.stores:
+            raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        if home.is_main or store not in home.vault.load().logins:
+            look = drinks.shared(home.drinks, store, profile)
+            return await drinks.find(wanted, store, profile, look, declarations)
+        async with stores_for(home, key) as gw:  # with their own login: shared with no one
+            look = drinks.own(own_searches, home.id, gw, store, profile)
+            return await drinks.find(wanted, store, profile, look, declarations)
 
     @app.get("/groceries/offers")
     async def everyday_offers(
@@ -1842,7 +1892,19 @@ def create_app(
         home: InHome, grocery_id: str, plan_id: str | None = None
     ) -> GroceriesAnswer:
         book, item, plan = one_grocery(home, grocery_id, plan_id)
-        book.items(week_of(plan)).remove(item)
+        book.take_off(week_of(plan), item)
+        home.storage.save_groceries(book)
+        return groceries_answer(home, plan)
+
+    @app.post("/groceries/{grocery_id}/restore")
+    async def restore_grocery(
+        home: InHome, grocery_id: str, plan_id: str | None = None
+    ) -> GroceriesAnswer:
+        """Undo a removal: the same product and number, at the same place on the list."""
+        plan = shopping_plan(home, plan_id)
+        book = home.storage.load_groceries()
+        if not book.put_back(week_of(plan), grocery_id):
+            raise HTTPException(404, "Varen kan ikke lægges tilbage mere. Tilføj den igen.")
         home.storage.save_groceries(book)
         return groceries_answer(home, plan)
 
@@ -1860,10 +1922,19 @@ def create_app(
         home.storage.save_groceries(book)
         return {"ok": True}
 
+    @app.post("/groceries/regulars/{regular_id}/restore")
+    async def remember_regular(home: InHome, regular_id: str) -> dict[str, bool]:
+        """Undo "Glem"."""
+        book = home.storage.load_groceries()
+        if not book.remember(regular_id):
+            raise HTTPException(404, "Varen kan ikke hentes tilbage mere. Tilføj den igen.")
+        home.storage.save_groceries(book)
+        return {"ok": True}
+
     @app.delete("/groceries/regulars/{regular_id}")
     async def forget_regular(home: InHome, regular_id: str) -> dict[str, bool]:
         book = home.storage.load_groceries()
-        book.regulars = [r for r in book.regulars if r.id != regular_id]
+        book.forget(regular_id)
         home.storage.save_groceries(book)
         return {"ok": True}
 

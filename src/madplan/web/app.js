@@ -127,13 +127,21 @@ async function api(path, { method = "GET", body, unlocked = false } = {}) {
 // UI helpers --------------------------------------------------------------------------------
 
 let toastTimer;
-function toast(msg, isError = false) {
+/** `action`: {text, run}, a button such as "Fortryd". It stays longer, so there is time to press it. */
+function toast(msg, isError = false, action = null) {
   const el = $("#toast");
   el.textContent = msg;
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = action.text;
+    button.addEventListener("click", () => { el.hidden = true; action.run(); }, { once: true });
+    el.append(button);
+  }
   el.className = "toast" + (isError ? " err" : "");
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), isError ? 6000 : 2500);
+  toastTimer = setTimeout(() => (el.hidden = true), isError || action ? 6000 : 2500);
 }
 
 async function busy(text, fn) {
@@ -1865,7 +1873,7 @@ function offerRow(o) {
     o.rule_note ? `<span class="chip yellow">${esc(o.rule_note)}</span>` : "",
   ].join(" ").trim();
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
-    <span class="pct">${goodsIcon(o.name, o.aisle)}${o.percent ? `-${o.percent}%` : ""}</span>
+    <span class="pct">${goodsIcon(o.name, o.aisle)}${o.percent ? `-${o.percent}%` : offerSaving(o)}</span>
     <span class="what"><b>${esc(o.title)}</b>
       <small>${[o.short_size, o.brand === storeName(o.store) && state.offerStore === "alle" ? "" : o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
       ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
@@ -1888,7 +1896,7 @@ function openOffer(store, id) {
     ["Størrelse", o.size],
     ["Pris", o.multi ? `${o.multi.count} for ${kr(o.multi.total)} (${kr(perPiece(o))} pr. stk.)` : kr(o.price)],
     ["Normalpris", o.normal_price == null ? "Ikke oplyst" : kr(o.normal_price)],
-    ["Du sparer", o.percent ? `${o.percent}%${o.multi ? `, når du køber ${o.multi.count}` : ""}` : ""],
+    ["Du sparer", o.percent ? `${o.percent}%${offerSaving(o).endsWith("kr") ? ` (${offerSaving(o).slice(1)})` : ""}${o.multi ? `, når du køber ${o.multi.count}` : ""}` : ""],
     ["Højst", o.max_per_order ? `${o.max_per_order} stk.` : ""],
     ["Gælder til", o.offer_until ? fmtDate(o.offer_until) : ""],
     ["Til", o.dishes.join(", ")],
@@ -2367,7 +2375,7 @@ async function renderShop() {
       <h3>Kurven</h3>
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
         ${ok.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-          ${l.favourite ? ` ${favouriteChip}` : ""}${l.product?.offer_text ? ` <span class="chip green">tilbud</span>` : ""}
+          ${l.favourite ? ` ${favouriteChip}` : ""} ${productSaving(l.product)}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
           <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}

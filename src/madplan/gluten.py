@@ -39,9 +39,12 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from . import drink_words
 from .ingredients import Finding, is_whole, read
 
 PLAIN = "Naturligt glutenfri råvare."
+DRINK = "Drik uden korn."
+BEER = "Øl er brygget på malt."
 
 
 class GlutenStatus(StrEnum):
@@ -138,7 +141,7 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
             r"grissini|ciap+a|crouton|crostini|bruschetta|cracker|focaccia|bagel|panini|pretzel"
             r"|muffin|cookie|scone|donut|brownie|cheesecake|butterdej|filodej|(?:^|\s)\w*dej(?:$|\s)"
             r"|strudel|quiche|calzone|biscuit|tempura|cordon bleu|gyoza|for[åa]rsrulle|vafler|snurre|brioche|foc+ac+ia|krustade|frøsnapper|mysli"
-            r"|(?:^|\s)oats"
+            r"|(?:^|\s)oats?(?:$|\s)"
         ),
         "bagværk/dej",
     ),
@@ -147,6 +150,7 @@ _CONTAINS = [(re.compile(p), why) for p, why in _CONTAINS_PATTERNS]
 
 # Signs of processing: a product with one of these is never safe on a guess.
 _PROCESSED = re.compile(
+    r"(?:kartoffel|rødbede|gulerods?|kåls?|bønne|broccoli|linse|tomat|agurke|majs|kikærte)salat|"
     r"marine|krydre|paner|sauce|sovs|dressing|pølse|frikadelle|færdig|pålæg|rullepølse|"
     r"leverpostej|postej|bouillon|fond|mix|blanding|krydderiblanding|kebab|gyros|nuggets|"
     r"burger|bøf med|fyld|gratin|lasagne|suppe|dip|pesto|chips|snack|slik|chokolade|(?:^|\s)is(?:$|\s)|"
@@ -175,7 +179,10 @@ _FOOD = (
     r"salt|honning|nød|nødder|mandel|mandler|cashew|valnød|hasselnød|hasselnødder|valnødder|"
     r"græskar|kerne|kerner|hørfrø|chiafrø|kokos|puré|passata|rosin|dadler|abrikos|tofu|bagekartofler|"
     r"kidney|clementin|blad|forår|skole|roastbeef|kølle|flæske|ribben|nakke|bov|skank|poussin|"
-    r"flanksteak"
+    r"flanksteak|"
+    # Fresh fruit, vegetables and herbs: "kinakål", "rosenkål", "granatæble", "bønnespirer".
+    r"kina|rosen|knold|granat|trane|spirer|pak|choi|okra|citrongræs|mynte|fennikel|jordskok|"
+    r"persillerod|persillerødder|majroe|rucola|papaya|rabarber|portobello|shiitake|hokkaido|butternut"
 )
 # Words that say how a plain food is cut, packed, graded or grown. No recipe information.
 _NEUTRAL = (
@@ -286,6 +293,55 @@ _MEAT = re.compile(
     r"kylling|kalkun|andebryst|okse|kalv|svin|gris|lam|kød|mørbrad|laks|torsk|sej|makrel|sild|"
     r"tun|reje|musling|ørred"
 )
+
+
+# The shelf with fruit and vegetables: a name there is mostly a sort or a place ("Fuji æbler",
+# "Samsø kartofler"), so it need not be a word we know. But it must name the fruit or vegetable, and
+# nothing may show that it is made into something.
+_PRODUCE_SHELF = re.compile(r"frugt (?:&|og) grønt")
+_PRODUCE = re.compile(
+    rf"{_KINDS['produce']}|{_KINDS['herb']}|frugt|tomat|peber|mynte|estragon|oregano|salvie|merian|karse|"
+    r"gurkemeje|rucola|pak ?choi|portobello|shiitake|østershat|kantarel|hokkaido|butternut|fennikel|"
+    r"jordskok|persillerod|\bbeder\b|majroe|\bkart\b|batat|artiskok|sugar ?snaps?|spirer|skud\b|"
+    r"rabarber|\bribs\b|granat|papaya|\bkaki\b|physalis|litchi|lychee|figen|figner|golden delicious|"
+    r"pink lady|cantaloupe|galia"
+)
+_PREPARED = re.compile(
+    r"måltid|menu|bowl|\bkit\b|c(?:æ|ae)sar|falafel|hummus|fars\b|deller\b|spread|creme|\bmos\b|mosede|"
+    r"kartoffelmos|bund\b|bunde\b|rösti|røsti|pandekage|\bwok|tørre[dt]|syltet|syltede|pickle|kimchi|"
+    r"krydder(?!urt)|stegt|bagt|grill|gratin|puré|smoothie|juice|grød|\bret\b|færdig|ovnklar|"
+    r"flødekartof|frugt(?:stæng|stang|snack|læder)|dyppe|tapenade|guacamole|salsa|coleslaw|råkost|bar\b|chips|kugler|bites|\bret\w*mix"
+)
+# Not a sign of anything made there: "Snack gulerødder" are small, "Salat mix" is leaves.
+_PRODUCE_SIZE = re.compile(
+    r"\bsnack(?=\s?(?:agurk|peber|gulerød|gulerod|tomat|æble|pære))|\s*mix\b"
+)
+
+
+def _fresh_produce(text: str, details: str, category: str) -> bool:
+    if not _PRODUCE_SHELF.search(category):
+        return False
+    text = (
+        _PRODUCE_SIZE.sub(" ", text)
+        if re.search(r"snack|salat|svampe|tomat|chili|peber|druer", text)
+        else text
+    )
+    both = f"{text} / {details}"
+    # Only the words we know: "and" is no duck in "Lammefjordskartofler, land se vare".
+    words = [w for w in re.findall(r"[^\W\d_]+", text) if _WORD.fullmatch(w)]
+    return bool(
+        _PRODUCE.search(text)
+        and not _PREPARED.search(both)
+        and not _PROCESSED.search(both)
+        and not re.search(
+            r"(?:^|[\s/])(?:m\.|m/)(?!\s*(?:top|stilk|blade|sten))|\bmed\b(?!\s+(?:top|stilk|blade|sten))|tilsat",
+            both,
+        )
+        and not (_kinds(" ".join(words)) - {"produce", "herb", "sweet"})
+    )
+
+
+_GRAIN_FREE = {"soda", "water", "juice", "red", "white", "rose", "bubbles"}
 
 
 def _normalise(text: str) -> str:
@@ -466,14 +522,40 @@ def _from_the_name(product: dict[str, Any]) -> GlutenVerdict:
     name, category = product.get("name") or "", product.get("category") or ""
     if "grønt" in category.lower().split(">")[0]:  # "Chili mix" there is fresh chilies
         name = _FRESH_MIX.sub(r"\1", name)
-    verdict = classify(name, category, product.get("size"))
+    # What handle-mcp was asked for; nemlig says no more. "" is a search, where nothing is known.
+    shelf = category or str(product.get("aisle") or "")
+    if re.search(r"frugt og grønt|drikkevarer", shelf):
+        category = category or shelf
+    size, maker = product.get("size") or "", product.get("brand") or ""
+    verdict = classify(name, category, size)
+    if verdict.reason == BEER and drink_words.FREE_BEER.search(maker.lower()):
+        return _beer(maker.lower())
+    if verdict.status == GlutenStatus.UNCERTAIN or verdict.reason == DRINK:
+        # REMA 1000 writes what kind it is in the brand text: "ROYAL 4,6%", "IPA 6 PK."
+        drink = drink_words.kind(name, f"{size} {maker}", shelf)
+        free = _GLUTEN_FREE.search(maker.lower())
+        if drink == "beer" and not free:
+            return _beer(f"{name} {size} {maker}".lower())
+        if drink in _GRAIN_FREE and verdict.status == GlutenStatus.UNCERTAIN:
+            if not _contains(_normalise(maker.lower())):
+                verdict = GlutenVerdict(status=GlutenStatus.SAFE, reason=DRINK, trace=verdict.trace)
+        elif drink is None and verdict.reason == DRINK:
+            verdict = GlutenVerdict(
+                status=GlutenStatus.UNCERTAIN, trace=verdict.trace,
+                reason="Ukendt vare: tjek etiketten før den bruges.",
+            )  # fmt: skip
     labelled = _GLUTEN_FREE.search(f"{product.get('name')} {product.get('size')}".lower())
     name = re.sub(r"\bsaltet\b", " ", (product.get("name") or "").lower())
     brand = (product.get("brand") or "").lower()
     if (
         verdict.status == GlutenStatus.SAFE
         and not labelled
-        and (_WITH.search(brand) or _something_added(name, brand))
+        and verdict.reason != DRINK
+        and (
+            _WITH.search(brand)
+            or not _fresh_produce(name, "", category.lower())
+            and _something_added(name, brand)
+        )
     ):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,
@@ -497,6 +579,15 @@ def _contains(text: str) -> str | None:
     return next((why for pattern, why in _CONTAINS if pattern.search(text)), None)
 
 
+def _beer(text: str) -> GlutenVerdict:
+    if drink_words.FREE_BEER.search(text):
+        return GlutenVerdict(
+            status=GlutenStatus.UNCERTAIN,
+            reason="Brygges glutenfri, men butikken skriver det ikke: tjek etiketten.",
+        )
+    return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=BEER)
+
+
 def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict:
     text, extra = _normalise(lowered), _normalise(details)
     for part in (text, extra):
@@ -504,6 +595,13 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
             if pattern.search(part):
                 return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {why}.")
     cat = (category or "").lower()
+    drink = drink_words.kind(lowered, details, cat)
+    if drink == "beer":
+        return _beer(f"{lowered} {details}")
+    if drink in _GRAIN_FREE:
+        return GlutenVerdict(status=GlutenStatus.SAFE, reason=DRINK)
+    if _fresh_produce(lowered, details, cat):
+        return GlutenVerdict(status=GlutenStatus.SAFE, reason=PLAIN)
     if cat and _MEAT.search(text) and not re.search(r"kød|fisk|frost|slagter", cat):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,
