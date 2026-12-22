@@ -1868,6 +1868,9 @@ function renderSettings() {
       ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
       ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
+      <label class="field" style="margin-top:12px"><span>Samme ret igen, tidligst efter (når den er købt)</span>
+        <select data-rule="repeat_after_days">${[[0, "Ingen grænse"], [14, "2 uger"], [30, "1 måned"], [60, "2 måneder"]].map(([v, t]) =>
+          `<option value="${v}" ${(r.repeat_after_days ?? 30) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <label class="field" style="margin-top:12px"><span>Madlavning på hverdage, højst</span>
         <select data-rule="max_cook_minutes">${timeOpts.map(([v, t]) =>
           `<option value="${v ?? ""}" ${r.max_cook_minutes === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>

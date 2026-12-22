@@ -139,7 +139,7 @@ _FOOD = (
     r"kotelet|steg|culotte|cuvette|entrecote|striploin|ribeye|chateaubriand|bøf|bøffer|steak|"
     r"tykkam|tyksteg|grydesteg|laks|torsk|sej|rødspætte|kuller|makrel|sild|tun|reje|musling|"
     r"ørred|pangasius|æg|mælk|let|mini|sød|skummet|kærne|fløde|piske|madlavning|creme|fraiche|"
-    r"smør|yoghurt|skyr|ylette|hytte|ost|skive|mozzarella|feta|parmesan|raps|solsikke|olie|eddike|"
+    r"smør|yoghurt|skyr|ylette|hytte|ost|skive|mozzarella|halloumi|feta|parmesan|raps|solsikke|olie|eddike|"
     r"salt|honning|nød|nødder|mandel|mandler|cashew|valnød|hasselnød|hasselnødder|valnødder|"
     r"græskar|kerne|kerner|hørfrø|chiafrø|kokos|puré|passata|rosin|dadler|abrikos|tofu|bagekartofler|"
     r"kidney|clementin|blad|forår|skole|roastbeef|kølle|flæske|ribben|nakke|bov|skank|poussin|"
@@ -160,7 +160,7 @@ _NEUTRAL = (
     r"conference|pink|lady|golden|delicious|gala|elstar|granny|smith|ball|tip|gammeldags|usaltede?"
 )
 # Short words, only allowed on their own (never as a piece of a longer word).
-_SHORT = r"af|i|og|med|u|uden|str|s|m|l|stk|g|kg|cl|dl|ml|pk|ca|mm"
+_SHORT = r"vand|af|i|og|med|u|uden|str|s|m|l|stk|g|kg|cl|dl|ml|pk|ca|mm"
 _WORD = re.compile(rf"(?:{_SHORT})|(?:(?:{_FOOD}|{_NEUTRAL})(?:er|en|ne|e|r|n|s)?)+")
 _HAS_FOOD = re.compile(_FOOD)
 
