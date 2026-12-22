@@ -60,6 +60,7 @@ function pickAllergy(el) {
   box.querySelector(`[data-a="${a}"][data-how="${how}"]`)?.focus({ preventScroll: true });
   document.querySelector(`[data-allergy-text="${el.dataset.i}"]`).textContent = allergyText(m);
   $("#allergy-box").innerHTML = allergyNote();
+  guideLabel();
   forgetFood();
   return saveProfile().then(forgetFood); // again: something may have been fetched while it saved
 }
@@ -72,7 +73,7 @@ function forgetFood() {
   forgetRecipes();
 }
 
-/** Which recipe a dish gets follows the allergies and the preferred source. */
+/** Which recipe a dish gets follows the allergies, what is left out and the preferred source. */
 function forgetRecipes() {
   state.recipes = null;
   state.fullRecipes = {};

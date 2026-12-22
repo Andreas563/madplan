@@ -9,6 +9,8 @@ The rules, in order:
    What they would rather avoid (``Member.avoids``) goes before everything below, but gives way
    when no other dish fits, or when they chose the dish themselves.
 2. Dislikes: a recipe with a disliked word in its name, tags or ingredients is left out.
+   What they never buy (``never_buy``, see ``omit.py``) is only left out of the dish, unless the
+   dish is about it.
 3. Offers (``rules.offers_only``, on by default): the main ingredient (fish, meat, legumes)
    should be on offer this week. A vegetarian dish counts when one of its fresh ingredients is
    on offer. When too few dishes fit, the rest are picked freely and the plan says so.
@@ -45,6 +47,7 @@ from .brands import maker
 from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
 from .offers import OfferProduct, offers_for, price_per_unit
+from .omit import leaves_out, spoils
 from .profile import Profile
 from .recipes import (
     DINNERS,
@@ -236,6 +239,7 @@ def _allowed(
         and is_gluten_free(recipe)
         and recipe.id not in profile.excluded_recipes
         and not is_disliked(recipe, dislikes)
+        and not spoils(recipe, profile.omitted())
         and not conflicts(recipe, profile.allergies())
     )
 
@@ -276,10 +280,10 @@ def is_disliked(recipe: Recipe, dislikes: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(word)}", text) for word in dislikes)
 
 
-def _offer_hits(recipe: Recipe, offers: list[OfferProduct]) -> list[OfferHit]:
+def _offer_hits(recipe: Recipe, offers: list[OfferProduct], omit: list[str]) -> list[OfferHit]:
     hits = []
     for ing in recipe.ingredients:
-        if ing.pantry:
+        if ing.pantry or leaves_out(ing, omit):
             continue
         found = offers_for(ing, offers)
         if found:
@@ -405,6 +409,7 @@ def make_plan(
             "og fravalg, så ugen bliver mindre varieret. Tilvælg flere under Opskrifter."
         )
 
+    omit = profile.omitted()
     avoids = profile.avoids()
     easy = _without(pool, profile)
 
@@ -415,7 +420,7 @@ def make_plan(
         """Offers for these dishes. The whole collection would take too long."""
         for r in recipes:
             if r.id not in hits:
-                hits[r.id] = _offer_hits(r, offers)
+                hits[r.id] = _offer_hits(r, offers, omit)
                 if _fits_offers(r, hits[r.id]):
                     on_offer.add(r.id)
 
@@ -426,7 +431,7 @@ def make_plan(
 
     likes = [w.lower() for w in profile.likes]
     portions = profile.portions(start)
-    stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry})
+    stock = Stock(offers=offers, pantry={p.lower() for p in profile.pantry}, omit=omit)
     stock.seed([c.model_dump() for c in carried or []])
     current_day = [0]
 
@@ -794,7 +799,7 @@ def swap_dinner(
         stock = _replay(plan, profile, extra_recipes, offers, until=day)
         portions = plan.portions or 1
         new = max(options, key=lambda r: stock.score(r, day, portions / r.servings) + rng.random())
-    hits = _offer_hits(new, offers or [])
+    hits = _offer_hits(new, offers or [], profile.omitted())
     dinners = list(plan.dinners)
     update: dict = {
         "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
@@ -880,7 +885,7 @@ def change_recipe(
     extra_recipes: list[Recipe] | None = None,
 ) -> WeekPlan:
     """The same dish by another of its recipes. ``extra_recipes`` must already hold it."""
-    hits = _offer_hits(recipe, offers or [])
+    hits = _offer_hits(recipe, offers or [], profile.omitted())
     facts = {"minutes": recipe.minutes, "protein": recipe.protein}
     dinners = [
         d.model_copy(update=facts if d.leftover else {**facts, "offers": hits})
@@ -958,7 +963,9 @@ def _replay(
     """Cook the plan's dinners in order (up to ``until``) and note leftovers on each day."""
     from .recipes import find as _find
 
-    stock = Stock(offers=offers or [], pantry={p.lower() for p in profile.pantry})
+    stock = Stock(
+        offers=offers or [], pantry={p.lower() for p in profile.pantry}, omit=profile.omitted()
+    )
     stock.seed([c.model_dump() for c in plan.carried])
     for n, d in enumerate(plan.dinners):
         if until is not None and n >= until:

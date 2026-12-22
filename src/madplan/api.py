@@ -19,6 +19,7 @@ import asyncio
 import functools
 import gzip
 import hashlib
+import logging
 import re
 import secrets
 import shutil
@@ -29,7 +30,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,6 +47,7 @@ from . import (
     favourites,
     groceries,
     offers_tab,
+    omit,
     own_recipes,
     planner,
     shopping,
@@ -53,7 +55,7 @@ from . import (
 from . import offers as offers_mod
 from . import stores as st
 from .allergens import conflicts
-from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
+from .auth import MAIN, AuthError, HouseholdInfo, InviteInfo, PasskeyAuth, PasskeyInfo
 from .catalog import Catalog, catalog
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
@@ -61,9 +63,11 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
-from .storage import Storage, household_dir
+from .storage import PlanInfo, Storage, household_dir, tidy
 from .store_login import LoginRefused, StoreLogin
 from .vault import SEALED_STORES, GuestStores, Locked, Vault, parse_key
+
+log = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).parent / "web"
 
@@ -82,6 +86,9 @@ def make_gateway(settings: Settings) -> st.StoreGateway:
 
 # The stores that work without a login. The other households also get those they log in to.
 GUEST_STORES = ("nemlig", "rema1000")
+GUEST_CONNECTIONS = 3  # families the stores can answer at once. Few, to be gentle with them.
+TIDY_EVERY = 24 * 3600
+MAX_DAYS = 14  # the longest plan
 
 
 @dataclass
@@ -201,7 +208,7 @@ class PlanRequest(BaseModel):
         default_factory=list, description="Opskrift-id'er der helst ikke skal med (fx sidste plan)."
     )
     days: int | None = Field(
-        None, ge=1, le=14, description="Antal dage. Standard: profilens plan_days (7)."
+        None, ge=1, le=MAX_DAYS, description="Antal dage. Standard: profilens plan_days (7)."
     )
     leftover_dinners: int | None = Field(
         None, ge=0, le=7,
@@ -358,6 +365,7 @@ class InviteRequest(BaseModel):
     new_household: bool = Field(
         False, description="true: linket starter en ny, adskilt husstand. false: samme madplan."
     )
+    label: str | None = Field(None, max_length=60, description="Hvem en ny husstand er til.")
 
 
 class Me(BaseModel):
@@ -366,6 +374,20 @@ class Me(BaseModel):
     sealed_login: bool = Field(description="Kan logge ind på butikker, låst med passkey.")
     can_invite_households: bool
     ai: bool = Field(description="Kan få forslag fra en AI (kun ejeren, som betaler).")
+    passkey_id: str | None = Field(None, description="Passkeyen, denne telefon er logget ind med.")
+    guide: Literal["own", "done"] | None = Field(
+        None, description="own: er kommet med i husstanden og mangler at fortælle om sig selv."
+    )
+
+
+class NeverBuy(BaseModel):
+    word: str
+    hits: list[str] = Field(description="Ingredienser i appens retter, som ordet udelader.")
+
+
+class NeverBuyAnswer(BaseModel):
+    words: list[NeverBuy]
+    known: list[str] = Field(description="Alle ingredienser i appens retter, til at vælge fra.")
 
 
 class AiStatus(BaseModel):
@@ -403,8 +425,21 @@ def _when(text: object) -> datetime | None:
 def make_guest_gateway(settings: Settings) -> st.StoreGateway | None:
     """The stores for the other households. Never the main one: that has our logins."""
     if settings.guest_mcp_url:
-        return st.McpStoreGateway(url=settings.guest_mcp_url)
+        return st.PooledGateway(
+            [st.McpStoreGateway(url=settings.guest_mcp_url) for _ in range(GUEST_CONNECTIONS)]
+        )
     return DemoGateway() if settings.store_mode == "demo" else None
+
+
+async def keep_tidy(data_dir: Path) -> None:
+    """Now and once a day. Never stops the app."""
+    while True:
+        try:
+            if freed := await asyncio.to_thread(tidy, data_dir):
+                log.info("tidied up: %d kB freed", freed // 1000)
+        except Exception:
+            log.warning("tidying up failed", exc_info=True)
+        await asyncio.sleep(TIDY_EVERY)
 
 
 def create_app(
@@ -446,7 +481,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        tidying = asyncio.create_task(keep_tidy(settings.data_dir))
         yield
+        tidying.cancel()
+        await asyncio.gather(tidying, return_exceptions=True)
         await main_offers.aclose()
         await main_gw.aclose()
         if guest_offers and guest_gw:
@@ -746,29 +784,50 @@ def create_app(
     async def create_invite(
         home: InHome, request: Request, req: InviteRequest | None = None
     ) -> InviteAnswer:
-        """A link that opens the app and creates a passkey. 30 minutes, once. It joins this
-        household, or starts a new one that shares nothing with ours."""
+        """A link that opens the app and creates a passkey. It works once, and joins this household
+        (30 minutes) or starts a new one that shares nothing with ours (7 days)."""
         new = bool(req and req.new_household)
         if new and not home.is_main:
             raise HTTPException(403, "Det kan kun den husstand, der ejer serveren.")
         if new and guest_gw is None:
             raise HTTPException(404, "Andre husstande er ikke slået til på serveren.")
-        code, expires = passkeys.new_invite(None if new else home.id)
+        label = " ".join((req.label or "").split()) if new and req else ""
+        code, expires = passkeys.new_invite(None if new else home.id, home.id, label or None)
         kind = "ny" if new else "tilmeld"
         return InviteAnswer(
             code=code, url=f"{public_url(request)}/#{kind}={code}", expires=expires.isoformat()
         )
 
+    @app.get("/auth/invites")
+    async def list_invites(home: InHome) -> list[InviteInfo]:
+        """Links from this household that nobody has used yet."""
+        return passkeys.invites(home.id)
+
+    @app.delete("/auth/invites/{invite_id}")
+    async def cancel_invite(home: InHome, invite_id: str) -> dict[str, bool]:
+        if not passkeys.cancel_invite(invite_id, home.id):
+            raise HTTPException(404, "Linket er brugt eller udløbet.")
+        return {"ok": True}
+
     # Households ------------------------------------------------------------------------------
 
     @app.get("/me")
-    async def me(home: InHome) -> Me:
+    async def me(home: InHome, authorization: Annotated[str | None, Header()] = None) -> Me:
+        passkey = passkeys.passkey_of(bearer(authorization))
         return Me(
+            passkey_id=passkey.id if passkey else None, guide=passkey.guide if passkey else None,
             main=home.is_main, store_login=home.is_main,
             sealed_login=not home.is_main and guest_stores is not None,
             can_invite_households=home.is_main and guest_gw is not None,
             ai=home.is_main and suggester is not None,
         )  # fmt: skip
+
+    @app.post("/me/guide-done", dependencies=[Depends(auth)])
+    async def guide_done(authorization: Annotated[str | None, Header()] = None) -> dict[str, bool]:
+        """The person who joined has told about themselves, or did not want to."""
+        if passkey := passkeys.passkey_of(bearer(authorization)):
+            passkeys.finish_guide(passkey.id)
+        return {"ok": True}
 
     @app.get("/households")
     async def list_households(home: InMain) -> list[HouseholdInfo]:
@@ -813,6 +872,14 @@ def create_app(
             profile = home.allowed(profile)
         home.storage.save_profile(profile)
         return profile
+
+    @app.get("/profile/never-buy")
+    async def never_buy(home: InHome) -> NeverBuyAnswer:
+        """What each word under "Undgå" leaves out, so a misspelled one is seen."""
+        words = home.load_profile().never_buy
+        return NeverBuyAnswer(
+            words=[NeverBuy(word=w, hits=omit.hits(w)) for w in words], known=omit.known()
+        )
 
     @app.post("/profile/approved-products")
     async def approve_product(home: InHome, product: ApprovedProduct) -> Profile:
@@ -1010,7 +1077,7 @@ def create_app(
     async def delete_own_recipe(home: InHome, recipe_id: str) -> None:
         own_recipe(home, recipe_id)
         today = date.today()
-        for plan in home.storage.list_plans():
+        for plan in home.storage.list_plans(lambda i: i.last_day >= today):
             used = [*plan.dinners, *plan.extras]
             if any(d.recipe_id == recipe_id and d.date >= today for d in used):
                 raise HTTPException(
@@ -1120,10 +1187,10 @@ def create_app(
                 keep=req.keep, avoid=req.avoid, days=req.days,
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=planner.last_dinners(previous, start),
-                eaten=planner.eaten_dishes(home.storage.list_plans(), start),
+                eaten=eaten_near(home, profile, start),
             )  # fmt: skip
             # Made again: what they added themselves stays.
-            old = next((p for p in home.storage.list_plans() if p.week_start == start), None)
+            old = next(iter(home.storage.list_plans(lambda i: i.week_start == start)), None)
             last = start + timedelta(days=plan.days - 1)
             kept = [e for e in old.extras if start <= e.date <= last] if old else []
             for e in list(kept):
@@ -1138,7 +1205,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         week = start.isoformat()
-        bought = any(p.purchase for p in home.storage.list_plans() if p.week_start == start)
+        bought = any(i.bought for i in home.storage.plan_infos() if i.week_start == start)
         plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
@@ -1148,16 +1215,29 @@ def create_app(
 
     def latest_before(home: Home, start: date) -> planner.WeekPlan | None:
         """The newest plan for the period that starts last before ``start``."""
-        earlier = [p for p in home.storage.list_plans() if p.week_start < start]  # newest first
-        if not earlier:
-            return None
-        last_start = max(p.week_start for p in earlier)
-        return next(p for p in earlier if p.week_start == last_start)
+        return next(iter(home.storage.periods(1, before=start)), None)
+
+    def eaten_near(home: Home, profile: Profile, start: date) -> dict[str, date]:
+        """What they ate near ``start``. Only the plans the rule about repeats can reach."""
+        reach = timedelta(days=profile.rules.repeat_after_days + MAX_DAYS)
+
+        def near(i: PlanInfo) -> bool:
+            return i.bought and start - reach <= i.last_day and i.week_start <= start + reach
+
+        return planner.eaten_dishes(home.storage.list_plans(near), start)
 
     @app.get("/plans")
-    async def list_plans(home: InHome) -> list[planner.WeekPlan]:
-        """Every plan, newest first. For one period, the newest plan is the one that counts."""
-        return home.storage.list_plans()
+    async def list_plans(
+        home: InHome,
+        periods: Annotated[int | None, Query(ge=1, le=100)] = None,
+        before: date | None = None,
+    ) -> list[planner.WeekPlan]:
+        """Every plan, newest first. For one period, the newest plan is the one that counts.
+        ``periods``: only the plans that count, for so many periods, the latest first, and with
+        ``before`` only those that start before that day. After years, all is a lot for a phone."""
+        if periods is None:
+            return home.storage.list_plans()
+        return home.storage.periods(periods, before)
 
     @app.put("/plans/{plan_id}/purchase")
     async def mark_bought(home: InHome, plan_id: str, req: PurchaseRequest) -> planner.WeekPlan:
@@ -1236,7 +1316,8 @@ def create_app(
         """Already paid? Note it before what we know about the store's cart changes."""
         if not home.is_main:
             return
-        for plan in home.storage.list_plans():
+        filled = home.storage.filled_plans(store)
+        for plan in home.storage.list_plans(lambda i: not i.bought and i.id in filled):
             if plan.id == but:  # they chose to fill this one again
                 continue
             order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
@@ -1305,7 +1386,7 @@ def create_app(
                 eaten_before=planner.last_dinners(
                     latest_before(home, plan.week_start), plan.week_start
                 ),
-                eaten=planner.eaten_dishes(home.storage.list_plans(), plan.week_start),
+                eaten=eaten_near(home, profile, plan.week_start),
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -1415,9 +1496,10 @@ def create_app(
         return plan.purchase is None and last >= date.today()
 
     def newest_plans(home: Home) -> list[planner.WeekPlan]:
-        """The plan that counts for each period, first period first."""
+        """The plan that counts for each period that may still run, first period first."""
+        recent = date.today() - timedelta(days=MAX_DAYS)
         newest: dict[date, planner.WeekPlan] = {}
-        for plan in home.storage.list_plans():
+        for plan in home.storage.list_plans(lambda i: i.week_start > recent):
             newest.setdefault(plan.week_start, plan)
         return [newest[start] for start in sorted(newest)]
 
@@ -1484,6 +1566,8 @@ def create_app(
         name = " ".join(req.name.split())
         if not name:
             raise HTTPException(422, "Skriv, hvad I vil købe.")
+        if word := omit.found_in(name, home.load_profile().omitted()):
+            raise HTTPException(422, groceries.never_text(word))
         pins = {}
         if req.product:
             refuse_gluten(req.product)

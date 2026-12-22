@@ -12,6 +12,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from .allergens import conflicts
+from .omit import left_out, spoils
 from .planner import WeekPlan, is_disliked
 from .profile import Profile
 from .recipes import VARIANTS, Recipe, base_recipe, is_gluten_free
@@ -31,6 +32,9 @@ class Option(BaseModel):
 
 
 class RecipeView(Recipe):
+    left_out: list[str] = Field(
+        default_factory=list, description="Ingredienser, husstanden aldrig køber: laves uden."
+    )
     options: list[Option] = Field(
         default_factory=list, description="Opskrifterne, der kan vælges mellem til retten."
     )
@@ -79,6 +83,7 @@ def pick(profile: Profile, dish: str) -> str:
         return (
             not conflicts(recipe, avoids)
             and not is_disliked(recipe, dislikes)
+            and not spoils(recipe, profile.omitted())
             and (limit is None or recipe.minutes <= limit)
         )
 
@@ -115,4 +120,5 @@ def view(recipe: Recipe, profile: Profile) -> RecipeView:
         )
         for key, r in recipes_of(recipe.id).items()
     ]  # fmt: skip
-    return RecipeView(**dict(recipe), options=options)
+    without = left_out(recipe, profile.omitted())
+    return RecipeView(**dict(recipe), options=options, left_out=without)
