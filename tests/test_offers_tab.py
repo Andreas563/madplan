@@ -1,11 +1,17 @@
 """The offers tab: real discounts only, and no allergy claims the store did not make."""
 
+import time
 from decimal import Decimal
 
+import httpx
 import pytest
 
+from madplan import offers
 from madplan import offers_tab as tab
+from madplan.api import create_app
 from madplan.brands import maker
+from madplan.config import Settings
+from madplan.demo import DemoGateway
 from madplan.gluten import classify
 from madplan.offers import (
     DRINK_CATEGORIES,
@@ -162,6 +168,33 @@ async def test_household_goods_wait_for_the_food():
     assert set(asked[: len(PLAN_CATEGORIES)]) == set(PLAN_CATEGORIES)
     assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES + DRINK_CATEGORIES)
     await cache.aclose()
+
+
+async def test_offers_that_come_while_the_answer_is_made_are_still_looked_for(
+    tmp_path, monkeypatch
+):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    cache = app.state.open_home("Bearer t").offers
+    parse = offers.parse_answers
+
+    def slow(answers, profile):  # the stores answer while we sort what we had
+        until = time.monotonic() + 5
+        while (cache._running or cache._warming) and time.monotonic() < until:
+            time.sleep(0.01)
+        return parse(answers, profile)
+
+    monkeypatch.setattr(offers, "parse_answers", slow)
+    client = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app),
+        base_url="http://test",
+        headers={"Authorization": "Bearer t"},
+    )
+    async with client:
+        first = (await client.get("/offers/tab?wait=false")).json()
+        assert first["offers"] == [] and all(s["updating"] for s in first["stores"].values())
+        now = (await client.get("/offers/status")).json()
+        assert now["marks"] != first["marks"]
+        assert (await client.get("/offers/tab?wait=false")).json()["offers"]
 
 
 @pytest.mark.parametrize(

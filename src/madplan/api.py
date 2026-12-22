@@ -1221,10 +1221,15 @@ def create_app(
         largest saving. Products with gluten are left out. ``wait=false``: what we have now, while
         new ones are fetched in the background."""
         profile = home.offer_profile()
-        ask = home.offers.get if wait else home.offers.ready
-        before = offer_status(home)["marks"]  # so offers that come meanwhile are seen as new
-        products, errors = await ask(profile, refresh=refresh)
-        status = {**offer_status(home), "marks": before}
+        if wait:
+            products, errors = await home.offers.get(profile, refresh=refresh)
+            status = offer_status(home)
+        else:
+            # The status goes with the offers we send: some that come while we sort these are
+            # still "updating", so the app looks for them. Nothing is awaited between the lines.
+            home.offers.warm(profile, asked=refresh)
+            status = offer_status(home)
+            products, errors = await home.offers.ready(profile)
         products = [p for p in products if p.gluten.status != "contains"]
         plan = home.storage.load_plan(plan_id) if plan_id else None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
