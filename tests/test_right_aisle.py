@@ -3,6 +3,7 @@
 import pytest
 
 from madplan import basket
+from madplan.desserts import DESSERTS_DATA
 from madplan.gluten import classify_product
 from madplan.matching import right_aisle, same_food, search_query
 from madplan.profile import Profile
@@ -122,3 +123,20 @@ def test_another_name_does_not_loosen_the_gluten_check():
     assert status("Haricots verts") == status("Grønne stenfri druer") == "safe"
     assert status("Haricots verts m. bacon") == status("Haricots verts smør") == "uncertain"
     assert status("Druesukker") == "uncertain"
+
+
+def test_the_cherry_sauce_for_risalamande_needs_a_clean_ingredient_list():
+    recipe = next(d for d in DESSERTS_DATA if d["id"] == "dessert-risalamande")
+    assert ("kirsebærsauce", 500, "g", "smag") in recipe["ingredients"]
+
+    def chosen(name, declaration=None):
+        sauce = cand("1", name, "11.95", size="500 GR.", category="Kolonial > Saucer & nem mad")
+        sauce["declaration"] = declaration
+        raw = raw_quote([line("kirsebærsauce 500 g", sauce)])
+        return basket.analyse(raw, Profile()).stores[0].lines[0].status
+
+    clean = "38% kirsebær, vand, sukker, modificeret majsstivelse, surhedsregulerende middel: citronsyre"
+    assert chosen("KIRSEBÆRSAUCE", clean) == chosen("Kirsebærsovs", clean) == "ok"
+    assert chosen("KIRSEBÆRSAUCE") == "tjek"
+    assert chosen("KIRSEBÆRSAUCE", "kirsebær, vand, sukker, hvedestivelse") == "ikke_glutenfri"
+    assert chosen("Risalamande m. kirsebærsauce", clean) == "mangler"
