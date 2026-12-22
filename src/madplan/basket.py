@@ -44,6 +44,7 @@ class ChosenProduct(BaseModel):
     check: GlutenStatus | None = Field(
         None, description="Glutentjekket af netop denne vare, uden jeres godkendelse."
     )
+    allergy: str | None = Field(None, description="Til hjemmet: hvad butikken skriver, fx mærke.")
 
 
 class LineChoice(BaseModel):
@@ -55,6 +56,8 @@ class LineChoice(BaseModel):
         default_factory=list, description="Andre glutenfri eller usikre varer der passer."
     )
     note: str | None = None
+    grocery: str | None = Field(None, description="Id på daglivaren. Tom: linjen er madplanens.")
+    grocery_key: str | None = Field(None, description="Det, varen blev fundet ud fra.")
 
 
 class StoreQuote(BaseModel):
@@ -226,22 +229,31 @@ def analyse(raw: dict[str, Any], profile: Profile, plan_id: str | None = None) -
         lines = [_choose(line, store, profile) for line in q.get("lines", [])]
         lines += [LineChoice(item=i, status="mangler", note="Ikke på lager eller ikke fundet.")
                   for i in q.get("missing", [])]  # fmt: skip
-        counted = [ln for ln in lines if ln.status in ("ok", "tjek") and ln.product]
-        products_total = sum((ln.product.line_total for ln in counted), Decimal(0))
         fees = {k: _dec(v) or Decimal(0) for k, v in (q.get("fees") or {}).items()}
-        minimum = _dec(q.get("minimum_order"))
         quotes.append(StoreQuote(
-            store=store, lines=lines, products_total=products_total, fees=fees,
-            total=products_total + sum(fees.values(), Decimal(0)), minimum_order=minimum,
-            minimum_met=None if minimum is None else products_total >= minimum,
-            missing=[ln.item for ln in lines if ln.status == "mangler"],
-            needs_check=[ln.item for ln in lines if ln.status == "tjek"],
-            not_gluten_free=[ln.item for ln in lines if ln.status == "ikke_glutenfri"],
-            on_offer=sum(1 for ln in counted if ln.product.offer_text),
+            store=store, lines=lines, fees=fees, minimum_order=_dec(q.get("minimum_order")),
             delivery_mode=q.get("delivery_mode"), pickup_store=q.get("pickup_store"),
             unknown_fee=q.get("unknown_fee"), notes=list(q.get("notes") or []),
         ))  # fmt: skip
+    return settle(quotes, profile, plan_id)
 
+
+def _add_up(sq: StoreQuote) -> None:
+    counted = [ln.product for ln in sq.lines if ln.status in ("ok", "tjek") and ln.product]
+    sq.products_total = sum((p.line_total for p in counted), Decimal(0))
+    sq.total = sq.products_total + sum(sq.fees.values(), Decimal(0))
+    sq.minimum_met = None if sq.minimum_order is None else sq.products_total >= sq.minimum_order
+    sq.missing = [ln.item for ln in sq.lines if ln.status == "mangler"]
+    sq.needs_check = [ln.item for ln in sq.lines if ln.status == "tjek"]
+    sq.not_gluten_free = [ln.item for ln in sq.lines if ln.status == "ikke_glutenfri"]
+    sq.on_offer = sum(1 for p in counted if p.offer_text)
+
+
+def settle(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) -> Comparison:
+    """Totals and a recommendation from the lines. Call it again whenever the lines change."""
+    for sq in quotes:
+        if sq.ok:
+            _add_up(sq)
     # Estimate the cost of what a store lacks from what the others charge for it.
     prices: dict[str, list[Decimal]] = {}
     for sq in quotes:
@@ -348,14 +360,20 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
         quote["lines"], quote["missing"] = lines, []
 
 
+def for_days(profile: Profile, days: int) -> Profile:
+    """The weekly budget scaled to the plan's length (14 days: twice as much)."""
+    if days == 7:
+        return profile
+    budget = (profile.rules.budget_per_week * days / 7).quantize(Decimal(1), ROUND_HALF_UP)
+    rules = profile.rules.model_copy(update={"budget_per_week": budget})
+    return profile.model_copy(update={"rules": rules})
+
+
 async def compare(
     gw: st.StoreGateway, shopping: ShoppingList, profile: Profile, days: int = 7
 ) -> Comparison:
-    """``days``: the plan's length. The weekly budget is scaled to it (14 days: twice as much)."""
-    if days != 7:
-        budget = (profile.rules.budget_per_week * days / 7).quantize(Decimal(1), ROUND_HALF_UP)
-        rules = profile.rules.model_copy(update={"budget_per_week": budget})
-        profile = profile.model_copy(update={"rules": rules})
+    """``days``: the plan's length (see ``for_days``)."""
+    profile = for_days(profile, days)
     raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
     await _search_again(gw, raw, profile)
     return analyse(raw, profile, shopping.plan_id).model_copy(update={"lines": shopping.lines})
@@ -387,6 +405,9 @@ class CartOrder(BaseModel):
     filled_at: str
     known_orders: list[str] | None = Field(
         None, description="Ordrer der allerede fandtes, da kurven blev fyldt. None: ukendt."
+    )
+    groceries: dict[str, str] = Field(
+        default_factory=dict, description="Daglivarerne, som de var, da kurven blev fyldt."
     )
 
 

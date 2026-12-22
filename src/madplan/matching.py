@@ -108,6 +108,42 @@ def same_food(wanted: str, product: str) -> bool:
     return set(_OTHER_FORM.findall(product.lower())) <= asked
 
 
+# Compounds that end in the word but are another product: "kokosmælk" is not milk.
+_NOT_THE_SAME = {
+    "mælk": r"kokos|havre|soja|mandel|\bris|kakao|kærne|konden|nødde?mælk|chokolade|moder|drik",
+    "smør": r"jordnød|peanut|kakao|mandel|nødde|hvidløg|krydder|smørbar",
+    "kaffe": r"iskaffe|likør|creamer|filtre?\b|kapsel|kapsler|fløde",
+    "te": r"iste\b|kande|lys",
+    "sukker": r"vanill|perle|kandis|mandel|ærte|fri\b",
+    "æg": r"påske|chokolade|marcipan|farve",
+    "salt": r"lakrids|opvask|bade|vej|chips|mandler|smør|nødder",
+}
+
+
+def same_grocery(wanted: str, product: str) -> bool:
+    """Looser than ``same_food``, for everyday goods the household types itself: "mælk" is also
+    "Letmælk", and "kaffe" is "Mørkristet kaffe". The household sees which product was chosen."""
+    words = _wanted(wanted)
+    head = _EXTRA.sub("", product.lower())
+    if " i " not in wanted.lower():  # "Tun i olie" is not oil
+        head = _IN.sub("", head)
+    tokens = _tokens(head)
+    if not words:
+        return False
+    for word in words:
+        other = _NOT_THE_SAME.get(word)
+        if other and re.search(other, product.lower()) and not re.search(other, wanted.lower()):
+            return False
+        stem = _stem(word)
+        long = len(word) >= 4 or word == "ost"
+        if not any(
+            stem in _forms(t) or (long and (t.endswith(word) or _stem(t).endswith(stem)))
+            for t in tokens
+        ):
+            return same_food(wanted, product)
+    return True
+
+
 def search_query(wanted: str) -> str:
     """Words to search the store for, e.g. "bladselleri" -> "blegselleri"."""
     words = _wanted(wanted)
