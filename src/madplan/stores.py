@@ -161,6 +161,29 @@ class McpStoreGateway:
             await self._reset()
 
 
+class PooledGateway:
+    """A few connections to the same handle-mcp. One connection does one thing at a time, so with
+    only one, a family would wait for every other family's prices. Not for carts: two calls from
+    here may cross each other."""
+
+    def __init__(self, gateways: list[StoreGateway]) -> None:
+        self._all = gateways
+        self._free: asyncio.LifoQueue[StoreGateway] = asyncio.LifoQueue()
+        for gw in reversed(gateways):  # the first is used most, the last only when it is busy
+            self._free.put_nowait(gw)
+
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        gw = await self._free.get()
+        try:
+            return await gw.call(tool, arguments)
+        finally:
+            self._free.put_nowait(gw)
+
+    async def aclose(self) -> None:
+        for gw in self._all:
+            await gw.aclose()
+
+
 # High-level helpers: one per handle-mcp tool we use. Arguments follow docs/tools.md upstream.
 
 

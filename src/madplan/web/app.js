@@ -25,6 +25,7 @@ const state = {
   me: null, // may this household log in to stores and fill a cart?
   plan: null,
   periods: [], // the newest plan for each period, oldest first
+  olderPlans: false, // there are more periods before these on the server
   comparison: null,
   comparisonLoaded: false,
   offers: null,
@@ -441,7 +442,7 @@ async function start() {
     state.me = await api("/me");
     await loadSealed();
     setProfile(await api("/profile"));
-    setPlans(await api("/plans"));
+    await loadPlans();
     state.plan = defaultPlan();
     state.viewWeek = mondayOf(todayIso());
     const left = sentPlan(); // back from the store: show the plan they went to pay for
@@ -624,6 +625,28 @@ function setPlans(plans) {
   state.periods = [...byStart.values()].sort((a, b) => a.week_start.localeCompare(b.week_start));
 }
 
+// Half a year at a time: after some years, every plan is a lot to fetch each time the app opens.
+const PERIODS = 26;
+
+async function loadPlans() {
+  const plans = await api(`/plans?periods=${PERIODS}`);
+  setPlans(plans);
+  state.olderPlans = plans.length === PERIODS;
+}
+
+async function loadOlderPlans() {
+  const plans = await api(`/plans?periods=${PERIODS}&before=${state.periods[0].week_start}`);
+  setPlans([...plans, ...state.periods]);
+  state.olderPlans = plans.length === PERIODS;
+}
+
+async function stepWeek(n) {
+  const monday = addDays(state.viewWeek || mondayOf(todayIso()), 7 * n);
+  // A plan from before the oldest one we have can reach into this week.
+  if (!state.offline && state.olderPlans && monday <= state.periods[0].week_start) await busy("Henter ældre uger…", loadOlderPlans);
+  showWeek(monday);
+}
+
 function replacePlan(plan) {
   state.periods = (state.periods || []).map((p) => (p.week_start === plan.week_start ? plan : p));
   localStorage.setItem("madplan.plan", JSON.stringify(plan));
@@ -725,7 +748,8 @@ function weeksSheet() {
     <h2>Uger</h2>
     <p class="muted" style="margin-top:0">Alle jeres madplaner. Appen viser selv denne uge, og skifter om mandagen.</p>
     ${last && last.week_start <= today && !state.offline ? `<button class="btn primary" data-action="new-plan" data-start="${esc(nextStart(last))}">＋ Lav madplan for næste uge</button><div class="spacer"></div>` : ""}
-    <div class="card" style="padding:0 16px">${rows}</div>`);
+    <div class="card" style="padding:0 16px">${rows}</div>
+    ${state.olderPlans && !state.offline ? `<div class="spacer"></div><button class="btn ghost" data-action="older-weeks">Vis ældre uger</button>` : ""}`);
 }
 
 function nextWeekCard(plan) {
@@ -1003,7 +1027,7 @@ async function makePlan() {
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
     state.plan = await api("/plans", { method: "POST", body });
-    setPlans(await api("/plans"));
+    await loadPlans();
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
     resetShop();
   });
@@ -2765,9 +2789,10 @@ document.addEventListener("click", async (e) => {
       case "reload": return location.reload();
       case "new-plan": e.preventDefault(); return newPlanSheet(el.dataset.start || null, Number(el.dataset.max) || null);
       case "weeks": return weeksSheet();
+      case "older-weeks": el.disabled = true; await loadOlderPlans(); return weeksSheet();
       case "week-today": return showWeek(mondayOf(todayIso()));
       case "week-go": e.preventDefault(); closeSheet(); return goToPlan(el.dataset.id);
-      case "week-step": return showWeek(addDays(state.viewWeek || mondayOf(todayIso()), 7 * Number(el.dataset.d)));
+      case "week-step": return await stepWeek(Number(el.dataset.d));
       case "bought":
         e.preventDefault();
         await markBought(el.dataset.id || state.plan.id, true, el.dataset.store || null);

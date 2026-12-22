@@ -87,14 +87,22 @@ class _CountingGateway:
     def __init__(self):
         self.calls = 0
         self.fail = False
+        self.down = set()
+        self.asked = []
+        self.answer = asyncio.Event()
+        self.answer.set()
 
     async def call(self, tool, arguments):
         self.calls += 1
+        self.asked.append(arguments["stores"])
         await asyncio.sleep(0)
+        await self.answer.wait()
         if self.fail:
             return {s: {"error": "nede"} for s in arguments["stores"]}
         return {
             s: [{"id": "1", "name": "Hakkede tomater", "size": "400 g", "price": "9"}]
+            if s not in self.down
+            else {"error": "nede"}
             for s in arguments["stores"]
         }
 
@@ -119,6 +127,32 @@ async def test_offers_are_kept_and_shared():
     assert gw.calls == 3 * once
 
 
+async def test_a_store_is_asked_once_for_all_households():
+    gw = _CountingGateway()
+    cache = OfferCache(gw)
+    both = Profile(stores=["nemlig", "rema1000"], home_store="nemlig")
+    one = Profile(stores=["rema1000"], home_store="rema1000")
+    products = (await asyncio.gather(cache.get(both), cache.get(one), cache.get(both)))[1][0]
+    assert {p.store for p in products} == {"rema1000"}
+    assert gw.calls == len(PLAN_CATEGORIES)
+    more = Profile(stores=["nemlig", "rema1000", "bilkatogo"], home_store="nemlig")
+    assert {p.store for p in (await cache.get(more))[0]} == {"nemlig", "rema1000", "bilkatogo"}
+    assert gw.asked[len(PLAN_CATEGORIES) :] == [["bilkatogo"]] * len(PLAN_CATEGORIES)
+
+
+async def test_a_store_that_fails_does_not_cost_the_others_theirs():
+    gw = _CountingGateway()
+    cache = OfferCache(gw)
+    both = Profile(stores=["nemlig", "rema1000"], home_store="nemlig")
+    gw.down = {"rema1000"}
+    products, errors = await cache.get(both)
+    assert {p.store for p in products} == {"nemlig"} and errors == ["nede"]
+    gw.down = set()
+    products, errors = await cache.get(both)
+    assert {p.store for p in products} == {"nemlig", "rema1000"} and not errors
+    assert gw.asked[len(PLAN_CATEGORIES) :] == [["rema1000"]] * len(PLAN_CATEGORIES)
+
+
 async def test_offer_errors_are_not_kept():
     gw = _CountingGateway()
     cache, profile = OfferCache(gw), Profile()
@@ -135,8 +169,10 @@ async def test_old_offers_are_given_while_new_ones_are_fetched():
     await cache.get(profile)
     once = gw.calls
     cache.FRESH = 0
-    assert (await cache.get(profile))[0]
-    assert gw.calls == once  # answered from what we had
+    gw.answer.clear()  # the stores are slow
+    async with asyncio.timeout(5):
+        assert (await cache.get(profile))[0]  # answered from what we had
+    gw.answer.set()
     await asyncio.gather(*cache._running.values())
     assert gw.calls == 2 * once
     cache.USABLE = 0

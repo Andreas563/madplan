@@ -1,5 +1,6 @@
 """Everyday goods beside the meal plan. Always against the demo store, never a real one."""
 
+import gzip
 import re
 from datetime import date, timedelta
 from decimal import Decimal
@@ -409,9 +410,10 @@ def test_garlic_butter_is_never_put_in_the_cart_unseen():
 def test_prices_saved_under_a_looser_gluten_check_are_found_again(world):
     plan = make_plan(world)
     ok(world.post(f"/plans/{plan}/compare"))
-    path = next((world.data / "comparisons").glob("*.json"))
-    path.write_text(re.sub(r'("product": \{\s*"id": "[^"]+",\s*"name": )"[^"]+"',
-                           r'\1"Hvidløgssmør"', path.read_text("utf-8")), "utf-8")  # fmt: skip
+    path = next((world.data / "comparisons").glob("*.json.gz"))
+    saved = gzip.decompress(path.read_bytes()).decode()
+    path.write_bytes(gzip.compress(re.sub(r'("product":\{"id":"[^"]+","name":)"[^"]+"',
+                           r'\1"Hvidløgssmør"', saved).encode()))  # fmt: skip
     assert world.get(f"/plans/{plan}/compare").status_code == 404
     body = {"store": "nemlig", "confirm": True}
     assert world.post(f"/plans/{plan}/checkout", json=body).status_code == 409
