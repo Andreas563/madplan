@@ -903,6 +903,8 @@ function resetShop() {
 async function loadRecipes() {
   if (!state.recipes) {
     const { recipes, countries } = await api("/recipes/index");
+    const area = Object.fromEntries(countries.flatMap((c) => c.dishes.map((id) => [id, c.area])));
+    for (const r of recipes) r.area = area[r.id]; // so a search for "asien" finds them
     Object.assign(state, { recipes, countries, fullRecipes: {} });
   }
   return state.recipes;
@@ -913,7 +915,7 @@ async function loadRecipe(id) {
 }
 
 /** What a search looks in. */
-const cardText = (r) => (r.text ||= [r.name, r.about, r.cuisine, r.protein, ...r.tags, r.words].join(" ").toLowerCase());
+const cardText = (r) => (r.text ||= [r.name, r.about, r.cuisine, r.area, r.protein, ...r.tags, r.words].join(" ").toLowerCase());
 
 let wakeLock = null;
 async function keepScreenOn(on) {

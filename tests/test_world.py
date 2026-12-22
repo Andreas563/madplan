@@ -76,6 +76,17 @@ def test_every_country_has_dishes_and_every_id_is_real():
     assert len(WORLD) > 350
 
 
+def test_every_country_is_in_an_area():
+    areas = {c.name: c.area for c in catalog([]).countries}
+    assert list(dict.fromkeys(c.area for c in COUNTRIES)) == [
+        "Europa", "Mellemøsten", "Afrika", "Asien", "Amerika", "Oceanien",
+    ]  # fmt: skip
+    asked = {"Danmark": "Europa", "Albanien": "Europa", "Yemen": "Mellemøsten",
+             "Marokko": "Afrika", "Mozambique": "Afrika", "Indien": "Asien", "Chile": "Amerika",
+             "Hawaii": "Oceanien", "Flere hverdagsretter": None}  # fmt: skip
+    assert {k: areas[k] for k in asked} == asked
+
+
 def test_no_meat_in_a_dish_called_vegetarian():
     meat = {"fisk", "fjerkræ", "rødt kød"}
     for r in WORLD:

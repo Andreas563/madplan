@@ -43,6 +43,7 @@ class Card(BaseModel):
 class CountryCards(BaseModel):
     code: str | None = Field(description="Landekode til flaget. Tom: ikke ét land.")
     name: str
+    area: str | None = Field(None, description="Fx Europa eller Asien. Tom: ikke ét land.")
     dishes: list[str] = Field(description="Id'er, de mest kendte først.")
 
 
@@ -75,7 +76,9 @@ def _built_in() -> Catalog:
     for c in COUNTRIES:  # the app's other dishes come last in the country with that cuisine
         more = [r.id for r in left if r.kitchen == c.cuisine]
         left = [r for r in left if r.kitchen != c.cuisine]
-        countries.append(CountryCards(code=c.code, name=c.name, dishes=[*c.ids, *more]))
+        countries.append(
+            CountryCards(code=c.code, name=c.name, area=c.area, dishes=[*c.ids, *more])
+        )
     countries.append(
         CountryCards(code=None, name="Flere hverdagsretter", dishes=[r.id for r in left])
     )

@@ -2,6 +2,7 @@
 
 The dishes are text files, so they are cheap to read and easy to add to::
 
+    === Europa                                     area, for the countries that follow
     == IT Italien | italiensk                      country code (gives the flag), name | cuisine
     Lasagne: Kødsovs og plader i lag | 75 r g ovnret/pasta
     500 hakket oksekød, 2 løg, oregano             amounts for 4, in the unit from varer.txt
@@ -42,6 +43,7 @@ class Country:
     code: str
     name: str
     cuisine: str
+    area: str  # "Europa", "Asien" ...: how the recipes tab groups the countries
     ids: list[str] = field(default_factory=list)  # in order, the best known first
 
 
@@ -117,11 +119,16 @@ def _read() -> tuple[list[Country], list[dict[str, Any]]]:
     dishes: dict[str, dict[str, Any]] = {}
     for file in sorted(FOLDER.glob("[0-9]*.txt")):
         lines = iter(_lines(file.name))
+        area = ""
         for line in lines:
-            if line.startswith("== "):
+            if line.startswith("=== "):
+                area = line[4:]
+            elif line.startswith("== "):
+                if not area:
+                    raise ValueError(f"{file.name}: {line}: landet mangler et område")
                 place, _, cuisine = line[3:].partition(" | ")
                 code, _, name = place.partition(" ")
-                countries.append(Country(code, name, cuisine))
+                countries.append(Country(code, name, cuisine, area))
             elif line.startswith("@"):
                 countries[-1].ids.append(line[1:])
             else:
