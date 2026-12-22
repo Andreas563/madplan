@@ -1743,6 +1743,8 @@ def create_app(
         week = plan.week_start.isoformat()
         async with cart_locks[home.id], stores_for(home, key, need=store) as gw:
             previous = home.storage.load_orders(week).get(store)
+            if previous and home.storage.is_paid(previous.plan_id):
+                previous = None  # those left with the order: what is there now is their own
             async with grocery_locks[home.id]:  # the other phone may have added something
                 goods = home.storage.load_groceries().items(week)
                 comparison = await price_groceries(home, plan, comparison, gw)
@@ -1773,9 +1775,13 @@ def create_app(
 
     @app.get("/carts/{store}")
     async def show_cart(home: InHome, store: StoreName, key: StoreKey = None) -> basket.StoreCart:
-        """What is in the store's cart now, to show before it is emptied."""
+        """What is in the store's cart now (read only), also what they put there themselves."""
         async with stores_for(home, key, need=store) as gw:
-            return await store_call(basket.read_cart(gw, store))
+            return with_own(home, await store_call(basket.read_cart(gw, store)))
+
+    def with_own(home: Home, cart: basket.StoreCart) -> basket.StoreCart:
+        own = basket.own_products(cart, home.storage.put_in_cart(cart.store))
+        return cart.model_copy(update={"own": own})
 
     @app.post("/carts/{store}/empty")
     async def empty_cart(
@@ -1828,7 +1834,7 @@ def create_app(
             return unknown.model_copy(update={"status": "bought"})
         try:
             async with cart_locks[home.id], stores_for(home, key, need=order.store) as gw:
-                cart = await basket.read_cart(gw, order.store)
+                cart = with_own(home, await basket.read_cart(gw, order.store))
         except (st.StoreError, HTTPException):
             return unknown
         return basket.check_cart(order, cart, home.storage.load_comparison(plan_id))

@@ -42,9 +42,14 @@ def serving(app):
 
 
 @pytest.fixture(scope="module")
-def site(tmp_path_factory):
+def gw():
+    return DemoGateway()
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory, gw):
     settings = Settings(store_mode="demo", data_dir=tmp_path_factory.mktemp("data"), api_token="t")
-    with serving(create_app(settings, DemoGateway())) as base:
+    with serving(create_app(settings, gw)) as base:
         fill(base)
         yield base
 
@@ -82,7 +87,7 @@ def browser():
 @pytest.fixture
 def page(site, browser):
     context = browser.new_context(service_workers="block")
-    context.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
     page = context.new_page()
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
@@ -167,6 +172,51 @@ def test_a_broken_screen_says_so_and_the_others_still_work(site, page):
         press(page, tab)
         assert (FAILED in page.inner_text("#main")) == (tab in ("indkob", "os"))
     assert page.is_visible(".tabs")
+
+
+def open_shop(site, page):
+    page.goto("about:blank")  # else only the hash changes
+    page.goto(f"{site}/#indkob")
+    page.wait_for_selector(".card.store")
+    page.wait_for_timeout(500)
+
+
+def test_the_cart_can_be_emptied_from_its_card_after_a_question(site, page, gw):
+    open_shop(site, page)
+    card = page.locator(".cart-card")
+    assert "Klar" in card.inner_text()
+    card.get_by_text("Tøm kurven").click()
+    page.wait_for_selector("text=Det kan ikke fortrydes")
+    assert gw.carts["nemlig"]  # nothing is removed before they say yes
+    page.click("[data-action=empty-yes]")
+    page.wait_for_selector(".cart-card", state="detached")
+    assert gw.carts["nemlig"] == {}
+    playwright.expect(page.locator(".store-cart")).to_have_count(0)  # nothing to empty, no button
+
+
+def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
+    gw.carts["nemlig"] = {"egen-vare": 2}
+    open_shop(site, page)
+    text = page.inner_text("#main")
+    assert "1 vare" in page.inner_text(".store-cart")
+    assert "Fyld igen" not in text and "Har I købt" not in text and "Jeg har købt" not in text
+    page.click("[data-action=order]")
+    page.wait_for_selector("#order-sheet")
+    assert "De bliver liggende" in page.inner_text("#order-sheet")
+    assert gw.carts["nemlig"] == {"egen-vare": 2}  # told before anything happens
+    page.click("[data-action=fill]")
+    page.wait_for_selector("text=Se dette, før I går videre")  # the demo store lacks their coffee
+    cart = gw.carts["nemlig"]
+    assert cart["egen-vare"] == 2 and len(cart) > 10
+
+    # Then they use the cart for something else: no question and no pushing.
+    gw.carts["nemlig"] = {"egen-vare": 1}
+    open_shop(site, page)
+    page.wait_for_timeout(1000)
+    assert page.is_hidden("#sheet")
+    assert "ikke madplanens" in page.inner_text(".cart-card")
+    assert "Fyld" not in page.inner_text(".cart-card") + page.inner_text("#cta")
+    assert gw.carts["nemlig"] == {"egen-vare": 1}
 
 
 def test_another_recipe_can_be_chosen_under_a_dish(site, page):

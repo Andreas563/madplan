@@ -42,6 +42,7 @@ const state = {
   storeLogins: null, // which stores we are logged in to. Null: unknown
   offline: false,
   order: null, // the cart filled for this week, from the server
+  carts: {}, // {store: what we last saw in a cart the app has not filled for this plan}
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -759,10 +760,24 @@ function nextWeekCard(plan) {
     <span class="chev">›</span></div>`;
 }
 
+/** The cart and the purchase, as one card in the same style wherever it is shown. ``actions``: the
+    first is the one that matters most. */
+function cartCard({ store, title = storeName(store), chip = "", text = "", more = "", actions = [] }) {
+  return `<div class="card cart-card">
+    <div class="cart-head"><span class="cart-icon" aria-hidden="true">🛒</span>
+      <div><b>${esc(title)}</b>${text ? `<div class="muted small">${text}</div>` : ""}</div>${chip}</div>
+    ${more ? `<p class="muted small cart-more">${more}</p>` : ""}
+    ${actions.length ? `<div class="cart-actions">${actions.join("")}</div>` : ""}</div>`;
+}
+const cartAct = (action, store, text, cls = "") => `<button class="btn small ${cls}" data-action="${action}" data-store="${esc(store)}">${text}</button>`;
+
 function purchaseNote(plan) {
   if (plan.purchase) {
-    return `<div class="note green">✓ Købt hos ${esc(storeName(plan.purchase.store))}${plan.purchase.auto ? " (fundet i jeres ordrer)" : ""}.
-      ${weekOver(plan) ? "" : `<a href="#" data-action="not-bought" class="muted small">Fortryd</a>`}</div>`;
+    return cartCard({
+      store: plan.purchase.store, chip: `<span class="chip green">✓ Købt</span>`,
+      text: plan.purchase.auto ? "Fundet i jeres ordrer" : "",
+      actions: weekOver(plan) ? [] : [cartAct("not-bought", plan.purchase.store, "Fortryd")],
+    });
   }
   return weekOver(plan) ? "" : cartNote();
 }
@@ -816,38 +831,75 @@ document.addEventListener("visibilitychange", () => { // back from the store's p
   if (document.visibilityState === "visible" && savedCheckout() && !cartIsFresh()) checkCart();
 });
 
+/** What a store's cart holds, as we last saw it: {count, own, total}. Null: not known. */
+function cartHolds(store) {
+  const c = savedCheckout()?.store === store ? seenCart() : state.carts[store];
+  return c && c.status !== "unknown" && c.count !== undefined ? c : null;
+}
+
+/** Look (read only) in the carts the app has not filled for this plan: there may be goods they put
+    there themselves. Those are theirs: we say so in one line and leave them alone. */
+let cartsLook = null;
+function lookInCarts() {
+  if (cartsLook || state.offline || !hasStoreLogin() || (isGuest() && !Vault.current())) return;
+  const old = state.profile.stores.filter((s) => canFill(s) && s !== savedCheckout()?.store
+    && !(Date.now() - state.carts[s]?.at < CART_FRESH));
+  if (!old.length) return;
+  cartsLook = Promise.all(old.map(async (s) => {
+    let seen = {}; // could not be read: say nothing about it
+    try {
+      const cart = await api(`/carts/${s}`, { unlocked: true });
+      seen = { count: cart.lines.length, own: cart.own, total: cart.total };
+    } catch { /* shown as unknown */ }
+    state.carts[s] = { ...seen, at: Date.now() };
+  })).finally(() => {
+    cartsLook = null;
+    if (state.tab === "indkob" && (!state.plan || state.comparisonLoaded)) renderShop();
+  });
+}
+document.addEventListener("visibilitychange", () => { // they may have been at the store
+  if (document.visibilityState !== "visible" || !state.profile) return;
+  state.carts = {};
+  if (state.tab === "indkob") lookInCarts();
+});
+
+const inCartText = (c) => `${plural(c.count)}${c.total ? ` · ${esc(kr(c.total))}` : ""}`;
+
+/** The cart the app has filled for this plan. */
 function cartNote() {
   const done = savedCheckout();
   if (state.plan.purchase) return "";
   if (!done) return askNote();
+  const { store } = done;
   const c = seenCart();
-  const name = esc(storeName(done.store));
-  const bought = `<a href="#" data-action="bought" data-store="${esc(done.store)}"><b>✓ Jeg har købt</b></a>`;
-  const refill = `<a href="#" data-action="refill" data-store="${esc(done.store)}"><b>Fyld igen</b></a>`;
-  const reset = `<a href="#" data-action="empty-show" data-store="${esc(done.store)}">Nulstil</a>`;
-  const box = (color, text, ...links) => `<div class="note ${color}">${text}<div class="note-links">${links.join("")}</div></div>`;
-  if (state.offline) return box("", `Appen fyldte kurven hos ${name}. Uden forbindelse kan den ikke se, om varerne stadig er der.`);
-  if (done.outdated) {
-    return box("", `<b>Planen er ændret, siden kurven blev fyldt hos ${name}.</b> Fyld den igen, så varerne passer.`, refill, bought);
+  const own = c?.count && c.status !== "empty" && c.own.length
+    ? `${plural(c.own.length)} har I selv lagt i. ${c.own.length === 1 ? "Den" : "De"} er ikke tjekket for gluten.` : "";
+  const card = (chip, text, ...actions) => cartCard({ store, title: `Kurven hos ${storeName(store)}`, chip, text, more: own, actions: actions.filter(Boolean) });
+  const yellow = (t) => `<span class="chip yellow">${t}</span>`;
+  if (state.offline) return card("", "Kurven kan ikke ses uden forbindelse.");
+  // The big button at the bottom of Indkøb already does the main thing for the chosen store.
+  const below = state.tab === "indkob" && selectedStore() === store;
+  const refill = (text) => (below ? "" : cartAct("refill", store, text, "primary"));
+  const bought = cartAct("bought", store, "✓ Jeg har købt");
+  const empty = cartAct("empty-show", store, "🗑️ Tøm kurven");
+  if (!c) return card("", "Ser i kurven…", bought);
+  if (c.status === "empty" && c.count) { // they use the cart for something else now
+    return card("", `${inCartText(c)} i kurven, men ikke madplanens. Appen lader varerne ligge.`, bought, empty);
   }
-  if (!c) return box("", `Ser i kurven hos ${name}…`, bought);
+  if (done.outdated) return card(yellow("Ændret"), `Madplanen er ændret, siden kurven blev fyldt.`, refill("Fyld igen"), bought, empty);
   if (c.status === "empty") {
-    return box("red", `<b>Kurven hos ${name} er tom.</b> Varerne fra appen ligger der ikke mere. Har I betalt, så tryk "Jeg har købt".`,
-      refill, bought, reset);
+    return card(yellow("Tom"), "Har I betalt, så tryk på Jeg har købt.", refill("Fyld igen"), bought, cartAct("empty-show", store, "Nulstil"));
   }
-  if (goodsOutdated()) {
-    return box("", `<b>Daglivarerne er ændret</b>, siden kurven hos ${name} blev fyldt.`, refill.replace("Fyld igen", "Opdater kurven"), bought);
-  }
+  if (goodsOutdated()) return card(yellow("Ændret"), `Daglivarerne er ændret, siden kurven blev fyldt.`, refill("Opdater kurven"), bought, empty);
   if (c.status === "partial") {
-    return box("", `<b>${c.missing.length} af ${c.expected} varer mangler i kurven hos ${name}:</b> ${esc(c.missing.slice(0, 5).join(", "))}${c.missing.length > 5 ? " m.fl." : ""}.`,
-      refill, bought);
+    return card(yellow(`${c.missing.length} mangler`), `Ikke i kurven: ${esc(c.missing.slice(0, 5).join(", "))}${c.missing.length > 5 ? " m.fl." : ""}.`,
+      below ? cartAct("refill", store, "Fyld igen") : refill("Fyld igen"), bought, empty);
   }
   if (c.status === "unknown") {
-    return box("", `Kurven hos ${name} kunne ikke tjekkes lige nu. Se den efter, før I betaler.`,
-      `<a href="#" data-action="cart-check"><b>Prøv igen</b></a>`, bought);
+    return card(yellow("Ikke tjekket"), "Butikken svarer ikke lige nu. Se kurven efter, før I betaler.", cartAct("cart-check", store, "Prøv igen", "primary"), bought, empty);
   }
-  const finds = ["nemlig", "bilkatogo"].includes(done.store) && !isGuest();
-  return box("green", `✓ Kurven er fyldt hos ${name}. ${finds ? "Når I har betalt, ser appen det selv i jeres ordrer." : ""}`, bought, refill);
+  const pay = below ? "" : `<a class="btn small primary" data-action="pay" href="${esc(storeUrl(store, done.url))}" target="_blank" rel="noopener noreferrer">Gå til betaling</a>`;
+  return card(`<span class="chip green">Klar</span>`, `${inCartText(c)} i kurven.`, pay, bought, empty);
 }
 
 // To the store and back --------------------------------------------------------------------
@@ -895,7 +947,7 @@ async function backFromStore() {
   if (state.plan.purchase) { forgetSent(); return ours ? closeSheet() : undefined; }
   const c = seenCart();
   if (!c) return;
-  if (["filled", "partial"].includes(c.status)) return ours ? closeSheet() : undefined; // still there: not paid
+  if (["filled", "partial"].includes(c.status) || c.count) return ours ? closeSheet() : undefined; // still there: not paid
   if (!$("#sheet").hidden && !ours) return; // busy with something else: the note asks too
   rememberSent({ ...sent, asked: true });
   const name = esc(storeName(sent.store));
@@ -913,9 +965,10 @@ for (const type of ["pageshow", "focus"]) window.addEventListener(type, () => ba
 function askNote() {
   const sent = sentTo();
   if (!sent || sent.plan !== state.plan.id || (hasStoreLogin() && canFill(sent.store))) return "";
-  return `<div class="note"><b>Har I købt hos ${esc(storeName(sent.store))}?</b> Appen kan ikke selv se det.
-    <div class="note-links"><a href="#" data-action="bought" data-store="${esc(sent.store)}"><b>✓ Ja, vi har købt</b></a>
-      <a href="#" data-action="sent-no">Nej, ikke endnu</a></div></div>`;
+  return cartCard({
+    store: sent.store, text: "Har I købt? Appen kan ikke selv se det.",
+    actions: [cartAct("bought", sent.store, "✓ Ja, vi har købt", "primary"), cartAct("sent-no", sent.store, "Nej, ikke endnu")],
+  });
 }
 
 async function markBought(id, on, store = null) {
@@ -1720,8 +1773,9 @@ function renderCta() {
     return;
   }
   const store = selectedStore();
-  if (done && done.store === store) {
-    const c = seenCart();
+  const c = seenCart();
+  // Only other goods in the cart: then it is as if we have not filled it.
+  if (done && done.store === store && !(c?.status === "empty" && c.count)) {
     if (done.outdated) {
       el.innerHTML = `<button class="btn primary" data-action="refill">
         🛒 Fyld kurven igen<small>Planen er ændret, siden kurven blev fyldt</small></button>`;
@@ -1803,7 +1857,9 @@ async function order(again = false) {
     if (savedCheckout() && !savedCheckout().outdated && savedCheckout().store === selectedStore()) {
       await busy("Ser i kurven…", checkCart);
       if (state.plan.purchase) return;
-      if (seenCart()?.status === "empty") { // filled by the other phone and gone again: paid?
+      const seen = seenCart();
+      if (seen?.status === "empty" && seen.count) return order(true); // only their own goods there now
+      if (seen?.status === "empty") { // filled by the other phone and gone again: paid?
         return confirm("Kurven har været fyldt, men er tom nu. Har I ikke betalt, så fyld den igen?") ? order(true) : renderCta();
       }
       renderCta();
@@ -1822,8 +1878,23 @@ async function order(again = false) {
   if (!q) return toast("Ingen butik kunne prise listen lige nu. Prøv igen senere.", true);
   if (!canFill(q.store)) { renderCta(); return storeListSheet(q.store); }
   if (!goodsPriced() || goods.pricing) await busy("Finder daglivarerne i butikkerne…", priceGoods);
-  if (pendingChecks(selectedQuote()).length || openDoubles().length) return orderSheet();
+  // Asked right before, as they may have put something in it a moment ago.
+  const { store } = selectedQuote();
+  const cart = await busy(`Ser i kurven hos ${storeName(store)}…`, () => api(`/carts/${store}`, { unlocked: true }));
+  ownGoods = { store, names: cart.own };
+  if (cart.own.length || pendingChecks(selectedQuote()).length || openDoubles().length) return orderSheet();
   await fillCart();
+}
+
+let ownGoods = null; // what they had put in the cart themselves when "Læg i kurv" was pressed
+
+function ownGoodsHtml(store) {
+  const names = ownGoods?.store === store ? ownGoods.names : [];
+  return names.length ? `<h3>Ligger allerede i kurven</h3>
+    <div class="card" style="box-shadow:none;background:var(--bg)"><b>${plural(names.length)}, I selv har lagt i</b>
+      <div class="muted small">${esc(names.slice(0, 8).join(", "))}${names.length > 8 ? " m.fl." : ""}</div>
+      <p class="small" style="margin:8px 0 0">De bliver liggende, og madplanens varer kommer til. Appen har ikke tjekket dem for gluten${allergies().some((a) => a !== "gluten") ? " eller allergier" : ""}.</p>
+      <div class="btns"><button class="btn small" data-action="empty-show" data-store="${esc(store)}">🗑️ Tøm kurven</button></div></div>` : "";
 }
 
 function orderSheet() {
@@ -1834,10 +1905,11 @@ function orderSheet() {
     ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde ${esc(listed(["gluten", ...allergies().filter((a) => a !== "gluten")]).replace(/ og ([^ ]+)$/, " eller $1"))}.
       Læs etiketten. ${allergies().includes("gluten") ? "Spor af gluten er ikke i orden," : `Står der kun "kan indeholde spor af gluten", er den fin,`} men mel, brød, bagværk og havre skal være mærket glutenfri. ${allergies().some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
-      : `<div class="note green">Alle varer er godkendt.</div>`}
+      : `<div class="note green">Alle madplanens varer er godkendt.</div>`}
+    ${ownGoodsHtml(q.store)}
     ${withdrawnHtml(q)}
     ${doublesHtml()}
-    <button class="btn primary" data-action="fill">Fyld kurven hos ${esc(storeName(q.store))}</button>
+    <button class="btn primary" data-action="fill">Læg i kurv hos ${esc(storeName(q.store))}</button>
     ${pending.length ? `<p class="muted small center" style="padding:6px 0 0">Varer I ikke godkender, kommer ikke med.</p>` : ""}
   </div>`);
 }
@@ -1855,6 +1927,7 @@ async function fillCart() {
     }));
   const n = Object.values(res.added || {}).filter(Boolean).length;
   pickStore(store);
+  state.carts = {};
   await loadOrder();
   if (res.withdrawn?.length) { // found just now, so the saved prices are new too
     state.comparisonLoaded = false;
@@ -1886,12 +1959,18 @@ async function fillCart() {
 // Empty a cart -------------------------------------------------------------------------------
 
 /** Under each store: only where the app is logged in and can reach the cart. */
-const emptyCartButton = (store) => (hasStoreLogin() && !state.offline && canFill(store)
-  ? `<button class="btn ghost small store-empty" data-action="empty-show" data-store="${esc(store)}">🗑️ Tøm kurven</button>` : "");
+const canEmpty = (store) => hasStoreLogin() && !state.offline && canFill(store);
+/** Not when we have seen that the cart is empty. */
+function emptyCartButton(store) {
+  const c = cartHolds(store);
+  if (!canEmpty(store) || c?.count === 0) return "";
+  return `<div class="store-cart">${c ? `<span class="muted small">${inCartText(c)} ligger i kurven</span>` : ""}
+    <button class="btn ghost small" data-action="empty-show" data-store="${esc(store)}">🗑️ Tøm kurven</button></div>`;
+}
 
 /** The stores before there are prices, so a cart can still be emptied. */
 function plainStores() {
-  const cards = (state.profile?.stores || []).filter(emptyCartButton).map((s) => `<div class="card store plain">
+  const cards = (state.profile?.stores || []).filter(canEmpty).map((s) => `<div class="card store plain">
     <b>${esc(storeName(s))}</b>${emptyCartButton(s)}</div>`);
   return cards.length ? `<h3>Butik</h3>${cards.join("")}` : "";
 }
@@ -1921,6 +2000,7 @@ async function emptyCart(store, onlyIfEmpty = false) {
     await busy(`Tømmer kurven hos ${storeName(store)}…`, () => api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true, only_if_empty: onlyIfEmpty } }));
   } catch { return; } // busy showed the error
   if (sentTo()?.store === store) forgetSent();
+  state.carts[store] = { count: 0, own: [], at: Date.now() };
   await loadOrder();
   toast(`Kurven hos ${storeName(store)} er tom ✓`);
   render();
@@ -1998,6 +2078,7 @@ document.addEventListener("change", (e) => {
 
 async function renderShop() {
   const plan = state.plan;
+  lookInCarts(); // not awaited: the page is drawn again when it knows
   if (!plan) {
     $("#main").innerHTML = `<div class="hero"><div class="emo">🛒</div><h2>Lav en madplan først</h2>
       <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
