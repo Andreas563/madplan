@@ -52,6 +52,9 @@ class ShoppingList(BaseModel):
         description="Ting I har hjemme, som tit har et af husstandens allergener.",
     )
     conflicts: list[DishConflict] = Field(default_factory=list)
+    avoided: list[DishConflict] = Field(
+        default_factory=list, description="Retter med noget, husstanden helst vil undgå."
+    )
 
     @property
     def lines(self) -> list[str]:
@@ -71,6 +74,8 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     allergies = profile.allergies()
     pantry_check: set[str] = set()
     clash: dict[str, DishConflict] = {}
+    avoided: dict[str, DishConflict] = {}
+    avoids = profile.avoids()
     maybe: dict[str, set[str]] = defaultdict(set)
 
     def add(recipe: Recipe, factor: float) -> None:
@@ -78,6 +83,10 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             return  # no plan can hold one, but nothing may be bought for it if that ever fails
         if found := conflicts(recipe, allergies):
             clash[recipe.id] = DishConflict(
+                recipe_id=recipe.id, name=recipe.name, allergens=found
+            )  # fmt: skip
+        if found := conflicts(recipe, avoids):
+            avoided[recipe.id] = DishConflict(
                 recipe_id=recipe.id, name=recipe.name, allergens=found
             )  # fmt: skip
         for ing in recipe.ingredients:
@@ -133,5 +142,5 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     return ShoppingList(
         plan_id=plan.id, items=items, skipped_pantry=sorted(skipped),
         pantry_gluten_check=sorted(unchecked), pantry_allergy_check=sorted(pantry_check),
-        conflicts=list(clash.values()),
+        conflicts=list(clash.values()), avoided=list(avoided.values()),
     )  # fmt: skip

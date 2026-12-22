@@ -274,6 +274,9 @@ def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
     return rated
 
 
+_LACTOSE_FREE = re.compile(r"la[ck]tose?\s*-?fr(?:i|ee)|lactofree", re.IGNORECASE)
+
+
 def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rated], list[Rated]]:
     """The products that are the right food, and the ones of them we may use, best first."""
     name = item_name(item)
@@ -287,10 +290,17 @@ def _fitting(item: str, rated: list[Rated], profile: Profile) -> tuple[list[Rate
         and (not _NOT_FOOD.search(c.get("category") or "") or _FLOUR.search(c.get("name") or ""))
     ]
 
-    def rank(cv: Rated) -> tuple[bool, bool, bool, Decimal, bool]:
+    avoids = profile.avoids()
+    # Lactose-free is still milk, but it is what someone who would rather avoid milk may want.
+    ordinary = "mælk" not in avoids and not _LACTOSE_FREE.search(name)
+
+    def rank(cv: Rated) -> tuple[bool, bool, bool, bool, bool, Decimal, bool]:
         c, v = cv
+        label = " ".join(str(c.get(k) or "") for k in ("name", "brand", "size"))
         return (
             v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
+            bool(avoids and allergy.check(c, avoids).has),
+            ordinary and bool(_LACTOSE_FREE.search(label)),
             v.declared,  # the pack's own mark is better proof than the text on a website
             not is_fresh(c.get("category")),  # fresh before cans and frozen
             _product("", c, _packs(item, c, profile.rules.pack_tolerance)).line_total,

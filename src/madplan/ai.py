@@ -237,6 +237,10 @@ class Suggestions(BaseModel):
     dropped: int = Field(description="Forslag, der ikke kom gennem glutentjekket.")
     disliked: int = Field(description="Forslag med noget, husstanden ikke kan lide.")
     allergic: int = Field(0, description="Forslag med et af husstandens allergener.")
+    avoided: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Forslag (navn) med noget, husstanden helst vil undgå. De står sidst.",
+    )
     used_percent: int = Field(description="Hvor meget af månedens loft der er brugt.")
 
 
@@ -379,12 +383,16 @@ class Suggester:
             s for s in new_ok if s.checked.recipe and not conflicts(s.checked.recipe, allergies)
         ]
         allergic = len(known_ok) - len(safe) + len(new_ok) - len(safe_new)
-        known_ok, new_ok = safe, safe_new
+        avoids = profile.avoids()  # not sent either
+        known_ok = sorted(safe, key=lambda r: bool(conflicts(r, avoids)))
+        new_ok = sorted(safe_new, key=lambda s: bool(conflicts(s.checked.recipe, avoids)))
+        shown = [*known_ok[:MAX_KNOWN], *(s.checked.recipe for s in new_ok)]
         return Suggestions(
             known=known_ok[:MAX_KNOWN],
             new=new_ok,
             dropped=len(read) - len(new),
             disliked=disliked,
             allergic=allergic,
+            avoided={r.name: found for r in shown if (found := conflicts(r, avoids))},
             used_percent=self.budget.used_percent(),
         )

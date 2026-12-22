@@ -70,6 +70,9 @@ Appen er almindelig HTML, CSS og JavaScript uden byggetrin, i `src/madplan/web/`
   bliver varen **"tjek"**, til I har læst etiketten. En godkendelse gælder kun de allergener, I havde valgt,
   da I godkendte. Glutenreglerne er de samme som før. **Etiketten på pakken afgør det altid.** Valget
   gemmes hos husstanden, skrives ikke i loggen og sendes ikke til AI'en.
+- **Helst undgå**: et valgt allergen er en allergi, til I sætter det til "Helst undgå". Så vælger planen
+  retter uden det først, men må bruge en, når der er for få andre, eller I selv har valgt den, og siger det
+  tydeligt. Er det en allergi for en anden i familien, gælder allergien. Gluten kan ikke sættes til "Helst undgå".
 - **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.

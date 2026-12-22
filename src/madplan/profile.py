@@ -17,6 +17,12 @@ Allergen = Literal[
     "sennep", "sesam", "sulfitter", "lupin", "bløddyr",
 ]  # fmt: skip
 
+# What a member can rather be without. Never gluten: that check has no softer version.
+Avoidable = Literal[
+    "krebsdyr", "æg", "fisk", "jordnødder", "soja", "mælk", "nødder", "selleri", "sennep",
+    "sesam", "sulfitter", "lupin", "bløddyr",
+]  # fmt: skip
+
 AgeGroup = Literal["voksen", "teenager", "barn", "småbarn", "baby"]
 
 # How much a member eats compared with an adult (used to scale recipes).
@@ -57,6 +63,11 @@ class Member(BaseModel):
         default_factory=list,
         description="Allergener, som hele husstandens mad skal undgå. Bliver i husstanden: "
         "sendes aldrig til AI og skrives aldrig i en log.",
+    )
+    avoids: list[Avoidable] = Field(
+        default_factory=list,
+        description="Allergener, som maden helst skal undgå. Et ønske, ikke en allergi: en ret "
+        "med det kan komme med, når der er for få andre, eller I selv vælger den.",
     )
     madpakke: bool = Field(False, description="Skal have madpakke med på hverdage.")
     dislikes: list[str] = Field(
@@ -199,6 +210,11 @@ class Profile(BaseModel):
         """What the food must not contain, for everyone together: kitchen and pots are shared.
         Never says who it is for."""
         chosen = {a for m in self.members for a in m.allergies}
+        return [a for a in get_args(Allergen) if a in chosen]
+
+    def avoids(self) -> list[str]:
+        """What the food should rather not contain. An allergy to the same goes before it."""
+        chosen = {a for m in self.members for a in m.avoids} - set(self.allergies())
         return [a for a in get_args(Allergen) if a in chosen]
 
     def checked_for(self, key: str) -> set[str]:
