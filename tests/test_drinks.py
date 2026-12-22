@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
 
 from madplan import drinks as d
+from madplan import groceries as g
 from madplan import offers as offers_mod
 from madplan.api import create_app
 from madplan.config import Settings
@@ -184,8 +186,8 @@ def test_two_variants_with_one_name_are_two_goods():
     group = d.find_group("danskvand", only)
     look = d.shared(d.DrinkCache(gw), "rema1000", only)
     goods = [p.good for p in asyncio.run(d.find(group, "rema1000", only, look)).products]
-    assert len({g.lower() for g in goods}) == 3 and any("citrus" in g for g in goods)
-    assert all(len(g) <= 60 for g in goods)
+    assert len({x.lower() for x in goods}) == 3 and any("citrus" in x for x in goods)
+    assert all(len(x) <= 60 for x in goods)
 
 
 def test_a_chosen_beer_is_that_very_product_and_one_with_gluten_is_refused(world):
@@ -274,3 +276,97 @@ def test_the_normal_price_is_only_what_the_store_says():
 def test_demo_lists_hold_no_secrets(world):
     look(world, "rodvin")
     assert "drinks" not in json.dumps([p.name for p in world.data.iterdir()])  # demo is not saved
+
+
+# Beer with gluten, when they ask for it -----------------------------------------------------
+
+
+BEER = {
+    "store": "nemlig", "id": "nemlig-øl-0", "name": "Pilsner 4,6%", "size": "33 cl",
+    "brand": "Tuborg", "category": "Drikkevarer > Øl",
+}  # fmt: skip
+
+
+def take_beer(c, plan=None, **more):
+    body = {"name": "Tuborg Pilsner 33 cl", "product": BEER, "with_gluten": True, "plan_id": plan}
+    return ok(c.post("/groceries", json={**body, **more}))
+
+
+def make_plan(c):
+    today = date.today()
+    monday = today - timedelta(days=today.weekday()) + timedelta(weeks=1)
+    return ok(c.post("/plans", json={"seed": 1, "week_start": monday.isoformat()}))["id"]
+
+
+def test_beer_with_gluten_is_a_list_of_its_own(world):
+    products = look(world, "ol-med-gluten")["products"]
+    assert "Hazy IPA 5,5%" in [p["name"] for p in products]
+    assert {p["gluten"]["status"] for p in products} == {"contains"}
+    assert "ol-med-gluten" not in [g["key"] for g in ok(world.get("/groceries/drinks"))]
+
+
+def test_beer_with_gluten_is_marked_and_never_remembered(world):
+    answer = take_beer(world)
+    [item] = answer["items"]
+    assert item["with_gluten"] and item["name"].endswith("(med gluten)")
+    assert answer["regulars"] == [] and answer["due"] == []
+    assert not (ok(world.get("/profile")).get("approved_products"))
+    ok(world.delete(f"/groceries/{item['id']}"))
+    [back] = ok(world.post(f"/groceries/{item['id']}/restore"))["items"]
+    assert back["with_gluten"]
+
+
+def test_only_beer_can_be_picked_with_gluten(world):
+    bread = {"store": "nemlig", "id": "1", "name": "Hvedebrød"}
+    for product in (bread, None, {**BEER, "name": "Glutenfri pilsner"}):
+        body = {"name": "Vare", "product": product, "with_gluten": True}
+        assert world.post("/groceries", json=body).status_code == 422
+    without = {"name": "Pilsner", "product": BEER}
+    assert world.post("/groceries", json=without).status_code == 422
+
+
+def test_the_picked_beer_is_never_another_product_or_store_and_goes_in_the_cart(world):
+    plan = make_plan(world)
+    [item] = take_beer(world, plan, quantity=2)["items"]
+    other = {"plan_id": plan, "product": {**BEER, "id": "x", "name": "Glutenfri øl"}}
+    assert world.patch(f"/groceries/{item['id']}", json=other).status_code == 422
+    comparison = ok(world.post(f"/plans/{plan}/compare"))
+    lines = {
+        q["store"]: next(ln for ln in q["lines"] if ln["grocery"] == item["id"])
+        for q in comparison["stores"]
+    }
+    assert lines["nemlig"]["with_gluten"] and lines["nemlig"]["product"]["id"] == BEER["id"]
+    assert lines["nemlig"]["product"]["check"] == "contains"
+    assert lines["bilkatogo"]["status"] == "mangler" and lines["bilkatogo"]["product"] is None
+    done = ok(world.post(f"/plans/{plan}/checkout", json={"store": "nemlig", "confirm": True}))
+    assert done["added"][BEER["id"]] == 2
+
+
+def test_a_picked_beer_that_is_sold_out_is_not_swapped():
+    item = g.Grocery(
+        name="Pilsner (med gluten)", query="Pilsner", with_gluten=True,
+        pins={"nemlig": g.Pin(id="1", name="Pilsner")},
+    )  # fmt: skip
+    other = {"id": "2", "name": "Pilsner", "price": "5", "size": "33 cl", "available": True}
+    line = g.choose(item, "nemlig", [other, {**other, "id": "1", "available": False}], Profile())
+    assert line.status == "mangler" and line.product is None
+
+
+def test_ordinary_good_with_gluten_still_never_goes_in_the_cart():
+    item = g.Grocery(
+        name="Pilsner", query="Pilsner", pins={"nemlig": g.Pin(id="1", name="Pilsner")}
+    )
+    beer = {"id": "1", "name": "Pilsner", "price": "5", "size": "33 cl", "available": True}
+    assert g.choose(item, "nemlig", [beer], Profile()).status == "ikke_glutenfri"
+
+
+def test_another_allergy_still_stops_the_beer():
+    milk = Profile(members=[Member(name="A", allergies=["mælk"])])
+    item = g.Grocery(
+        name="Stout (med gluten)", query="Stout", with_gluten=True,
+        pins={"nemlig": g.Pin(id="1", name="Stout")},
+    )  # fmt: skip
+    stout = {"id": "1", "name": "Stout", "price": "5", "size": "33 cl", "available": True}
+    assert g.choose(item, "nemlig", [stout], milk).product is None  # the store does not say
+    told = {**stout, "declaration": "Vand, BYGMALT, MÆLK, humle, gær."}
+    assert g.choose(item, "nemlig", [told], milk).product is None

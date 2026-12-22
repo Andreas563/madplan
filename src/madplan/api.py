@@ -286,6 +286,7 @@ class ChosenGood(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     size: str | None = Field(None, max_length=200, description="Kan sige glutenfri.")
     brand: str | None = Field(None, max_length=200)
+    category: str | None = Field(None, max_length=200, description="Butikkens afdeling.")
 
 
 class GroceryRequest(BaseModel):
@@ -296,6 +297,7 @@ class GroceryRequest(BaseModel):
     )
     quantity: int = Field(1, ge=1, le=groceries.MAX_QUANTITY, description="Pakker.")
     product: ChosenGood | None = Field(None, description="Den præcise vare i én butik.")
+    with_gluten: bool = Field(False, description="Vi ved, at øllen har gluten, og vil have den.")
 
 
 class GroceryChange(BaseModel):
@@ -1726,7 +1728,7 @@ def create_app(
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
         """On what the app says of it. The store's own answer is checked again before the cart."""
         verdict = groceries.rate(
-            product.store, product.model_dump(include={"id", "name", "size", "brand"}),
+            product.store, product.model_dump(include={"id", "name", "size", "brand", "category"}),
             home.load_profile(),
         )  # fmt: skip
         if verdict and verdict.status == "contains":
@@ -1750,6 +1752,17 @@ def create_app(
         if word := omit.found_in(name, home.load_profile().omitted()):
             raise HTTPException(422, groceries.never_text(word))
         pins = {}
+        if req.with_gluten and not home.load_profile().ordinary:
+            product = req.product and req.product.model_dump(exclude={"store"})
+            if not product or not groceries.beer_with_gluten(product, home.load_profile()):
+                raise HTTPException(422, "Kun øl kan vælges med gluten.")
+            book.add(week_of(plan), groceries.Grocery(
+                name=name[: 60 - len(groceries.WITH_GLUTEN)] + groceries.WITH_GLUTEN,
+                query=(req.query or name)[:60], quantity=req.quantity, with_gluten=True,
+                pins={req.product.store: groceries.Pin(id=req.product.id, name=req.product.name)},
+            ))  # fmt: skip
+            home.storage.save_groceries(book)
+            return groceries_answer(home, plan)
         if req.product:
             refuse_gluten(home, req.product)
             pins = {req.product.store: groceries.Pin(id=req.product.id, name=req.product.name)}
@@ -1870,7 +1883,9 @@ def create_app(
     @app.patch("/groceries/{grocery_id}")
     async def change_grocery(home: InHome, grocery_id: str, req: GroceryChange) -> GroceriesAnswer:
         book, item, plan = one_grocery(home, grocery_id, req.plan_id)
-        known = book.regular(item.name)
+        if req.product and item.with_gluten:
+            raise HTTPException(422, "Fjern øllen, og vælg en anden under Drikkevarer.")
+        known = None if item.with_gluten else book.regular(item.name)
         if req.quantity is not None:
             item.quantity = req.quantity
             if known:

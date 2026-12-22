@@ -17,7 +17,7 @@ const goods = {
   offersFor: undefined, // the plan and the goods it was asked for
   allOffers: false,
   open: { daily: true, drinks: false }, // the sections that are folded out
-  drinks: { groups: null, group: "", store: null, key: null, answer: null, error: null, locked: false, all: false },
+  drinks: { groups: null, group: "", store: null, key: null, answer: null, error: null, locked: false, all: false, gluten: false },
 };
 try { Object.assign(goods.open, JSON.parse(localStorage.getItem("madplan.sektioner") || "{}")); } catch { /* not ours */ }
 
@@ -25,6 +25,7 @@ const PAPER_RULE = { good: "toiletpapir", needs: ["3-lags"], only: true };
 const wished = () => state.profile?.favourite_products || [];
 const favourites = () => wished().filter((f) => !f.only);
 const paperRule = () => wished().find((f) => f.only && f.good === PAPER_RULE.good && f.needs.includes("3-lags"));
+const withGlutenChip = `<span class="chip red">med gluten</span>`;
 const favouriteChip = `<span class="chip green">♥ favorit</span>`;
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -142,7 +143,7 @@ function productSaving(p) {
 // On the shopping page -----------------------------------------------------------------------
 
 function goodChips(g, line) {
-  const chips = [];
+  const chips = g.with_gluten ? [withGlutenChip] : [];
   if (line?.favourite) chips.push(favouriteChip);
   if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres favorit</span>`);
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
@@ -151,7 +152,7 @@ function goodChips(g, line) {
   if (line?.status === "ikke_glutenfri" && !line.withdrawn) chips.push(`<span class="chip red">${line.gluten?.allergens?.length ? `kun med ${esc(listed(line.gluten.allergens))}` : "ingen glutenfri fundet"}</span>`);
   if (line?.status === "mangler") chips.push(`<span class="chip red">ikke fundet</span>`);
   if (line?.product) chips.push(productSaving(line.product));
-  if (!line && g.gluten?.status === "contains") chips.push(`<span class="chip yellow">skal være glutenfri</span>`);
+  if (!line && !g.with_gluten && g.gluten?.status === "contains") chips.push(`<span class="chip yellow">skal være glutenfri</span>`);
   return chips.length ? `<span class="tags">${chips.join("")}</span>` : "";
 }
 
@@ -210,6 +211,10 @@ function drinkStore() {
 
 const drinkOnList = (o) => goodsItems().find((g) => g.pins[o.store]?.id === o.id);
 
+/** Beer with gluten is a list of its own, so it never stands among the gluten-free. */
+const beerWithGluten = () => goods.drinks.group === "glutenfri-ol" && goods.drinks.gluten;
+const drinkGroup = () => (beerWithGluten() ? "ol-med-gluten" : goods.drinks.group);
+
 /** Ask when they look at another kind, or when another store is chosen. */
 async function loadDrinks() {
   const d = goods.drinks;
@@ -228,13 +233,14 @@ async function loadDrinks() {
     redrawGoods();
   }
   const store = drinkStore();
-  const key = `${d.group}|${store}|${rated}`;
+  const group = drinkGroup();
+  const key = `${group}|${store}|${rated}`;
   if (!d.group || !store || d.key === key) return;
   Object.assign(d, { key, answer: null, error: null, locked: false, all: false });
   redrawGoods();
   let answer = null, problem = {};
   try {
-    answer = await api(`/groceries/drinks/${encodeURIComponent(d.group)}?store=${encodeURIComponent(store)}`, { unlocked: true });
+    answer = await api(`/groceries/drinks/${encodeURIComponent(group)}?store=${encodeURIComponent(store)}`, { unlocked: true });
   } catch (err) {
     if (err.status === 401) return;
     problem = err.status === 423 ? { locked: true } : { error: err.message };
@@ -272,14 +278,18 @@ function drinksFoundHtml(store) {
   const { products, hidden, more, failed } = d.answer;
   const name = d.groups.find((g) => g.key === d.group).name;
   const rest = products.length - FIRST_DRINKS;
-  const free = d.group === "glutenfri-ol";
+  const gluten = beerWithGluten();
+  const free = d.group === "glutenfri-ol" && !gluten;
   return `
+    ${gluten ? `<div class="note"><b>Øl med gluten.</b> Kun til jer, der tåler det. Appen foreslår dem aldrig og husker dem ikke.</div>
+      <button class="btn" data-good="beer-gluten">Tilbage til glutenfri øl</button>` : ""}
     ${failed ? `<div class="note">${products.length ? "Ikke alt kunne hentes. " : ""}${esc(friendlyStoreError(failed))}</div>` : ""}
     ${products.length ? `<p class="muted small">${plural(products.length)} hos ${esc(storeName(store))}. Tryk på en vare for at vælge den til eller fra.</p>`
-      : failed ? "" : `<p class="muted">${esc(storeName(store))} viser ingen varer under ${esc(name)} lige nu.</p>`}
+      : failed ? "" : `<p class="muted">${esc(storeName(store))} viser ingen varer under ${gluten ? "øl med gluten" : esc(name)} lige nu.</p>`}
     ${(d.all ? products : products.slice(0, FIRST_DRINKS)).map(drinkRow).join("")}
     ${rest > 0 ? `<button class="btn ghost" data-good="drinks-more">${d.all ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}
     ${hidden ? `<p class="muted small">${free ? `${plural(hidden)} med gluten er skjult, fordi øl brygges på byg eller hvede.` : `${plural(hidden)}, der ikke passer til jer, er skjult.`}</p>` : ""}
+    ${free ? `<button class="btn" data-good="beer-gluten">Vis almindelige øl, med gluten</button>` : ""}
     ${more ? `<p class="muted small">Butikken viser kun et udvalg her. Mangler I en bestemt, så søg på navnet under Tilføj daglivarer.</p>` : ""}`;
 }
 
@@ -291,7 +301,7 @@ function drinkRow(o) {
     <button class="good-name" data-good="drink" data-store="${esc(o.store)}" data-id="${esc(o.id)}" aria-pressed="${!!item}"><b>${item ? "✓ " : ""}${esc(o.title)}</b>
       <small>${esc([o.brand, o.short_size, kr(o.price)].filter(Boolean).join(" · "))}</small>
       ${unsure ? `<small>${esc(o.gluten.reason)}</small>` : ""}
-      <span class="tags">${o.gluten?.status === "safe" && goods.drinks.group === "glutenfri-ol" ? `<span class="chip green">glutenfri</span>` : ""}
+      <span class="tags">${o.gluten?.status === "contains" ? withGlutenChip : ""}${o.gluten?.status === "safe" && goods.drinks.group === "glutenfri-ol" && !beerWithGluten() ? `<span class="chip green">glutenfri</span>` : ""}
         ${unsure ? `<span class="chip yellow">tjek etiketten</span>` : ""}${traceChip(o.gluten)}
         ${o.multi ? `<span class="chip">${o.multi.count} for ${kr(o.multi.total)}</span>` : ""}${offerSaving(o) ? `<span class="chip green">${offerSaving(o)}</span>` : ""}</span></button>
     ${item ? goodStepper(item) : `<span class="good-qty"><button data-good="drink" data-store="${esc(o.store)}" data-id="${esc(o.id)}" aria-label="Tilføj ${esc(o.title)}">+</button></span>`}
@@ -417,10 +427,10 @@ function goodsTicks(plan, stores = state.profile.stores) {
   const ticked = tickedItems(plan.id);
   return `<h3>Daglivarer</h3><div class="card">${goodsItems().map((g) => {
     const key = `daglig:${g.id}`;
-    const warn = g.gluten?.status === "contains" ? "skal være glutenfri" : g.gluten?.status === "uncertain" ? "tjek etiketten" : "";
+    const warn = g.with_gluten ? "" : g.gluten?.status === "contains" ? "skal være glutenfri" : g.gluten?.status === "uncertain" ? "tjek etiketten" : "";
     const pins = Object.entries(g.pins).filter(([s]) => stores.includes(s)).map(([s, p]) => `${storeName(s)}: ${calm(p.name)}`).join(" · ");
     return `<label class="line buy"><span><input type="checkbox" data-buy="${esc(key)}" ${ticked.has(key) ? "checked" : ""}>
-      ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
+      ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${g.with_gluten ? ` ${withGlutenChip}` : ""}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
       ${pins ? `<small class="made">${esc(pins)}</small>` : ""}</span><span class="muted small">${g.quantity} stk</span></label>`;
   }).join("")}</div>`;
 }
@@ -576,14 +586,15 @@ function goodSheet(id) {
     const line = goodLine(quotes.find((q) => q.store === s), id);
     const p = ["ok", "tjek"].includes(line?.status) ? line.product : null;
     const text = p ? [p.brand, calm(p.name), p.size, kr(p.line_total)].filter(Boolean).join(" · ")
-      : line?.note || (g.pins[s] ? calm(g.pins[s].name) : "Appen vælger, når priserne hentes");
+      : line?.note || (g.pins[s] ? calm(g.pins[s].name) : g.with_gluten ? "Ikke valgt her" : "Appen vælger, når priserne hentes");
     return `<div class="line"><div><b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
       ${line?.favourite ? favouriteChip : ""}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
       ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>
-      <button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button></div>`;
+      ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   }).join("");
   openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${goodsIcon(g.name)}${esc(capital(g.name))}</h2>
+    ${g.with_gluten ? `<div class="note">${withGlutenChip} I har selv valgt den. Den tæller ikke som godkendt.</div>` : ""}
     ${g.in_plan ? `<div class="note">Madplanen køber også ${esc(g.in_plan.name)} ${esc(lineAmount(g.in_plan.line))} til ${esc(g.in_plan.used_in.join(", "))}. Den her er ekstra.</div>` : ""}
     <h3>Vare i hver butik</h3>${stores}
     ${known ? `<label class="toggle" style="margin-top:10px"><span>Køb hver uge<small>Kommer selv på listen i hver ny madplan</small></span>
@@ -608,11 +619,11 @@ function offerBuyHtml(o) {
 
 // Actions ------------------------------------------------------------------------------------
 
-async function addGood(name, quantity = 1, product = null, query = null) {
-  await changeGoods("/groceries", { method: "POST", body: { name, quantity, product, query, plan_id: state.plan?.id ?? null } });
+async function addGood(name, quantity = 1, product = null, query = null, withGluten = false) {
+  await changeGoods("/groceries", { method: "POST", body: { name, quantity, product, query, with_gluten: withGluten, plan_id: state.plan?.id ?? null } });
   const added = goodsItems().find((g) => g.name.toLowerCase() === name.trim().replace(/\s+/g, " ").slice(0, 60).toLowerCase());
   if (goodsHere() && added?.in_plan && !added.double_ok) return doubleSheet(added);
-  toast(`${capital(name)} er på listen${goodsHere() ? "" : " til næste madplan"} ✓`);
+  toast(`${capital(name)}${withGluten ? " (med gluten)" : ""} er på listen${goodsHere() ? "" : " til næste madplan"} ✓`);
   redrawPicker();
 }
 
@@ -666,12 +677,13 @@ async function onGood(el) {
       const on = drinkOnList(o);
       if (on) return await takeOff(on);
       if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store); // a new price must not move them
-      return await addGood(o.good, 1, chosenGood(o), o.query);
+      return await addGood(o.good, 1, { ...chosenGood(o), category: o.category || o.aisle }, o.query, beerWithGluten());
     }
     case "drink-store": goods.drinks.store = el.dataset.store; return redrawGoods();
     case "drink-unlock":
       if (await unlockStores()) { goods.drinks.key = null; redrawGoods(); }
       return;
+    case "beer-gluten": goods.drinks.gluten = !goods.drinks.gluten; return redrawGoods();
     case "drinks-more": goods.drinks.all = !goods.drinks.all; return redrawGoods();
     case "again": {
       const r = goods.list.regulars.find((x) => x.id === id);
@@ -758,7 +770,7 @@ document.addEventListener("toggle", (e) => { // does not bubble, so it is caught
 }, true);
 document.addEventListener("change", (e) => {
   if (e.target.name !== "drink") return;
-  goods.drinks.group = e.target.value;
+  Object.assign(goods.drinks, { group: e.target.value, gluten: false });
   loadDrinks();
 });
 document.addEventListener("submit", async (e) => {

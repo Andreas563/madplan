@@ -2375,7 +2375,7 @@ async function renderShop() {
       <h3>Kurven</h3>
       <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
         ${ok.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-          ${l.favourite ? ` ${favouriteChip}` : ""} ${productSaving(l.product)}
+          ${l.with_gluten ? withGlutenChip : ""}${l.favourite ? ` ${favouriteChip}` : ""} ${productSaving(l.product)}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
           <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}

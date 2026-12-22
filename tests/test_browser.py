@@ -520,3 +520,28 @@ def test_a_saving_is_a_percentage_or_whole_kroner(site, page):
         (["Tilbud", "15", 1, "15"], ""),
     ]:
         assert page.evaluate(say, args) == text
+
+
+def test_beer_with_gluten_is_shown_when_asked_for_and_marked(site, page):
+    page.goto(f"{site}/")
+    shopping(page)
+    page.click("[data-section=drinks] > summary")
+    page.click("label:has([value=glutenfri-ol])")
+    page.click("[data-good=beer-gluten]")
+    page.wait_for_selector("[data-section=drinks] .good .chip.red")
+    rows = page.locator("[data-section=drinks] .good")
+    assert rows.count() == page.locator("[data-section=drinks] .good .chip.red").count()
+    page.click(".good-name[data-good=drink] >> nth=0")
+    page.wait_for_selector("[data-section=daily] .good .chip.red")
+    assert any("(med gluten)" in name for name in on_list(page))
+    if shots := os.environ.get("SHOTS"):
+        page.evaluate("document.querySelector('[data-section=drinks]').scrollIntoView()")
+        page.screenshot(path=f"{shots}/a.png")
+        page.evaluate("document.querySelector('[data-section=daily]').scrollIntoView()")
+        page.screenshot(path=f"{shots}/b.png")
+    page.click("[data-section=drinks] .good.on .good-name")
+    page.wait_for_selector("[data-section=daily] .good .chip.red", state="detached")
+    page.click("[data-good=beer-gluten]")  # back: none of them among the gluten-free
+    page.wait_for_selector("[data-section=drinks] .good .chip.green")
+    assert page.locator("[data-section=drinks] .good .chip.red").count() == 0
+    assert not broken_by(page)
