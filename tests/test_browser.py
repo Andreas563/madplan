@@ -235,6 +235,8 @@ def test_offers_are_fetched_before_the_tab_is_opened(browser, tmp_path):
         # One store stops answering: its offers stay, with a word about it
         cache = app.state.open_home("Bearer t").offers
         cache.AGAIN, gw.down = 0, {"bilkatogo"}
+        # The household goods are drawn after the food
+        expect(page.locator("#offer-list")).not_to_contain_text("Henter sæbe")
         count = page.locator("#offer-list .offer").count()
         page.click("[data-action=reload-offers]")
         expect(status).to_contain_text(
