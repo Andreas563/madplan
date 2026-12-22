@@ -29,6 +29,7 @@ _ALSO = {
     "brød": ("kernebrød", "solsikkebrød", "specialbrød", "baguet"),
     "majstortilla": ("tacoskal",),
     "vindru": ("dru",),
+    "kirsebærsauc": ("kirsebærsov",),
 }
 # The same food under a name of other words.
 _ALSO_NAMED = {

@@ -152,13 +152,13 @@ DESSERTS_DATA: list[dict[str, Any]] = [
             ("mandler", 100, "g", "fedt"),
             ("sukker", 50, "g", "smag"),
             ("vaniljestang", 1, "stk", "smag"),
-            ("frosne kirsebær", 400, "g", "frugt"),
-            ("majsstivelse", 20, "g", "stivelse", None),
+            # Ready-made: the stores rarely have frozen cherries (December 2026).
+            ("kirsebærsauce", 500, "g", "smag"),
         ],
         "steps": [
             "Kog risene i 2 dl vand i 2 min. Kom mælk og vanilje i, og kog ved svag varme i 35-40 min. Rør tit. Køl grøden helt ned.",
             "Hak mandlerne, og vend dem i grøden med sukker. Pisk fløden til skum, og vend den i.",
-            "Kog kirsebær med lidt vand og sukker, og jævn dem med majsstivelse rørt ud i koldt vand. Server sovsen lun.",
+            "Varm kirsebærsaucen i en lille gryde ved svag varme, og rør i den. Server den lun til.",
         ],
     },
     {
