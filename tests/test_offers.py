@@ -246,6 +246,7 @@ async def test_a_store_that_fails_later_keeps_its_offers_and_their_time():
     assert {p.store for p in products} == {"nemlig", "rema1000"} and not errors
     cache.USABLE = 0  # a plan is told when it is made on old offers
     assert (await cache.get(profile))[1] == ["nede"]
+    await _rest(cache)  # what was started above
     cache.FRESH = 3600
     calls = gw.calls
     cache.warm(profile)
