@@ -24,7 +24,7 @@ from . import stores as st
 from .basket import CENT, ChosenProduct, Comparison, LineChoice, settle
 from .brands import maker
 from .gluten import GlutenStatus, GlutenVerdict, classify, classify_product, product_key
-from .matching import same_grocery
+from .matching import other_searches, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
 from .profile import Profile, StoreName
 
@@ -215,6 +215,15 @@ def _key(item: Good, store: str) -> str:
     return f"{item.query}|{pin.id if pin else ''}"
 
 
+def _line_key(item: Good, store: str) -> str:
+    """Change the number when the choice gets better, so saved lines are chosen again."""
+    return f"2|{_key(item, store)}"
+
+
+def _details(c: dict[str, Any]) -> str:
+    return f"{c.get('size') or ''} {c.get('brand') or ''}"
+
+
 def signature(items: list[Grocery], store: str) -> dict[str, str]:
     """What the goods are in one store: another signature means the cart is out of date."""
     return {g.id: f"{g.quantity}|{_key(g, store)}" for g in items}
@@ -227,7 +236,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
 
     def line(status: str, note: str | None = None, **more: Any) -> LineChoice:
         return LineChoice(item=f"{item.name} {item.quantity} stk", status=status, note=note,
-                          grocery=item.id, grocery_key=_key(item, store), **more)  # fmt: skip
+                          grocery=item.id, grocery_key=_line_key(item, store), **more)  # fmt: skip
 
     rated = [
         (c, rate(store, c, profile))
@@ -244,7 +253,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         home = not_food(item.query)
         fitting = [
             (c, v) for c, v in rated
-            if (v is None) == home and same_grocery(item.query, c.get("name") or "")
+            if (v is None) == home and same_grocery(item.query, c.get("name") or "", _details(c))
         ]  # fmt: skip
         if not fitting:
             return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
@@ -253,6 +262,8 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         return line("ikke_glutenfri", "Butikken har den kun med gluten.", gluten=fitting[0][1])
 
     # The best price per kg, l or piece, but not the giant pack.
+    # Prices per kg and per piece cannot be compared.
+    per_unit = len({c.get("unit") for c, _ in usable}) == 1
     usual = statistics.median(Decimal(str(c["price"])) for c, _ in usable)
 
     def rank(cv: tuple[dict[str, Any], GlutenVerdict | None]) -> tuple:
@@ -261,9 +272,10 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         labelled = v is None and allergy_text(store, c["name"], c.get("brand"), c.get("size"))
         return (
             v is not None and v.status != GlutenStatus.SAFE,
+            special(item.query, c["name"], _details(c)),
             v is None and not labelled,  # for the home they prefer allergy-friendly
             price > usual * Decimal("1.5"),
-            Decimal(str(c.get("unit_price") or price)),
+            Decimal(str((per_unit and c.get("unit_price")) or price)),
             price,
         )
 
@@ -308,6 +320,13 @@ async def _find(
             )  # fmt: skip  # no key, so the next look tries again
         else:
             lines[store] = choose(item, store, products, profile)
+    for query in other_searches(item.query):
+        left = [s for s in free if lines[s].status == "mangler" and found.get(s) is not None]
+        if not left:
+            break
+        for store, products in (await _search(gw, query, left)).items():
+            if products:
+                lines[store] = choose(item, store, products, profile)
     return lines
 
 
@@ -330,7 +349,7 @@ async def price_in(
             line = known[quote.store].get(item.id)
             if (
                 line is None
-                or line.grocery_key != _key(item, quote.store)
+                or line.grocery_key != _line_key(item, quote.store)
                 or (line.product and product_key(quote.store, line.product.id) in blocked)
             ):
                 ask.append(quote.store)
@@ -385,6 +404,10 @@ async def search(
     except st.StoreError as exc:
         answer.failed = {s: st.for_the_app(str(exc)) for s in stores}
         return answer
+    for other in other_searches(query):  # nemlig has nothing called "opvasketabs"
+        empty = [s for s in stores if isinstance(raw.get(s), list) and not raw[s]]
+        if empty:
+            raw = {**raw, **{s: v or [] for s, v in (await _search(gw, other, empty)).items()}}
     blocked = set(profile.blocked_products)
     for store in stores:
         products = raw.get(store)
@@ -412,7 +435,11 @@ async def search(
                 allergy=None if verdict else allergy_text(store, name, p.get("brand"), p.get("size")),
             ))  # fmt: skip
     answer.products.sort(
-        key=lambda f: (not same_grocery(query, f.name), f.gluten is None and f.allergy is None)
+        key=lambda f: (
+            not same_grocery(query, f.name, f"{f.size or ''} {f.brand or ''}"),
+            special(query, f.name, f.size),
+            f.gluten is None and f.allergy is None,
+        )
     )
     return answer
 

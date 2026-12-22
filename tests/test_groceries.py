@@ -296,3 +296,79 @@ def test_regulars_never_grow_without_end():
         book.add(None, g.Grocery(name=f"vare {n}", query="vare"))
     assert len(book.regulars) == g.MAX_REGULARS
     assert book.regular(f"vare {g.MAX_REGULARS + 4}")
+
+
+# Real names from the stores, and the mistakes they led to -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("wanted", "name", "details", "fits"),
+    [
+        ("toiletpapir", "Toiletpapir", "8 rl. / Comfort / Lotus", True),
+        ("toiletpapir", "Fugtigt toiletpapir", "42 stk.", False),
+        ("toiletpapir", "Toiletpapir", "42 stk. / fugtigt / Lotus", False),
+        ("toiletpapir", "Vådt toiletpapir", None, False),
+        ("fugtigt toiletpapir", "Fugtigt toiletpapir", "42 stk.", True),
+        ("opvasketabs", "Maskinopvask (tabs)", "44 stk. / Neophos", True),
+        ("opvasketabs", "Opvasketabletter", None, True),
+        ("opvasketabs", "Maskinopvask (afspænding)", None, False),
+        ("opvasketabs", "Maskinopvask (salt)", None, False),
+        ("vaskemiddel", "Vaskemiddel til kulørt vask", "1,75 l / Neutral", True),
+        ("vaskemiddel", "Opvaskemiddel", None, False),
+        ("opvaskemiddel", "Opvaskemiddel", None, True),
+        ("køkkenrulle", "Køkkenrulle", "4 rl. / Premium / Lotus", True),
+        ("køkkenrulle", "Køkkenrulleholder", None, False),
+        ("håndsæbe", "Håndsæbe (flydende)", "0,25 l / sensitive skin / Neutral", True),
+        ("letmælk", "Letmælk 25% jersey øko.", "1 l / Naturmælk", True),
+        ("smør", "Smør øko.", "200 g / Arla ØKO", True),
+        ("æg", "Frilandsæg str. S/M/L", "10 stk. / Danæg", True),
+        ("æg", "Kogte æg", None, False),
+        ("sukker", "Flødeskum", "250 g / uden tilsat sukker", False),
+        ("sukker", "Tuborg Squash Sukkerfri", None, False),
+        ("sukker", "Vanillesukker", None, False),
+        ("salt", "Fint salt", None, True),
+        ("salt", "Croutoner m. havsalt", None, False),
+        ("salt", "Popcorn salt", None, False),
+        ("olie", "Ekstra jomfru olivenolie", "1 l / koldpresset", True),
+        ("olie", "Babyolie", None, False),
+        ("kaffe", "Qualita Rossa", "340 g / malet kaffe / Lavazza", True),
+        ("kaffe", "Qualità Oro", "10 kaffekapsler / intensitet 8 / Lavazza", False),
+    ],
+)
+def test_common_goods(wanted, name, details, fits):
+    assert same_grocery(wanted, name, details) is fits
+
+
+def test_an_ordinary_product_before_a_refill_or_one_for_babies():
+    found = [
+        product("Shampoo og bad (baby)", "1", "10", size="0,25 l / Neutral"),
+        product("Shampoo (normalt hår)", "2", "30", size="0,25 l / Lux"),
+        product("Shampoo (normalt hår)", "3", "40", size="0,25 l / Neutral"),
+    ]
+    assert pick("shampoo", found).product.id == "3"
+    assert pick("baby shampoo", found).product.id == "1"
+
+
+def test_unit_prices_of_different_kinds_are_not_compared():
+    found = [
+        product("Håndsæbe", "1", "20", unit_price="2", unit="stk"),
+        product("Håndsæbe", "2", "13", unit_price="52", unit="l"),
+    ]
+    assert pick("håndsæbe", found).product.id == "2"
+
+
+def test_searches_again_under_the_stores_own_word(world):
+    asked = []
+
+    def shop(query, stores, limit=10):
+        asked.append(query)
+        tabs = product("Maskinopvask (tabs)", size="44 stk. / Neophos")
+        return {s: [tabs] if query == "maskinopvask" else [] for s in stores}
+
+    world.gw._search_products = shop
+    assert ok(world.get("/groceries/search?q=opvasketabs"))["products"]
+    plan = make_plan(world)
+    add(world, "opvasketabs", plan)
+    line = line_of(ok(world.post(f"/plans/{plan}/compare")), "opvasketabs")
+    assert line["status"] == "ok" and line["product"]["name"] == "Maskinopvask (tabs)"
+    assert asked.count("opvasketabs") == 2 and "opvasketabletter" not in asked
