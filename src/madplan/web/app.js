@@ -526,7 +526,8 @@ function renderWeek() {
           ${d.reason === "I beholdt den fra sidste plan." ? `<span class="chip">Beholdt</span>` : ""}
           ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbruger</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}</div>
-        ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}</div>
+        ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}
+        ${(plan.extras || []).filter((e) => e.date === d.date).map((e) => `<button class="extra" data-action="open-extra" data-id="${esc(e.id)}">${extraEmoji(e)} ${esc(e.name)} <span aria-hidden="true">›</span></button>`).join("")}</div>
       ${pill(d.protein)}
     </div>`;
   });
@@ -551,6 +552,7 @@ function renderWeek() {
         : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
     </div>` : ""}
     <div class="card days" style="padding:0">${rows.join("")}</div>
+    ${weekOver(plan) || state.offline ? "" : `<button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>`}
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${leftoverCard(plan)}
     ${nextWeekCard(plan)}
@@ -747,6 +749,9 @@ function cartNote() {
   const empty = `<a href="#" data-action="empty-show" data-store="${esc(done.store)}">Tøm kurven</a>`;
   const box = (color, text, ...links) => `<div class="note ${color}">${text}<div class="note-links">${links.join("")}</div></div>`;
   if (state.offline) return box("", `Appen fyldte kurven hos ${name}. Uden forbindelse kan den ikke se, om varerne stadig er der.`);
+  if (done.outdated) {
+    return box("", `<b>Planen er ændret, siden kurven blev fyldt hos ${name}.</b> Fyld den igen, så varerne passer.`, refill, bought, empty);
+  }
   if (!c) return box("", `Ser i kurven hos ${name}…`, bought, empty);
   if (c.status === "empty") {
     return box("red", `<b>Kurven hos ${name} er tom.</b> Varerne fra appen ligger der ikke mere. Har I betalt, så tryk "Jeg har købt".`,
@@ -898,6 +903,31 @@ async function keepScreenOn(on) {
   } catch { /* not allowed: fine */ }
 }
 
+/** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products. */
+function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
+  const scale = portions / recipe.servings;
+  const amount = (i) => {
+    // Our own dinners say "efter smag" for spices. A cake needs the right amount of sugar.
+    if (i.to_taste || (i.group === "smag" && !recipe.own && recipe.kind === "aftensmad")) return "efter smag";
+    const n = i.amount * scale;
+    if (i.unit === "stk") return `${Math.max(0.5, Math.round(n * 2) / 2).toLocaleString("da-DK")} stk`;
+    const v = n < 20 ? Math.round(n) || 1 : Math.round(n / 5) * 5;
+    return `${v.toLocaleString("da-DK")} ${i.unit}`;
+  };
+  return `
+    <h3>Ingredienser · ${portionsText(portions)}</h3>
+    <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}
+      ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
+      ${bought ? glutenChip(i) + productLine(chosenLine(i)) : ""}</span>
+      <span class="muted">${esc(amount(i))}</span></li>`).join("")}</ul>
+    ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((step, n) => {
+      const g = recipe.guides?.[n];
+      return `<li data-action="tick">${esc(step)}${g ? `
+        <button type="button" class="more" data-action="more" aria-expanded="false">💡 Mere vejledning ▾</button>
+        <div class="guide" data-action="more" hidden>${guideHtml(g)}</div>` : ""}</li>`;
+    }).join("")}</ol>` : ""}`;
+}
+
 async function openDinner(day) {
   const d = state.plan.dinners[day];
   let recipe = null;
@@ -905,13 +935,6 @@ async function openDinner(day) {
   if (!state.offline) {
     await Promise.all([loadComparison(), ensureList(state.plan)].map((p) => p.catch(() => {})));
   }
-  const scale = recipe ? d.cook_portions / recipe.servings : 1;
-  const amount = (i) => {
-    if (i.unit === "stk") return `${Math.max(0.5, Math.round(i.amount * scale * 2) / 2).toLocaleString("da-DK")} stk`;
-    const v = Math.round((i.amount * scale) / 5) * 5 || Math.round(i.amount * scale);
-    return `${v.toLocaleString("da-DK")} ${i.unit}`;
-  };
-  const offerNames = new Set((d.offers || []).map((o) => o.ingredient));
   const fav = (state.profile?.favourite_recipes || []).includes(d.recipe_id);
   const mp = (state.plan.madpakker || []).find((m) => m.leftovers_from === d.recipe_id);
   const next = state.plan.dinners[day + 1];
@@ -942,17 +965,8 @@ async function openDinner(day) {
     ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
     ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før.</div>` : ""}
     ${recipe ? `
-      <h3>Ingredienser · ${portionsText(d.cook_portions)}</h3>
-      <ul class="ing">${recipe.ingredients.map((i) => `<li data-action="tick"><span>${esc(i.name)}
-        ${offerNames.has(i.name) ? ` <span class="chip green">Tilbud</span>` : ""}
-        ${glutenChip(i)}${productLine(chosenLine(i))}</span>
-        <span class="muted">${i.group === "smag" ? "efter smag" : esc(amount(i))}</span></li>`).join("")}</ul>
-      ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((s, n) => {
-        const g = recipe.guides?.[n];
-        return `<li data-action="tick">${esc(s)}${g ? `
-          <button type="button" class="more" data-action="more" aria-expanded="false">💡 Mere vejledning ▾</button>
-          <div class="guide" data-action="more" hidden>${guideHtml(g)}</div>` : ""}</li>`;
-      }).join("")}</ol>
+      ${recipeHtml(recipe, d.cook_portions, new Set((d.offers || []).map((o) => o.ingredient)))}
+      ${recipe.steps?.length ? `
         <div class="spacer"></div>
         <button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>
         <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort, og på "Mere vejledning" for hjælp.</p>` : ""}
@@ -970,10 +984,7 @@ function recipeKeeps(recipe) {
 async function setLeftovers(day, on) {
   closeSheet();
   await busy(on ? "Laver dobbelt, så der er rester i morgen…" : "Finder en ny ret til dagen efter…", async () => {
-    state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/leftovers`, { method: "PUT", body: { on } });
-    replacePlan(state.plan);
-    localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
-    resetShop();
+    await planChanged(await api(`/plans/${state.plan.id}/dinners/${day}/leftovers`, { method: "PUT", body: { on } }));
   });
   toast(on ? "🍲 I morgen er der rester" : "Ny ret i morgen");
   renderWeek();
@@ -1044,27 +1055,222 @@ async function swapDinner(day, recipeId) {
     state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/swap`, {
       method: "POST", body: recipeId ? { recipe_id: recipeId } : {},
     });
-    replacePlan(state.plan);
-    resetShop();
+    await planChanged(state.plan);
   });
   toast(`${state.plan.dinners[day].weekday}: ${state.plan.dinners[day].name}`);
   render();
 }
 
+// Find a dish -------------------------------------------------------------------------------
+// One place to search all recipes: to change a dinner, or to add a dish or dessert beside it.
+
+const KIND_NAMES = { aftensmad: "Aftensmad", dessert: "Dessert" };
+const KIND_FILTERS = { alle: "Alle", aftensmad: "🍽️ Aftensmad", dessert: "🍰 Dessert", egne: "📝 Mine" };
+const dishPill = (r) => (r.kind === "dessert" ? `<div class="pill">🍰</div>` : pill(r.protein));
+const extraEmoji = (e) => (e.kind === "dessert" ? "🍰" : "➕");
+
 async function chooseDinner(day) {
-  const recipes = await busy("Henter opskrifter…", loadRecipes);
-  const inPlan = new Set(state.plan.dinners.map((d) => d.recipe_id));
+  return findDish({ day, instead: true, filter: "aftensmad" });
+}
+
+async function findDish(start) {
+  const today = todayIso();
+  const first = state.plan.dinners.findIndex((d) => d.date >= today);
+  state.find = { q: "", filter: "alle", day: Math.max(0, first), instead: false, portions: Math.max(1, Math.round(state.plan.portions)), ...start };
+  await busy("Henter opskrifter…", loadRecipes);
+  findSheet();
+}
+
+function findSheet() {
+  const f = state.find;
+  const kinds = f.instead ? ["aftensmad", "egne"] : Object.keys(KIND_FILTERS);
+  openSheet(`
+    <h2>${f.instead ? `Vælg en ret til ${esc(state.plan.dinners[f.day].weekday)}` : "Tilføj ret eller dessert"}</h2>
+    <input type="search" id="find-q" aria-label="Søg i opskrifter" placeholder="Søg: laks, chokolade, italiensk…" maxlength="60" value="${esc(f.q)}">
+    <div class="spacer" style="height:8px"></div>
+    <div class="filters">${kinds.map((k) => `<button data-action="find-filter" data-kind="${k}" class="${f.filter === k ? "on" : ""}" aria-pressed="${f.filter === k}">${KIND_FILTERS[k]}</button>`).join("")}</div>
+    <button class="btn" data-action="own-new">📝 Skriv jeres egen opskrift</button>
+    <div class="spacer" style="height:10px"></div>
+    <div id="find-list">${findList()}</div>`);
+  $("#find-q").addEventListener("input", (e) => {
+    f.q = e.target.value;
+    $("#find-list").innerHTML = findList();
+  });
+}
+
+function findList() {
+  const f = state.find;
+  const text = (r) => [r.name, r.cuisine, r.protein, ...r.tags, ...r.ingredients.map((i) => i.name)].join(" ").toLowerCase();
+  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   const dislikes = (state.profile?.dislikes || []).map((w) => w.toLowerCase());
   const favs = new Set(state.profile?.favourite_recipes || []);
-  const list = recipes
-    .filter((r) => r.kind === "aftensmad" && !inPlan.has(r.id))
-    .filter((r) => !dislikes.some((w) => [r.name, ...r.tags, ...r.ingredients.map((i) => i.name)].join(" ").toLowerCase().includes(w)))
-    .sort((a, b) => (favs.has(b.id) - favs.has(a.id)) || a.name.localeCompare(b.name, "da"));
+  const inPlan = new Set(state.plan.dinners.map((d) => d.recipe_id));
+  const inName = (r) => words.some((w) => r.name.toLowerCase().includes(w));
+  const list = state.recipes
+    .filter((r) => r.kind !== "madpakke" && (!f.instead || (r.kind === "aftensmad" && !inPlan.has(r.id))))
+    .filter((r) => f.filter === "alle" || (f.filter === "egne" ? r.own : r.kind === f.filter))
+    // Without a search we leave out what they do not like. A search shows everything.
+    .filter((r) => { const t = text(r); return words.length ? words.every((w) => t.includes(w)) : !dislikes.some((w) => t.includes(w)); })
+    .sort((a, b) => (words.length ? inName(b) - inName(a) : 0) || favs.has(b.id) - favs.has(a.id) || a.name.localeCompare(b.name, "da"));
+  if (!list.length) {
+    return `<p class="muted center">${words.length ? `Ingen opskrifter passer på "${esc(f.q.trim())}". Skriv den selv ovenfor.`
+      : f.filter === "egne" ? "I har ingen egne opskrifter endnu." : "Ingen opskrifter her."}</p>`;
+  }
+  return list.map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
+    ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${r.minutes} min · ${
+      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.tags.filter((t) => t !== r.kind).join(", "))}</small></span></button>`).join("");
+}
+
+function dishSheet(id) {
+  const f = state.find;
+  const r = state.recipes.find((x) => x.id === id);
+  if (!r) return findSheet();
+  const today = todayIso();
+  const days = state.plan.dinners.map((d, i) => ({ d, i })).filter(({ d }) => d.date >= today);
+  const readOnly = weekOver(state.plan) || state.offline || !days.length;
   openSheet(`
-    <h2>Vælg en ret til ${esc(state.plan.dinners[day].weekday)}</h2>
-    <p class="muted" style="margin-top:0">Alle retter er glutenfri. Favoritter står øverst.</p>
-    ${list.map((r) => `<button class="pick" data-action="swap" data-day="${day}" data-recipe="${esc(r.id)}">
-      ${pill(r.protein)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${r.minutes} min · ${esc(r.tags.join(", "))}</small></span></button>`).join("")}`);
+    <button class="btn small" data-action="find-back">‹ Tilbage</button>
+    <h2 style="margin-top:10px">${esc(r.name)}</h2>
+    <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${r.minutes} min${r.own ? " · jeres egen opskrift" : ""}</p>
+    ${readOnly ? "" : `<div class="stack">
+      <label class="field"><span>Hvilken dag?</span><select id="dish-day">${days.map(({ d, i }) =>
+        `<option value="${i}" ${i === f.day ? "selected" : ""}>${esc(d.weekday)} ${esc(fmtDate(d.date))}: ${esc(d.name)}</option>`).join("")}</select></label>
+      ${f.instead ? "" : `<div class="stepper"><span>Portioner</span><div class="ctl">
+        <button data-action="dish-portions" data-id="${esc(r.id)}" data-d="-1" aria-label="Færre portioner">−</button><b id="dish-n">${f.portions}</b>
+        <button data-action="dish-portions" data-id="${esc(r.id)}" data-d="1" aria-label="Flere portioner">+</button></div></div>`}
+      ${f.instead ? "" : `<button class="btn primary" data-action="dish-add" data-recipe="${esc(r.id)}">＋ Læg ved siden af aftensmaden</button>`}
+      ${r.kind === "aftensmad" ? `<button class="btn ${f.instead ? "primary" : ""}" data-action="dish-swap" data-recipe="${esc(r.id)}">🔀 Brug i stedet for aftensmaden</button>` : ""}
+    </div>`}
+    ${state.plan.purchase && !readOnly ? `<div class="note">I har allerede købt ind til planen. Varerne til denne ret skal I selv købe.</div>` : ""}
+    <div id="dish-body">${recipeHtml(r, f.instead ? state.plan.portions : f.portions, new Set(), false)}</div>
+    ${r.own ? `<div class="sheet-actions"><button class="btn" data-action="own-edit" data-recipe="${esc(r.id)}">✏️ Ret opskriften</button>
+      <button class="btn danger" data-action="own-delete" data-recipe="${esc(r.id)}">🗑️ Slet</button></div>` : ""}`);
+}
+
+function dishPortions(id, step) {
+  const f = state.find;
+  f.portions = Math.min(50, Math.max(1, Math.round(f.portions + step)));
+  $("#dish-n").textContent = f.portions;
+  $("#dish-body").innerHTML = recipeHtml(state.recipes.find((x) => x.id === id), f.portions, new Set(), false);
+}
+
+/** The plan came back changed: old prices and the filled cart no longer fit. */
+async function planChanged(plan) {
+  state.plan = plan;
+  replacePlan(plan);
+  resetShop();
+  await loadOrder();
+}
+
+async function addDish(id) {
+  const day = Number($("#dish-day").value);
+  await busy("Lægger retten i planen…", async () => planChanged(await api(`/plans/${state.plan.id}/extras`, {
+    method: "POST", body: { recipe_id: id, day, portions: state.find.portions },
+  })));
+  closeSheet();
+  toast(state.plan.purchase ? "Lagt i planen. Husk selv at købe varerne." : "Lagt i planen og på indkøbslisten");
+  render();
+}
+
+async function openExtra(id) {
+  const e = (state.plan.extras || []).find((x) => x.id === id);
+  if (!e) return;
+  let recipe = null;
+  try { recipe = await api(`/recipes/${encodeURIComponent(e.recipe_id)}`); } catch { /* offline */ }
+  if (!state.offline) await Promise.all([loadComparison(), ensureList(state.plan)].map((p) => p.catch(() => {})));
+  const d = state.plan.dinners.find((x) => x.date === e.date);
+  openSheet(`
+    <h2>${extraEmoji(e)} ${esc(e.name)}</h2>
+    <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d?.weekday || "")}</span> ${esc(fmtDate(e.date))} · ${e.minutes} min · ved siden af aftensmaden</p>
+    ${recipe ? recipeHtml(recipe, e.portions) : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
+    ${recipe?.steps?.length ? `<div class="spacer"></div><button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>` : ""}
+    ${state.offline || weekOver(state.plan) ? "" : `<div class="spacer"></div><button class="btn danger" data-action="extra-remove" data-id="${esc(e.id)}">Fjern fra planen</button>`}`);
+}
+
+async function removeExtra(id) {
+  await busy("Fjerner retten…", async () => planChanged(await api(`/plans/${state.plan.id}/extras/${encodeURIComponent(id)}`, { method: "DELETE" })));
+  closeSheet();
+  toast("Fjernet fra planen og indkøbslisten");
+  render();
+}
+
+// The household's own recipes ------------------------------------------------------------------
+
+/** ``state.draft`` keeps what is written when the sheet is closed by mistake. */
+function ownSheet(recipe = null) {
+  if (recipe) state.draft = { ...recipe.own, id: recipe.id };
+  else if (!state.draft || state.draft.id) state.draft = { name: state.find.q.trim(), kind: state.find.filter === "dessert" ? "dessert" : "aftensmad", minutes: 30, servings: 4, ingredients: "", steps: "" };
+  const d = state.draft;
+  openSheet(`
+    <button class="btn small" data-action="find-back">‹ Tilbage</button>
+    <h2 style="margin-top:10px">${d.id ? "Ret opskriften" : "Jeres egen opskrift"}</h2>
+    <form id="own-form">
+      <label class="field"><span>Navn</span><input type="text" name="name" maxlength="100" value="${esc(d.name)}" placeholder="Fx Mormors gryderet"></label>
+      <label class="field"><span>Type</span><select name="kind">${Object.entries(KIND_NAMES).map(([k, n]) => `<option value="${k}" ${k === d.kind ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="two"><label class="field"><span>Portioner</span><input type="number" name="servings" min="1" max="50" inputmode="numeric" value="${esc(d.servings)}"></label>
+        <label class="field"><span>Minutter</span><input type="number" name="minutes" min="1" max="1440" inputmode="numeric" value="${esc(d.minutes)}"></label></div>
+      <label class="field"><span>Ingredienser, én på hver linje. I kan indsætte fra en hjemmeside.</span>
+        <textarea name="ingredients" rows="8" maxlength="6000" placeholder="500 g hakket oksekød&#10;2 dl fløde&#10;1 løg">${esc(d.ingredients)}</textarea></label>
+      <label class="field"><span>Sådan gør I, ét trin på hver linje (kan udelades)</span>
+        <textarea name="steps" rows="6" maxlength="12000" placeholder="Brun kødet&#10;Tilsæt fløde, og lad det simre">${esc(d.steps)}</textarea></label>
+    </form>
+    <div id="own-result"></div>
+    <button class="btn primary" data-action="own-check" id="own-go">🌾 Tjek for gluten</button>
+    <p class="muted small center" style="padding:6px 0 0">Appen bytter fx hvedemel og soja til glutenfri varer og viser jer det, før I gemmer.</p>`);
+  $("#own-form").addEventListener("submit", (e) => e.preventDefault());
+  $("#own-form").addEventListener("input", () => {
+    readDraft();
+    $("#own-result").innerHTML = ""; // changed after the check: check again before saving
+    $("#own-go").hidden = false;
+  });
+}
+
+function readDraft() {
+  const data = Object.fromEntries(new FormData($("#own-form")));
+  Object.assign(state.draft, data, { servings: Number(data.servings), minutes: Number(data.minutes) });
+  const { id, ...body } = state.draft;
+  return body;
+}
+
+async function checkOwn() {
+  const body = readDraft();
+  if (body.name.trim().length < 2) return toast("Giv opskriften et navn.", true);
+  if (!(body.servings >= 1 && body.servings <= 50)) return toast("Portioner skal være mellem 1 og 50.", true);
+  if (!(body.minutes >= 1 && body.minutes <= 1440)) return toast("Skriv, hvor mange minutter retten tager.", true);
+  const res = await busy("Tjekker ingredienserne…", () => api("/recipes/own/check", { method: "POST", body }));
+  const group = (status) => res.lines.filter((l) => l.status === status);
+  const box = (color, title, lines, row) => (lines.length ? `<div class="note ${color}"><b>${title}</b><ul class="plain-list">${lines.map((l) => `<li>${row(l)}</li>`).join("")}</ul></div>` : "");
+  const many = (l) => (l.to_taste ? "efter smag" : `${l.amount.toLocaleString("da-DK")} ${l.unit}`);
+  $("#own-result").innerHTML = `
+    ${box("red", "Skal ændres, før I kan gemme", group("refused"), (l) => `<b>${esc(l.text)}</b>: ${esc(l.note)}`)}
+    ${res.lines.length ? "" : `<div class="note red">${esc(res.problems.join(" "))}</div>`}
+    ${box("green", "Byttet til glutenfri", group("swapped"), (l) => `${esc(l.text)} → <b>${esc(l.name)}</b> (${esc(many(l))})`)}
+    ${box("", "Tjek etiketten, når I køber dem", group("check"), (l) => `${esc(l.name)} (${esc(many(l))})${/nævner/.test(l.note) ? `: ${esc(l.note)}` : ""}`)}
+    ${box("green", "Glutenfri råvarer", group("ok"), (l) => `${esc(l.name)} (${esc(many(l))})`)}
+    ${res.recipe ? `<button class="btn primary" data-action="own-save">✓ Gem opskriften</button>` : res.lines.length && !group("refused").length ? `<div class="note red">${esc(res.problems.join(" "))}</div>` : ""}`;
+  $("#own-go").hidden = !!res.recipe;
+  $("#own-result").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function saveOwn() {
+  const body = readDraft();
+  const { id } = state.draft;
+  const saved = await busy("Gemmer opskriften…", () => api(id ? `/recipes/own/${encodeURIComponent(id)}` : "/recipes/own", { method: id ? "PUT" : "POST", body }));
+  state.recipes = null;
+  state.draft = null;
+  if (id) { resetShop(); state.listFor = null; await loadOrder(); }
+  await loadRecipes();
+  toast("Opskriften er gemt");
+  if (saved.kind !== "aftensmad") state.find.instead = false;
+  dishSheet(saved.id);
+}
+
+async function deleteOwn(id) {
+  if (!confirm("Slette opskriften helt?")) return;
+  await busy("Sletter…", () => api(`/recipes/own/${encodeURIComponent(id)}`, { method: "DELETE" }));
+  state.recipes = null;
+  await loadRecipes();
+  findSheet();
 }
 
 // Tilbud ------------------------------------------------------------------------------------
@@ -1299,6 +1505,11 @@ function renderCta() {
   const done = savedCheckout();
   if (done?.url && done.store === store) {
     const c = seenCart();
+    if (done.outdated) {
+      el.innerHTML = `<button class="btn primary" data-action="refill">
+        🛒 Fyld kurven igen<small>Planen er ændret, siden kurven blev fyldt</small></button>`;
+      return;
+    }
     if (c?.status === "empty") {
       el.innerHTML = `<button class="btn primary" data-action="refill">
         🛒 Fyld kurven igen<small>Kurven hos ${esc(storeName(done.store))} er tom</small></button>`;
@@ -1354,7 +1565,7 @@ async function order(again = false) {
   if (!(await unlockStores())) return;
   if (!again) {
     await loadOrder(); // the other phone may have filled it already
-    if (savedCheckout() && savedCheckout().store === selectedStore()) {
+    if (savedCheckout() && !savedCheckout().outdated && savedCheckout().store === selectedStore()) {
       await busy("Ser i kurven…", checkCart);
       if (state.plan.purchase) return;
       if (seenCart()?.status === "empty") { // filled by the other phone and gone again: paid?
@@ -1400,6 +1611,9 @@ async function fillCart() {
   const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
     api(`/plans/${state.plan.id}/checkout`, {
       method: "POST", unlocked: true, body: { store, confirm: true },
+    }).catch((err) => {
+      if (err.status === 409) resetShop(); // the list changed on the other phone: find prices again
+      throw err;
     }));
   const n = Object.keys(res.added || {}).length;
   pickStore(store);
@@ -2191,6 +2405,20 @@ document.addEventListener("click", async (e) => {
       case "make-plan": return await makePlan();
       case "open-dinner": return await openDinner(Number(el.dataset.day));
       case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe);
+      case "find-dish": return await findDish();
+      case "find-filter": state.find.filter = el.dataset.kind; return findSheet();
+      case "find-open": return dishSheet(el.dataset.recipe);
+      case "find-back": return findSheet();
+      case "dish-portions": return dishPortions(el.dataset.id, Number(el.dataset.d));
+      case "dish-add": return await addDish(el.dataset.recipe);
+      case "dish-swap": return await swapDinner(Number($("#dish-day").value), el.dataset.recipe);
+      case "open-extra": return await openExtra(el.dataset.id);
+      case "extra-remove": return await removeExtra(el.dataset.id);
+      case "own-new": return ownSheet();
+      case "own-edit": return ownSheet(state.recipes.find((r) => r.id === el.dataset.recipe));
+      case "own-check": return await checkOwn();
+      case "own-save": return await saveOwn();
+      case "own-delete": return await deleteOwn(el.dataset.recipe);
       case "choose": return await chooseDinner(Number(el.dataset.day));
       case "offer-store": state.offerStore = el.dataset.store; return render();
       case "reload-offers": state.offersRefresh = true; forgetOffers(); return render();

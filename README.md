@@ -130,6 +130,8 @@ Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet
 | `POST /plans/{id}/compare` | Priser i hver butik + anbefaling |
 | `POST /plans/{id}/checkout` | Fyld kurven (`{"confirm": true}`), få linket til at betale |
 | `GET/POST /recipes` | Opskrifter, og tilføj jeres egne (afvises hvis de har gluten) |
+| `POST /recipes/own/check` og `/recipes/own` | Egen opskrift skrevet som tekst: tjek for gluten, og gem |
+| `POST/DELETE /plans/{id}/extras` | Læg en dessert eller ekstra ret i planen, eller fjern den |
 
 Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er sat.
 
@@ -140,6 +142,7 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/profile.py` | Familien og reglerne (`Profile`, `PlanRules`) |
 | `src/madplan/gluten.py` | Gluten-tjek: `safe`, `uncertain`, `contains` |
 | `src/madplan/recipes.py` | Glutenfri opskrifter og madpakker |
+| `src/madplan/own_recipes.py` | Husstandens egne opskrifter: læser teksten og tjekker for gluten |
 | `src/madplan/planner.py` | Ugeplanen |
 | `src/madplan/kostraad.py` | Tjek mod kostrådene |
 | `src/madplan/shopping.py` | Indkøbslisten |

@@ -68,6 +68,9 @@ class Storage:
     def save_recipes(self, recipes: list[Recipe]) -> None:
         self._write(self.root / "recipes.json", _recipes.dump_json(recipes, indent=2).decode())
 
+    def remove_recipe(self, recipe_id: str) -> None:
+        self.save_recipes([r for r in self.load_recipes() if r.id != recipe_id])
+
     def save_plan(self, plan: WeekPlan) -> None:
         self._write(self.root / "plans" / f"{plan.id}.json", plan.model_dump_json(indent=2))
 

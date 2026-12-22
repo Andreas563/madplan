@@ -83,6 +83,18 @@ class PlannedMadpakke(BaseModel):
     name: str
 
 
+class PlannedExtra(BaseModel):
+    """A dish or dessert the household added next to the dinners."""
+
+    id: str
+    date: date
+    recipe_id: str
+    name: str
+    minutes: int
+    kind: str
+    portions: float
+
+
 class CarryItem(BaseModel):
     """Something left in an opened pack, carried from one period to the next."""
 
@@ -108,6 +120,9 @@ class WeekPlan(BaseModel):
     portions: float
     dinners: list[PlannedDinner]
     madpakker: list[PlannedMadpakke] = Field(default_factory=list)
+    extras: list[PlannedExtra] = Field(
+        default_factory=list, description="Desserter og retter, husstanden selv har lagt til."
+    )
     kostraad: KostraadReport
     warnings: list[str] = Field(default_factory=list)
     offers_only: bool
@@ -165,9 +180,8 @@ def eaten_dishes(plans: list[WeekPlan], start: date) -> dict[str, date]:
     for plan in plans:
         if plan.purchase is None or plan.week_start == start:
             continue
-        for d in plan.dinners:
-            if d.leftover:
-                continue
+        cooked = [d for d in plan.dinners if not d.leftover]
+        for d in [*cooked, *(e for e in plan.extras if e.kind == "aftensmad")]:
             old = out.get(d.recipe_id)
             if old is None or abs((d.date - start).days) < abs((old - start).days):
                 out[d.recipe_id] = d.date
@@ -729,6 +743,33 @@ def set_leftovers(
     )  # fmt: skip
 
 
+MAX_EXTRAS = 30
+
+
+def set_extras(
+    plan: WeekPlan,
+    extras: list[PlannedExtra],
+    profile: Profile,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """The plan with these extra dishes. What is left over afterwards changes with them."""
+    if len(extras) > MAX_EXTRAS:
+        raise ValueError(f"Højst {MAX_EXTRAS} ekstra retter i en plan.")
+    extras = sorted(extras, key=lambda e: e.date)
+    return _refresh(plan.model_copy(update={"extras": extras}), profile, extra_recipes, None)
+
+
+def new_extra(recipe: Recipe, on: date, portions: float) -> PlannedExtra:
+    if recipe.kind == "madpakke":
+        raise ValueError("Madpakker kan ikke lægges til her.")
+    if not is_gluten_free(recipe):
+        raise ValueError("Opskriften er ikke glutenfri.")
+    return PlannedExtra(
+        id=uuid.uuid4().hex[:8], date=on, recipe_id=recipe.id, name=recipe.name,
+        minutes=recipe.minutes, kind=recipe.kind, portions=portions,
+    )  # fmt: skip
+
+
 def _refresh(
     plan: WeekPlan,
     profile: Profile,
@@ -772,4 +813,7 @@ def _replay(
         reused, freeze = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
         if until is None and not d.leftover:
             d.uses_leftovers, d.freeze = reused, freeze
+        for e in plan.extras:
+            if e.date == d.date and (dish := _find(e.recipe_id, extra_recipes)):
+                stock.take(dish, n, e.portions / dish.servings)
     return stock

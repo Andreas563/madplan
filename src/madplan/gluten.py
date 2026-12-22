@@ -276,6 +276,16 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     return verdict
 
 
+def gluten_word(text: str) -> str | None:
+    """The gluten food a free text mentions ("server med brød" -> "brød"), or None."""
+    return _contains(_normalise(_GLUTEN_FREE.sub(" ", text.lower())))
+
+
+def without_safe_words(text: str) -> str:
+    """The text without words that only look like gluten ("kartoffelmel", "risnudler")."""
+    return _normalise(text)
+
+
 def _contains(text: str) -> str | None:
     return next((why for pattern, why in _CONTAINS if pattern.search(text)), None)
 
