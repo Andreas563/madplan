@@ -113,7 +113,7 @@ function forgetFood() {
 
 /** Which recipe a dish gets follows the allergies, what is left out and the preferred source. */
 function forgetRecipes() {
-  state.recipes = null;
+  state.recipes = state.taste = null;
   state.fullRecipes = {};
   if (state.tab === "retter") renderRecipes();
 }
@@ -354,7 +354,7 @@ async function chooseOption(el) {
   delete state.fullRecipes[id];
   if (state.recipes) {
     const full = state.fullRecipes; // the lists show minutes and allergens of the chosen one
-    state.recipes = null;
+    state.recipes = state.taste = null;
     try { await loadRecipes(); state.fullRecipes = full; } catch { /* fetched again when the tab opens */ }
   }
   if (answer.plan) await planChanged(answer.plan);
