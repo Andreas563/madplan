@@ -108,32 +108,88 @@ def same_food(wanted: str, product: str) -> bool:
     return set(_OTHER_FORM.findall(product.lower())) <= asked
 
 
-# Compounds that end in the word but are another product: "kokosmælk" is not milk.
+# Everyday goods -----------------------------------------------------------------------------
+
+# Another product that shares the word: moist toilet paper is not toilet paper, and "kokosmælk"
+# is not milk. Read in the name, size and brand text; the longest word that fits counts.
 _NOT_THE_SAME = {
-    "mælk": r"kokos|havre|soja|mandel|\bris|kakao|kærne|konden|nødde?mælk|chokolade|moder|drik",
-    "smør": r"jordnød|peanut|kakao|mandel|nødde|hvidløg|krydder|smørbar",
-    "kaffe": r"iskaffe|likør|creamer|filtre?\b|kapsel|kapsler|fløde",
+    "toiletpapir": r"fugtig|våd|serviet|holder|wipes|moist",
+    "køkkenrulle": r"holder|stativ",
+    "opvasketabs": r"afspænding|\bsalt\b|rens|pulver|\bgel\b|duft",
+    "opvaskemiddel": r"maskin|\btabs|tablet",
+    "vaskemiddel": r"opvask|skylle|pletfjern|rens",
+    "håndsæbe": r"gave|dispenser",
+    "shampoo": r"tørshampoo|hund|gave",
+    "tandpasta": r"gave|tandbørste",
+    "mælk": r"kokos|havre|soja|mandel|\bris|kakao|kærne|konden|nødde?mælk|chokolade|moder|drik|"
+    r"pulver",
+    "smør": r"jordnød|peanut|kakao|mandel|nødde|hvidløg|krydder|smørbar|plante|vegan|body",
+    "kaffe": r"iskaffe|likør|creamer|filt(?:er\b|re)|kapsel|kapsler|pude|\bpods|fløde|latte|"
+    r"cappuccino|drik|\bis\b",
     "te": r"iste\b|kande|lys",
-    "sukker": r"vanill|perle|kandis|mandel|ærte|fri\b",
-    "æg": r"påske|chokolade|marcipan|farve",
-    "salt": r"lakrids|opvask|bade|vej|chips|mandler|smør|nødder",
+    "sukker": r"vanill|perle|kandis|mandel|ærte|\bfri\b|sukkerfri|farin|flormelis|puder|sirup|"
+    r"(?:uden|tilsat|mindre|zero|reduceret)\b.*sukker",
+    "æg": r"påske|chokolade|marcipan|farve|kogte|vagtel|pasteuriser|hvide|blomme|nudler",
+    "salt": r"lakrids|opvask|bade|vej|chips|mandler|smør|nødder|popcorn|peanut|kiks|karamel|snack|"
+    r"pastil|urte|hvidløg|krydder|regenerer|filter|kød|sild|(?:uden|mindre|tilsat)\b.*salt",
+    "olie": r"sesam|trøffel|chili|hud|baby|massage|kokos|fisk|lampe|bade|hvidløg|æterisk|møbel|"
+    r"motor|krop|hår|citron|basilikum|\bspray",
+    "ost": r"fløde|hytte|smøre|\bkage",
 }
+# The same good under another name. nemlig sells "Maskinopvask (tabs)", and has what the coffee is
+# in the size text: "Qualita Rossa" is "340 g / malet kaffe / Lavazza".
+_ALSO_SOLD_AS = {
+    "opvasketabs": r"opvasketab|maskintab|maskinopvask.*\b(?:tabs|tabletter|caps|kapsler)\b|"
+    r"\b(?:tabs|tabletter)\b.*maskinopvask",
+    "vaskemiddel": r"vaskepulver|flydende vask\b|storvask|colorvask|kulørtvask",
+    "kaffe": r"malet kaffe|formalet|hele (?:kaffe)?bønner|filterkaffe",
+    "køkkenrulle": r"køkkenruller",
+    "toiletpapir": r"toiletruller|wc-?papir",
+}
+_SEARCH_ALSO = {
+    "opvasketabs": ("maskinopvask", "opvasketabletter"),
+    "vaskemiddel": ("vaskepulver",),
+    "toiletpapir": ("toiletruller",),
+}
+_SAME_WORD = {
+    "opvasketabletter": "opvasketabs", "opvasketab": "opvasketabs", "maskintabs": "opvasketabs",
+    "køkkenruller": "køkkenrulle", "toiletruller": "toiletpapir", "wc-papir": "toiletpapir",
+}  # fmt: skip
+# Fine when asked for, but not what someone who writes just "kaffe" or "shampoo" means.
+_SPECIAL = re.compile(
+    r"laktosefri|koffeinfri|decaf|instant|frysetørr|refill|rejse|\bmini\b|baby|børn|vegan|plante|"
+    r"vanilje|til sort|til hvid|\buld|silke|sport|\bgave|skum\b|jersey|farve[dt]|smagt|røget"
+)
 
 
-def same_grocery(wanted: str, product: str) -> bool:
+def _rule(rules: dict[str, str], word: str) -> str | None:
+    word = _SAME_WORD.get(word, word)
+    fits = [k for k in rules if word == k or (len(k) >= 4 and word.endswith(k))]
+    return rules[max(fits, key=len)] if fits else None
+
+
+def same_grocery(wanted: str, product: str, details: str | None = None) -> bool:
     """Looser than ``same_food``, for everyday goods the household types itself: "mælk" is also
-    "Letmælk", and "kaffe" is "Mørkristet kaffe". The household sees which product was chosen."""
-    words = _wanted(wanted)
-    head = _EXTRA.sub("", product.lower())
-    if " i " not in wanted.lower():  # "Tun i olie" is not oil
-        head = _IN.sub("", head)
-    tokens = _tokens(head)
+    "Letmælk", and "kaffe" is "Mørkristet kaffe". The household sees which product was chosen.
+
+    ``details`` is the store's size and brand text."""
+    asked, words = wanted.lower(), _wanted(wanted)
     if not words:
         return False
+    text = f"{product} {details or ''}".lower()
     for word in words:
-        other = _NOT_THE_SAME.get(word)
-        if other and re.search(other, product.lower()) and not re.search(other, wanted.lower()):
+        other = _rule(_NOT_THE_SAME, word)
+        if other and re.search(other, text) and not re.search(other, asked):
             return False
+    if len(words) == 1:
+        also = _ALSO_SOLD_AS.get(_SAME_WORD.get(words[0], words[0]))
+        if also and re.search(also, text):
+            return True
+    head = _EXTRA.sub("", product.lower())
+    if " i " not in asked:  # "Tun i olie" is not oil
+        head = _IN.sub("", head)
+    tokens = _tokens(head)
+    for word in words:
         stem = _stem(word)
         long = len(word) >= 4 or word == "ost"
         if not any(
@@ -142,6 +198,18 @@ def same_grocery(wanted: str, product: str) -> bool:
         ):
             return same_food(wanted, product)
     return True
+
+
+def special(wanted: str, product: str, details: str | None = None) -> bool:
+    """A variant they did not ask for, such as a refill or shampoo for babies."""
+    found = set(_SPECIAL.findall(f"{product} {details or ''}".lower()))
+    return bool(found - set(_SPECIAL.findall(wanted.lower())))
+
+
+def other_searches(wanted: str) -> tuple[str, ...]:
+    """What else to search for when the store has nothing under the word itself."""
+    word = wanted.lower().strip()
+    return _SEARCH_ALSO.get(_SAME_WORD.get(word, word), ())
 
 
 def search_query(wanted: str) -> str:
