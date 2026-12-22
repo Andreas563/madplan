@@ -29,6 +29,7 @@ from .matching import right_aisle, same_grocery, special
 from .offers import OfferProduct
 from .offers_tab import Section, TabOffer, allergy_label, view
 from .omit import found_in
+from .ordinary import term
 from .profile import Profile
 
 MOST = 12  # suggestions for each store
@@ -107,6 +108,10 @@ class EverydayOffer(TabOffer):
     favourite: bool = False
 
 
+def _goods(goods: tuple[str, ...], ordinary: bool) -> list[str]:
+    return [term(g) for g in goods] if ordinary else list(goods)
+
+
 def groups(profile: Profile) -> list[Group]:
     """The list for this household."""
     asked, omit = profile.allergies(), profile.omitted()
@@ -115,7 +120,7 @@ def groups(profile: Profile) -> list[Group]:
             name=name,
             goods=[
                 g
-                for g in goods
+                for g in _goods(goods, profile.ordinary)
                 if not allergy.check({"name": g}, asked).has and not found_in(g, omit)
             ],
         )
@@ -147,10 +152,12 @@ def _same(good: str, name: str, details: str, aisle: str | None) -> bool:
 
 
 @lru_cache(maxsize=10_000)
-def _on_our_list(name: str, details: str, aisle: str | None, home: bool) -> str | None:
+def _on_our_list(
+    name: str, details: str, aisle: str | None, home: bool, ordinary: bool = False
+) -> str | None:
     """Which good on our list a product is. Kept, as it takes a while for all the offers."""
     return next(
-        (g for goods in GROUPS.values() for g in goods
+        (g for goods in GROUPS.values() for g in _goods(goods, ordinary)
          if not_food(g) == home and _same.__wrapped__(g, name, details, aisle)), None
     )  # fmt: skip
 
@@ -199,7 +206,7 @@ def suggest(
             if known
             else ours.good
             if ours
-            else _on_our_list(offer.name, details, offer.aisle, home)
+            else _on_our_list(offer.name, details, offer.aisle, home, profile.ordinary)
         )
         if good is None or not known and not ours and good not in listed:
             continue

@@ -20,7 +20,7 @@ OK, ASK, NO = GlutenStatus.SAFE, GlutenStatus.UNCERTAIN, GlutenStatus.CONTAINS
 
 def family(*allergies, **more):
     people = [Member(name="Voksen 1"), Member(name="Kim", allergies=list(allergies), madpakke=True)]
-    return Profile(members=people, strict_gluten_free=True, **more)
+    return Profile(members=people, **more)
 
 
 def product(name, declaration=None, **more):
@@ -45,9 +45,7 @@ def test_everyone_counts_together_and_only_the_14_are_known():
 
 
 def test_a_gluten_allergy_keeps_the_plan_gluten_free():
-    assert Profile(
-        members=[Member(name="A", allergies=["gluten"])], strict_gluten_free=False
-    ).gluten_free
+    assert Profile(members=[Member(name="A", allergies=["gluten"])]).gluten_free
 
 
 def test_saved_from_the_app_and_old_profiles_still_load():

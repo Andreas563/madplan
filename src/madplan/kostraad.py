@@ -52,7 +52,11 @@ def _per_portion(recipe: Recipe, group: str) -> float:
 
 
 def check_week(
-    dinners: list[Recipe], madpakker: list[Recipe], fish_target: int, days: int = 7
+    dinners: list[Recipe],
+    madpakker: list[Recipe],
+    fish_target: int,
+    days: int = 7,
+    ordinary: bool = False,
 ) -> KostraadReport:
     """The week's targets, scaled to the plan's length (10 days: 10/7 of a week)."""
     checks: list[Check] = []
@@ -100,7 +104,10 @@ def check_week(
     checks.append(Check(
         raad="Spis mad med fuldkorn",
         status="ok" if len(wholegrain) >= round(3 * k) else "obs",
-        detail=f"{len(wholegrain)} måltider med glutenfri fuldkorn. Mål: 75 g om dagen. "
+        detail=f"{len(wholegrain)} måltider med fuldkorn. Mål: 75 g om dagen. Fuldkorn er rugbrød, "
+        "havregryn, fuldkornspasta og brune ris."
+        if ordinary
+        else f"{len(wholegrain)} måltider med glutenfri fuldkorn. Mål: 75 g om dagen. "
         "Glutenfri fuldkorn er brune ris, quinoa, boghvede, hirse og glutenfri havregryn "
         "(kun mærket glutenfri) til morgenmad.",
     ))  # fmt: skip

@@ -17,6 +17,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .gluten import GlutenStatus, classify, gluten_word, without_safe_words
+from .ordinary import term
 from .recipes import FoodGroup, Ingredient, OwnDraft, Protein, Recipe
 
 MAX_LINES = 60
@@ -216,8 +217,10 @@ def _more_than_one(line: str) -> str | None:
     )
 
 
-def check_line(text: str) -> tuple[CheckedLine, Ingredient] | None:
-    """One ingredient line. None: nothing to buy (empty, or a heading such as "Sovs:")."""
+def check_line(text: str, ordinary: bool = False) -> tuple[CheckedLine, Ingredient] | None:
+    """One ingredient line. None: nothing to buy (empty, or a heading such as "Sovs:").
+    ``ordinary``: the household eats gluten. The swap is still what is saved (see ``ordinary.py``),
+    and only food without one is saved as it is, so that dish can never be in a gluten-free plan."""
     line = _BULLET.sub("", text).strip()
     for sign, plain in _FRACTIONS.items():
         line = line.replace(sign, f" {plain}")
@@ -243,6 +246,8 @@ def check_line(text: str) -> tuple[CheckedLine, Ingredient] | None:
         swap = _swap(name)
         if swap is None and verdict.status != GlutenStatus.CONTAINS:  # soy beans, soy milk
             status, note = "check", _LABEL
+        elif swap is None and ordinary:
+            pass
         elif swap is None:
             status = "refused"
             note = f"{verdict.reason} Skriv en glutenfri vare i stedet, eller fjern linjen."
@@ -259,8 +264,11 @@ def check_line(text: str) -> tuple[CheckedLine, Ingredient] | None:
         name=final, amount=amount, unit=unit, group=_group(final), pantry=name in _AT_HOME,
         to_taste=to_taste,
     )  # fmt: skip
+    shown = final
+    if ordinary and status in ("check", "swapped"):
+        status, note, shown = "ok", None, term(final)
     checked = CheckedLine(
-        text=line, name=final, amount=amount, unit=unit, to_taste=to_taste, status=status, note=note
+        text=line, name=shown, amount=amount, unit=unit, to_taste=to_taste, status=status, note=note
     )
     return checked, ingredient
 
@@ -293,7 +301,7 @@ def _protein(ingredients: list[Ingredient]) -> Protein:
     return best if weight[best] else "æg og mejeri"  # type: ignore[return-value]
 
 
-def check(draft: OwnDraft, recipe_id: str) -> Checked:
+def check(draft: OwnDraft, recipe_id: str, ordinary: bool = False) -> Checked:
     lines: list[CheckedLine] = []
     ingredients: list[Ingredient] = []
     texts = [p for t in draft.ingredients.splitlines() for p in _split(t)]
@@ -301,7 +309,7 @@ def check(draft: OwnDraft, recipe_id: str) -> Checked:
     if len(texts) > MAX_LINES:
         problems.append(f"Højst {MAX_LINES} ingredienser.")
     for text in texts[:MAX_LINES]:
-        if found := check_line(text):
+        if found := check_line(text, ordinary):
             lines.append(found[0])
             ingredients.append(found[1])
     if not lines:

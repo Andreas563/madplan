@@ -78,6 +78,10 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
   **"tjek"** og kommer ikke i kurven, før I har tjekket etiketten og godkendt den én gang.
   Nævner deklarationen senere gluten, gælder godkendelsen ikke længere: appen advarer og finder en
   anden vare. Spor af gluten ændrer ikke en godkendelse.
+- **Glutenfri eller almindelige varer**: alt er glutenfrit, til en husstand selv siger under Indstillinger, at
+  alle tåler gluten. Så bruger madplanen almindelig pasta, brød, mel og sovs og også retter med gluten, og
+  varerne bliver ikke tjekket for gluten. Slår nogen gluten til, er alt glutenfrit igen med det samme:
+  retter med gluten bliver markeret, priserne hentes på ny, og godkendelser fra før gælder ikke for gluten.
 - **Gluten og cøliaki**: tryk på gluten under Allergier. Derunder kan cøliaki slås til. Maden er glutenfri i
   begge tilfælde. Gluten alene spørger også om spor. Ved cøliaki vælger I selv, om spor skal tjekkes.
 - **Allergier**: sæt en eller flere af de 14 EU-allergener på en person under Indstillinger. Så undgår

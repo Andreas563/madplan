@@ -37,7 +37,7 @@ from .basket import (
 )
 from .brands import maker
 from .declarations import DeclarationSource, add_to
-from .gluten import GlutenStatus, GlutenVerdict, classify, product_key
+from .gluten import GlutenStatus, GlutenVerdict, product_key
 from .matching import other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, short_title
 from .omit import found_in
@@ -252,13 +252,13 @@ def rate(store: str, product: dict[str, Any], profile: Profile) -> GlutenVerdict
     return allergy.rate(store, product, profile)
 
 
-def rate_name(name: str) -> GlutenVerdict | None:
-    return None if not_food(name) else classify(name)
+def rate_name(name: str, profile: Profile) -> GlutenVerdict | None:
+    return None if not_food(name) else allergy.name_verdict(name, profile)
 
 
-def store_query(query: str) -> str:
+def store_query(query: str, profile: Profile) -> str:
     """Bread, pasta and the like are searched for as gluten-free."""
-    verdict = rate_name(query)
+    verdict = rate_name(query, profile)
     return f"glutenfri {query}" if verdict and verdict.status == GlutenStatus.CONTAINS else query
 
 
@@ -290,7 +290,11 @@ def _product(store: str, c: dict[str, Any], quantity: int, profile: Profile) -> 
 def _key(item: Good, store: str, profile: Profile) -> str:
     pin = item.pins.get(store)
     wish = favourites.key_for(item.query, profile)
-    return f"{item.query}|{pin.id if pin else ''}" + (f"|{wish}" if wish else "")
+    return (
+        f"{item.query}|{pin.id if pin else ''}"
+        + (f"|{wish}" if wish else "")
+        + ("|almindelig" if profile.ordinary else "")
+    )
 
 
 def _line_key(item: Good, store: str, profile: Profile) -> str:
@@ -387,7 +391,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
             stands(c),
             ours and favourites.closeness(item.query, c),
             not ours and special(item.query, c["name"], _details(c)),
-            v is not None and v.status != GlutenStatus.SAFE,
+            v is not None and allergy.second_best(item.query, c, v, profile),
             v is None and not labelled,  # for the home they prefer allergy-friendly
             price > usual * Decimal("1.5"),
             Decimal(str((per_unit and c.get("unit_price")) or price)),
@@ -468,7 +472,7 @@ async def _find(
     found: dict[str, list[dict[str, Any]] | None] = {}
     free = [s for s in stores if s not in item.pins]
     if free:
-        found = await _search(gw, store_query(item.query), free)
+        found = await _search(gw, store_query(item.query, profile), free)
     for store in stores:
         if pin := item.pins.get(store):
             for query in dict.fromkeys((pin.name, item.query)):
@@ -607,7 +611,7 @@ async def search(
     """Products in stock, the ones that surely fit first. Never one with gluten."""
     answer = SearchAnswer()
     try:
-        raw = await st.search_products(gw, store_query(query), stores, limit=SEARCH_LIMIT)
+        raw = await st.search_products(gw, store_query(query, profile), stores, limit=SEARCH_LIMIT)
     except st.StoreError as exc:
         answer.failed = {s: st.for_the_app(str(exc)) for s in stores}
         return answer

@@ -518,6 +518,6 @@ def matching_offers(name: str, offers: list[OfferProduct]) -> list[OfferProduct]
         for o in offers
         if o.available
         and o.gluten.status != "contains"
-        and (o.gluten.status == "safe" or not plain)
+        and (o.gluten.status == "safe" and not o.gluten.mixed or not plain)
         and same_food(name, o.name)
     ]

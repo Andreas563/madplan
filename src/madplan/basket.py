@@ -142,6 +142,7 @@ class Comparison(BaseModel):
     allergies: list[str] = Field(
         default_factory=list, description="Allergenerne, som varerne er tjekket for."
     )
+    ordinary: bool = Field(False, description="Almindelige varer: ikke tjekket for gluten.")
     check: int = Field(0, description="Udgaven af glutentjekket, som priserne er fundet med.")
 
 
@@ -177,8 +178,12 @@ def _product(
 def evidence(c: dict[str, Any], store: str = "", profile: Profile | None = None) -> dict[str, Any]:
     """The gluten check of a product, and what it rests on besides the name. With ``profile`` also
     the household's allergens that its label has not been checked for."""
+    ordinary = profile is not None and profile.ordinary
     verdict = classify_product(c)
-    allergens = allergy.rate(store, c, profile).allergens if profile else []
+    rated = allergy.rate(store, c, profile) if profile else None
+    allergens = rated.allergens if rated else []
+    if ordinary:  # the gluten is no question: only their allergens are
+        verdict = GlutenVerdict(status=GlutenStatus.SAFE, reason=rated.reason)
     return {
         "allergens": allergens,
         "check": verdict.status,
@@ -207,6 +212,7 @@ def rules_changed(comparison: Comparison, profile: Profile) -> bool:
     return (
         comparison.check < CHECK
         or comparison.allergies != profile.allergies()
+        or comparison.ordinary != profile.ordinary
         or any(
             ln.product and found_in(ln.product.name, profile.omitted())
             for q in comparison.stores
@@ -219,7 +225,8 @@ def rules_changed(comparison: Comparison, profile: Profile) -> bool:
             if not ln.grocery
         )
         or any(
-            p.check == GlutenStatus.SAFE
+            profile.gluten_free
+            and p.check == GlutenStatus.SAFE
             and classify_product(
                 p.model_dump(include={"name", "size", "category", "declaration", "labels"})
             ).status
@@ -327,7 +334,7 @@ def _fitting(
         return (
             stands(c),  # their favourite goes before all others. An uncertain one must be checked.
             stands(c) <= favourites.Standing.FAVOURITE and favourites.closeness(name, c),
-            v.status != GlutenStatus.SAFE,  # never a doubt when there is a safe one
+            allergy.second_best(name, c, v, profile),  # never a doubt when there is a safe one
             bool(avoids and allergy.check(c, avoids).has),
             ordinary and bool(_LACTOSE_FREE.search(label)),
             v.declared,  # the pack's own mark is better proof than the text on a website
@@ -486,7 +493,12 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     if best.missing:
         parts.append(f"Mangler eller udsolgt: {', '.join(best.missing)}.")
     if best.needs_check:
-        what = allergy.words(["gluten", *(a for a in profile.allergies() if a != "gluten")])
+        what = allergy.words(
+            [
+                *(["gluten"] if profile.gluten_free else []),
+                *(a for a in profile.allergies() if a != "gluten"),
+            ]
+        )
         parts.append(f"Tjek etiketten for {what}: {', '.join(best.needs_check)}.")
     if best.minimum_met is False:
         parts.append(f"Under minimumskøb på {best.minimum_order} kr.")
@@ -497,6 +509,7 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     return Comparison(
         plan_id=plan_id, stores=quotes, recommended=best.store, summary=" ".join(parts),
         budget_per_week=budget, within_budget=within, allergies=profile.allergies(),
+        ordinary=profile.ordinary,
     )  # fmt: skip
 
 
@@ -674,7 +687,12 @@ async def compare(
     await _search_again(gw, raw, profile)
     await read_lists(source, raw, profile)
     return analyse(raw, profile, shopping.plan_id).model_copy(
-        update={"lines": shopping.lines, "check": CHECK, "allergies": profile.allergies()}
+        update={
+            "lines": shopping.lines,
+            "check": CHECK,
+            "allergies": profile.allergies(),
+            "ordinary": profile.ordinary,
+        }
     )
 
 
@@ -750,6 +768,7 @@ class CartOrder(BaseModel):
     filled_at: str
     lines: list[str] | None = Field(None, description="Indkøbslisten, da kurven blev fyldt.")
     outdated: bool = Field(False, description="Listen er ændret siden: kurven skal fyldes igen.")
+    ordinary: bool = Field(False, description="Fyldt med almindelige varer, der kan have gluten.")
     known_orders: list[str] | None = Field(
         None, description="Ordrer der allerede fandtes, da kurven blev fyldt. None: ukendt."
     )
@@ -893,6 +912,8 @@ async def fill_cart(
     quote = next((q for q in comparison.stores if q.store == store and q.ok), None)
     if quote is None:
         raise ValueError(f"{store} er ikke med i sammenligningen.")
+    if comparison.ordinary != profile.ordinary:
+        raise ValueError("Jeres valg om gluten er ændret. Hent priserne igen først.")
     if comparison.allergies != profile.allergies():  # the products were not checked for these
         raise ValueError("Jeres allergier er ændret. Hent priserne igen først.")
     include = set(include_checked or [])

@@ -54,13 +54,13 @@ from . import (
 )
 from . import offers as offers_mod
 from . import stores as st
-from .allergens import conflicts
 from .auth import MAIN, AuthError, HouseholdInfo, InviteInfo, PasskeyAuth, PasskeyInfo
 from .catalog import Catalog, catalog
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
+from .ordinary import dish, find_dish
 from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
 from .storage import PlanInfo, Storage, forget_birth_dates, household_dir, household_dirs, tidy
@@ -922,7 +922,8 @@ def create_app(
     @app.get("/profile/taste")
     async def taste(home: InHome) -> TasteAnswer:
         """Which dishes the words under "Kan lide" and "Kan ikke lide" are about."""
-        profile, recipes = home.load_profile(), all_recipes(home.storage.load_recipes())
+        profile = home.load_profile()
+        recipes = [dish(r, profile) for r in all_recipes(home.storage.load_recipes())]
 
         def look(words: list[str]) -> tuple[list[TasteWord], set[str]]:
             found, ids = [], set()
@@ -942,6 +943,8 @@ def create_app(
     async def approve_product(home: InHome, product: ApprovedProduct) -> Profile:
         """We checked the label: this product is gluten-free. It counts as safe from now on."""
         profile = home.load_profile()
+        # Approved while they get ordinary goods, it says nothing about gluten.
+        product.gluten_checked = profile.gluten_free
         key = f"{product.store}:{product.product_id}"
         profile.approved_products = [
             p for p in profile.approved_products if f"{p.store}:{p.product_id}" != key
@@ -967,7 +970,7 @@ def create_app(
         """From now on this is what they mean by the good. Changes nothing else in the profile."""
         profile = home.load_profile()
         if req.product:
-            refuse_gluten(req.product)
+            refuse_gluten(home, req.product)
             product = req.product.model_dump()
             if favourites.is_paper(req.product.name) and favourites.layers(product) is None:
                 await add_to(declarations, req.product.store, [product])
@@ -1024,7 +1027,8 @@ def create_app(
 
     @app.get("/recipes")
     async def list_recipes(home: InHome) -> list[Recipe]:
-        return all_recipes(home.recipes())
+        profile = home.load_profile()
+        return [dish(r, profile) for r in all_recipes(home.recipes())]
 
     @app.get("/recipes/index", response_model=Catalog)
     async def recipe_index(home: InHome, request: Request) -> Response:
@@ -1032,7 +1036,7 @@ def create_app(
 
         Packed, because it is big for a phone. It holds nothing secret and nothing from the
         request, so its size tells nobody anything."""
-        body = catalog(home.recipes()).model_dump_json().encode()
+        body = catalog(home.recipes(), home.load_profile()).model_dump_json().encode()
         headers = {"Vary": "Accept-Encoding", "Cache-Control": "no-store"}
         if "gzip" in request.headers.get("accept-encoding", ""):
             body = gzip.compress(body, 6)
@@ -1051,7 +1055,7 @@ def create_app(
         """The household's recipe for a dish, and the others it can choose. ``plan_id``: the one
         that plan was made with."""
         plan = get_plan(home, plan_id) if plan_id else None
-        recipe = find(recipe_id, home.recipes(plan))
+        recipe = find_dish(recipe_id, home.recipes(plan), home.load_profile())
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
         return choices.view(recipe, home.load_profile())
@@ -1065,7 +1069,7 @@ def create_app(
             raise HTTPException(404, "Opskriften findes ikke.")
         profile = home.storage.load_profile()
         try:
-            planner.refuse_allergens(recipe, profile)
+            planner.refuse_allergens(dish(recipe, profile), profile)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         plan = get_plan(home, req.plan_id) if req.plan_id else None
@@ -1076,6 +1080,7 @@ def create_app(
             return ChoiceAnswer(recipe_choices=profile.recipe_choices)
         plan = plan.model_copy(update={"variants": {**plan.variants, recipe_id: req.key}})
         recipes = home.recipes(plan)
+        recipe = dish(recipe, home.load_profile())
         plan = planner.change_recipe(plan, recipe, home.load_profile(), extra_recipes=recipes)
         plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
@@ -1087,7 +1092,7 @@ def create_app(
         bad = [
             i.shop_name for i in recipe.ingredients if classify(i.shop_name).status == "contains"
         ]
-        if bad:
+        if bad and home.load_profile().gluten_free:
             raise HTTPException(
                 422, f"Indeholder gluten: {', '.join(bad)}. Brug glutenfri varianter."
             )
@@ -1100,13 +1105,13 @@ def create_app(
 
     MAX_OWN = 300
 
-    @app.post("/recipes/own/check", dependencies=[Depends(auth)])
-    async def check_own_recipe(draft: OwnDraft) -> own_recipes.Checked:
+    @app.post("/recipes/own/check")
+    async def check_own_recipe(home: InHome, draft: OwnDraft) -> own_recipes.Checked:
         """Read a recipe written as text and check it for gluten. Saves nothing."""
-        return own_recipes.check(draft, "egen-ny")
+        return own_recipes.check(draft, "egen-ny", home.load_profile().ordinary)
 
     def save_own(home: Home, draft: OwnDraft, recipe_id: str) -> Recipe:
-        checked = own_recipes.check(draft, recipe_id)
+        checked = own_recipes.check(draft, recipe_id, home.load_profile().ordinary)
         if checked.recipe is None:
             raise HTTPException(422, " ".join(checked.problems))
         others = [r for r in home.storage.load_recipes() if r.id != recipe_id]
@@ -1244,7 +1249,7 @@ def create_app(
             products, errors = await home.offers.get(home.offer_profile())
         start = req.week_start or planner.next_monday()
         previous = latest_before(home, start)
-        carried = planner.carry_over(previous, start)
+        carried = planner.carry_over(previous, start, home.load_profile().gluten_free)
         right_before = previous is not None and planner.follows(previous, start)
         if right_before and previous.purchase is None and previous.left_after:
             errors = [
@@ -1269,8 +1274,8 @@ def create_app(
             last = start + timedelta(days=plan.days - 1)
             kept = [e for e in old.extras if start <= e.date <= last] if old else []
             for e in list(kept):
-                dish = find(e.recipe_id, recipes)
-                if dish and (found := conflicts(dish, profile.allergies())):
+                extra = find_dish(e.recipe_id, recipes, profile)
+                if extra and (found := planner.unsuited(extra, profile)):
                     kept.remove(e)
                     plan.warnings.append(
                         f"{e.name} er taget af planen: retten har {allergy.words(found)}."
@@ -1320,6 +1325,11 @@ def create_app(
         plan = get_plan(home, plan_id)
         orders = home.storage.load_orders(plan.week_start.isoformat())
         store = req.store or next(iter(orders), None) or home.load_profile().home_store
+        order = orders.get(store or "")
+        ours = order is not None and order.plan_id == plan.id
+        planner.note_goods(
+            plan, order.ordinary if ours else plan.ordinary or home.load_profile().ordinary
+        )
         plan.purchase = planner.Purchase(
             store=store or "ukendt", at=datetime.now().replace(microsecond=0)
         )
@@ -1383,6 +1393,8 @@ def create_app(
             plan.purchase = found
             fresh = get_plan(home, plan.id)  # it may have been changed while the store answered
             fresh.purchase = found
+            planner.note_goods(plan, order.ordinary)
+            planner.note_goods(fresh, order.ordinary)
             home.storage.save_plan(fresh)
             remember_goods(home, fresh)
         return found
@@ -1476,7 +1488,7 @@ def create_app(
         if req.day >= len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
         recipes = home.recipes(plan)
-        recipe = find(req.recipe_id, recipes)
+        recipe = find_dish(req.recipe_id, recipes, home.load_profile())
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
         try:
@@ -1602,7 +1614,7 @@ def create_app(
         for item in items:
             also = groceries.in_the_plan(item, plan_items)
             shown.append(GroceryView(
-                **item.model_dump(), gluten=groceries.rate_name(item.query),
+                **item.model_dump(), gluten=groceries.rate_name(item.query, home.load_profile()),
                 in_plan=PlanLine(name=also.name, line=also.line, used_in=also.used_in)
                 if also else None,
             ))  # fmt: skip
@@ -1621,8 +1633,8 @@ def create_app(
             due=groceries.reminders(book, items, plan_items, date.today()), cart_outdated=outdated,
         )  # fmt: skip
 
-    def refuse_gluten(product: ChosenGood) -> None:
-        verdict = groceries.rate_name(product.name)
+    def refuse_gluten(home: Home, product: ChosenGood) -> None:
+        verdict = groceries.rate_name(product.name, home.load_profile())
         if verdict and verdict.status == "contains":
             raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en glutenfri vare.")
 
@@ -1645,7 +1657,7 @@ def create_app(
             raise HTTPException(422, groceries.never_text(word))
         pins = {}
         if req.product:
-            refuse_gluten(req.product)
+            refuse_gluten(home, req.product)
             pins = {req.product.store: groceries.Pin(id=req.product.id, name=req.product.name)}
         known = book.regular(name[:60])
         if known:
@@ -1749,7 +1761,7 @@ def create_app(
         if req.double_ok is not None:
             item.double_ok = req.double_ok
         if req.product:
-            refuse_gluten(req.product)
+            refuse_gluten(home, req.product)
             pin = groceries.Pin(id=req.product.id, name=req.product.name)
             item.pins[req.product.store] = pin
             if known:
@@ -1846,6 +1858,7 @@ def create_app(
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
                 known_orders=await order_ids(gw, store), lines=comparison.lines,
+                ordinary=comparison.ordinary,
                 groceries=groceries.signature(goods, store, home.load_profile()),
             ))  # fmt: skip
         return result
@@ -1895,8 +1908,13 @@ def create_app(
         if not orders:
             raise HTTPException(404, "Kurven er ikke fyldt for denne plan endnu.")
         order = max(orders, key=lambda o: o.filled_at)
-        now = shopping.build(plan, home.load_profile(), home.recipes(plan)).lines
-        return order.model_copy(update={"outdated": order.lines is not None and order.lines != now})
+        profile = home.load_profile()
+        now = shopping.build(plan, profile, home.recipes(plan)).lines
+        changed = order.lines is not None and order.lines != now
+        # The list can be the same, but the products were chosen without a thought for gluten.
+        return order.model_copy(
+            update={"outdated": changed or order.ordinary and profile.gluten_free}
+        )
 
     @app.post("/plans/{plan_id}/checkout/check")
     async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:

@@ -49,6 +49,7 @@ from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
 from .offers import OfferProduct, offers_for, price_per_unit
 from .omit import leaves_out, spoils
+from .ordinary import dish, find_dish
 from .profile import Profile
 from .recipes import (
     DINNERS,
@@ -160,6 +161,9 @@ class WeekPlan(BaseModel):
         default_factory=list, description="Rester fra perioden før, som planen bruger."
     )
     purchase: Purchase | None = Field(None, description="Når varerne er købt.")
+    ordinary: bool = Field(
+        False, description="Lavet eller købt med almindelige varer, så maden kan have gluten."
+    )
     variants: dict[str, str] = Field(
         default_factory=dict,
         description="Hvilken opskrift planens retter er lavet med. Mangler en: appens egen.",
@@ -172,11 +176,13 @@ def follows(previous: WeekPlan, start: date) -> bool:
     return 0 <= (start - previous.week_start).days - previous.days <= 2
 
 
-def carry_over(previous: WeekPlan | None, start: date) -> list[CarryItem]:
+def carry_over(previous: WeekPlan | None, start: date, gluten_free: bool = True) -> list[CarryItem]:
     """What ``previous`` leaves for a plan starting on ``start``: only when it was bought, and
     only what still keeps in the fridge or cupboard. Shelf life moves to the new plan's days."""
     if previous is None or previous.purchase is None:
         return []
+    if previous.ordinary and gluten_free:
+        return []  # what is left may hold gluten
     if not follows(previous, start):
         return []  # a week without a plan in between: we cannot know what was eaten
     offset = (start - previous.week_start).days
@@ -187,6 +193,20 @@ def carry_over(previous: WeekPlan | None, start: date) -> list[CarryItem]:
         if good >= 0:
             out.append(it.model_copy(update={"good_until": good, "freezable": False}))
     return out
+
+
+def note_goods(plan: WeekPlan, ordinary: bool) -> None:
+    """What the plan's food was bought as. Made for ordinary goods and then bought gluten-free,
+    what was left from before may still hold gluten, so it is not counted on any more."""
+    if plan.ordinary and not ordinary:
+        plan.carried, plan.left_after = [], []
+    plan.ordinary = ordinary
+
+
+def usable_leftovers(plan: WeekPlan, profile: Profile) -> list[CarryItem]:
+    """What is left from the period before. Bought as ordinary goods, it may hold gluten, so then
+    it is nothing for a household that avoids it now."""
+    return [] if plan.ordinary and profile.gluten_free else plan.carried
 
 
 def last_dinners(previous: WeekPlan | None, start: date, days: int = 7) -> dict[int, str]:
@@ -236,7 +256,7 @@ def _allowed(
     """Whether a dish may ever be in this household's plan."""
     return (
         recipe.kind == kind
-        and is_gluten_free(recipe)
+        and (profile.ordinary or is_gluten_free(recipe))
         and recipe.id not in profile.excluded_recipes
         and not is_disliked(recipe, dislikes)
         and not spoils(recipe, profile.omitted())
@@ -246,7 +266,8 @@ def _allowed(
 
 def _madpakker(profile: Profile) -> list[Recipe]:
     dislikes = profile.all_dislikes()
-    library = [r for r in MADPAKKER if _allowed(r, profile, dislikes, "madpakke")]
+    mine = [dish(r, profile) for r in MADPAKKER]
+    library = [r for r in mine if _allowed(r, profile, dislikes, "madpakke")]
     return _without(library, profile) or library
 
 
@@ -254,6 +275,14 @@ def _without(recipes: list[Recipe], profile: Profile) -> list[Recipe]:
     """The dishes that also have nothing the household would rather avoid."""
     avoids = profile.avoids()
     return [r for r in recipes if not conflicts(r, avoids)] if avoids else recipes
+
+
+def unsuited(recipe: Recipe, profile: Profile) -> list[str]:
+    """What the household must avoid in a dish. Gluten counts for all but those who said that
+    nobody avoids it."""
+    found = conflicts(recipe, profile.allergies())
+    gluten = profile.gluten_free and not is_gluten_free(recipe) and "gluten" not in found
+    return ["gluten", *found] if gluten else found
 
 
 def refuse_allergens(recipe: Recipe, profile: Profile) -> None:
@@ -272,7 +301,8 @@ def dinner_pool(
     dislikes = profile.all_dislikes()
     world = [r for r in WORLD if whole_collection or r.id in profile.favourite_recipes]
     dishes = with_variants([*DINNERS, *not_variants(own), *world], own)
-    return [r for r in dishes if _allowed(r, profile, dislikes)]
+    mine = [dish(r, profile) for r in dishes]
+    return [r for r in mine if _allowed(r, profile, dislikes)]
 
 
 def is_disliked(recipe: Recipe, dislikes: list[str]) -> bool:
@@ -732,12 +762,15 @@ def make_plan(
             leftover=day in leftover_days,
         ))  # fmt: skip
 
-    report = check_week([chosen[d] for d in range(days)], mp_recipes, fish_n, days=days)
+    report = check_week(
+        [chosen[d] for d in range(days)], mp_recipes, fish_n, days=days, ordinary=profile.ordinary
+    )
     return WeekPlan(
         id=uuid.uuid4().hex[:12],
         created=datetime.now().replace(microsecond=0),
         week_start=start,
         portions=round(portions, 2),
+        ordinary=profile.ordinary,
         dinners=dinners,
         madpakker=madpakker,
         kostraad=report,
@@ -763,14 +796,12 @@ def swap_dinner(
     eaten: dict[str, date] | None = None,
 ) -> WeekPlan:
     """Change one day's dinner: to ``recipe_id``, or to the best other dish of the same kind."""
-    from .recipes import find
-
     old = plan.dinners[day]
     if recipe_id:
-        new = find(recipe_id, extra_recipes)
+        new = find_dish(recipe_id, extra_recipes, profile)
         if new is None or new.kind != "aftensmad":
             raise ValueError(f"Ukendt opskrift: {recipe_id}")
-        if not is_gluten_free(new):
+        if profile.gluten_free and not is_gluten_free(new):
             raise ValueError("Opskriften er ikke glutenfri.")
         refuse_allergens(new, profile)
     else:
@@ -787,7 +818,7 @@ def swap_dinner(
             plan.dinners[day - 1].recipe_id if day else (eaten_before or {}).get(-1, ""),
             plan.dinners[after].recipe_id if after < len(plan.dinners) else "",
         ]
-        near = [find(rid, extra_recipes) for rid in ids]
+        near = [find_dish(rid, extra_recipes, profile) for rid in ids]
         varied = [r for r in options if not any(_alike(r, o) for o in near)] or options
 
         def gap(r: Recipe) -> int:
@@ -928,7 +959,7 @@ def set_extras(
 def new_extra(recipe: Recipe, on: date, portions: float, profile: Profile) -> PlannedExtra:
     if recipe.kind == "madpakke":
         raise ValueError("Madpakker kan ikke lægges til her.")
-    if not is_gluten_free(recipe):
+    if profile.gluten_free and not is_gluten_free(recipe):
         raise ValueError("Opskriften er ikke glutenfri.")
     refuse_allergens(recipe, profile)
     return PlannedExtra(
@@ -944,13 +975,20 @@ def _refresh(
     offers: list[OfferProduct] | None,
 ) -> WeekPlan:
     """The kostråd report and the leftover notes again, after a change to the dinners."""
-    from .recipes import find
-
-    recipes = [find(d.recipe_id, extra_recipes) for d in plan.dinners]
-    mp = [find(m.leftovers_from or m.recipe_id or "", extra_recipes) for m in plan.madpakker]
+    recipes = [find_dish(d.recipe_id, extra_recipes, profile) for d in plan.dinners]
+    mp = [
+        find_dish(m.leftovers_from or m.recipe_id or "", extra_recipes, profile)
+        for m in plan.madpakker
+    ]
     days = len(plan.dinners)
     fish_n = round(profile.rules.fish_dinners * days / 7)
-    report = check_week([r for r in recipes if r], [r for r in mp if r], fish_n, days=days)
+    report = check_week(
+        [r for r in recipes if r],
+        [r for r in mp if r],
+        fish_n,
+        days=days,
+        ordinary=profile.ordinary,
+    )
     new_plan = plan.model_copy(update={"kostraad": report})
     stock = _replay(new_plan, profile, extra_recipes, offers)  # leftovers change with the dish
     return new_plan.model_copy(update={
@@ -967,22 +1005,20 @@ def _replay(
     until: int | None = None,
 ) -> Stock:
     """Cook the plan's dinners in order (up to ``until``) and note leftovers on each day."""
-    from .recipes import find as _find
-
     stock = Stock(
         offers=offers or [], pantry={p.lower() for p in profile.pantry}, omit=profile.omitted()
     )
-    stock.seed([c.model_dump() for c in plan.carried])
+    stock.seed([c.model_dump() for c in usable_leftovers(plan, profile)])
     for n, d in enumerate(plan.dinners):
         if until is not None and n >= until:
             break
-        recipe = _find(d.recipe_id, extra_recipes)
+        recipe = find_dish(d.recipe_id, extra_recipes, profile)
         if recipe is None:
             continue
         reused, freeze = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
         if until is None and not d.leftover:
             d.uses_leftovers, d.freeze = reused, freeze
         for e in plan.extras:
-            if e.date == d.date and (dish := _find(e.recipe_id, extra_recipes)):
-                stock.take(dish, n, e.portions / dish.servings)
+            if e.date == d.date and (more := find_dish(e.recipe_id, extra_recipes, profile)):
+                stock.take(more, n, e.portions / more.servings)
     return stock

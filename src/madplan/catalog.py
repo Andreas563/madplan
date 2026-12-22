@@ -10,6 +10,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .allergens import Allergens, of
+from .ordinary import dish
+from .profile import Profile
 from .recipes import DESSERTS, DINNERS, VARIANTS, WORLD, Recipe, is_gluten_free
 from .world import COUNTRIES, Country
 
@@ -32,9 +34,9 @@ class Card(BaseModel):
     tags: list[str]
     own: bool = False
     world: bool = Field(False, description="Fra samlingen: kun i planen, når den er tilvalgt.")
-    gluten: Literal["free", "swapped", "only_view"] = Field(
+    gluten: Literal["free", "swapped", "only_view", "ordinary"] = Field(
         description="free: ingen. swapped: vores udgave er byttet til glutenfri varer. "
-        "only_view: har gluten, og kan kun ses."
+        "only_view: har gluten, og kan kun ses. ordinary: almindelige varer, ikke tjekket."
     )
     allergens: Allergens
     words: str = Field(description="Ingredienserne, til søgning.")
@@ -53,8 +55,11 @@ class Catalog(BaseModel):
     countries: list[CountryCards]
 
 
-def card(recipe: Recipe) -> Card:
-    if not is_gluten_free(recipe):
+def card(recipe: Recipe, profile: Profile) -> Card:
+    if profile.ordinary:
+        gluten = "ordinary"
+        recipe = dish(recipe, profile)
+    elif not is_gluten_free(recipe):
         gluten = "only_view"
     elif recipe.normally_gluten or any(_SWAP.search(i.shop_name) for i in recipe.ingredients):
         gluten = "swapped"
@@ -77,8 +82,9 @@ def _by_name(country: Country) -> tuple[int, bool, str]:
     return areas.index(country.area), country.code != "DK", name
 
 
-@lru_cache(maxsize=1)
-def _built_in() -> Catalog:
+@lru_cache(maxsize=2)
+def _built_in(ordinary: bool) -> Catalog:
+    profile = Profile(members=[], ordinary_goods=ordinary)
     recipes = [*DINNERS, *DESSERTS, *WORLD]
     placed = {rid for c in COUNTRIES for rid in c.ids}
     left = [r for r in recipes if r.id not in placed]
@@ -93,13 +99,13 @@ def _built_in() -> Catalog:
     countries.append(
         CountryCards(code=None, name="Flere hverdagsretter", dishes=[r.id for r in left])
     )
-    return Catalog(recipes=[card(r) for r in recipes], countries=countries)
+    return Catalog(recipes=[card(r, profile) for r in recipes], countries=countries)
 
 
-def catalog(own: list[Recipe]) -> Catalog:
+def catalog(own: list[Recipe], profile: Profile) -> Catalog:
     """``own``: the household's own recipes, and the ones it gets for the app's dishes."""
-    built_in = _built_in()
-    chosen = {r.id: card(r) for r in own if r.variant}
+    built_in = _built_in(profile.ordinary)
+    chosen = {r.id: card(r, profile) for r in own if r.variant}
     if chosen:
         cards = [chosen.get(c.id, c) for c in built_in.recipes]
         built_in = built_in.model_copy(update={"recipes": cards})
@@ -108,6 +114,6 @@ def catalog(own: list[Recipe]) -> Catalog:
         return built_in
     first = CountryCards(code=None, name="Jeres egne", dishes=[r.id for r in mine])
     return Catalog(
-        recipes=[*[card(r) for r in mine], *built_in.recipes],
+        recipes=[*[card(r, profile) for r in mine], *built_in.recipes],
         countries=[first, *built_in.countries],
     )

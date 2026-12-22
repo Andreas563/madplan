@@ -44,7 +44,7 @@ def with_choices(**choices):
 
 
 def test_nothing_on_the_list_has_gluten():
-    assert [g for g in ALL if (v := rate_name(g)) and v.status == "contains"] == []
+    assert [g for g in ALL if (v := rate_name(g, Profile())) and v.status == "contains"] == []
 
 
 def test_the_list_is_long_and_has_each_good_once():

@@ -538,13 +538,21 @@ const addDays = (iso, n) => {
 const lastDay = (plan) => addDays(plan.week_start, (plan.dinners?.length || 7) - 1);
 const weekOver = (plan) => plan && lastDay(plan) < todayIso();
 
+/** What the week is made of. Only "glutenfrit" when nothing says otherwise. */
+const goodsKind = (plan) => (ordinary() || (plan.ordinary && (plan.purchase || weekOver(plan))) ? "almindelige varer"
+  : state.list?.plan_id === plan.id && state.list.conflicts?.some((c) => c.allergens.includes("gluten")) ? "har retter med gluten" : "glutenfrit");
+
+/** Gluten was chosen after the food came home. */
+const boughtOrdinary = (plan) => (plan.ordinary && plan.purchase && !ordinary()
+  ? `<div class="note red">⚠️ <b>Ugens varer kan have gluten.</b> De er købt som almindelige varer. Læs etiketten på alt, før I bruger det.</div>` : "");
+
 function renderWeek() {
   const plan = state.plan;
   if (!plan && state.periods.length && state.viewWeek) return renderEmptyWeek(state.viewWeek);
   if (!plan) {
     $("#main").innerHTML = `
       <div class="hero"><div class="emo">🍽️</div><h2>Klar til ugens madplan?</h2>
-        <p class="sub">Vi finder ugens tilbud og laver 7 glutenfri aftensmåltider,
+        <p class="sub">Vi finder ugens tilbud og laver 7 ${ordinary() ? "" : "glutenfri "}aftensmåltider,
           med madpakker hvis I vil.</p></div>
       ${guideCard()}
       ${installHint()}
@@ -564,7 +572,7 @@ function renderWeek() {
   const tomorrowMp = tonight ? mpByDate[addDays(today, 1)] : null;
   const favs = new Set(state.profile?.favourite_recipes || []);
   // The list tells which dishes were planned before an allergy was set.
-  if ((allergies().length || avoids().length) && !weekOver(plan) && !state.offline && state.listFor !== plan) {
+  if ((allergies().length || avoids().length || (plan.ordinary && !ordinary())) && !weekOver(plan) && !state.offline && state.listFor !== plan) {
     ensureList(plan).then((l) => (l?.conflicts?.length || l?.avoided?.length) && state.tab === "uge" && state.plan === plan && renderWeek()).catch(() => {});
   }
 
@@ -590,9 +598,9 @@ function renderWeek() {
     <div class="week-head">
       <button class="icon-btn nav" data-action="week-step" data-d="-1" aria-label="Ugen før">‹</button>
       <div><h2>${weekTitle(plan)} ${periodChip(plan)}</h2>
-      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · glutenfrit</p></div>
+      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.length} dage · ${portionsText(plan.portions)} · ${goodsKind(plan)}</p></div>
       <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
-    ${weekOver(plan) ? "" : conflictNote() + avoidedNote()}
+    ${weekOver(plan) ? "" : boughtOrdinary(plan) + conflictNote() + avoidedNote()}
     ${purchaseNote(plan)}
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
@@ -875,7 +883,7 @@ function cartNote() {
   const { store } = done;
   const c = seenCart();
   const own = c?.count && c.status !== "empty" && c.own.length
-    ? `${plural(c.own.length)} har I selv lagt i. ${c.own.length === 1 ? "Den" : "De"} er ikke tjekket for gluten.` : "";
+    ? `${plural(c.own.length)} har I selv lagt i.${ordinary() ? "" : ` ${c.own.length === 1 ? "Den" : "De"} er ikke tjekket for gluten.`}` : "";
   const card = (chip, text, ...actions) => cartCard({ store, title: `Kurven hos ${storeName(store)}`, chip, text, more: own, actions: actions.filter(Boolean) });
   const yellow = (t) => `<span class="chip yellow">${t}</span>`;
   if (state.offline) return card("", "Kurven kan ikke ses uden forbindelse.");
@@ -888,6 +896,7 @@ function cartNote() {
   if (c.status === "empty" && c.count) { // they use the cart for something else now
     return card("", `${inCartText(c)} i kurven, men ikke madplanens. Appen lader varerne ligge.`, bought, empty);
   }
+  if (done.outdated && done.ordinary && !ordinary()) return card(yellow("Kan have gluten"), `<b>Kurven er fyldt med almindelige varer.</b> Betal ikke, før I har fyldt den igen.`, refill("Fyld igen"), bought, empty);
   if (done.outdated) return card(yellow("Ændret"), `Madplanen er ændret, siden kurven blev fyldt.`, refill("Fyld igen"), bought, empty);
   if (c.status === "empty") {
     return card(yellow("Tom"), "Har I betalt, så tryk på Jeg har købt.", refill("Fyld igen"), bought, cartAct("empty-show", store, "Nulstil"));
@@ -1044,8 +1053,8 @@ function newPlanSheet(start = null, maxDays = null) {
       <div class="card" style="box-shadow:none;background:var(--bg)">${plan.dinners.map((d, i) => `
         <label class="keep-row"><span><b style="text-transform:capitalize">${esc(d.weekday)}</b> <small>${esc(d.name)}</small></span>
           <input type="checkbox" data-keep="${i}" value="${esc(d.recipe_id)}"></label>`).join("")}</div>`
-      : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver glutenfri aftensmåltider til det antal dage, I vælger.</p>`}
-    <label class="toggle"><span>Madpakker på hverdage<small>Rester fra aftensmaden eller glutenfrit rugbrød.</small></span>
+      : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver ${ordinary() ? "" : "glutenfri "}aftensmåltider til det antal dage, I vælger.</p>`}
+    <label class="toggle"><span>Madpakker på hverdage<small>Rester fra aftensmaden eller ${ordinary() ? "" : "glutenfrit "}rugbrød.</small></span>
       <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
@@ -1482,8 +1491,8 @@ function ownSheet(recipe = null) {
         <textarea name="steps" rows="6" maxlength="12000" placeholder="Brun kødet&#10;Tilsæt fløde, og lad det simre">${esc(d.steps)}</textarea></label>
     </form>
     <div id="own-result"></div>
-    <button class="btn primary" data-action="own-check" id="own-go">🌾 Tjek for gluten</button>
-    <p class="muted small center" style="padding:6px 0 0">Appen bytter fx hvedemel og soja til glutenfri varer og viser jer det, før I gemmer.</p>`);
+    <button class="btn primary" data-action="own-check" id="own-go">${ordinary() ? "Tjek opskriften" : "🌾 Tjek for gluten"}</button>
+    ${ordinary() ? "" : `<p class="muted small center" style="padding:6px 0 0">Appen bytter fx hvedemel og soja til glutenfri varer og viser jer det, før I gemmer.</p>`}`);
   $("#own-form").addEventListener("submit", (e) => e.preventDefault());
   $("#own-form").addEventListener("input", () => {
     readDraft();
@@ -1509,7 +1518,7 @@ function checkedHtml(res) {
     ${res.lines.length ? "" : `<div class="note red">${esc(res.problems.join(" "))}</div>`}
     ${box("green", "Byttet til glutenfri", group("swapped"), (l) => `${esc(l.text)} → <b>${esc(l.name)}</b> (${esc(many(l))})`)}
     ${box("", "Tjek etiketten, når I køber dem", group("check"), (l) => `${esc(l.name)} (${esc(many(l))})${/nævner/.test(l.note) ? `: ${esc(l.note)}` : ""}`)}
-    ${box("green", "Glutenfri råvarer", group("ok"), (l) => `${esc(l.name)} (${esc(many(l))})`)}`;
+    ${box("green", ordinary() ? "Ingredienser" : "Glutenfri råvarer", group("ok"), (l) => `${esc(l.name)} (${esc(many(l))})`)}`;
 }
 
 async function checkOwn() {
@@ -1906,6 +1915,7 @@ const canFill = (store) => (isGuest() ? state.sealedStores.includes(store) : sta
 // Nor does it count when the store's ingredient list names gluten that you did not know of (the
 // server's rule is ``approval_holds``).
 const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some((a) => a.store === store && a.product_id === p.id
+  && (ordinary() || a.gluten_checked !== false)
   && (p.allergens || []).every((x) => (a.checked_for || []).includes(x))
   && (!p.names || (p.check === "uncertain" && a.known_gluten === p.names)));
 const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && isApproved(q.store, l.product)));
@@ -2052,7 +2062,7 @@ function ownGoodsHtml(store) {
   return names.length ? `<h3>Ligger allerede i kurven</h3>
     <div class="card" style="box-shadow:none;background:var(--bg)"><b>${plural(names.length)}, I selv har lagt i</b>
       <div class="muted small">${esc(names.slice(0, 8).join(", "))}${names.length > 8 ? " m.fl." : ""}</div>
-      <p class="small" style="margin:8px 0 0">De bliver liggende, og madplanens varer kommer til. Appen har ikke tjekket dem for gluten${allergies().some((a) => a !== "gluten") ? " eller allergier" : ""}.</p>
+      <p class="small" style="margin:8px 0 0">De bliver liggende, og madplanens varer kommer til.${ordinary() ? (allergies().length ? " Appen har ikke tjekket dem for allergier." : "") : ` Appen har ikke tjekket dem for gluten${allergies().some((a) => a !== "gluten") ? " eller allergier" : ""}.`}</p>
       <div class="btns"><button class="btn small" data-action="empty-show" data-store="${esc(store)}">🗑️ Tøm kurven</button></div></div>` : "";
 }
 
@@ -2061,8 +2071,8 @@ function orderSheet() {
   const pending = pendingChecks(q);
   openSheet(`<div id="order-sheet">
     <h2>Næsten klar</h2>
-    ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde ${esc(listed(["gluten", ...allergies().filter((a) => a !== "gluten")]).replace(/ og ([^ ]+)$/, " eller $1"))}.
-      Læs etiketten. ${allergies().includes("gluten") ? "Spor af gluten er ikke i orden," : `Står der kun "kan indeholde spor af gluten", er den fin,`} men mel, brød, bagværk og havre skal være mærket glutenfri. ${allergies().some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
+    ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde ${esc(listed([...(ordinary() ? [] : ["gluten"]), ...allergies().filter((a) => a !== "gluten")]).replace(/ og ([^ ]+)$/, " eller $1"))}.
+      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden, og" : `Står der kun "kan indeholde spor af gluten", er den fin, men`} mel, brød, bagværk og havre skal være mærket glutenfri. `}${allergies().some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle madplanens varer er godkendt.</div>`}
     ${ownGoodsHtml(q.store)}
@@ -2205,7 +2215,7 @@ function listHtml(plan, stores) {
       ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
       <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
     <div id="goods-list">${goodsTicks(plan, stores)}</div>
-    <p class="muted small">Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri.${allergies().length ? ` Læs alle etiketter for ${esc(listed(allergies()))}.` : ""}</p>`;
+    <p class="muted small">${ordinary() ? "" : "Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri."}${allergies().length ? ` Læs alle etiketter for ${esc(listed(allergies()))}.` : ""}</p>`;
 }
 
 /** The list for a store whose cart the app cannot fill. */
@@ -2635,17 +2645,13 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
   </div>`;
 }
 
-const glutenWhy = (needed) => (needed ? "Altid slået til, fordi én i familien ikke tåler gluten. Køkken og gryder deles."
-  : "Alle retter og varer er glutenfri.");
+const glutenWhy = (needed) => (needed ? "Altid glutenfri, fordi én i familien ikke tåler gluten. Køkken og gryder deles."
+  : ordinary() ? "Madplanen bruger almindelig pasta, brød, mel og sovs. Varerne bliver ikke tjekket for gluten."
+    : "Alle retter og varer er glutenfri. Tåler alle hos jer gluten, kan I vælge almindelige varer. De er ofte billigere.");
 
 /** After a tap on gluten, without drawing the page again: the allergies would fold together. */
 function showGlutenFree() {
-  const el = $("[data-rule-root=strict_gluten_free]");
-  if (!el) return;
-  const needed = state.profile.members.some(hasGluten);
-  el.checked = state.profile.strict_gluten_free || needed;
-  el.disabled = needed;
-  $("#gluten-why").textContent = glutenWhy(needed);
+  if ($("#gluten-choice")) $("#gluten-choice").outerHTML = settingsPart.glutenFree();
 }
 
 /** The parts of the settings. The guide (guide.js) shows the same ones, a few at a time. */
@@ -2656,12 +2662,11 @@ const settingsPart = {
     </div>`,
 
   glutenFree() {
-    const p = state.profile;
-    const needed = p.members.some(hasGluten);
-    return `<div class="card">
-      <label class="toggle"><span>Hele madplanen er glutenfri<small id="gluten-why">${glutenWhy(needed)}</small></span>
-        <input type="checkbox" data-rule-root="strict_gluten_free" ${p.strict_gluten_free || needed ? "checked" : ""} ${needed ? "disabled" : ""}></label>
-    </div>`;
+    const needed = state.profile.members.some(hasGluten);
+    const pick = (how, text, on) => `<button class="btn small" data-action="gluten-goods" data-how="${how}" aria-pressed="${on}" ${needed ? "disabled" : ""}>${text}</button>`;
+    return `<div class="card" id="gluten-choice"><b>Hvilke varer skal madplanen bruge?</b>
+      <div class="goods-pick" role="group" aria-label="Hvilke varer skal madplanen bruge?">${pick("free", "🌾 Glutenfri", !ordinary())}${pick("ordinary", "Almindelige", ordinary())}</div>
+      <p class="muted small" style="margin:8px 0 0">${glutenWhy(needed)}</p></div>`;
   },
 
   taste: () => `${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
@@ -2755,7 +2760,7 @@ function renderSettings() {
     <div class="card">
       <b>Etiketter, I har godkendt</b>
       ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${goodsIcon(a.name, "", "s")}${esc(calm(a.name))}
-        <div class="p">${esc([a.brand, storeName(a.store)].filter(Boolean).join(" · "))} · tjekket for ${esc(listed(["gluten", ...(a.checked_for || []).filter((x) => x !== "gluten")]))}</div></div>
+        <div class="p">${esc([a.brand, storeName(a.store)].filter(Boolean).join(" · "))} · tjekket for ${esc(listed([...(a.gluten_checked === false ? [] : ["gluten"]), ...(a.checked_for || []).filter((x) => x !== "gluten")]))}</div></div>
         <button class="btn small" data-action="approved-del" data-i="${i}">Fjern</button></div>`).join("")
         : `<p class="muted small">Ingen endnu. Varer med "tjek" godkender I under Indkøb.</p>`}
       ${p.blocked_products.length ? `<div class="spacer"></div><b>Bruges aldrig</b>
@@ -2985,9 +2990,6 @@ function bindSettingsInputs() {
     });
   });
   sourcePicker();
-  main.querySelectorAll("[data-rule-root]").forEach((el) => {
-    el.addEventListener("change", () => { state.profile[el.dataset.ruleRoot] = el.checked; saveSoon(); });
-  });
   main.querySelectorAll("[data-root]").forEach((el) => {
     el.addEventListener("change", () => { state.profile[el.dataset.root] = el.value;
       if (el.dataset.root === "home_store") pickStore(el.value);
@@ -3180,6 +3182,16 @@ document.addEventListener("click", async (e) => {
         m.age_checked = older ? null : addDays(todayIso(), -91);
         renderWeek();
         return void saveProfile(older ? "Gemt ✓ Næste madplan får en større portion" : "Gemt ✓");
+      }
+      case "gluten-goods": {
+        const to = el.dataset.how === "ordinary";
+        if (to === ordinary() || p.members.some(hasGluten)) return;
+        if (to && !confirm("Tåler alle i husstanden gluten? Så vælger appen almindelige varer og retter med gluten og tjekker ikke for gluten.")) return;
+        p.ordinary_goods = to;
+        showGlutenFree();
+        document.querySelector(`[data-action=gluten-goods][data-how="${el.dataset.how}"]`)?.focus({ preventScroll: true });
+        forgetFood();
+        return void saveProfile().then(forgetFood);
       }
       case "member-gluten": return void (await pickGluten(el));
       case "member-allergy": return void (await pickAllergy(el));

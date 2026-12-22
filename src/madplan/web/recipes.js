@@ -16,6 +16,8 @@ const isChosen = (id) => retList("favourite_recipes").includes(id);
 // The household's allergies, for everyone together. The server decides; this only shows it.
 const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} og ${words.at(-1)}` : words[0] || "");
 const allergies = () => Object.keys(ALLERGEN_ICONS).filter((a) => (state.profile?.members || []).some((m) => (m.allergies || []).includes(a)));
+// Nobody avoids gluten, and they said so. Anything else, also what is missing, is gluten-free.
+const ordinary = () => state.profile?.ordinary_goods === true && !state.profile.members.some(hasGluten);
 const clash = (r) => allergies().filter((a) => r.allergens?.has.includes(a));
 // What they would rather avoid. An allergy to the same goes before it.
 const avoids = () => Object.keys(ALLERGEN_ICONS).filter((a) => !allergies().includes(a) && (state.profile?.members || []).some((m) => (m.avoids || []).includes(a)));
@@ -85,6 +87,7 @@ function pickAllergy(el) {
     if (!confirm(`${m.name || "Personen"} har cøliaki. Slå både gluten og cøliaki fra?`)) return;
     m.celiac = false;
   }
+  if (a === "gluten" && !on) state.profile.ordinary_goods = false;
   const to = how || (on ? "" : "allergies");
   for (const field of ["allergies", "avoids"]) m[field] = (m[field] || []).filter((x) => x !== a).concat(to === field ? [a] : []);
   return allergyChanged(i, `[data-a="${a}"][data-how="${how}"]`);
@@ -121,7 +124,7 @@ function forgetRecipes() {
 /** Dishes in the plan from before the allergy was set. */
 function conflictNote() {
   const found = state.list?.plan_id === state.plan?.id ? state.list?.conflicts || [] : [];
-  return found.length ? `<div class="note red">⚠️ <b>Planen har retter, der ikke passer til jeres allergier:</b>
+  return found.length ? `<div class="note red">⚠️ <b>Planen har retter, der ikke passer til jeres valg:</b>
     ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. Byt dem, eller lav planen om. Varer med det kommer ikke i kurven.</div>` : "";
 }
 
@@ -275,6 +278,7 @@ function retListHtml() {
 }
 
 function glutenMark(r) {
+  if (r.gluten === "ordinary") return "";
   if (r.gluten === "only_view") return `<span class="chip red">🌾 Gluten · kun til at se</span>`;
   if (r.gluten === "swapped") return `<span class="chip yellow">🌾 Byttet til glutenfri</span>`;
   return `<span class="chip green">Uden gluten</span>`;
