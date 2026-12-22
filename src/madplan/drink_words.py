@@ -14,14 +14,18 @@ import re
 
 _SODA = re.compile(
     r"sodavand\b|\b(?:coca[\s-]?)?cola\b|\bpepsi\b|\bfanta\b|\bsprite\b|\bfaxe kondi\b|\bsquash\b|"
-    r"\b7[\s-]?up\b|mountain dew|dr\.? pepper|\bschweppes\b|\btonic\b|\bginger (?:ale|beer)\b|"
-    r"\broot beer\b|\blimonade\b|\blemonade\b|\w*brus\b|\bcitronvand\b|\bappelsinvand\b|\bnikoline\b|"
+    r"\b7[\s-]?up\b|mountain dew|dr\.? pepper|\bschweppes\b|\btonic\b|\bginger ale\b|"
+    r"\blimonade\b|\blemonade\b|\w*brus\b|\bcitronvand\b|\bappelsinvand\b|\bnikoline\b|"
     r"\bjolly\b|\bsport cola\b"
 )
 _WATER = re.compile(
     r"danskvand|kildevand|mineralvand|\bramlösa\b|\begekilde\b|\biskilde\b|\bsan pellegrino\b"
 )
 _JUICE = re.compile(r"\w*juice\b|\w*frugtsaft\b|\bsaft\b|\w*(?:æble|pære)most\b|\bnektar\b")
+# On the shelf for juice and cordial, a name must still say what it is.
+_FRUIT = re.compile(
+    r"(?:frugt|læske|bær|hyldeblomst|cool)\w*drik|drik (?:m\.|til)|\w+drik til|saft|lemonade|kokosvand|\w*most\b"
+)
 _WINE = {
     "red": re.compile(r"\brødvin\b"),
     "white": re.compile(r"\bhvidvin\b"),
@@ -38,7 +42,7 @@ _ENERGY = re.compile(r"energidrik|\benergy\b|\bred bull\b|\bmonster\b|\bbooster\
 _BEER_KIND = re.compile(
     r"\bøl\b|\b(?:frokost|jule|påske|årgangs|julehvidt|pilsner|special|hvidt|hvede|fad|skibs|guld|sommer|craft)øl\b|"
     r"\bpilsner\b|\bpils\b|\b[nd]?ipa\b|\bpale ale\b|(?<!ginger )\bale\b|\bstout\b|(?<!trans)porter\b|"
-    r"weissbier|weizen|\bwitbier\b|\bbi[eè]re\b|(?:jule|påske)bryg\b|\bbryghus\b|\bbrewery\b|\bbrewing\b"
+    r"weissbier|weizen|\bwitbier\b|\bbi[eè]re\b|(?:jule|påske)bryg\b|\bbryghus\b|\bradler\b|\bshandy\b|\bpanach[eé]\b|\bbrewery\b|\bbrewing\b"
 )
 # Breweries. Some of them make soda too, which ``_SODA`` finds first.
 _BREWER = re.compile(
@@ -46,13 +50,13 @@ _BREWER = re.compile(
     r"\bbenediktiner\b|\bcorona\b(?! ris)|\b1664\b|\bkronenbourg\b|\bmikkeller\b|\bjacobsen\b|"
     r"\balbani\b|\bskovlyst\b|\bbrewdog\b|\bleffe\b|\bgrimbergen\b|\bhoegaarden\b|\bstella artois\b|"
     r"\bperoni\b|\bbudweiser\b|\bsan miguel\b|\bstaropramen\b|\bkilkenny\b|\bnewcastle brown\b|"
-    r"\broyal (?:export|classic|økologisk|pilsner)\b|\bgrøn tuborg\b"
+    r"\broyal (?:export|classic|økologisk|pilsner)\b|\bgrøn tuborg\b|\bestrella\b|\bdamm\b"
 )
 # Brewed to be gluten-free. When the store does not say so, the label must be read.
 FREE_BEER = re.compile(r"\bdaura\b")
 # Not a plain drink, whatever else the text says.
 _OTHER = re.compile(
-    r"malt|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
+    r"malt|(?:ginger|root) beer|barley|wheat|\brye\b|\bsake\b|gløgg|ornament|\bte\b|\btea\b|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
     r"kakao|mælk|kaffe|latte|cappuccino|espresso|kombucha|kefir|yoghurt|\bris|soja|mandel|grød|kiks|"
     r"eddike|sauce|sovs|gel[eé]|vingummi|\b(?:is|vandis|softice)\b|ispind|sodavandsis|kylling|okse|gris|svin|\bkød|skinke|laks\b|pølse|gryde|marine|chokolade|slik|haribo|"
     r"bolsje|pastil|tyggegummi|slush|popcorn|chips|kage|glas\b|flaskehold|\blys\b|bloklys|vodka|\bgin\b|\brom\b|\brum\b|"
@@ -92,11 +96,16 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
         return None
     if _ENERGY.search(text) or "energidrik" in shelf:
         return "energy"
-    if soda or "sodavand" in shelf and not _WATER.search(text) and _known_soda(text):
+    if soda:  # the shelf alone is not enough: other drinks stand there too
         return "soda"
     if _WATER.search(text):
         return "water"
-    if _JUICE.search(text) or in_shelf and re.search(r"> (?:juice|saft)", shelf):
+    if (
+        _JUICE.search(text)
+        or in_shelf
+        and re.search(r"> (?:juice|saft)", shelf)
+        and _FRUIT.search(name)
+    ):
         return "juice"
     order = ("bubbles", "rose", "red", "white")
     for found in order:
@@ -107,11 +116,6 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
             if word in shelf.replace("é", "e"):
                 return found
     return None
-
-
-def _known_soda(text: str) -> bool:
-    """On the shelf for soda, water and smoothies: not the iced tea."""
-    return not re.search(r"\bte\b|\btea\b|icetea|iste\b|ingefær", text)
 
 
 def sugar_free(text: str) -> bool:
