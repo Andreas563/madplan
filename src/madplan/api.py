@@ -231,6 +231,15 @@ class LeftoversRequest(BaseModel):
     on: bool = Field(description="true: lav dobbelt, så næste dag er rester. false: ny ret.")
 
 
+class SkipRequest(BaseModel):
+    skipped: bool = Field(description="true: ingen aftensmad den dag. false: dagen er med igen.")
+
+
+class SkipAnswer(BaseModel):
+    plan: planner.WeekPlan
+    notes: list[str] = Field(description="Det andet, der ændrede sig, fx rester dagen efter.")
+
+
 class SwapRequest(BaseModel):
     recipe_id: str | None = Field(None, description="Ønsket ret. Tom: vi vælger en lignende.")
 
@@ -1161,6 +1170,10 @@ def create_app(
                     )
             if kept:
                 plan = planner.set_extras(plan, kept, profile, home.storage.load_recipes())
+            off = old.skipped_dates() if old else set()  # they are still out that evening
+            for n, d in enumerate(plan.dinners):
+                if d.date in off:
+                    plan, _ = planner.set_skipped(plan, n, True, profile, own)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         week = start.isoformat()
@@ -1332,6 +1345,8 @@ def create_app(
         plan = get_plan(home, plan_id)
         if not 0 <= day < len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        if plan.dinners[day].skipped:
+            raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
         profile = home.load_profile()
         try:
             plan = planner.swap_dinner(
@@ -1356,6 +1371,8 @@ def create_app(
         plan = get_plan(home, plan_id)
         if req.day >= len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        if plan.dinners[req.day].skipped:
+            raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
         own = home.storage.load_recipes()
         recipe = find(req.recipe_id, own)
         if recipe is None:
@@ -1378,6 +1395,19 @@ def create_app(
         plan = planner.set_extras(plan, left, home.load_profile(), home.storage.load_recipes())
         home.storage.save_plan(plan)
         return plan
+
+    @app.put("/plans/{plan_id}/dinners/{day}/skipped")
+    async def skip(home: InHome, plan_id: str, day: int, req: SkipRequest) -> SkipAnswer:
+        """Leave a day out of the plan and the shopping, or take it in again. Never touches a cart
+        that is filled: the app then says that the plan has changed."""
+        plan = get_plan(home, plan_id)
+        if not 0 <= day < len(plan.dinners):
+            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        plan, notes = planner.set_skipped(
+            plan, day, req.skipped, home.load_profile(), home.storage.load_recipes()
+        )
+        home.storage.save_plan(plan)
+        return SkipAnswer(plan=plan, notes=notes)
 
     @app.put("/plans/{plan_id}/dinners/{day}/leftovers")
     async def leftovers(

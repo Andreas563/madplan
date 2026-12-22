@@ -212,3 +212,39 @@ def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
     assert "ikke madplanens" in page.inner_text(".cart-card")
     assert "Fyld" not in page.inner_text(".cart-card") + page.inner_text("#cta")
     assert gw.carts["nemlig"] == {"egen-vare": 1}
+
+
+def test_a_day_is_left_out_with_one_tap_and_taken_in_again(browser, tmp_path):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        monday = date.today() + timedelta(days=7 - date.today().weekday())
+        with httpx.Client(base_url=base, headers={"Authorization": "Bearer t"}, timeout=60) as c:
+            body = {"seed": 1, "week_start": monday.isoformat(), "leftover_dinners": 0}
+            plan = c.post("/plans", json=body).json()["id"]
+            c.put(f"/plans/{plan}/dinners/0/leftovers", json={"on": True})
+            c.post(f"/plans/{plan}/compare")
+            c.post(f"/plans/{plan}/checkout", json={"store": "nemlig", "confirm": True})
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        page.wait_for_selector("#tabs:not([hidden])")
+        page.click("[data-action=week-step][data-d='1']")
+        rows = page.locator(".dayrow")
+        box = page.locator(".day-check")
+        playwright.expect(rows.nth(1)).to_contain_text("Rester:")
+        box.nth(0).click()
+        playwright.expect(rows.nth(0)).to_contain_text("Fravalgt")
+        playwright.expect(rows.nth(0)).to_contain_text("ingen rester tirsdag")
+        playwright.expect(rows.nth(0)).to_contain_text("Kurven i butikken er ikke ændret")
+        playwright.expect(rows.nth(1)).to_contain_text("Laves i dag")
+        assert page.is_hidden("#sheet")  # the tick does not also open the recipe
+        assert box.nth(0).get_attribute("aria-checked") == "false"
+        if shots := os.environ.get("SHOTS"):
+            page.wait_for_timeout(3000)
+            page.locator(".days-tip").evaluate("e => scrollTo(0, e.offsetTop - 70)")
+            page.screenshot(path=f"{shots}/fravalgt.png")
+        rows.nth(0).locator(".name").click()
+        page.click("#sheet [data-action=skip-day]")
+        playwright.expect(rows.nth(1)).to_contain_text("Rester:")
+        playwright.expect(rows.nth(0)).not_to_contain_text("Fravalgt")
+        page.close()
