@@ -1,0 +1,25 @@
+# Every ingredient the world recipes may use: one place for unit, food group and what to shop for.
+# [group unit], then: name, name=what to search the stores for, name* (most households have it).
+[grønt g] gulerødder, ærter, spinat=babyspinat, champignon, grønne bønner, sukkerærter, cherrytomater, hakkede tomater, majs, rødbeder, pastinak, radiser, bønnespirer, bambusskud, syltede agurker, surkål, kimchi, asparges, rosenkål, grønkål, okra
+[grønt stk] løg, rødløg, forårsløg, porrer, agurk, aubergine, squash, peberfrugt, blomkål, broccoli, tomater, spidskål, hvidkål, rødkål, kinakål, pak choi, salat=hjertesalat, icebergsalat, bladselleri, knoldselleri, hokkaidogræskar, noriark=nori
+[frugt stk] citron, lime, appelsiner, æbler, pærer, mango, ananas, granatæble, madbananer
+[frugt g] hindbær, jordbær, blåbær, rosiner, dadler, svesker, tranebær=frosne tranebær, frosne kirsebær
+[stivelse g] kartofler, bagekartofler, søde kartofler, ris, basmatiris=basmati ris, jasminris=jasmin ris, risottoris, sushiris, grødris, risnudler, glasnudler, glutenfri pasta, glutenfri spaghetti=glutenfri pasta, glutenfri lasagneplader, glutenfri melblanding, glutenfrit brød, glutenfri rasp, glutenfri butterdej, glutenfri gnocchi, glutenfri kiks, rispapir, rismel, majsmel=glutenfri majsmel, polenta, tapiokamel, kartoffelmel*, majsstivelse*
+[stivelse stk] majstortillas=majstortillas glutenfri, glutenfri burgerboller, glutenfri pizzabund
+[fuldkorn g] quinoa, glutenfrit rugbrød, boghvedemel=glutenfri boghvedemel
+[fisk g] laksefilet, torskefilet, sejfilet, rødspættefilet, rejer, tun i vand, røget laks, blåmuslinger, blæksprutte, ansjoser, klipfisk
+[fjerkræ g] kyllingebryst, kyllingeoverlår, kyllingevinger, hakket kylling=hakket kyllingekød, andebryst, kalkunbryst
+[fjerkræ stk] hel kylling
+[rødt kød g] hakket oksekød=hakket oksekød 8-12%, hakket svinekød=hakket svinekød 8-12%, oksekød i strimler, oksekød i tern, svinemørbrad, svinekød i tern, flæskesteg, nakkefilet, stegeflæsk, spareribs, svineschnitzler, kalveschnitzler, kalveskank, oksebøffer, roastbeef, bacon, kogt skinke, parmaskinke, chorizo, glutenfri pølser, glutenfri medister, hamburgerryg, hakket lammekød, lammekød i tern, lammekølle
+[bælgfrugter g] kikærter, kidneybønner, sorte bønner, hvide bønner, røde linser, grønne linser, gule flækærter, tofu, edamamebønner, kikærtemel=glutenfri kikærtemel
+[mejeri ml] piskefløde, madlavningsfløde=madlavningsfløde 9%, creme fraiche=creme fraiche 9%, letmælk, sødmælk, kærnemælk, yoghurt=yoghurt naturel
+[mejeri g] græsk yoghurt, feta, mozzarella, parmesan, cheddar, revet ost, emmentaler, ricotta, mascarpone, halloumi, hytteost, flødeost naturel, paneer, raclette, kondenseret mælk
+[æg stk] æg
+[fedt ml] olie=rapsolie*, olivenolie*, kokosmælk, sesamolie
+[fedt stk] avocado
+[fedt g] smør, mandler, valnødder, pistacienødder, cashewnødder, jordnødder, jordnøddesmør, tahin, pinjekerner, sorte oliven, grønne oliven, sesamfrø, kokosmel, mayonnaise=glutenfri mayonnaise, marcipan
+[smag stk] hvidløg, chili, persille, dild, koriander, basilikum, mynte, purløg, timian, rosmarin, salvie, citrongræs, bouillon=glutenfri bouillon, vaniljestang, laurbærblade*
+[smag g] ingefær, tomatpuré, dijonsennep, kapers, honning, sukker, brun farin, ahornsirup, flormelis, kakaopulver, mørk chokolade, tørgær, bagepulver=glutenfri bagepulver, natron*, peberrod, ketchup, sambal oelek, tamarindpasta, rød karrypasta=glutenfri rød karrypasta, grøn karrypasta=glutenfri grøn karrypasta, glutenfri miso, glutenfri gochujang, glutenfri wasabi, glutenfri harissa, glutenfri barbecuesauce, hindbærmarmelade, tranebærsauce, kanel*, spidskommen*, paprika*, røget paprika*, karry*, garam masala*, gurkemeje*, oregano*, kardemomme*, nelliker*, muskatnød*, stjerneanis*, kommen*, chilipulver*, stødt koriander*, fennikelfrø*, allehånde*, sumak*, safran*
+[smag ml] tamari=tamari glutenfri, fiskesauce, glutenfri østerssauce, glutenfri hoisinsauce, glutenfri worcestersauce, riseddike, mirin, balsamico, eddike*, rødvin, hvidvin, glutenfri øl, kaffe*, sriracha
+# With gluten. A dish with one of these can be seen, but never planned or bought.
+[stivelse g] hvedemel, filodej, rugmel, grahamsmel, hvedenudler

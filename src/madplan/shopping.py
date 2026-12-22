@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from .gluten import GlutenStatus, GlutenVerdict, classify
 from .planner import WeekPlan
 from .profile import Profile
-from .recipes import Recipe, find
+from .recipes import Recipe, find, is_gluten_free
 from .units import format_line, round_amount
 
 
@@ -51,6 +51,8 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     unchecked: set[str] = set()
 
     def add(recipe: Recipe, factor: float) -> None:
+        if not is_gluten_free(recipe):
+            return  # no plan can hold one, but nothing may be bought for it if that ever fails
         for ing in recipe.ingredients:
             name = ing.shop_name
             if name.lower() in _ALWAYS_THERE:

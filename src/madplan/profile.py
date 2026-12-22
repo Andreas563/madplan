@@ -141,7 +141,10 @@ class Profile(BaseModel):
     likes: list[str] = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
     dislikes: list[str] = Field(default_factory=list, description='Fx "rosenkål", "lever".')
     favourite_recipes: list[str] = Field(
-        default_factory=list, description="Opskrifts-id'er vi gerne vil have tit."
+        default_factory=list, description="Tilvalgte retter (id'er): dem vil vi gerne have."
+    )
+    excluded_recipes: list[str] = Field(
+        default_factory=list, description="Fravalgte retter (id'er): kommer aldrig i en madplan."
     )
     wishes: list[str] = Field(
         default_factory=list,

@@ -13,13 +13,16 @@ The household can add its own recipes through the API (stored with the profile d
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from .desserts import DESSERTS_DATA
+from .gluten import GlutenStatus, classify
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
 from .more_dinners import MORE_DINNERS
+from .world import COUNTRIES, WORLD_DATA
 
 FoodGroup = Literal[
     "grønt", "frugt", "fuldkorn", "stivelse", "fisk", "bælgfrugter", "fjerkræ", "rødt kød",
@@ -32,6 +35,7 @@ Unit = Literal["g", "ml", "stk"]
 CUISINES = {
     "asiatisk", "dansk", "fransk", "græsk", "indisk", "italiensk", "japansk", "kinesisk",
     "mellemøstlig", "mexicansk", "middelhav", "spansk", "thai", "ungarsk",
+    *(c.cuisine for c in COUNTRIES),
 }  # fmt: skip
 
 
@@ -77,13 +81,24 @@ class Recipe(BaseModel):
     leftovers_guide: str | None = Field(
         None, description="Sådan gemmes og varmes resterne, når der laves dobbelt."
     )
-    kind: Literal["aftensmad", "madpakke", "dessert"] = "aftensmad"
+    kind: Literal["aftensmad", "madpakke", "dessert", "tilbehør"] = "aftensmad"
     own: OwnDraft | None = Field(None, description="Husstandens egen opskrift, som den er skrevet.")
     cuisine: str | None = Field(
         None, description="Madområde, fx mexicansk. Uden: det første madområde i tags."
     )
     dish: str | None = Field(None, description="Type, fx gryderet eller wok.")
     base: str | None = Field(None, description="Det mættende til, fx ris eller kartofler.")
+
+    about: str | None = Field(None, description="Hvad retten er, med få ord.")
+    country: str | None = Field(None, description="Landekode, for retter fra samlingen.")
+    normally_gluten: bool = Field(
+        False, description="Retten laves normalt med gluten, men denne udgave er uden."
+    )
+
+    @property
+    def world(self) -> bool:
+        """From the big collection: only planned when the household asks for it."""
+        return self.country is not None
 
     @property
     def kitchen(self) -> str | None:
@@ -92,6 +107,15 @@ class Recipe(BaseModel):
     @property
     def vegetarian(self) -> bool:
         return self.protein in ("bælgfrugter", "æg og mejeri")
+
+
+@lru_cache(maxsize=4096)
+def _with_gluten(shop_name: str) -> bool:
+    return classify(shop_name).status == GlutenStatus.CONTAINS
+
+
+def is_gluten_free(recipe: Recipe) -> bool:
+    return not any(_with_gluten(i.shop_name) for i in recipe.ingredients)
 
 
 def _i(name: str, amount: float, unit: Unit, group: FoodGroup, shop_as: str | None = None,
@@ -675,14 +699,6 @@ for _recipe in DINNERS:
     _recipe.leftovers_guide = LEFTOVERS.get(_recipe.id, LEFTOVERS_DEFAULT)
 
 
-def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
-    return [*DINNERS, *MADPAKKER, *DESSERTS, *(extra or [])]
-
-
-def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
-    return next((r for r in all_recipes(extra) if r.id == recipe_id), None)
-
-
 # What makes two dinners feel alike, so the planner can spread them: (cuisine, dish, base).
 _KINDS: dict[str, tuple[str | None, str, str]] = {
     "ovnlaks-kartofler-broccoli": ("dansk", "ovnret", "kartofler"),
@@ -740,3 +756,24 @@ def _dessert(d: dict[str, Any]) -> Recipe:
 
 DESSERTS: list[Recipe] = [_dessert(d) for d in DESSERTS_DATA]
 DINNERS += [_from_data(d) for d in MORE_DINNERS]
+
+
+def _from_world(d: dict[str, Any]) -> Recipe:
+    ingredients = [
+        _i(name, amount, unit, group, shop_as=shop, pantry=pantry)
+        for name, amount, unit, group, shop, pantry in d["ingredients"]
+    ]
+    return Recipe(**{**d, "ingredients": ingredients}, leftovers_guide=LEFTOVERS_DEFAULT)
+
+
+# The big collection for the recipes tab. Some of these hold gluten and can only be seen.
+WORLD: list[Recipe] = [_from_world(d) for d in WORLD_DATA]
+_BUILT_IN = {r.id: r for r in [*DINNERS, *MADPAKKER, *DESSERTS, *WORLD]}
+
+
+def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
+    return [*_BUILT_IN.values(), *(extra or [])]
+
+
+def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
+    return _BUILT_IN.get(recipe_id) or next((r for r in extra or [] if r.id == recipe_id), None)

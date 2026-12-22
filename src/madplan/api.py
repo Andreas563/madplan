@@ -16,6 +16,7 @@ Typical flow in the app:
 from __future__ import annotations
 
 import asyncio
+import gzip
 import secrets
 import shutil
 import time
@@ -29,7 +30,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 
@@ -37,6 +38,7 @@ from . import ai, basket, groceries, offers_tab, own_recipes, planner, shopping
 from . import offers as offers_mod
 from . import stores as st
 from .auth import MAIN, AuthError, HouseholdInfo, PasskeyAuth, PasskeyInfo
+from .catalog import Catalog, catalog
 from .config import Settings
 from .declarations import Declarations, DeclarationSource
 from .demo import DemoGateway
@@ -772,6 +774,19 @@ def create_app(
     async def list_recipes(home: InHome) -> list[Recipe]:
         return all_recipes(home.storage.load_recipes())
 
+    @app.get("/recipes/index", response_model=Catalog)
+    async def recipe_index(home: InHome, request: Request) -> Response:
+        """Every dish as a short card, by country. ``/recipes/{id}`` has the whole recipe.
+
+        Packed, because it is big for a phone. It holds nothing secret and nothing from the
+        request, so its size tells nobody anything."""
+        body = catalog(home.storage.load_recipes()).model_dump_json().encode()
+        headers = {"Vary": "Accept-Encoding", "Cache-Control": "no-store"}
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            body = gzip.compress(body, 6)
+            headers["Content-Encoding"] = "gzip"
+        return Response(body, media_type="application/json", headers=headers)
+
     @app.get("/recipes/{recipe_id}")
     async def read_recipe(home: InHome, recipe_id: str) -> Recipe:
         recipe = find(recipe_id, home.storage.load_recipes())
@@ -857,8 +872,10 @@ def create_app(
     async def ai_suggestions(home: InMain, request: WishRequest) -> ai.Suggestions:
         """Dishes for a free wish. Costs a little each time, so only for the household that owns
         the server. Saves nothing: the app saves a chosen recipe with ``POST /recipes/own``."""
+        profile = home.load_profile()
+        known = [r for r in all_recipes() if r.id not in profile.excluded_recipes]
         try:
-            return await the_suggester().suggest(request.wish, home.load_profile(), all_recipes())
+            return await the_suggester().suggest(request.wish, profile, known)
         except ai.BudgetSpent as exc:
             raise HTTPException(429, str(exc)) from None
         except ai.AiError as exc:

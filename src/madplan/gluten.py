@@ -76,12 +76,14 @@ _SAFE_COMPOUNDS = [
     "rispapir",
     "majstortilla",
     "majs tortilla",
+    "tamarindpasta",  # a fruit paste. Before "tamari", which it begins with
     "tamari",
     "risengrød",
     "polenta",
     "hirseflager",
     "quinoaflager",
     "rugeæg",  # not rye
+    "musling",  # not "musli"
     "byggeri",
 ]
 

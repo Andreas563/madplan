@@ -85,6 +85,8 @@ def test_oats_only_when_labelled_gluten_free():
 
 def test_no_library_ingredient_contains_gluten():
     for recipe in all_recipes():
+        if recipe.world:  # some there are only to look at: see test_world.py
+            continue
         for ing in recipe.ingredients:
             verdict = classify(ing.shop_name)
             assert verdict.status != GlutenStatus.CONTAINS, (recipe.id, ing.shop_name)

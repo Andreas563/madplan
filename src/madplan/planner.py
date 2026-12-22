@@ -15,9 +15,12 @@ The rules, in order:
    potatoes ...) are spread too. Planned leftovers are the exception.
    A dish that was bought and eaten less than ``rules.repeat_after_days`` ago is not suggested
    again (also before the offers). When too few are left, the one eaten longest ago is used.
-6. Wishes: "tacos fredag" puts a taco dish on Friday, and "noget med laks" puts a salmon dish on
-   the day it fits best. Likes and favourites score higher.
-7. Madpakker: leftovers from a suitable dinner the evening before (cook extra portions), else a
+6. Chosen dishes (``favourite_recipes``) come before the offers, on the days where they fit rule
+   4 and 5. Excluded dishes (``excluded_recipes``) never come. The big collection
+   (``world``) is only used for chosen dishes and wishes.
+7. Wishes: "tacos fredag" puts a taco dish on Friday, and "noget med laks" puts a salmon dish on
+   the day it fits best. Likes score higher.
+8. Madpakker: leftovers from a suitable dinner the evening before (cook extra portions), else a
    gluten-free madpakke from the library.
 """
 
@@ -27,17 +30,17 @@ import math
 import random
 import re
 import uuid
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
 from .brands import maker
-from .gluten import GlutenStatus, classify
 from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
 from .offers import OfferProduct, offers_for, price_per_unit
 from .profile import Profile
-from .recipes import DINNERS, MADPAKKER, Ingredient, Recipe
+from .recipes import DINNERS, MADPAKKER, WORLD, Ingredient, Recipe, is_gluten_free
 
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 MAIN_GROUPS = ("fisk", "fjerkræ", "rødt kød", "bælgfrugter", "æg")
@@ -194,15 +197,35 @@ def next_monday(today: date | None = None) -> date:
 
 
 def main_ingredient(recipe: Recipe) -> Ingredient | None:
-    return next((i for i in recipe.ingredients if i.group in MAIN_GROUPS), None)
-
-
-def is_gluten_free(recipe: Recipe) -> bool:
-    return all(classify(i.shop_name).status != GlutenStatus.CONTAINS for i in recipe.ingredients)
+    main = [i for i in recipe.ingredients if i.group in MAIN_GROUPS]
+    return next((i for i in main if i.group == recipe.protein), main[0] if main else None)
 
 
 def _text(recipe: Recipe) -> str:
-    return " ".join([recipe.name, *recipe.tags, *(i.name for i in recipe.ingredients)]).lower()
+    about = [recipe.about or ""]
+    return " ".join(
+        [recipe.name, *about, *recipe.tags, *(i.name for i in recipe.ingredients)]
+    ).lower()
+
+
+def _allowed(recipe: Recipe, profile: Profile, dislikes: list[str]) -> bool:
+    """Whether a dish may ever be in this household's plan."""
+    return (
+        recipe.kind == "aftensmad"
+        and is_gluten_free(recipe)
+        and recipe.id not in profile.excluded_recipes
+        and not _disliked(recipe, dislikes)
+    )
+
+
+def dinner_pool(
+    profile: Profile, own: list[Recipe] | None = None, whole_collection: bool = False
+) -> list[Recipe]:
+    """The dinners a plan is made from: our own, the household's, and the ones they chose from
+    the big collection. ``whole_collection``: also the ones they have not chosen."""
+    dislikes = profile.all_dislikes()
+    world = [r for r in WORLD if whole_collection or r.id in profile.favourite_recipes]
+    return [r for r in [*DINNERS, *(own or []), *world] if _allowed(r, profile, dislikes)]
 
 
 def _disliked(recipe: Recipe, dislikes: list[str]) -> bool:
@@ -257,7 +280,9 @@ def _wish(wish: str) -> tuple[int | None, list[str]]:
 
 def _wish_match(recipe: Recipe, words: list[str]) -> int:
     """How well a dish fits a wish: 0 not at all. The name and tags count more than what is in it."""
-    hay = " ".join([recipe.name, *recipe.tags, recipe.kitchen or "", recipe.dish or ""]).lower()
+    hay = " ".join(
+        [recipe.name, recipe.about or "", *recipe.tags, recipe.kitchen or "", recipe.dish or ""]
+    ).lower()
     inside = " ".join(i.name for i in recipe.ingredients).lower()
     total = 0
     for w in words:
@@ -321,13 +346,24 @@ def make_plan(
     warnings: list[str] = list(offer_errors or [])
     dislikes = profile.all_dislikes()
 
-    pool = [r for r in [*DINNERS, *(x for x in extra_recipes or [] if x.kind == "aftensmad")]]
-    pool = [r for r in pool if is_gluten_free(r) and not _disliked(r, dislikes)]
+    pool = dinner_pool(profile, extra_recipes)
+    # Wishes, and dishes kept from the last plan, may come from the whole collection.
+    everything = dinner_pool(profile, extra_recipes, whole_collection=True)
     if not pool:
         raise ValueError("Ingen opskrifter passer til jeres fravalg. Fjern nogle fravalg.")
 
-    hits = {r.id: _offer_hits(r, offers) for r in pool}
-    on_offer = {r.id for r in pool if _fits_offers(r, hits[r.id])}
+    hits: dict[str, list[OfferHit]] = {}
+    on_offer: set[str] = set()
+
+    def look_up(recipes: Iterable[Recipe]) -> None:
+        """Offers for these dishes. The whole collection would take too long."""
+        for r in recipes:
+            if r.id not in hits:
+                hits[r.id] = _offer_hits(r, offers)
+                if _fits_offers(r, hits[r.id]):
+                    on_offer.add(r.id)
+
+    look_up(pool)
     use_offers = rules.offers_only and bool(offers)
     if rules.offers_only and not offers:
         warnings.append("Tilbud kunne ikke hentes, så retterne er valgt uden tilbud.")
@@ -351,7 +387,7 @@ def make_plan(
         gap = abs((start + timedelta(days=day) - last).days)
         return gap if gap < rules.repeat_after_days else None
 
-    library = {r.id: r for r in [*DINNERS, *(extra_recipes or [])]}
+    library = {r.id: r for r in [*DINNERS, *WORLD, *(extra_recipes or [])]}
     before = {d: library[rid] for d, rid in (eaten_before or {}).items() if rid in library}
 
     def variety(r: Recipe, day: int) -> float:
@@ -392,11 +428,12 @@ def make_plan(
     chosen: dict[int, Recipe] = {}
     pinned: dict[int, Recipe] = {}
     kept: set[int] = set()
-    by_id = {r.id: r for r in pool}
+    by_id = {r.id: r for r in everything}
     for day, rid in (keep or {}).items():
         if 0 <= day < days and rid in by_id:
             chosen[day] = by_id[rid]
             kept.add(day)
+    look_up(chosen.values())
 
     def fits_day(r: Recipe, day: int) -> bool:
         slot_ok = slots[day] == "fri" or (
@@ -412,12 +449,18 @@ def make_plan(
             warnings.append(f"Ønsket \"{wish}\" kunne ikke bruges. Skriv en ret eller en råvare, "
                             "eller brug \"Kan ikke lide\".")  # fmt: skip
             continue
-        match = {r.id: _wish_match(r, words) for r in pool}
+        match = {r.id: _wish_match(r, words) for r in everything}
         best = max(match.values())
         if not best:
             warnings.append(f'Ingen af appens retter passer til ønsket "{wish}".')
             continue
+        # The dishes they already have go before the rest of the collection.
         candidates = [r for r in pool if match[r.id] == best]
+        if not candidates:  # "sushi" is the dish called sushi before one that is a bit like it
+            candidates = [r for r in everything if match[r.id] == best]
+            named = [r for r in candidates if any(w in r.name.lower() for w in words)]
+            candidates = named or candidates
+        look_up(candidates)
         if any(r in candidates for r in chosen.values()) and wd is None:
             continue  # already in the plan
         free = [d for d in range(days) if d not in chosen and (wd is None or weekday(d) == wd)]
@@ -440,6 +483,8 @@ def make_plan(
     used = {r.id for r in chosen.values()}
     red_meat = sum(1 for r in chosen.values() if r.protein == "rødt kød")
     free_picks = 0
+    wanted = set(profile.favourite_recipes) - avoided
+    by_choice: set[int] = set()
     repeats: dict[int, Recipe] = {}
 
     reused: dict[int, list[str]] = {}
@@ -489,8 +534,20 @@ def make_plan(
             return not (on_sale and use_offers and r.id not in on_offer)
 
         pick = None
+        # What they chose themselves goes before the offers, but keeps the rules in ``ok``.
+        for varied in (True, False):
+            options = [
+                r for r in pool
+                if r.id in wanted and ok(r, varied, False) and days_apart(r, day) is None
+            ]  # fmt: skip
+            if options:
+                pick = max(options, key=score)
+                by_choice.add(day)
+                break
         # Not eaten lately goes before the offers. The cuisine rule in ``ok`` is never relaxed here.
         for varied, on_sale in ((True, True), (False, True), (True, False), (False, False)):
+            if pick is not None:
+                break
             options = [r for r in pool if ok(r, varied, on_sale) and days_apart(r, day) is None]
             if options:
                 pick = max(options, key=score)
@@ -505,7 +562,7 @@ def make_plan(
             pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 999, score(r)))
         if days_apart(pick, day) is not None:
             repeats[day] = pick
-        if use_offers and pick.id not in on_offer:
+        if use_offers and pick.id not in on_offer and day not in by_choice:
             free_picks += 1
         chosen[day] = pick
         reused[day], to_freeze[day] = stock.take(pick, day, scale(pick))
@@ -534,7 +591,11 @@ def make_plan(
         mp_members = []
     madpakker: list[PlannedMadpakke] = []
     extra_portions = {d: 0.0 for d in range(days)}
-    mp_library = [r for r in MADPAKKER if is_gluten_free(r) and not _disliked(r, dislikes)]
+    mp_library = [
+        r
+        for r in MADPAKKER
+        if is_gluten_free(r) and r.id not in profile.excluded_recipes and not _disliked(r, dislikes)
+    ]
     mp_recipes: list[Recipe] = []
     if mp_members:
         rotation = list(mp_library)
@@ -576,6 +637,8 @@ def make_plan(
             reason = "I beholdt den fra sidste plan."
         elif day in pinned:
             reason = "Jeres ønske."
+        elif day in by_choice:
+            reason = "I har tilvalgt den."
         elif r.id in on_offer:
             reason = "Hovedingrediensen er på tilbud."
         dinners.append(PlannedDinner(
@@ -632,11 +695,7 @@ def swap_dinner(
     else:
         rng = random.Random(seed)
         used = {d.recipe_id for d in plan.dinners}
-        dislikes = profile.all_dislikes()
-        pool = [*DINNERS, *(x for x in extra_recipes or [] if x.kind == "aftensmad")]
-        options = [
-            r for r in pool if r.id not in used and is_gluten_free(r) and not _disliked(r, dislikes)
-        ]
+        options = [r for r in dinner_pool(profile, extra_recipes) if r.id not in used]
         if old.leftover:  # it had yesterday's dish: any other kind is better
             options = [r for r in options if r.protein != old.protein] or options
         after = day + 1
@@ -722,7 +781,11 @@ def set_leftovers(
     cook, nxt = dinners[day], dinners[day + 1]
     # A madpakke from tomorrow's dinner gets a dish from the madpakke library instead.
     dislikes = profile.all_dislikes()
-    library = [r for r in MADPAKKER if is_gluten_free(r) and not _disliked(r, dislikes)]
+    library = [
+        r
+        for r in MADPAKKER
+        if is_gluten_free(r) and r.id not in profile.excluded_recipes and not _disliked(r, dislikes)
+    ]
     madpakker = []
     for n, m in enumerate(plan.madpakker):
         if m.leftovers_from == nxt.recipe_id and m.date == nxt.date + timedelta(days=1) and library:

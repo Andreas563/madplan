@@ -1,0 +1,193 @@
+// The recipes tab: every dish by country, to choose for the next plan or never see again.
+// Loaded before app.js, whose helpers (state, api, esc, openSheet ...) are used here only after
+// both are loaded. A dish's ingredients and steps are fetched when it is opened.
+"use strict";
+
+const RET_FILTERS = { alle: "Alle", valgt: "❤️ Tilvalgt", fravalgt: "🚫 Fravalgt", plan: "🌾 Glutenfri", dessert: "🍰 Dessert" };
+const ALLERGEN_ICONS = {
+  gluten: "🌾", krebsdyr: "🦐", æg: "🥚", fisk: "🐟", jordnødder: "🥜", soja: "🫛", mælk: "🥛", nødder: "🌰",
+  selleri: "🥬", sennep: "🌭", sesam: "🫓", sulfitter: "🍷", lupin: "🌼", bløddyr: "🐚",
+};
+const SHOWN = 60; // a long list makes a phone slow
+const recipeTab = { q: "", filter: "alle", without: "", open: new Set(), dish: null };
+
+/** 🇩🇰 from "DK": the flag letters are the country code. */
+const flag = (code) => (code ? (code === "HI" ? "🌺" : String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0)))) : "🍽️");
+const retList = (key) => state.profile?.[key] || [];
+const isChosen = (id) => retList("favourite_recipes").includes(id);
+const isExcluded = (id) => retList("excluded_recipes").includes(id);
+
+async function renderRecipes() {
+  if (!state.recipes) {
+    $("#main").innerHTML = `<div class="center muted">Henter opskrifter…</div>`;
+    try { await loadRecipes(); } catch (err) {
+      if (state.tab === "retter") $("#main").innerHTML = `<div class="center"><p>${esc(err.message)}</p><button class="btn primary" data-action="ret-retry">Prøv igen</button></div>`;
+      return;
+    }
+    if (state.tab !== "retter") return;
+  }
+  const allergens = Object.keys(ALLERGEN_ICONS).filter((a) => a !== "gluten");
+  $("#main").innerHTML = `
+    <div id="ret-top">${chosenCard()}</div>
+    <input type="search" id="ret-q" aria-label="Søg i opskrifter" placeholder="Søg: ret, land eller ingrediens" maxlength="60" value="${esc(recipeTab.q)}">
+    <div class="filters" style="margin-top:8px">${Object.entries(RET_FILTERS).map(([k, t]) =>
+      `<button data-action="ret-filter" data-kind="${k}" class="${recipeTab.filter === k ? "on" : ""}" aria-pressed="${recipeTab.filter === k}">${t}</button>`).join("")}</div>
+    <label class="ret-without"><span>Skjul retter med</span><select id="ret-without">
+      <option value="">ingen valgt</option>${allergens.map((a) => `<option value="${a}" ${recipeTab.without === a ? "selected" : ""}>${ALLERGEN_ICONS[a]} ${a}</option>`).join("")}</select></label>
+    <div id="ret-list">${retListHtml()}</div>
+    <p class="muted small center" style="padding:6px 0 0">De mest kendte retter står øverst i hvert land, efter vores egen vurdering.
+      Allergener er en hjælp ud fra ingredienserne. Etiketten på varen gælder.</p>`;
+  $("#ret-q").addEventListener("input", (e) => { recipeTab.q = e.target.value; drawRecipes(); });
+  $("#ret-without").addEventListener("change", (e) => { recipeTab.without = e.target.value; drawRecipes(); });
+}
+
+function drawRecipes() {
+  if ($("#ret-list")) $("#ret-list").innerHTML = retListHtml();
+}
+
+function chosenCard() {
+  const dinners = state.recipes.filter((r) => r.kind === "aftensmad" && r.gluten !== "only_view" && isChosen(r.id) && !isExcluded(r.id)).length;
+  return dinners ? `<div class="card"><b>❤️ ${dinners} ${dinners === 1 ? "ret" : "retter"} tilvalgt til aftensmad</b>
+      <p class="muted small" style="margin:4px 0 10px">De kommer først i en ny madplan, også uden tilbud. Fisk, kødfri dage og højst så meget rødt kød gælder stadig.</p>
+      <button class="btn primary" data-action="new-plan" ${state.offline ? "disabled" : ""}>Lav ny madplan</button></div>`
+    : `<div class="note green">Tryk ❤️ på de retter, I vil have i næste madplan, og 🚫 på dem, I aldrig vil se. Tryk på navnet for ingredienser og opskrift.</div>`;
+}
+
+function retMatches() {
+  const words = recipeTab.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const f = recipeTab.filter;
+  return state.recipes.filter((r) => {
+    if (f === "valgt" && !isChosen(r.id)) return false;
+    if (f === "fravalgt" && !isExcluded(r.id)) return false;
+    if (f === "plan" && r.gluten === "only_view") return false;
+    if (f === "dessert" && r.kind !== "dessert") return false;
+    if (recipeTab.without && [...r.allergens.has, ...r.allergens.often].includes(recipeTab.without)) return false;
+    return words.every((w) => cardText(r).includes(w));
+  });
+}
+
+function retListHtml() {
+  const fits = new Map(retMatches().map((r) => [r.id, r]));
+  const narrow = recipeTab.q.trim() || ["valgt", "fravalgt"].includes(recipeTab.filter);
+  let left = SHOWN;
+  const html = state.countries.map((c, n) => {
+    const dishes = c.dishes.map((id) => fits.get(id)).filter(Boolean);
+    if (!dishes.length) return "";
+    const open = narrow ? left > 0 : recipeTab.open.has(n);
+    const shown = open ? (narrow ? dishes.slice(0, left) : dishes) : [];
+    if (narrow) left -= shown.length;
+    const chosen = dishes.filter((r) => isChosen(r.id)).length;
+    return `<section class="card land">
+      <button class="land-head" data-action="ret-land" data-n="${n}" aria-expanded="${open}" ${narrow ? "disabled" : ""}>
+        <span class="flag" aria-hidden="true">${c.name === "Jeres egne" ? "📝" : flag(c.code)}</span>
+        <span><b>${esc(c.name)}</b><small>${dishes.length} ${dishes.length === 1 ? "ret" : "retter"}<span data-chosen="${n}">${chosen ? ` · ❤️ ${chosen}` : ""}</span></small></span>
+        ${narrow ? "" : `<span class="chev" aria-hidden="true">›</span>`}</button>
+      <div class="land-body">${shown.map(retRow).join("")}</div></section>`;
+  }).join("");
+  if (!html) {
+    const empty = { valgt: "I har ikke tilvalgt nogen retter endnu.", fravalgt: "I har ikke fravalgt nogen retter." }[recipeTab.filter];
+    return `<p class="muted center">${(!recipeTab.q.trim() && !recipeTab.without && empty) || "Ingen retter passer. Prøv et andet ord, eller fjern et filter."}</p>${aiButton()}`;
+  }
+  return html + (narrow && fits.size > SHOWN ? `<p class="muted center">Viser de første ${SHOWN} af ${fits.size}. Skriv et ord mere for at finde den rigtige.</p>` : "");
+}
+
+function glutenMark(r) {
+  if (r.gluten === "only_view") return `<span class="chip red">🌾 Gluten · kun til at se</span>`;
+  if (r.gluten === "swapped") return `<span class="chip yellow">🌾 Byttet til glutenfri</span>`;
+  return `<span class="chip green">Uden gluten</span>`;
+}
+const allergenIcons = (r) => r.allergens.has.filter((a) => a !== "gluten").map((a) => `<span class="alg">${ALLERGEN_ICONS[a]} ${esc(a)}</span>`).join("");
+
+function retRow(r) {
+  const can = r.gluten !== "only_view";
+  const [on, off] = [isChosen(r.id), isExcluded(r.id)];
+  const open = recipeTab.dish === r.id;
+  return `<article class="ret ${off ? "off" : ""}" data-ret="${esc(r.id)}">
+    <div class="ret-row">
+      <button class="ret-name" data-action="ret-open" data-id="${esc(r.id)}" aria-expanded="${open}">
+        <b>${esc(r.name)}</b>${r.about ? `<small>${esc(r.about)}</small>` : ""}
+        <span class="ret-facts">${glutenMark(r)}<span class="alg">⏱️ ${Number(r.minutes)} min</span>${allergenIcons(r)}</span></button>
+      ${can ? `<button class="ret-pick" data-action="ret-choose" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="Tilvælg ${esc(r.name)}">${on ? "❤️" : "🤍"}</button>
+      <button class="ret-pick" data-action="ret-exclude" data-id="${esc(r.id)}" aria-pressed="${off}" aria-label="Fravælg ${esc(r.name)}">🚫</button>` : ""}
+    </div>
+    <div class="ret-body" ${open ? "" : "hidden"}>${open ? retBody(r) : ""}</div></article>`;
+}
+
+function retBody(r) {
+  const full = state.fullRecipes[r.id];
+  if (!full) return `<p class="muted">Henter opskriften…</p>`;
+  const can = r.gluten !== "only_view";
+  const { has, often } = r.allergens;
+  const names = (list) => list.map((a) => `${ALLERGEN_ICONS[a]} ${esc(a)}`).join(", ");
+  const plan = can && state.plan && !state.offline && !weekOver(state.plan);
+  return `
+    ${can ? "" : `<div class="note red">🌾 Retten har gluten, og vi kender ikke et godt glutenfrit bytte. Den kan ikke komme i madplanen, på indkøbslisten eller i kurven.</div>`}
+    ${r.gluten === "swapped" ? `<div class="note">🌾 Retten laves normalt med gluten. Opskriften her er byttet til glutenfri varer.</div>` : ""}
+    <p class="small" style="margin:4px 0"><b>Allergener:</b> ${has.length ? names(has) : "ingen af de 14 ud fra ingredienserne"}.
+      ${often.length ? `<br><b>Tit i den slags varer:</b> ${names(often)}. Læs etiketten.` : ""}</p>
+    ${recipeHtml(full, full.servings, new Set(), false)}
+    ${can && r.kind !== "aftensmad" ? `<p class="muted small">${KIND_NAMES[r.kind]} kommer ikke af sig selv i en madplan. Læg retten i planen herunder.</p>` : ""}
+    ${plan ? `<button class="btn" data-action="ret-plan" data-id="${esc(r.id)}">📅 Læg i den nuværende madplan</button>` : ""}`;
+}
+
+const retCard = (id) => state.recipes.find((r) => r.id === id);
+function redrawRow(id) {
+  const el = document.querySelector(`[data-ret="${CSS.escape(id)}"]`);
+  if (el) el.outerHTML = retRow(retCard(id));
+}
+
+async function openRet(id) {
+  const before = recipeTab.dish;
+  recipeTab.dish = before === id ? null : id;
+  if (before && before !== id) redrawRow(before);
+  redrawRow(id);
+  if (recipeTab.dish !== id) return;
+  document.querySelector(`[data-ret="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (state.fullRecipes[id]) return;
+  try { await loadRecipe(id); } catch (err) {
+    if (recipeTab.dish === id) recipeTab.dish = null;
+    redrawRow(id);
+    throw err;
+  }
+  if (recipeTab.dish === id) redrawRow(id);
+}
+
+/** Choose or exclude. A dish is never both. */
+function pickRet(id, key) {
+  if (!state.profile || state.offline) return toast("Der er ingen forbindelse lige nu.", true);
+  const other = key === "favourite_recipes" ? "excluded_recipes" : "favourite_recipes";
+  const on = !retList(key).includes(id);
+  state.profile[key] = retList(key).filter((x) => x !== id).concat(on ? [id] : []);
+  if (on) state.profile[other] = retList(other).filter((x) => x !== id);
+  saveSoon();
+  redrawRow(id);
+  $("#ret-top").innerHTML = chosenCard();
+  state.countries.forEach((c, n) => {
+    const el = c.dishes.includes(id) && document.querySelector(`[data-chosen="${n}"]`);
+    const count = c.dishes.filter(isChosen).length;
+    if (el) el.textContent = count ? ` · ❤️ ${count}` : "";
+  });
+}
+
+function toggleLand(n) {
+  recipeTab.open.has(n) ? recipeTab.open.delete(n) : recipeTab.open.add(n);
+  const head = document.querySelector(`[data-action="ret-land"][data-n="${n}"]`);
+  const open = recipeTab.open.has(n);
+  const fits = new Map(retMatches().map((r) => [r.id, r]));
+  head.setAttribute("aria-expanded", String(open));
+  head.nextElementSibling.innerHTML = open ? state.countries[n].dishes.map((id) => fits.get(id)).filter(Boolean).map(retRow).join("") : "";
+}
+
+/** Clicks whose action starts with "ret-". */
+async function recipeAction(el) {
+  const { id } = el.dataset;
+  switch (el.dataset.action) {
+    case "ret-retry": await renderRecipes(); return;
+    case "ret-filter": recipeTab.filter = el.dataset.kind; await renderRecipes(); return;
+    case "ret-land": toggleLand(Number(el.dataset.n)); return;
+    case "ret-open": await openRet(id); return;
+    case "ret-choose": pickRet(id, "favourite_recipes"); return;
+    case "ret-exclude": pickRet(id, "excluded_recipes"); return;
+    case "ret-plan": newFind(); await dishSheet(id); return;
+  }
+}
