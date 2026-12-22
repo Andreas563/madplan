@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from .allergens import Allergens, of
 from .recipes import DESSERTS, DINNERS, WORLD, Recipe, is_gluten_free
-from .world import COUNTRIES
+from .world import COUNTRIES, Country
 
 # Food that normally is wheat, barley or rye. Stock and curry paste are bought gluten-free too, but
 # nobody thinks of those dishes as dishes with gluten.
@@ -67,13 +67,22 @@ def card(recipe: Recipe) -> Card:
     )  # fmt: skip
 
 
+def _by_name(country: Country) -> tuple[int, bool, str]:
+    """Areas in their own order, Denmark first in its area, then a to å."""
+    areas = list(dict.fromkeys(c.area for c in COUNTRIES))
+    # Å, æ and ø sort wrongly by themselves: in Danish the alphabet ends with æ, ø, å.
+    name = country.name.lower().translate(str.maketrans("æøå", "{|}"))
+    return areas.index(country.area), country.code != "DK", name
+
+
 @lru_cache(maxsize=1)
 def _built_in() -> Catalog:
     recipes = [*DINNERS, *DESSERTS, *WORLD]
     placed = {rid for c in COUNTRIES for rid in c.ids}
     left = [r for r in recipes if r.id not in placed]
     countries = []
-    for c in COUNTRIES:  # the app's other dishes come last in the country with that cuisine
+    for c in sorted(COUNTRIES, key=_by_name):
+        # The app's other dishes come last in the country with that cuisine.
         more = [r.id for r in left if r.kitchen == c.cuisine]
         left = [r for r in left if r.kitchen != c.cuisine]
         countries.append(
