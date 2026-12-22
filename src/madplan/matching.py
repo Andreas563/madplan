@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from itertools import pairwise
+from typing import Any
 
 _TOKEN = re.compile(r"[^\W\d_]+")
 _IGNORED = {
@@ -30,12 +31,29 @@ _ALSO = {
     "majstortilla": ("tacoskal",),
     "vindru": ("dru",),
     "kirsebærsauc": ("kirsebærsov",),
+    "ansjos": ("ansjosfilet",),
+    "jordnød": ("peanut",),
+    "jordnøddesmø": ("peanutbut",),
+    "ketchup": ("tomatketchup",),
+    "surkål": ("sauerkraut",),
+    "polenta": ("majsgryn",),
+    "majsmel": ("fuldkornsmajsmel",),
+    "rasp": ("majsrasp",),
+    "kik": ("digestiv",),
+    "miso": ("misopasta",),
+    "wasabi": ("wasabipasta",),
+    "nori": ("tang",),
+    "stegeflæsk": ("flæsk",),
+    "oksebøf": ("entrecot", "ribey", "højrebsbøf", "tykstegsbøf"),
 }
 # The same food under a name of other words.
 _ALSO_NAMED = {
     "grønne bønner": re.compile(r"\bharicots? verts?\b"),
     # Any kind will do. "Hønsebouillonterninger" and "Oksebouillon" are one word.
     "bouillon": re.compile(r"\b(?:hønse?|kyllinge?|okse|grøntsags?|grønt|urte)?bouillon"),
+    "gule flækærter": re.compile(r"\bgule ærter\b|\bflækærter\b"),
+    "syltede agurker": re.compile(r"\bcornichon"),
+    "kyllingevinger": re.compile(r"\bhot wings\b"),
 }
 # What to search for when the list line itself finds nothing.
 _SEARCH = {
@@ -48,6 +66,13 @@ _SEARCH = {
     "grønne bønner": "haricots verts",
     # The stores rarely write "glutenfri" on it, and then give bread. The list of ingredients tells.
     "bouillon": "bouillon",
+    "jordnød": "peanuts",
+    "jordnøddesmø": "peanutbutter",
+    "surkål": "sauerkraut",
+    "polenta": "majsgryn",
+    "gule flækærter": "gule ærter",
+    "kyllingeving": "hot wings",
+    "oksebøf": "entrecote",
 }
 _EXTRA = re.compile(r"\s(?:[mu]\.|[mu]/|med\s|uden\s).*")
 _IN = re.compile(r"\si\s.*")  # what the food lies in
@@ -60,9 +85,11 @@ _CHEESES = {"feta", "mozzarella", "parmesan", "cheddar", "gouda", "halloumi", "b
 # Another form of the food, or another animal: only fits when the list asks for it.
 _OTHER_FORM = re.compile(
     r"hakke|flåe|sylte|soltørre|kogte|granulat|pulver|stødt|tørre|riste|bagt|grise|svine|okse|"
-    r"kalve|lamme|kylling|juice|nektar|dressing|suppe|snack|nudler|røget|røgede|\bsød(?=e?\s)"  # sweet potatoes are not potatoes
+    r"kalve|lamme|kylling|paner|juice|nektar|dressing|suppe|snack|nudler|røget|røgede|\bsød(?=e?\s)"  # sweet potatoes are not potatoes
 )
 _SAME_ANIMAL = {"svine": "grise"}
+# Set phrases that only look like a mix of two foods.
+_ONE_PHRASE = re.compile(r"heat & eat|saltet og tørret")
 
 
 def _stem(word: str) -> str:
@@ -71,6 +98,43 @@ def _stem(word: str) -> str:
             word = word[: -len(ending)]
             break
     return word[:-1] if len(word) > 3 and word[-1] == word[-2] else word
+
+
+# Another product that shares the name. Found with real answers from the stores (December 2026):
+# "Asparges kartofler", "Dadler i bacon", "Salvi" (pastilles) and "Staedtler Noris" (pencils).
+_NOT_WITH = {
+    _stem(word): re.compile(pattern)
+    for word, pattern in {
+        "asparges": r"kartof",
+        "balsamico": r"glaze|creme|dressing",
+        "barbecuesauce": r"honey|chipotle",
+        "dadler": r"bacon|lakrids",
+        "granatæble": r"lakrids|pastil",
+        "jordnødder": r"chili|jalape|wasabi|honning|chokolade",
+        "kalkunbryst": r"stegt|røget",
+        "kimchi": r"sauce|sovs",
+        "kyllingevinger": r"stegt|marinade",
+        "mayonnaise": r"wasabi|chili|trøffel|hvidløg",
+        "miso": r"suppe|ramen",
+        "nori": r"noris|staedtler",
+        "salvie": r"\bsalvi\b",
+        "sriracha": r"mayo",
+        "wasabi": r"mayo|nødder",
+        "yoghurt": r"bær|vanilje|fersken|pære|frugt|banan",
+        "ærter": r"\bgule\b",
+    }.items()
+}
+# Wanted plain: "Græsk yoghurt m. jordbær" is not yoghurt for a dinner. Bones, stones and salt
+# are no flavour.
+_PLAIN = {_stem(w) for w in ["yoghurt", "tahin", "oliven", "ketchup", "spareribs", "dadler"]}
+_FLAVOURED = re.compile(r"\s(?:m\.|m/|med\s)\s*(?!(?:skind|ben|sten|stilk|salt)\b)\w")
+
+
+def _another_product(words: list[str], product: str) -> bool:
+    stems = {_stem(w) for w in words}
+    return any(s in _NOT_WITH and _NOT_WITH[s].search(product) for s in stems) or bool(
+        stems & _PLAIN and _FLAVOURED.search(product)
+    )
 
 
 def _tokens(text: str) -> list[str]:
@@ -96,12 +160,17 @@ def _forms(token: str) -> set[str]:
 
 def same_food(wanted: str, product: str) -> bool:
     """Whether ``product`` (a store's name) is the food ``wanted`` (a name on our list)."""
+    product = _ONE_PHRASE.sub(" ", product.lower())
     # "Oliventapanade m. feta" is not feta: what comes after "med" is only an extra.
     head = _EXTRA.sub("", product.lower())
     if " i " not in wanted.lower():  # "Makrelfilet i tomat" is not tomatoes
         head = _IN.sub("", head)
     words, tokens = _wanted(wanted), _tokens(head)
-    if not words:
+    if (
+        not words
+        or _another_product(words, product)
+        and not _another_product(words, wanted.lower())
+    ):
         return False
     mix = re.search(r" og |&", product.lower()) and not re.search(
         r"skind og ben|- og ", product.lower()
@@ -136,6 +205,7 @@ _PRODUCE = {
         "appelsiner",
         "aubergine",
         "avocado",
+        "asparges",
         "babyspinat",
         "bananer",
         "basilikum",
@@ -148,9 +218,12 @@ _PRODUCE = {
         "cherrytomater",
         "chili",
         "citron",
+        "citrongræs",
+        "dadler",
         "dild",
         "forårsløg",
         "gulerod",
+        "granatæble",
         "gulerødder",
         "hindbær",
         "hjertesalat",
@@ -179,6 +252,7 @@ _PRODUCE = {
         "rødbeder",
         "rødkål",
         "rødløg",
+        "salvie",
         "spidskål",
         "squash",
         "sukkerærter",
@@ -197,6 +271,9 @@ _RAW_MEAT = {
     for w in [
         "kyllingebryst",
         "kyllingeoverlår",
+        "kalkunbryst",
+        "kyllingevinger",
+        "oksebøffer",
         "oksekød",
         "svinekød",
         "svinemørbrad",
@@ -231,12 +308,36 @@ def right_aisle(wanted: str, product: str, category: str | None) -> bool:
     aisle, name = (category or "").lower(), product.lower()
     if aisle and stems & _RAW_MEAT:
         return bool(_MEAT_AISLE.search(aisle.split(">")[0]))
+    if "færdigret" in aisle and "flækært" in stems:
+        return False  # "Gule ærter" there is the soup
     if not stems & (_PRODUCE | _NOT_READY) or is_fresh(category):
         return True
     if stems & _PRODUCE and _NOT_PRODUCE_AISLE.search(aisle):
         return False
     asked = set(_READY_FOOD.findall(wanted.lower()))
     return set(_READY_FOOD.findall(name)) <= asked
+
+
+_BEER = re.compile(r"\bøl\b|pilsner|\bale\b|\bipa\b|\blager\b|\bstout\b")
+_NO_BOTTLE = re.compile(r"kasse|alkoholfri|smagning|gave|\d\s*(?:x|stk|fl)\b")
+
+
+def is_drink(wanted: str, product: dict[str, Any]) -> bool:
+    """Wine and beer for the pot. The stores name them after the grape or the brewery, so the
+    aisle or the size text tells what it is. Beer only when it is sold as gluten-free."""
+    asked = wanted.lower().strip()
+    size = (product.get("size") or "").lower()
+    name = (product.get("name") or "").lower()
+    if _NO_BOTTLE.search(f"{name} {size}"):
+        return False
+    aisle = (product.get("category") or "").lower()
+    if asked in ("rødvin", "hvidvin"):
+        return asked in re.split(r"\s*[>/]\s*", f"{aisle} / {size}")
+    return (
+        asked == "glutenfri øl"
+        and bool(re.search(r"gluten\s*-?\s*fri", f"{name} {size}"))
+        and bool(_BEER.search(f"{name} {aisle}"))
+    )
 
 
 # Everyday goods -----------------------------------------------------------------------------

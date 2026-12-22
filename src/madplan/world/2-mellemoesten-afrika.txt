@@ -127,11 +127,11 @@ Zaalouk: Lun auberginesalat | 40 t
 Damp eller bag auberginen mør. / Kog tomat, hvidløg og krydderier ind i olie. / Mos auberginen i, og smag til med citron og koriander.
 == TN Tunesien | tunesisk
 Tunesisk harissakylling: Stærk kylling med kikærter | 55 p ovnret/kartofler
-800 kyllingeoverlår, 40 glutenfri harissa, 480 kikærter, 600 kartofler, 2 peberfrugt, 2 løg, 1 citron, 30 olivenolie, 200 yoghurt, 1 koriander
-Gnid kyllingen med harissa, citron og olie. / Læg den på kikærter, kartofler, peberfrugt og løg i et fad. / Bag ved 200 °C i 45 min, og server med yoghurt og koriander.
+800 kyllingeoverlår, 30 sambal oelek, spidskommen, stødt koriander, 2 hvidløg, 480 kikærter, 600 kartofler, 2 peberfrugt, 2 løg, 1 citron, 30 olivenolie, 200 yoghurt, 1 koriander
+Rør sambal oelek, krydderier, revet hvidløg, citron og olie til en hurtig harissa, og gnid kyllingen med den. / Læg den på kikærter, kartofler, peberfrugt og løg i et fad. / Bag ved 200 °C i 45 min, og server med yoghurt og koriander.
 Lablabi: Kikærtesuppe med æg | 30 b g suppe/brød
-720 kikærter, 2 hvidløg, 1 løg, 20 glutenfri harissa, spidskommen, 1 bouillon, 4 æg, 250 glutenfrit brød, 1 citron, 30 kapers, 200 spinat
-Kog kikærter, løg, hvidløg, spidskommen og harissa i 1 liter bouillon i 20 min. / Vend spinat i. / Læg ristet brød i skålene, hæld suppen over, og top med blødkogt æg, kapers og citron.
+720 kikærter, 2 hvidløg, 1 løg, 15 sambal oelek, spidskommen, 1 bouillon, 4 æg, 250 glutenfrit brød, 1 citron, 30 kapers, 200 spinat
+Kog kikærter, løg, hvidløg, spidskommen og sambal oelek i 1 liter bouillon i 20 min. / Vend spinat i. / Læg ristet brød i skålene, hæld suppen over, og top med blødkogt æg, kapers og citron.
 == EG Egypten | egyptisk
 Koshari: Ris, linser og pasta med tomatsovs | 50 b g risret/ris
 200 grønne linser, 200 ris, 200 glutenfri pasta, 240 kikærter, 4 løg, 800 hakkede tomater, 2 hvidløg, 20 eddike, 1 chili, spidskommen, 50 olie
@@ -154,8 +154,8 @@ Gomen: Krydret grønkål | 25 t
 Svits løg, hvidløg, ingefær og chili. / Tilsæt hakket kål og lidt vand, og damp den mør i 15 min. / Smag til med kardemomme og salt.
 == NG Nigeria | nigeriansk
 Jollof rice: Røde ris med tomat og chili | 55 p risret/ris
-700 kyllingeoverlår, 350 basmatiris, 800 hakkede tomater, 3 peberfrugt, 2 løg, 1 chili, 50 tomatpuré, karry, 3 timian, 1 bouillon, 40 olie, 2 madbananer
-Blend tomat, peberfrugt, chili og et løg. / Brun kyllingen, og tag den op. / Steg løg og tomatpuré, hæld blandingen i, og kog den ind. / Rør ris, krydderier og bouillon i, læg kyllingen på, og lad det simre tæt lukket i 25 min. / Server med stegte madbananer.
+700 kyllingeoverlår, 350 basmatiris, 800 hakkede tomater, 3 peberfrugt, 2 løg, 1 chili, 50 tomatpuré, karry, 3 timian, 1 bouillon, 40 olie, 2 bananer
+Blend tomat, peberfrugt, chili og et løg. / Brun kyllingen, og tag den op. / Steg løg og tomatpuré, hæld blandingen i, og kog den ind. / Rør ris, krydderier og bouillon i, læg kyllingen på, og lad det simre tæt lukket i 25 min. / Server med stegte bananer, helst faste og let grønne.
 Egusi-inspireret gryde: Spinat og kerner med oksekød | 80 r gryderet/ris
 600 oksekød i tern, 150 cashewnødder, 500 spinat, 400 hakkede tomater, 2 peberfrugt, 1 løg, 1 chili, 1 bouillon, 40 olie, 300 ris
 Cashewnødder bruges i stedet for egusi-kerner. Kog kødet mørt i bouillon i 50 min. / Blend tomat, peberfrugt, løg og chili, og kog det ind i olie. / Rør malede nødder og kød i, og lad det simre 15 min. / Vend spinat i, og server med ris.
@@ -167,8 +167,8 @@ Jordnøddegryde: Kylling i cremet jordnøddesovs | 50 p gryderet/ris
 700 kyllingeoverlår, 200 jordnøddesmør, 400 hakkede tomater, 2 løg, 20 ingefær, 1 chili, 500 søde kartofler, 200 spinat, 1 bouillon, 300 ris
 Brun kylling, løg, ingefær og chili. / Rør tomat, jordnøddesmør og 5 dl bouillon i. / Kom søde kartofler i, og lad det simre 30 min. / Vend spinat i, og server med ris.
 Waakye: Ris og bønner kogt sammen | 40 b risret/ris
-300 ris, 480 sorte bønner, 4 æg, 400 hakkede tomater, 1 løg, 1 chili, 2 madbananer, 0.5 hvidkål, 40 olie
-Kog risene, og vend bønnerne i til sidst. / Kog tomat, løg og chili til en stærk sovs. / Steg madbananer i olie, og server med hårdkogte æg og snittet kål.
+300 ris, 480 sorte bønner, 4 æg, 400 hakkede tomater, 1 løg, 1 chili, 2 bananer, 0.5 hvidkål, 40 olie
+Kog risene, og vend bønnerne i til sidst. / Kog tomat, løg og chili til en stærk sovs. / Steg faste, let grønne bananer i olie, og server med hårdkogte æg og snittet kål.
 == SN Senegal | senegalesisk
 Thieboudienne: Fisk og ris med grøntsager | 70 f risret/ris
 700 torskefilet, 300 jasminris, 300 gulerødder, 0.5 hvidkål, 1 aubergine, 300 søde kartofler, 80 tomatpuré, 2 løg, 2 hvidløg, 1 persille, 1 chili, 1 bouillon, 40 olie, 1 lime
