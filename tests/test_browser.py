@@ -458,10 +458,19 @@ def on_list(page):
     return page.evaluate("Object.fromEntries(goodsItems().map((g) => [g.name, g.quantity]))")
 
 
+def wait_true(page, script, arg=None):
+    """Ask again and again from here: the page's own rules refuse Playwright's waiting."""
+    end = time.monotonic() + 10
+    while not page.evaluate(script, arg):
+        assert time.monotonic() < end, script
+        time.sleep(0.05)
+
+
 def wait_list(page, name, quantity):
-    page.wait_for_function(
+    wait_true(
+        page,
         "([n, q]) => (goodsItems().find((g) => g.name === n)?.quantity ?? 0) === q",
-        arg=[name, quantity],
+        [name, quantity],
     )
 
 
@@ -500,7 +509,8 @@ def test_drinks_come_from_the_chosen_store(site, page):
     page.wait_for_selector("[data-section=drinks] .good.on", state="detached")
     # Before there are prices, the store is chosen in the section itself.
     page.click("[data-action=pick-store]:not(.sel), [data-good=drink-store]:not(.on)")
-    page.wait_for_function(
+    wait_true(
+        page,
         "() => [...document.querySelectorAll('.good-name[data-good=drink]')]"
         ".some((e) => e.dataset.store === drinkStore())"
     )
