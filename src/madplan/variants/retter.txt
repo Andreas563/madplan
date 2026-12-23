@@ -1797,3 +1797,39 @@ meny https://meny.dk/opskrift/marokkanske-lammeskanke-couscous | 120 r
 800 lammekød i tern, 30 olivenolie, 3 løg, 225 gulerødder, 2 hvidløg, 15 ingefær, 1 appelsiner, 1 chili, kanel, spidskommen, stødt koriander, paprika, 400 hakkede tomater, 240 kikærter, 100 svesker, 1 mynte, 250 quinoa
 Brun kødet i olivenolie med salt og peber. / Tilsæt løg, gulerødder, hvidløg, ingefær, chili og krydderier, og svits det kort. / Hæld hakkede tomater, 3 dl vand og skal og saft af appelsinen ved, og lad det simre under låg i 1½-2 timer. / Kom kikærter og svesker i de sidste 10 min. / Server med kogt quinoa og mynte.
 Lammeskanker er byttet til lam i tern, tørrede abrikoser til svesker og couscous til glutenfri quinoa.
+
+@dk-skipperlabskovs
+valdemarsro https://www.valdemarsro.dk/skipperlabskovs/ | 60 r
+600 oksekød i tern, 4 løg, 1000 kartofler, 6 laurbærblade, 1 bouillon, 30 eddike, 15 dijonsennep, 15 smør, 300 rødbeder, 15 olivenolie, 1 purløg
+Brun kødet i smør, og kom hakkede løg, laurbær, peber, bouillon og 1 liter vand ved. Lad det simre ca. 45 min. / Kom kartofler i tern i, og lad dem simre, til de er møre og begynder at koge ud. Smag til med eddike, sennep, salt og peber. / Vend rødbeder i stave med olie, salt og peber, og bag dem ved 175 °C varmluft i 25 min. / Server med rødbederne og klippet purløg.
+Bouillonen er glutenfri. Kildens peberkorn er byttet til friskkværnet peber, og der bruges almindelig eddike og dijonsennep.
+
+@dk-groenlangkaal-med-hamburgerryg
+valdemarsro https://www.valdemarsro.dk/groenlangkaal/ | 60 r
+800 hamburgerryg, 1200 kartofler, 500 grønkål, 15 smør, 200 piskefløde, 30 sukker, 5 majsstivelse, muskatnød
+Lad hamburgerryggen simre i vand i ca. 45 min, og kog kartoflerne. / Svits den finthakkede grønkål i smør et par minutter. / Tilsæt fløden, og lad kålen simre under låg i ca. 30 min. Spæd med lidt mælk eller vand, hvis den bliver tør. / Smag til med sukker, muskatnød, salt og peber, og jævn eventuelt med majsstivelse rørt ud i koldt vand. / Server med skiver af hamburgerryg og kartofler.
+Hamburgerryg og kartofler er vores tilbehør, så det bliver et helt måltid.
+
+@dk-stuvet-hvidkaal-med-medister
+valdemarsro https://www.valdemarsro.dk/stuvet-hvidkaal/ | 45 r
+600 glutenfri medister, 1 hvidkål, 30 smør, 20 majsstivelse, 200 letmælk, 100 piskefløde, muskatnød, 1 citron, 1 persille, 1000 kartofler
+Kog kartoflerne, og steg medisteren gennemstegt ved middel varme. / Snit kålen, og kog den ca. 5 min under låg i 3 dl saltet vand. Gem vandet. / Smelt smørret, hæld mælk og fløde ved, og jævn med majsstivelse rørt ud i koldt vand. Spæd med kålvand. / Vend kålen i, og smag til med muskatnød, revet citronskal, salt og peber. / Drys med persille, og server.
+Saucen er jævnet med majsstivelse i stedet for hvedemel, og medisteren er glutenfri. Medister og kartofler er vores tilbehør.
+
+@dk-kyllingegryde-med-rodfrugter
+valdemarsro https://www.valdemarsro.dk/alt-i-en-gryde-med-hanekylling-og-rodfrugter/ | 120 p
+1 hel kylling, 500 rødbeder, 800 kartofler, 400 gulerødder, 1 squash, 1 bouillon, 5 spidskommen, 3 stødt koriander, 1 chili, 1 timian, 15 smør, 15 olie
+Krydr kyllingen, og brun den i olie og smør i en stor gryde. / Hæld 3 dl bouillon ved, kom spidskommen, koriander og chili i, og lad den simre under låg. / Kom rødbeder, kartofler og gulerødder i tern ved, og lad det simre, til kyllingen er gennemstegt og rodfrugterne møre. / Tilsæt squash til sidst, og drys med timian.
+Bouillonen er glutenfri. Kilden bruger en hanekylling og bolchebeder og rækker til 6-8: vi har skrevet en almindelig kylling og rødbeder og sat mængderne ned til 4.
+
+@dk-porre-kartoffelsuppe
+valdemarsro https://www.valdemarsro.dk/kartoffelsuppe/ | 30 m
+1000 kartofler, 3 porrer, 1 bouillon, 50 piskefløde, 1 appelsiner, 15 olivenolie, 400 glutenfrit brød, 40 græskarkerner, 15 smør, 1 timian
+Svits kartofler i tern og porrer i ringe i olien et par minutter. / Hæld 1,2 liter bouillon ved, og kog under låg ca. 20 min. / Blend suppen med fløden, og spæd med mere bouillon, hvis den er for tyk. / Smag til med salt, peber og lidt appelsinsaft. / Rist græskarkerner og brød i smør, og server til med timian.
+Bouillon og brød er glutenfri (kilden bruger rugbrød). Kildens vaniljepulver og bacon er udeladt.
+
+@dk-groenkaalssuppe-med-kartofler-og-aeg
+valdemarsro https://www.valdemarsro.dk/groenkaalssuppe/ | 30 m
+2 løg, 1 hvidløg, 800 kartofler, 1 bouillon, 250 grønkål, 100 piskefløde, 15 olivenolie, 1 æbler, 50 græskarkerner, 4 æg, 400 glutenfrit brød
+Svits hakket løg og hvidløg i olien. / Tilsæt kartofler i tern og 1,2 liter bouillon, og kog, til kartoflerne er møre. / Kom grønkål og fløde i, og blend suppen. / Kog æggene i 7 min. / Smag suppen til, og server med æbletern, ristede græskarkerner, æg og brød.
+Bouillon og brød er glutenfri. Æg og brød er vores tilbehør, så det mætter.
