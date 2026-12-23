@@ -929,6 +929,21 @@ def _bread(
     return None
 
 
+def _madpakke_without(plan: WeekPlan, recipe_id: str, on: date, profile: Profile) -> WeekPlan:
+    """The madpakke that day is not leftovers of this dish any more, but one from the library."""
+    library = _madpakker(profile)
+    madpakker = []
+    for n, m in enumerate(plan.madpakker):
+        if m.leftovers_from == recipe_id and m.date == on:
+            r = library[n % len(library)] if library else None
+            m = m.model_copy(update={
+                "leftovers_from": None, "recipe_id": r.id if r else None,
+                "name": r.name if r else "Ingen rester til madpakken",
+            })  # fmt: skip
+        madpakker.append(m)
+    return plan.model_copy(update={"madpakker": madpakker})
+
+
 def swap_dinner(
     plan: WeekPlan,
     day: int,
@@ -940,9 +955,19 @@ def swap_dinner(
     eaten_before: dict[int, str] | None = None,
     eaten: dict[str, date] | None = None,
     usual: set[str] | None = None,
+    to_rye: bool | None = None,
 ) -> WeekPlan:
     """Change one day's dinner: to ``recipe_id``, or to the best other dish of the same kind.
-    Rye bread gets other pålæg."""
+    Rye bread gets other pålæg. ``to_rye``: rye bread on a day with hot food, or (False) hot food
+    again. Bread leaves nothing to heat, so what should have been leftovers of the old dish gets a
+    dish of its own."""
+    bread = not recipe_id and (
+        rye.is_rye(plan.dinners[day].recipe_id) if to_rye is None else to_rye
+    )
+    if bread and day + 1 < len(plan.dinners) and plan.dinners[day + 1].leftover:
+        plan = swap_dinner(
+            plan, day + 1, profile, extra_recipes=extra_recipes, seed=seed, eaten=eaten
+        )  # fmt: skip
     old = plan.dinners[day]
     reason = "Byttet af jer."
     if recipe_id:
@@ -952,7 +977,7 @@ def swap_dinner(
         if profile.gluten_free and not is_gluten_free(new):
             raise ValueError("Opskriften er ikke glutenfri.")
         refuse_allergens(new, profile)
-    elif rye.is_rye(old.recipe_id):
+    elif bread:
         offers = rye.sure(offers or [], profile)
         ids = [d.recipe_id for d in plan.dinners if rye.is_rye(d.recipe_id)]
         spread = Counter(t.key for rid in [*ids, old.recipe_id] for t in rye.toppings_of(rid))
@@ -1023,6 +1048,8 @@ def swap_dinner(
             "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
         })  # fmt: skip
     next_day = old.date + timedelta(days=1)
+    if bread:
+        plan = _madpakke_without(plan, old.recipe_id, next_day, profile)
     madpakker = [
         m.model_copy(update={"leftovers_from": new.id, "name": f"Rester: {new.name}"})
         if m.leftovers_from == old.recipe_id and m.date == next_day

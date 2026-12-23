@@ -776,10 +776,17 @@ def test_days_with_rye_bread_are_chosen_and_shown(browser, tmp_path):
         n = next(n for n, d in enumerate(plan.dinners) if rye.is_rye(d.recipe_id))
         assert rows.count() >= 1
         page.click(f".dayrow[data-day='{n}'] .name")
-        swap = page.locator("[data-action=swap]")
+        swap = page.locator("[data-action=swap]:not([data-rye])")
         playwright.expect(swap).to_contain_text("Andet pålæg")
         assert not page.locator("[data-action=fav], input[data-action=leftovers]").count()
         shot(page, "rygbroed-dag")
         swap.click()
         playwright.expect(page.locator("#toast")).to_contain_text("rugbrød med")
+        row = page.locator(f".dayrow[data-day='{n}'] .name")
+        for button, bread in (("Varm mad i stedet", False), ("Rugbrød i stedet", True)):
+            row.click()
+            shot(page, f"skift-{int(bread)}")
+            page.click(f"[data-action=swap]:has-text('{button}')")
+            has = playwright.expect(row)
+            (has.to_contain_text if bread else has.not_to_contain_text)("rugbrød med")
         page.close()
