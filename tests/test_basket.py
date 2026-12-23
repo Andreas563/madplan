@@ -291,3 +291,21 @@ async def _priced(shop, source):
     wanted = ShoppingList(plan_id="p", items=[item], skipped_pantry=[], pantry_gluten_check=[])
     result = await basket.compare(shop, wanted, Profile(stores=["rema1000"]), source=source)
     return result.stores[0].lines[0]
+
+
+async def test_lines_without_a_safe_product_are_searched_for_side_by_side():
+    class Store:
+        now = most = 0
+
+        async def call(self, tool, arguments):
+            self.now += 1
+            self.most = max(self.most, self.now)
+            await asyncio.sleep(0)
+            self.now -= 1
+            return {arguments["stores"][0]: []}
+
+    store = Store()
+    raw = {"stores": {s: {"missing": ["2 stk løg", "500 g ris"]} for s in ("nemlig", "rema1000")}}
+    await basket._search_again(store, raw, Profile())
+    assert store.most == 4
+    assert [ln["item"] for ln in raw["stores"]["nemlig"]["lines"]] == ["2 stk løg", "500 g ris"]

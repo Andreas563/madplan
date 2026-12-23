@@ -195,12 +195,12 @@ class OfferCache:
     Only the raw answers are kept, so the gluten verdicts always follow the current profile. An
     answer with an error never replaces what we had. After FRESH seconds the old answer is still
     given, and a new one is fetched in the background; after USABLE seconds a plan waits for the
-    new one, but the offers tab (``ready``) never waits. After KEPT seconds it is forgotten.
+    new one (longer than from one morning's fetch to the next, so normally never), but the offers tab (``ready``) never waits. After KEPT seconds it is forgotten.
     ``file``: where the answers are saved, so a restart of the server does not lose them.
     """
 
     FRESH = 6 * 60 * 60  # offers change once a day at most
-    USABLE = 12 * 60 * 60
+    USABLE = 26 * 60 * 60
     KEPT = 7 * 24 * 60 * 60
     AGAIN = 5 * 60  # "fetch again" does nothing when they are newer than this
     RETRY = 10 * 60  # a store that failed is left alone this long

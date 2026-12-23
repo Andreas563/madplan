@@ -618,30 +618,35 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
     compare_basket gives 5 candidates by name only, so it misses e.g. "Fusilli" with
     "glutenfri" in the size text when we ask for gluten-free pasta.
     """
+
+    async def one(store: str, line: dict[str, Any]) -> None:
+        if _choose(line, store, profile).status == "ok":
+            return
+        queries = _queries(item_name(line["item"]))
+        # A cream that must be checked has mostly wheat, so there it takes a safe one.
+        enough = ("ok",) if "cremefine" in queries else ("ok", "tjek")
+        for query in queries:
+            try:
+                found = (await st.search_products(gw, query, [store], limit=25)).get(store)
+            except st.StoreError:
+                return
+            if isinstance(found, list):
+                known = {str(c.get("id")) for c in line.get("candidates") or []}
+                line["candidates"] = [
+                    *(line.get("candidates") or []),
+                    *(p for p in found if str(p.get("id")) not in known),
+                ]
+            if _choose(line, store, profile).status in enough:
+                return
+
+    jobs = []
     for store, quote in raw["stores"].items():
         if "error" in quote:
             continue
-        lines = [*quote.get("lines", []), *({"item": i} for i in quote.get("missing", []))]
-        for line in lines:
-            if _choose(line, store, profile).status == "ok":
-                continue
-            queries = _queries(item_name(line["item"]))
-            for query in queries:
-                try:
-                    found = (await st.search_products(gw, query, [store], limit=25)).get(store)
-                except st.StoreError:
-                    break
-                if isinstance(found, list):
-                    known = {str(c.get("id")) for c in line.get("candidates") or []}
-                    line["candidates"] = [
-                        *(line.get("candidates") or []),
-                        *(p for p in found if str(p.get("id")) not in known),
-                    ]
-                # A cream that must be checked has mostly wheat, so there it takes a safe one.
-                enough = ("ok",) if "cremefine" in queries else ("ok", "tjek")
-                if _choose(line, store, profile).status in enough:
-                    break
-        quote["lines"], quote["missing"] = lines, []
+        quote["lines"] = [*quote.get("lines", []), *({"item": i} for i in quote.get("missing", []))]
+        quote["missing"] = []
+        jobs += [one(store, line) for line in quote["lines"]]
+    await asyncio.gather(*jobs)
 
 
 async def read_lists(
