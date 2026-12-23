@@ -61,6 +61,7 @@ class Good(BaseModel):
     query: str = Field(min_length=1, max_length=60, description="Det, vi søger efter.")
     quantity: int = Field(1, ge=1, le=MAX_QUANTITY, description="Pakker.")
     pins: dict[StoreName, Pin] = Field(default_factory=dict)
+    drink: drink_words.Look | None = Field(None, description="Slags drikkevare. Kun til ikonet.")
 
     @field_validator("name", "query", mode="before")
     @classmethod
@@ -161,6 +162,7 @@ class GroceryBook(BaseModel):
         known.used += 1
         known.quantity = new.quantity
         known.pins.update(new.pins)
+        known.drink = new.drink or known.drink
         self.regulars.sort(key=lambda r: (not r.weekly, -r.used))
         while len(self.regulars) > MAX_REGULARS:  # forget the least used, never the new one
             drop = next(
@@ -251,7 +253,7 @@ def reminders(
 
 def _fresh(regular: Regular, times: int = 1) -> Grocery:
     return Grocery(
-        name=regular.name, query=regular.query, pins=dict(regular.pins),
+        name=regular.name, query=regular.query, pins=dict(regular.pins), drink=regular.drink,
         quantity=min(MAX_QUANTITY, regular.quantity * times),
     )  # fmt: skip
 
@@ -266,6 +268,7 @@ def _put(goods: list[Grocery], new: Grocery) -> Grocery:
         return new
     old.quantity = min(MAX_QUANTITY, old.quantity + new.quantity)
     old.pins.update(new.pins)
+    old.drink = new.drink or old.drink
     return old
 
 
@@ -684,6 +687,7 @@ class Found(BaseModel):
     price: Decimal
     offer_text: str | None = None
     category: str | None = Field(None, description="Butikkens afdeling, til ikonet.")
+    drink: drink_words.Look | None = Field(None, description="Slags drikkevare, til ikonet.")
     layers: int | None = Field(None, description="Toiletpapir og køkkenrulle: antal lag.")
     favourite: str | None = Field(None, description="Id på favoritten, som varen er.")
     gluten: GlutenVerdict | None = Field(None, description="Tom: det er ikke mad.")
@@ -768,6 +772,7 @@ async def search(
                 store=store, id=str(p.get("id")), name=name, title=short_title(name),
                 brand=maker(store, p.get("brand"), p.get("size")), size=p.get("size"), price=price,
                 offer_text=p.get("offer_text"), category=p.get("category"), gluten=verdict,
+                drink=drink_words.look(name, _details(p), p.get("category")),
                 layers=favourites.layers(p) if favourites.is_paper(name) else None,
                 favourite=next(
                     (f.id for f in profile.favourite_products

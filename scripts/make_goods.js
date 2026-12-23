@@ -24,6 +24,11 @@ const line = (stroke, d, width = 2) => `<path fill="none" stroke="${stroke}" str
 
 // Shapes that several goods share.
 const bottle = (body, cap, label, mark) => r(cap, 13, 2, 6, 5, 1) + p(body, "M13 6h6v4c0 2 4 3 4 7v10a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3V17c0-4 4-5 4-7z") + r(label, 9, 18, 14, 7) + c(mark, 16, 21.5, 2.2);
+const wine = (body, light) => {
+  const glass = fluent["wine-glass"].body, drawn = glass.replace("#bb1d80", body).replace("#ff6dc6", light);
+  if (drawn.includes("#bb1d80") || drawn.includes("#ff6dc6") || drawn === glass) throw new Error("The wine glass is drawn in another way now");
+  return drawn;
+};
 const squeeze = (body, cap, label) => p(cap, "M14 2h4l1 6h-6z") + p(body, "M11 8h10l2 5v14a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3V13z") + r(label, 9, 16, 14, 8);
 const paperBag = (body, fold, label, mark) => p(body, "M7 8h18v19a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z") + p(fold, "M9 3h14l2 5H7z") + r(label, 10, 13, 12, 11, 2) + mark;
 const box = (body, side, mark) => r(body, 6, 3, 20, 27, 2) + p(side, "M6 5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3H6z") + mark;
@@ -50,6 +55,14 @@ const DRAWN = {
   soda: bottle("#6D4534", "#F8312F", "#F8312F", "#FFFFFF"),
   fizz: bottle("#FF822D", "#44911B", "#FFFFFF", "#FF822D"),
   water: bottle("#A6DCF7", "#0074BA", "#0074BA", "#FFFFFF"),
+  // Fluent's glass, with the wine in another colour. Theirs is pink: here that would be a rosé.
+  "red-wine": wine("#8E1230", "#C8375A"),
+  "white-wine": wine("#EFD35F", "#FFF1A8"),
+  "rose-wine": wine("#FF9A8F", "#FFD0C8"),
+  // Wine we do not know the colour of: a bottle, so nothing is seen in it.
+  wine: r("#A56953", 13, 1, 6, 5, 1) + p("#4F6B57", "M13 5h6v6c0 3 4 3 4 8v9a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3v-9c0-5 4-5 4-8z") + r("#FFF3D6", 9, 19, 14, 7) + line("#A88B5A", "M12 21.500h8M13.500 23.800h5", 1.2),
+  cider: bottle("#86A93B", "#FCD53F", "#FFF3D6", "#FFF3D6") + p("#F8312F", "M16 20c3.500-1.500 4 1 3 3-1 2-2 1.700-3 1.500-1 .2-2 .5-3-1.500-1-2-.5-4.500 3-3z") + line("#44911B", "M16 20c0-1 .5-1.500 1.500-1.700", 1),
+  energy: r("#9B9B9B", 10, 2, 12, 28, 3) + r("#2B2F77", 8, 5, 16, 22, 2) + p("#FCD53F", "M18 7l-7 10h4l-2 8 8-11h-4.500z"),
   juice: bottle("#FFB02E", "#F4F4F4", "#FFFFFF", "#86D72F"),
   syrup: bottle("#CA0B4A", "#F4F4F4", "#FFFFFF", "#CA0B4A"),
   ketchup: squeeze("#F8312F", "#F4F4F4", "#FFFFFF") + e("#F8312F", 16, 20.3, 3, 2.7) + p("#44911B", "M14.5 17.6h3l-1.5 1.5z"),

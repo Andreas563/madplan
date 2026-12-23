@@ -45,6 +45,7 @@ from . import (
     allergy,
     basket,
     choices,
+    drink_words,
     drinks,
     everyday,
     favourites,
@@ -412,6 +413,7 @@ class GroceryRequest(BaseModel):
     quantity: int = Field(1, ge=1, le=groceries.MAX_QUANTITY, description="Pakker.")
     product: ChosenGood | None = Field(None, description="Den præcise vare i én butik.")
     with_gluten: bool = Field(False, description="Vi ved, at øllen har gluten, og vil have den.")
+    drink: drink_words.Look | None = Field(None, description="Slags drikkevare. Kun til ikonet.")
 
 
 class GroceryChange(BaseModel):
@@ -419,6 +421,7 @@ class GroceryChange(BaseModel):
     quantity: int | None = Field(None, ge=1, le=groceries.MAX_QUANTITY)
     product: ChosenGood | None = None
     double_ok: bool | None = Field(None, description="Køb den, selv om madplanen også gør.")
+    drink: drink_words.Look | None = Field(None, description="Slags drikkevare. Kun til ikonet.")
 
 
 class RegularChange(BaseModel):
@@ -2045,6 +2048,7 @@ def create_app(
             book.add(week_of(plan), groceries.Grocery(
                 name=name[: 60 - len(groceries.WITH_GLUTEN)] + groceries.WITH_GLUTEN,
                 query=(req.query or name)[:60], quantity=req.quantity, with_gluten=True,
+                drink=req.drink,
                 pins={req.product.store: groceries.Pin(id=req.product.id, name=req.product.name)},
             ))  # fmt: skip
             home.storage.save_groceries(book)
@@ -2057,7 +2061,7 @@ def create_app(
             pins = {**known.pins, **pins}
         book.add(week_of(plan), groceries.Grocery(
             name=name[:60], query=known.query if known else req.query or groceries.short_query(name)[:60],
-            quantity=req.quantity, pins=pins,
+            quantity=req.quantity, pins=pins, drink=req.drink or (known.drink if known else None),
         ))  # fmt: skip
         forget_pins(book.regular(name[:60]), home.load_profile())
         home.storage.save_groceries(book)
@@ -2182,8 +2186,10 @@ def create_app(
             refuse_gluten(home, req.product)
             pin = groceries.Pin(id=req.product.id, name=req.product.name)
             item.pins[req.product.store] = pin
+            item.drink = req.drink
             if known:
                 known.pins[req.product.store] = pin
+                known.drink = req.drink
                 forget_pins(known, home.load_profile())
         home.storage.save_groceries(book)
         return groceries_answer(home, plan)

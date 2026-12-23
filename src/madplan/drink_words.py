@@ -11,6 +11,7 @@ to something else: malt, oats, milk, cocoa, a smoothie, or sweets that taste of 
 from __future__ import annotations
 
 import re
+from typing import Literal, get_args
 
 _SODA = re.compile(
     r"sodavand\b|\b(?:coca[\s-]?)?cola\b|\bpepsi\b|\bfanta\b|\bsprite\b|\bfaxe kondi\b|\bsquash\b|"
@@ -32,7 +33,7 @@ _WINE = {
     "rose": re.compile(r"\bros[eé]\s?vin\b|\bros[eé]\b"),
     "bubbles": re.compile(
         r"\bmousserende\b|\bchampagne\b|\bprosecco\b|\bcava\b|\bcr[eé]mant\b|\bsparkling\b|"
-        r"\bsekt\b|\basti\b|\bspumante\b|\bbobler\b"
+        r"\bsekt\b|(?<!d['’´])\basti\b|\bspumante\b|\bbobler\b"
     ),
 }
 # All a plain drink may say besides what it is. One word more, and we do not know it: "Cola popkorn".
@@ -145,6 +146,41 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
             if word in shelf.replace("é", "e"):
                 return found
     return None
+
+
+# What a drink looks like: for the icon only, and never for the gluten check.
+Look = Literal[
+    "beer", "soda", "cola", "water", "juice", "cordial",
+    "red", "white", "rose", "bubbles", "cider", "energy",
+]  # fmt: skip
+_COLA = re.compile(r"cola\b|\bpepsi\b")
+_CORDIAL = re.compile(r"\bsaft\b|saftevand|drik\b|opblanding|koncentreret|> saft")
+_DRINK_SHELF = re.compile(r"drikke|^vin$|\bøl\b")
+_WINE_SHELF = re.compile(r"^vin$|^drikkevarer\b.*(?:vin\b|ros[eé])")
+_TOLD = {
+    "bubbles": re.compile(r"mousserende|\bchampagne\b|\bcava\b"),
+    "rose": re.compile(r"\bros[eé]\s?vin\b|\bros[eé]\b"),
+    "red": re.compile(r"rødvin\b"),
+    "white": re.compile(r"hvidvin\b"),
+}
+
+
+def look(name: str, details: str = "", shelf: str | None = None) -> Look | None:
+    """Which icon a drink gets. ``kind``, but the store's own shelf decides the colour of a wine,
+    also when we are not sure enough of the product to list it."""
+    found, shelf = kind(name, details, shelf), (shelf or "").lower()
+    details = details.lower()
+    if found in ("beer", "cider") and shelf and not _DRINK_SHELF.search(shelf):
+        return None  # mustard with beer
+    if found in (None, "red", "white", "rose") and _WINE_SHELF.search(shelf):
+        told = [k for k, words in _TOLD.items() if words.search(f"{shelf} | {details}")]
+        found = told[0] if told else found
+    text = f"{name.lower()} {details}"
+    if found == "soda" and _COLA.search(text):
+        return "cola"
+    if found == "juice" and not re.search(r"juice|nektar|most\b", text):
+        return "cordial" if _CORDIAL.search(f"{text} {shelf}") else "juice"
+    return found if found in get_args(Look) else None
 
 
 def _nothing_else(text: str) -> bool:

@@ -45,7 +45,8 @@ THIS SOFTWARE.
 
 goods.webp
 Most icons are from Fluent Emoji (flat), https://github.com/microsoft/fluentui-emoji, by way of
-@iconify-json/fluent-emoji-flat 1.2.6. The rest are our own drawings, see scripts/make_goods.js.
+@iconify-json/fluent-emoji-flat 1.2.6. The wine glasses are
+their glass with our colours in it. The rest are our own drawings, see scripts/make_goods.js.
 
 MIT License
 

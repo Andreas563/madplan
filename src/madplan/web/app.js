@@ -1901,7 +1901,7 @@ function offerRow(o) {
     o.rule_note ? `<span class="chip yellow">${esc(o.rule_note)}</span>` : "",
   ].join(" ").trim();
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
-    <span class="pct">${goodsIcon(o.name, o.aisle)}${o.percent ? `-${o.percent}%` : offerSaving(o)}</span>
+    <span class="pct">${goodsIcon(o.name, o.aisle, "", o.drink)}${o.percent ? `-${o.percent}%` : offerSaving(o)}</span>
     <span class="what"><b>${esc(o.title)}</b>
       <small>${[o.short_size, o.brand === storeName(o.store) && state.offerStore === "alle" ? "" : o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
       ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
@@ -1935,7 +1935,7 @@ function openOffer(store, id) {
       : o.allergy.startsWith("Mærke: ") ? `Foreslået, fordi I har valgt mærket ${o.allergy.slice(7)}. Butikken oplyser ikke parfume eller allergimærke.`
       : `Mærket med ${o.allergy}.`],
   ];
-  openSheet(`<h2>${goodsIcon(o.name, o.aisle)}${esc(o.name)}</h2>
+  openSheet(`<h2>${goodsIcon(o.name, o.aisle, "", o.drink)}${esc(o.name)}</h2>
     ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}
     ${offerBuyHtml(o)}`);
 }

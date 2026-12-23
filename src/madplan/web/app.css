@@ -449,7 +449,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 /* One picture holds every icon (web/icons.js). On its own ground, so white goods show on a white card. */
 .goods-pic {
   display: block; width: 40px; height: 40px; border-radius: 11px; box-sizing: border-box; border: 4px solid var(--bg);
-  background: var(--bg) url("/app/icons/goods.webp") 0 0 / 1200% 1600% no-repeat padding-box;
+  background: var(--bg) url("/app/icons/goods.webp") 0 0 / 1200% 1700% no-repeat padding-box;
 }
 .goods-pic.s { display: inline-block; width: 28px; height: 28px; border-width: 2px; border-radius: 8px; margin-right: 8px; vertical-align: middle; }
 .offer .pct .goods-pic { margin-bottom: 2px; }
