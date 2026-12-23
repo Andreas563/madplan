@@ -59,7 +59,7 @@ def test_a_variant_is_the_same_dish_and_free_of_gluten(dish, key, recipe):
     assert any(i.group == recipe.protein for i in recipe.ingredients) or recipe.vegetarian
     assert recipe.source.url.startswith(f"https://{SOURCES[source_of(key)][1]}/")
     assert recipe.source.changes and len(recipe.steps) >= 3
-    assert 15 <= recipe.minutes <= 240
+    assert 15 <= recipe.minutes <= 720  # pulled pork is all day in the oven
     # Enough, and not so much that a unit must be wrong. A vegetable is about 100 g.
     weight = sum(
         i.amount

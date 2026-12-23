@@ -1395,3 +1395,405 @@ arla https://www.arla.dk/opskrifter/svensk-chokoladekage-med-kaffe-og-ganache/ |
 110 smør, 20 kokosmel, 2 æg, 250 sukker, 85 glutenfri melblanding, 35 kakaopulver, 1 vaniljestang, 45 kaffe, 125 mørk chokolade, 250 piskefløde, 500 jordbær
 Smør en form med lidt af smørret, og drys den med kokosmel. / Pisk æg og sukker, og rør resten af smørret, smeltet, kold kaffe, melblanding, kakaopulver, vaniljekorn og lidt salt i. / Bag ved 175 °C i cirka 25 min. Midten skal stadig være blød. / Kog fløde op, og smelt den hakkede chokolade i. Hæld den over den afkølede kage. / Køl kagen i mindst 3 timer, og server med jordbær.
 Hvedemel er byttet til glutenfri melblanding. Glasuren er forenklet: sirup, nøddecreme, ekstra sukker og smør er udeladt. Det meste af tiden er køling.
+
+@in-butter-chicken
+valdemarsro https://www.valdemarsro.dk/butter_chicken/ | 90 p
+500 kyllingebryst, 100 græsk yoghurt, chilipulver, nelliker, spidskommen, kardemomme, garam masala, gurkemeje, 2 hvidløg, 15 ingefær, 400 hakkede tomater, 1 løg, 50 piskefløde, 50 smør, 30 olivenolie, 250 basmatiris, 1 koriander
+Vend kyllingen i yoghurt, revet ingefær, hvidløg og krydderier, og lad den trække i 30 min. / Svits hakket løg i smør og olivenolie, og brun kyllingen sammen med det. / Tilsæt hakkede tomater, og lad retten simre i 30-35 min. / Rør fløde i, smag til med salt, og server med kogte ris og koriander.
+Chiliflager er skrevet som chilipulver. Ellers som kilden.
+arla https://www.arla.dk/opskrifter/butter-chicken/ | 60 p
+500 kyllingeoverlår, 150 yoghurt, kardemomme, stødt koriander, garam masala, chilipulver, 30 ingefær, 5 hvidløg, 30 tomatpuré, 5 sukker, 95 smør, 2 løg, 400 hakkede tomater, 1 bouillon, 100 piskefløde, 40 cashewnødder, 1 koriander, 250 basmatiris
+Bland yoghurt med halvdelen af hvidløg, ingefær og krydderier, og vend kyllingen i den. / Brun kyllingen i lidt af smørret i 3 min på hver side, og tag den op. / Svits løg og resten af krydderierne i smør, og tilsæt tomatpuré, hakkede tomater, sukker og 1 dl bouillon. / Læg kyllingen i, hæld fløde ved, og lad det simre i 10 min, til kyllingen er gennemstegt. / Server med ris, cashewnødder og koriander.
+Naanbrød er udeladt, da det indeholder gluten. Mængden af cashewnødder er vores skøn.
+
+@in-biryani
+meny https://meny.dk/opskrift/biryani-tamilsk-risret | 60 p
+500 kyllingeoverlår, 65 grønne bønner, 3 løg, 3 tomater, 2 gulerødder, nelliker, fennikelfrø, gurkemeje, chilipulver, 50 olie, 2 laurbærblade, 1 chili, 2 hvidløg, 15 ingefær, 130 creme fraiche, 270 basmatiris, 50 ærter, 1 lime
+Steg skiveskårne løg i olie med laurbærblade, fennikelfrø og nelliker, til de er gyldne. / Tilsæt hvidløg, ingefær, chili, tomater og kylling, og steg i 10-15 min. / Rør gurkemeje, chilipulver, creme fraiche, grøntsager, ris og cirka 5 dl vand i, og lad det simre under låg i 20 min. / Sæt gryden i ovnen ved 200 °C i 5-10 min, og server med lime.
+Kilden er til 6 personer og er regnet om til 4. Kyllingelår er byttet til overlår, og vandmængden er vores skøn.
+
+@in-chana-masala
+valdemarsro https://www.valdemarsro.dk/chana-masala/ | 30 b
+480 kikærter, 2 løg, spidskommen, 5 hvidløg, 15 ingefær, stødt koriander, 1 chili, kardemomme, gurkemeje, garam masala, 800 hakkede tomater, 1 bouillon, 10 sukker, 45 olivenolie, 250 basmatiris, 1 koriander
+Svits løg i olivenolie, og tilsæt hvidløg, ingefær, chili og krydderier. / Hæld hakkede tomater, 1 dl bouillon og sukker ved. / Tilsæt skyllede kikærter, og lad det simre i 20 min. / Server med kogte ris og frisk koriander.
+En halv chili er skrevet som en hel. Brug den halve, hvis De vil have retten mild.
+
+@in-palak-paneer
+arla https://www.arla.dk/opskrifter/palak-paneer/ | 45 m
+250 paneer, 200 spinat, 4 hvidløg, 1 chili, 15 smør, spidskommen, garam masala, kanel, gurkemeje, 1 løg, 15 ingefær, 200 hakkede tomater, 50 piskefløde, 250 basmatiris
+Damp spinaten kort med halvdelen af hvidløget og chili, og blend den glat. / Steg terninger af paneer gyldne i smør i cirka 5 min, og tag dem op. / Svits løg i 5 min med ingefær, resten af hvidløget og krydderier, og tilsæt hakkede tomater. / Rør spinat og fløde i, og lad sovsen simre et par minutter. / Vend paneer i, og server med ris.
+Kilden laver selv osten (115 min i alt). Vi bruger købt paneer, og mængde og tid er vores skøn. Naanbrød er udeladt.
+
+@in-tandoori-kylling
+valdemarsro https://www.valdemarsro.dk/tandoori-kylling/ | 240 p
+800 kyllingeoverlår, kardemomme, kanel, nelliker, spidskommen, stødt koriander, paprika, gurkemeje, 15 ingefær, 300 yoghurt, 1 citron, 50 olivenolie, 5 hvidløg, 50 tomatpuré, 300 græsk yoghurt, 1 koriander, 1 persille, 1 broccoli, 250 basmatiris, 2 lime
+Rør yoghurt med tomatpuré, olivenolie, lidt citronsaft, ingefær, 3 fed hvidløg og krydderier, og lad kyllingen trække i det et par timer på køl. / Bag kyllingen ved 175 °C varmluft i 40-45 min, til den er gennemstegt. / Rør græsk yoghurt med hakket koriander, persille og resten af hvidløget. / Kog ris, damp broccoli, og server med dressing og lime.
+Hele lår er byttet til overlår. Arbejdstiden er cirka 30 min, resten er marinering og ovn.
+arla https://www.arla.dk/opskrifter/tandoori-kylling-med-mangosalat/ | 55 p
+800 kyllingeoverlår, 250 græsk yoghurt, garam masala, paprika, spidskommen, 45 tomatpuré, 2 hvidløg, 10 ingefær, 1 mango, 1 ananas, 1 peberfrugt, 1 chili, 1 lime, 250 basmatiris
+Rør græsk yoghurt med tomatpuré, hvidløg, ingefær og krydderier, og vend kyllingen i. / Bag ved 200 °C i cirka 30 min, og giv kyllingen 3 min under grillen til sidst. / Vend mango, halvdelen af ananassen, peberfrugt og chili med limesaft. / Kog ris, og server med kylling og salat.
+Færdigt tandoorikrydderi er byttet til garam masala, paprika og spidskommen. Hele lår er byttet til overlår.
+
+@in-aloo-gobi
+valdemarsro https://www.valdemarsro.dk/aloo-gobi/ | 30 b
+500 kartofler, 1 blomkål, 1 løg, 4 hvidløg, 30 ingefær, spidskommen, stødt koriander, gurkemeje, garam masala, 400 hakkede tomater, 1 lime, 15 olivenolie, 250 basmatiris, 1 koriander, chilipulver
+Svits løg, hvidløg og ingefær i olivenolie med krydderierne. / Tilsæt kartofler i små tern, blomkål i buketter og hakkede tomater. / Læg låg på, og lad det simre, til kartofler og blomkål er møre. / Smag til med limesaft og chilipulver, og server med ris og koriander.
+Chiliflager er skrevet som chilipulver. Ellers som kilden.
+
+@cn-kung-pao-kylling
+valdemarsro https://www.valdemarsro.dk/kinesisk-kung-pao-med-kylling/ | 30 p
+400 kyllingebryst, 2 bagepulver, 45 tamari, 30 riseddike, 20 majsstivelse, 45 sesamolie, 15 sriracha, 1 bouillon, 10 brun farin, 3 hvidløg, 30 ingefær, chilipulver, 1 peberfrugt, 4 forårsløg, 250 jasminris, 40 jordnødder
+Vend kylling i tern med bagepulver, lidt tamari og halvdelen af majsstivelsen. / Rør resten af tamari og majsstivelse med riseddike, sriracha, brun farin og 1 dl bouillon. / Steg kyllingen i sesamolie ved høj varme, til den er gennemstegt, og tag den op. / Steg peberfrugt, hvidløg, ingefær og chilipulver kort, hæld sovsen ved, og lad den tykne. / Vend kylling, jordnødder og forårsløg i, og server med ris.
+Soja er byttet til glutenfri tamari, og hoisinsauce til tamari og brun farin. Sichuanpeber er udeladt.
+arla https://www.arla.dk/opskrifter/kung-pao-chicken/ | 30 p
+400 kyllingebryst, 6 majsstivelse, 40 sukker, 40 tamari, 30 riseddike, 10 sambal oelek, 30 olie, 2 hvidløg, 20 ingefær, 2 peberfrugt, 3 forårsløg, 60 jordnødder, 8 sesamolie, 300 ris
+Rør majsstivelse, sukker, tamari, riseddike og sambal oelek sammen. / Steg kylling i tern i olie ved kraftig varme i cirka 4 min. / Tilsæt hvidløg, ingefær og peberfrugt, og steg i 2 min mere. / Hæld sovsen over, og lad den koge igennem, til den er blank. / Drys med jordnødder, forårsløg og sesamolie, og server med ris.
+Soja er byttet til glutenfri tamari, og chilisauce til sambal oelek.
+
+@cn-chow-mein
+valdemarsro https://www.valdemarsro.dk/chow-mein-med-kylling/ | 45 p
+400 kyllingebryst, 250 risnudler, 150 champignon, 3 løg, 10 ingefær, 2 hvidløg, 1 spidskål, 1 broccoli, 2 gulerødder, 75 edamamebønner, 10 sesamfrø, 2 forårsløg, 60 sesamolie, 1 bouillon, 90 tamari, 15 brun farin
+Læg risnudlerne i blød som anvist på pakken. / Rør 2 dl bouillon med tamari og brun farin. / Steg kylling i strimler i sesamolie, til den er gennemstegt, og tag den op. / Steg løg, champignon, gulerødder, broccoli, hvidløg og ingefær ved høj varme, og tilsæt spidskål og edamamebønner. / Vend nudler, kylling og sovs i, og drys med sesamfrø og forårsløg.
+Ægnudler er byttet til risnudler. Soja og østerssauce er byttet til glutenfri tamari og brun farin.
+arla https://www.arla.dk/opskrifter/chow-mein/ | 30 p
+400 kyllingebryst, 100 tamari, 15 brun farin, 3 majsstivelse, 1 bouillon, 200 risnudler, 30 olie, 3 forårsløg, 1 gulerødder, 1 rødløg, 1 spidskål, 100 bønnespirer
+Rør tamari, brun farin, majsstivelse og lidt bouillon sammen. / Læg risnudlerne i blød som anvist på pakken. / Steg kylling i strimler i olie i 3-4 min, og tag den op. / Steg gulerod, rødløg og fintskåret spidskål i cirka 4 min. / Vend kylling, nudler, bønnespirer og sovs i, og varm det hele i 3 min. Drys med forårsløg.
+Ægnudler er byttet til risnudler. Soja og østerssauce er byttet til glutenfri tamari og brun farin.
+
+@cn-sur-soed-svinekoed
+arla https://www.arla.dk/opskrifter/svinekod-i-sur-sod-sauce/ | 90 r
+400 svinekød i tern, 30 tamari, 1 æg, 35 majsstivelse, 320 ris, 50 smør, 1 ananas, 2 hvidløg, 2 løg, 1 peberfrugt, 30 eddike, 25 sukker, 30 ketchup
+Vend kødet i lidt tamari, æg og det meste af majsstivelsen, og lad det trække på køl i op til en time. / Kog risene i 12 min, og lad dem hvile under låg i 12 min. / Steg kødet i smør, lidt ad gangen, til det er gyldent og gennemstegt. / Steg løg, hvidløg, peberfrugt og ananas i tern kort. / Rør eddike, sukker, ketchup, resten af tamari og majsstivelse med lidt vand, hæld det ved, og lad det koge igennem. Vend kødet i.
+Soja og engelsk sauce er byttet til glutenfri tamari, og ananas på dåse til frisk. Tiden er skønnet med marinering.
+
+@cn-foraarsruller-i-rispapir
+valdemarsro https://www.valdemarsro.dk/vegetariske-foraarsruller/ | 45 m
+300 græsk yoghurt, 15 ingefær, 3 hvidløg, 1 lime, karry, spidskommen, 1 løg, 1 spidskål, 2 gulerødder, 1 squash, 15 tamari, 120 rispapir, 45 sesamolie, 75 spinat, 20 sriracha, 1 koriander
+Steg løg, hvidløg, karry og spidskommen i lidt sesamolie. / Tilsæt fintsnittet spidskål, revne gulerødder og squash, steg væden væk, og vend spinat og tamari i. / Fugt rispapir, læg fyld på, og rul stramt. / Pensl med sesamolie, og bag ved 175 °C varmluft i cirka 20 min. / Rør græsk yoghurt med ingefær, lime og koriander, og server med sriracha.
+Filodej er byttet til rispapir, så rullerne bliver sejere end i kilden. Soja er byttet til glutenfri tamari, og ris er udeladt, da retten er et tilbehør.
+
+@jp-sushi
+valdemarsro https://www.valdemarsro.dk/hjemmelavet-sushi/ | 120 f
+500 sushiris, 10 riseddike, 5 sukker, 10 noriark, 200 røget laks, 2 salat, 200 flødeost naturel, 1 hvidløg, 1 purløg
+Kog sushirisene som anvist på pakken, vend dem med riseddike og sukker, og lad dem køle helt af. / Rør flødeost med presset hvidløg. / Fordel ris på noriark, og læg røget laks, salat, purløg og flødeost i en stribe. / Rul stramt, og skær rullerne ud med en våd, skarp kniv.
+Kilden er til 2 personer og er regnet om til 4. Hvidløgsflødeost er byttet til naturel med hvidløg. Røget laks er ikke for gravide.
+
+@jp-ramen
+valdemarsro https://www.valdemarsro.dk/beef-ramen/ | 30 r
+400 oksebøffer, 200 champignon, 200 risnudler, 4 æg, 3 bouillon, 2 hvidløg, 10 ingefær, 35 glutenfri miso, 15 tamari, 15 fiskesauce, 250 spinat, 25 sesamfrø, 2 forårsløg, 1 koriander, chilipulver, 1 lime, 15 sesamolie, 10 smør
+Kog æggene i 7 min, og pil dem. / Svits champignon, hvidløg og ingefær i sesamolie, og tilsæt 1½ l bouillon, miso, tamari og fiskesauce. / Steg bøfferne i smør i cirka 2 min på hver side, lad dem hvile, og skær dem i skiver. / Kog nudlerne for sig, og lad spinaten falde sammen i suppen. / Anret med kød, halve æg, sesamfrø, forårsløg, koriander og lime.
+Nudlerne er risnudler, soja er glutenfri tamari, og miso skal være glutenfri.
+arla https://www.arla.dk/opskrifter/beef-ramen/ | 45 r
+400 oksebøffer, 40 smør, 200 champignon, 3 forårsløg, 4 hvidløg, 3 bouillon, 30 ingefær, 30 tamari, 30 sesamolie, 20 glutenfri miso, 12 sukker, chilipulver, 200 risnudler, 100 bønnespirer, 2 æg, 1 koriander
+Brun kødet i lidt af smørret i cirka 4 min på hver side, og lad det hvile i 5 min. / Steg champignon, hvidløg, ingefær og det hvide af forårsløgene i resten af smørret. / Tilsæt 1½ l bouillon, tamari, miso, sukker og sesamolie, og lad suppen simre. / Kog æg og nudler for sig. / Anret med skiver af kød, bønnespirer, halve æg, forårsløg og koriander.
+Ægnudler er byttet til risnudler, og soja til glutenfri tamari. Ristede løg er udeladt, da de ofte indeholder hvedemel.
+
+@jp-teriyaki-kylling
+valdemarsro https://www.valdemarsro.dk/teriyaki-kylling/ | 30 p
+400 kyllingebryst, 100 tamari, 2 hvidløg, 45 brun farin, 9 majsstivelse, 10 ingefær, 10 riseddike, 15 sesamolie, 300 basmatiris, 150 edamamebønner, 1 broccoli, 2 forårsløg, 10 sesamfrø, 1 lime
+Rør tamari, brun farin, hvidløg, ingefær, riseddike og majsstivelse med lidt vand. / Kog risene, og damp broccoli og edamamebønner. / Steg kylling i tern i sesamolie, til den er gylden og gennemstegt. / Hæld sovsen ved, og lad den koge ind, til den lægger sig om kyllingen. / Server med sesamfrø, forårsløg og lime.
+Teriyakisauce og soja er byttet til glutenfri tamari og lidt mere brun farin.
+arla https://www.arla.dk/opskrifter/teriyakikylling/ | 45 p
+450 kyllingeoverlår, 20 smør, 2 gulerødder, 1 broccoli, 3 hvidløg, 70 tamari, 20 brun farin, 5 sambal oelek, 250 madlavningsfløde, 300 ris, 3 forårsløg
+Brun kyllingen i smør på alle sider. / Tilsæt hvidløg, gulerødder i skiver, tamari, brun farin og sambal oelek. / Hæld fløde ved, og lad det simre, til kyllingen er gennemstegt. / Kom broccoli i de sidste minutter. / Server med ris og forårsløg.
+Teriyakisauce og soja er byttet til glutenfri tamari og brun farin.
+
+@jp-katsu-karry
+valdemarsro https://www.valdemarsro.dk/katsu-kylling/ | 45 p
+600 kyllingebryst, karry, 1 squash, 3 gulerødder, 2 løg, 4 hvidløg, 1 æbler, gurkemeje, 400 kokosmælk, 1 bouillon, 5 tamari, 60 sesamolie, 5 majsstivelse, 2 æg, 75 glutenfri rasp, 250 basmatiris, 2 forårsløg, 1 spidskål, 10 sesamfrø, chilipulver
+Svits løg, hvidløg, karry og gurkemeje i lidt sesamolie, og tilsæt gulerødder, squash og æble i tern. / Hæld kokosmælk, 1 dl bouillon og tamari ved, lad det simre i 15 min, og blend sovsen glat. / Vend kyllingen i majsstivelse, pisket æg og rasp. / Steg den i resten af sesamolien i cirka 6 min på hver side, til den er gennemstegt. / Server med ris, fintsnittet spidskål, forårsløg, sesamfrø og chilipulver.
+Panko er byttet til glutenfri rasp, hvedemel til majsstivelse og soja til glutenfri tamari.
+
+@jp-misosuppe
+valdemarsro https://www.valdemarsro.dk/misosuppe/ | 25 m
+50 glutenfri miso, 15 ingefær, 1 lime, 1 bouillon, 250 champignon, 100 risnudler, 150 edamamebønner, 3 forårsløg, 100 bønnespirer, 50 spinat, 15 sesamolie
+Svits champignon og ingefær i sesamolie. / Tilsæt 5 dl bouillon og edamamebønner, og lad det simre i et par minutter. / Kog nudlerne for sig. / Tag gryden af varmen, og rør miso og limesaft i, så misoen ikke koger. / Anret med nudler, spinat, bønnespirer og forårsløg.
+Nudlerne er risnudler, og miso skal være glutenfri. Mængden af spinat og bønnespirer er vores skøn.
+
+@kr-koreansk-fried-chicken
+arla https://www.arla.dk/opskrifter/korean-fried-chicken/ | 60 p
+400 kyllingebryst, 40 sambal oelek, 40 honning, 75 riseddike, 30 sesamolie, 25 brun farin, 2 hvidløg, chilipulver, 30 tamari, 330 majsstivelse, 5 bagepulver, 500 olie, 3 forårsløg, 10 sesamfrø, 250 ris
+Kog sambal oelek, honning, det meste af riseddiken, brun farin, hvidløg, tamari og sesamolie til en tyk glasur. / Rør majsstivelse, bagepulver, lidt salt og resten af riseddiken med koldt vand til en tyk dej. / Vend kylling i tern i dejen, og friter den i olie ved 180 °C i cirka 5 min, til den er sprød og gennemstegt. / Vend kyllingen i den varme glasur, og drys med sesamfrø og forårsløg. / Server med ris.
+Gochujang er byttet til sambal oelek og honning, hvedemel til majsstivelse og soja til glutenfri tamari. Ris er vores tilbehør.
+
+@th-pad-thai
+meny https://meny.dk/opskrift/pad-thai-rejer-og-aeg | 30 f
+250 rejer, 200 risnudler, 1 lime, 10 sambal oelek, 45 fiskesauce, 25 brun farin, 1 løg, 2 hvidløg, 20 ingefær, 30 olie, 3 æg, 200 bønnespirer, 50 jordnødder, 2 forårsløg, 1 koriander, 1 chili
+Læg risnudlerne i blød som anvist på pakken. / Rør fiskesauce, brun farin, sambal oelek og limesaft sammen. / Steg rejerne i olie i cirka 2 min, og tag dem op. / Steg løg, hvidløg og ingefær, skub det til side, og rør æggene sammen på panden. / Vend nudler, sovs, bønnespirer og rejer i, og server med jordnødder, forårsløg, koriander og chili.
+Skalotteløg er byttet til løg, og chilisauce til sambal oelek. Mængden af bønnespirer er vores skøn.
+
+@th-groen-karry
+meny https://meny.dk/opskrift/kylling-groen-karry | 60 p
+500 kyllingebryst, 30 olie, 35 grøn karrypasta, 800 kokosmælk, 1 squash, 250 sukkerærter, 30 fiskesauce, 5 sukker, 1 basilikum, 250 jasminris
+Svits karrypasten i olie i 1 min. / Tilsæt kylling i strimler, og steg i 3-5 min. / Hæld kokosmælk ved, og lad det simre, til kyllingen er gennemstegt. / Kom squash og sukkerærter i de sidste minutter. / Smag til med fiskesauce og sukker, og server med ris og basilikum.
+Tre små squash er skrevet som én almindelig. Ris er vores tilbehør.
+
+@th-tom-yum
+valdemarsro https://www.valdemarsro.dk/tom-yum-suppe/ | 40 f
+300 rejer, 2 bouillon, 15 rød karrypasta, 150 champignon, 2 løg, 2 hvidløg, 1 citrongræs, 15 ingefær, 5 sukker, 30 fiskesauce, 2 chili, 75 cherrytomater, 30 kokosmælk, 1 lime, 1 koriander, 150 risnudler
+Kog 1 l bouillon op med karrypasta, knust citrongræs, ingefær, hvidløg, løg og chili, og lad det trække ved svag varme. / Tilsæt champignon og cherrytomater, og lad dem simre møre. / Kog risnudlerne for sig. / Kom rejer i suppen, til de er gennemvarme, og smag til med fiskesauce, sukker, limesaft og kokosmælk. / Fisk citrongræsset op, og server med nudler og koriander.
+Tom yum-pasta er byttet til rød karrypasta, og limeblade og galanga til lime og ingefær. Vi har fordoblet rejerne og lagt risnudler til, så det mætter fire.
+
+@th-kylling-satay
+valdemarsro https://www.valdemarsro.dk/kyllingesatay/ | 75 p
+400 kyllingebryst, 100 kokosmælk, 60 jordnødder, 10 ingefær, 1 hvidløg, chilipulver, 5 tamari, 250 ris, 1 agurk
+Blend kokosmælk, jordnødder, ingefær, hvidløg, chilipulver og tamari. / Vend kylling i strimler i marinaden, og lad den trække på køl i en halv time. / Sæt kødet på spyd, og bag det ved 175 °C varmluft i 18-20 min, til det er gennemstegt. / Server med ris og agurk.
+Soja er byttet til glutenfri tamari. Ris og agurk er vores tilbehør, og marineringstiden er vores skøn.
+arla https://www.arla.dk/opskrifter/kyllingesatay-med-ananas/ | 35 p
+400 kyllingebryst, 70 jordnøddesmør, 100 tamari, 15 ingefær, 2 lime, 40 honning, 10 olie, 200 creme fraiche, 1 ananas, 1 agurk, 1 rødløg, 10 sambal oelek, 250 ris
+Rør jordnøddesmør, tamari, ingefær, limesaft, olie og lidt af honningen sammen, og vend halvdelen med kylling i strimler. / Rør resten med creme fraiche til en dip. / Sæt kyllingen på spyd, og grill den i cirka 4 min på hver side, til den er gennemstegt. / Vend halvdelen af ananassen, agurk og rødløg med resten af honningen og sambal oelek. / Server med ris og dip.
+Soja er byttet til glutenfri tamari, og sød chilisauce til honning og sambal oelek.
+
+@vn-pho-bo
+valdemarsro https://www.valdemarsro.dk/pho-nudelsuppe-med-med-oksekoed/ | 30 r
+400 oksebøffer, 3 bouillon, stjerneanis, kanel, 15 ingefær, 2 hvidløg, 30 fiskesauce, 15 riseddike, 250 risnudler, 10 smør, 30 sesamolie, 4 forårsløg, 150 bønnespirer, 1 mynte, 1 koriander, 1 chili, 1 lime
+Lad 1½ l bouillon simre med stjerneanis, kanel, ingefær og hvidløg. / Smag suppen til med fiskesauce og riseddike. / Steg bøfferne i smør og sesamolie ved høj varme, 1 min på den ene side og 1½ min på den anden, og skær dem i tynde skiver. / Kog risnudlerne som anvist på pakken. / Fordel nudler, kød og bønnespirer i skåle, hæld suppen over, og server med forårsløg, urter, chili og lime.
+Femkrydderi er byttet til stjerneanis og kanel. Nudlerne er risnudler.
+
+@vn-banh-mi
+arla https://www.arla.dk/opskrifter/banh-mi-sandwich/ | 45 r
+500 svinemørbrad, 60 tamari, 45 honning, 10 sambal oelek, 4 hvidløg, 5 olie, 100 eddike, 40 sukker, 150 gulerødder, 150 radiser, 1 chili, 200 græsk yoghurt, 30 ingefær, 400 glutenfrit brød, 1 agurk, 1 spidskål, 1 koriander
+Rør tamari, honning, sambal oelek, hvidløg og olie sammen, og lad skiver af mørbrad trække i det i cirka 30 min. / Vend fine strimler af gulerødder, radiser og chili med eddike, sukker og lidt salt, og lad dem trække lige så længe. / Rør græsk yoghurt med hakket ingefær. / Steg kødet ved kraftig varme i cirka 4 min, til det er gennemstegt. / Fyld brødet med dressing, spidskål, agurk, kød, syltede grøntsager og koriander.
+Flutes er byttet til glutenfrit brød, soja og østerssauce til glutenfri tamari og kinaradiser til almindelige radiser.
+meny https://meny.dk/opskrift/banh-mi-grillet-koed-og-lynsyltede-groentsager | 40 r
+400 svinemørbrad, 1 lime, 5 sukker, 15 fiskesauce, 150 gulerødder, 200 radiser, 100 mayonnaise, 20 sambal oelek, 300 glutenfrit brød, 1 koriander, 1 chili
+Skær gulerødder og radiser i tynde strimler, og vend dem med limesaft, sukker og fiskesauce. / Steg skiver af mørbrad på en varm pande, til de er gennemstegte. / Rør mayonnaise med sambal oelek. / Lun brødet, og fyld det med mayonnaise, kød, grøntsager, koriander og chili.
+Kilden bruger rester af okse- eller grisekød. Vi steger svinemørbrad og har lagt 10 min til. Flutes er byttet til glutenfrit brød.
+
+@vn-friske-sommerruller
+valdemarsro https://www.valdemarsro.dk/friske-foraarsruller-med-rejer/ | 90 f
+250 rejer, 70 glutenfri rasp, 1 æg, 2 hvidløg, 10 ingefær, 30 fiskesauce, 15 sesamolie, 3 lime, 1 ananas, 2 avocado, 1 mynte, 1 basilikum, 1 chili, 160 rispapir, 3 gulerødder, 1 agurk, 75 bønnespirer, 2 forårsløg, 40 honning, 15 sambal oelek
+Hak rejerne groft, rør dem med æg, rasp, hvidløg, ingefær, sesamolie og lidt af fiskesaucen, og form små aflange boller. / Bag dem ved 190 °C varmluft i 12-15 min, til de er faste. / Skær grøntsager, avocado og halvdelen af ananassen i tynde stave. / Fugt rispapir, og rul rejeboller, grøntsager, frugt og urter ind i det. / Rør honning, sambal oelek, limesaft, chili og resten af fiskesaucen til en dip.
+Panko er byttet til glutenfri rasp, og sød chilisauce til honning og sambal oelek.
+rema https://madogdrikke.rema1000.dk/opskrifter/friske-forarsruller-med-rejer-og-peanutdip | 40 f
+200 rejer, 50 risnudler, 100 rispapir, 1 agurk, 1 spidskål, 1 mango, 1 salat, 1 koriander, 1 mynte, 50 jordnødder, 10 sesamolie, 20 tamari, 10 honning, 1 chili, 50 jordnøddesmør
+Læg risnudlerne i blød som anvist på pakken, og vend dem med sesamolie. / Skær agurk, spidskål og mango i tynde strimler. / Fugt rispapir, og rul rejer, nudler, salat, grøntsager og urter ind i det. / Rør jordnøddesmør, tamari, honning og chili med lidt varmt vand til en dip, og drys med jordnødder.
+Hoisinsauce er byttet til glutenfri tamari og honning. Kilden giver 10 ruller og ingen tid: tiden er vores skøn.
+
+@us-cheeseburger
+meny https://meny.dk/opskrift/klassisk-burger-oksekoed-bacon-og-cheddar | 30 r
+800 hakket oksekød, 40 cheddar, 1 rødløg, 30 eddike, 12 sukker, stjerneanis, 4 glutenfri burgerboller, 100 mayonnaise, 2 tomater, 100 bacon
+Varm eddike, sukker og stjerneanis, og hæld det over rødløg i tynde ringe. / Form fire bøffer, og krydr dem med salt og peber. / Steg eller grill dem i 5-7 min på hver side, til de er gennemstegte, og smelt cheddar på til sidst. / Steg bacon sprødt, og lun bollerne. / Saml burgerne med mayonnaise, tomat, bacon og syltede løg.
+Burgerboller er glutenfri, og rødvinseddike er skrevet som eddike.
+meny2 https://meny.dk/opskrift/hjemmelavet-burger | 30 r
+800 hakket oksekød, 1 chili, 2 æg, 1 løg, 80 cheddar, 4 glutenfri burgerboller, 60 mayonnaise, 1 salat, 2 tomater, 60 syltede agurker, 100 bacon, 40 ketchup
+Rør kødet med æggeblommer, finthakket løg og chili, salt og peber, og form fire bøffer. / Steg dem i cirka 5 min på hver side, til de er gennemstegte, og læg cheddar på. / Steg bacon sprødt, og lun bollerne. / Saml med salat, tomat, syltede agurker, mayonnaise og ketchup.
+Burgerboller er glutenfri, og skalotteløg er byttet til løg. Kun æggeblommerne bruges.
+
+@us-mac-and-cheese
+valdemarsro https://www.valdemarsro.dk/macaroni-and-cheese/ | 25 m
+350 glutenfri pasta, 1 løg, 2 hvidløg, 1 bouillon, 1 squash, 75 flødeost naturel, 125 mozzarella, 50 parmesan, muskatnød, paprika, 100 spinat, 10 smør
+Svits løg, hvidløg og squash i smør. / Hæld 4 dl bouillon ved, kog squashen mør, og blend den til en glat sovs. / Kog pastaen for sig. / Smelt flødeost, mozzarella og parmesan i sovsen, og krydr med muskatnød og paprika. / Vend pasta og spinat i, og giv retten 10 min ved 220 °C, hvis De vil have en gylden top.
+Macaroni er byttet til glutenfri pasta, som koges for sig, da den let koger ud.
+arla https://www.arla.dk/opskrifter/mac-and-cheese/ | 45 m
+350 glutenfri pasta, 2 løg, 25 smør, 20 majsstivelse, 600 sødmælk, 175 revet ost, 450 grønne bønner, 15 eddike, 10 dijonsennep, 1 hvidløg, 1 persille
+Kog pastaen cirka 9 min, eller som anvist på pakken. / Svits løg i smør, rør majsstivelse ud i mælken, og kog det op til en jævn sovs. / Smelt det meste af osten i, vend med pastaen, og hæld det i et fad. / Drys med resten af osten, og bag ved 200 °C i cirka 20 min. / Kog bønnerne kort, og vend dem med eddike, dijonsennep, hvidløg og persille.
+Macaroni er byttet til glutenfri pasta, hvedemel til majsstivelse, pastaost til revet ost og bønneblanding til grønne bønner.
+
+@us-bbq-spareribs
+valdemarsro https://www.valdemarsro.dk/spareribs-barbeque-marinade/ | 210 r
+1500 spareribs, 2 løg, 3 hvidløg, 15 smør, 300 ketchup, 30 tomatpuré, 50 eddike, 45 tamari, 80 brun farin, 40 honning, 10 dijonsennep, røget paprika, 15 ingefær, chilipulver
+Svits løg, hvidløg og ingefær i smør. / Tilsæt ketchup, tomatpuré, eddike, tamari, brun farin, honning, dijonsennep og krydderier, lad det simre, og blend det til en glat marinade. / Smør kødet med marinaden, og gem lidt til pensling. / Bag tildækket ved 150 °C i 2-3 timer, til kødet er mørt, og pensl undervejs. / Giv det kort høj varme til sidst, så det bliver blankt.
+Kilden marinerer natten over, og det kan De også gøre: tiden her er uden. Worcestershiresauce er byttet til glutenfri tamari, og tabasco er udeladt.
+meny https://meny.dk/opskrift/super-sticky-spareribs-coleslaw | 90 r
+1200 spareribs, 5 hvidløg, 30 ingefær, 100 ketchup, 80 brun farin, 100 tamari, 140 honning, røget paprika, 2 gulerødder, 1 rødkål, 1 hvidkål, 1 løg, 1 rødløg, 50 eddike, 100 mayonnaise, 100 yoghurt, 25 sukker, 1 citron, 15 dijonsennep
+Kog spareribs i letsaltet vand i cirka 30 min. / Kog ketchup, brun farin, tamari, honning, ingefær, røget paprika og det meste af hvidløget til en tyk glasur. / Pensl kødet, og grill det i ovnen i cirka 30 min, mens De pensler 2-3 gange. / Snit et stykke af hver kål fint med gulerødder og løg, cirka 300 g af hver slags kål. / Vend med mayonnaise, yoghurt, eddike, dijonsennep, sukker, citronsaft og resten af hvidløget.
+Soja er byttet til glutenfri tamari, og muscovadosukker til brun farin. Kålen er skrevet i hele hoveder: brug kun cirka 300 g af hver.
+meny2 https://meny.dk/opskrift/us-style-ribs | 80 r
+1000 spareribs, 200 glutenfri barbecuesauce, 800 bagekartofler, 300 majs
+Kog spareribs i saltet vand med hele peberkorn i cirka 60 min. / Bag imens kartoflerne i ovnen, til de er møre. / Lad kødet dryppe af, og pensl det med barbecuesauce. / Bag det ved 220 °C i cirka 20 min, til saucen er blank, og server med varme majs.
+Barbecuesauce skal være glutenfri, og mængden er vores skøn. Bagekartofler og majs er vores tilbehør.
+
+@us-pulled-pork
+valdemarsro https://www.valdemarsro.dk/pulled-pork-i-ovn/ | 660 r
+1500 nakkefilet, 25 sukker, paprika, røget paprika, chilipulver, spidskommen, 25 brun farin, 4 glutenfri burgerboller, 1 spidskål
+Bland sukker, brun farin, krydderier og salt, og gnid det ind i kødet. / Lad kødet trække på køl, gerne natten over. / Bag det ved 110 °C i 9-11 timer, til det falder fra hinanden. / Lad det hvile, og træk det i trævler med to gafler. / Server i lune boller med fintsnittet spidskål.
+Arbejdstiden er kort: resten er ovn. Sennepsfrø og pulver af løg og hvidløg er udeladt. Burgerboller og spidskål er vores tilbehør.
+arla https://www.arla.dk/opskrifter/pulled-pork/ | 270 r
+1500 nakkefilet, 100 ketchup, 15 honning, 5 sambal oelek, spidskommen, stødt koriander, 3 løg, 3 hvidløg, 4 glutenfri burgerboller, 1 spidskål
+Rør ketchup, honning, sambal oelek, spidskommen, koriander og salt sammen, og gnid kødet med det. / Læg løg, hvidløg og ½ dl vand i et fad, og sæt kødet ovenpå. / Bag tildækket ved 150 °C i cirka 4 timer, eller ved 110 °C i cirka 10 timer, til det er helt mørt. / Træk kødet i trævler, og vend det med skyen. / Server i lune boller med fintsnittet spidskål.
+Sød chilisauce er byttet til honning og sambal oelek. Burgerboller og spidskål er vores tilbehør.
+
+@us-buffalo-wings
+valdemarsro https://www.valdemarsro.dk/hotwings/ | 45 p
+1200 kyllingevinger, 120 majsstivelse, paprika, røget paprika, chilipulver, 45 olivenolie, 300 ketchup, 30 tomatpuré, 50 eddike, 45 tamari, 60 brun farin, 1 løg, 2 hvidløg, spidskommen
+Bland majsstivelse, krydderier og salt, og vend vingerne i det. / Fordel dem på en plade med olivenolie, og bag ved 225 °C i 15-20 min, til de er sprøde og gennemstegte. / Svits imens løg og hvidløg, og lad det simre med ketchup, tomatpuré, eddike, tamari, brun farin og spidskommen. / Blend saucen, og vend de varme vinger i den.
+Hvedemel er byttet til majsstivelse, og worcestershiresauce til glutenfri tamari. Saucen er kildens barbecuesauce i en kortere udgave.
+
+@us-fried-chicken
+valdemarsro https://www.valdemarsro.dk/sproed-crispy-kylling/ | 25 p
+400 kyllingebryst, 10 majsstivelse, paprika, 2 æg, 100 glutenfri rasp, 60 olivenolie, 800 kartofler, 1 spidskål
+Sæt kartoflerne over, og snit spidskålen fint. / Bland majsstivelse, paprika og salt, og vend kyllingen i det. / Dyp den i pisket æg og derefter i rasp. / Steg i olivenolie i cirka 6 min på hver side, eller bag ved 175 °C i 20 min, til den er gennemstegt. / Server med kartofler og spidskål.
+Panko er byttet til glutenfri rasp, og hvedemel til majsstivelse. Kartofler og spidskål er vores tilbehør.
+
+@us-caesar-salad
+valdemarsro https://www.valdemarsro.dk/caesarsalat/ | 40 p
+600 kyllingebryst, 2 salat, 80 parmesan, 10 smør, 30 olivenolie, 80 glutenfrit brød, 100 mayonnaise, 10 ansjoser, 5 tamari, 1 hvidløg, 1 citron
+Brun kyllingen i smør og olivenolie, og steg den videre i cirka 20 min, til den er gennemstegt. / Rist brød i tern i olivenolie i 4-5 min. / Blend mayonnaise med ansjoser, hvidløg, tamari, citronsaft og lidt af parmesanen. / Vend salaten med dressingen, og top med kylling, brødtern og resten af parmesanen.
+Brød er glutenfrit, og worcestershiresauce er byttet til glutenfri tamari.
+arla https://www.arla.dk/opskrifter/caesar-salat/ | 40 p
+450 kyllingebryst, 200 glutenfrit brød, 45 olie, 10 smør, 2 æg, 12 ansjoser, 1 hvidløg, 5 eddike, 3 tamari, 100 olivenolie, 1 salat, 75 parmesan
+Vend brød i tern med olie og salt, og bag dem ved 200 °C i cirka 10 min. / Brun kyllingen i smør og olie i 1 min på hver side, og steg den ved svag varme i cirka 10 min, til den er gennemstegt. / Blend æggeblommer, ansjoser, hvidløg, eddike og tamari, og pisk olien i lidt ad gangen. / Vend salaten med dressing, og top med kylling, brødtern og høvlet parmesan.
+Brød er glutenfrit, og worcestershiresauce er byttet til tamari. Tiden er vores skøn. Dressingen har rå æggeblommer: brug pasteuriserede til børn og gravide.
+
+@us-jambalaya
+valdemarsro https://www.valdemarsro.dk/jambalaya/ | 40 p
+250 kyllingebryst, 100 chorizo, 125 rejer, 1 løg, 3 hvidløg, chilipulver, nelliker, paprika, tørret timian, oregano, 1 peberfrugt, 1 bladselleri, 45 tomatpuré, 400 hakkede tomater, 300 basmatiris, 2 bouillon, 1 lime, 30 olivenolie, 1 persille, 2 forårsløg
+Brun chorizo og kylling i olivenolie. / Tilsæt løg, hvidløg, peberfrugt, tre stængler bladselleri, krydderier og tomatpuré, og svits det kort. / Hæld hakkede tomater og 6 dl bouillon ved, og lad det simre i 15 min. / Rør ris i, og kog under låg i cirka 15 min, til de er møre. / Vend rejerne i til sidst, og server med lime, persille og forårsløg.
+Tabasco er udeladt. Bladselleri er skrevet som et helt bundt: brug tre stængler.
+
+@us-gumbo
+valdemarsro https://www.valdemarsro.dk/gumbo-med-kylling/ | 180 p
+1 hel kylling, 100 chorizo, 30 olivenolie, 100 olie, 60 glutenfri melblanding, 2 peberfrugt, 1 bladselleri, 3 hvidløg, 1 løg, 400 hakkede tomater, paprika, oregano, tørret timian, chilipulver, 2 laurbærblade, 2 bouillon, 250 basmatiris, 1 persille
+Del kyllingen i stykker, brun dem og chorizoen i olivenolie, og tag dem op. / Varm olien, rør melblandingen i, og rør ved jævn varme i 15-25 min, til blandingen er mørkebrun. / Svits løg, hvidløg, peberfrugt og to stængler bladselleri i den. / Tilsæt krydderier, laurbærblade, hakkede tomater og 7 dl bouillon, og lad kyllingen simre med i cirka 1 time. / Pil kødet af benene, vend det i, og server med ris og persille.
+Hvedemel er byttet til glutenfri melblanding, som ikke bruner helt så mørkt. Tørret basilikum er udeladt.
+
+@us-chili-con-carne
+valdemarsro https://www.valdemarsro.dk/chili-con-carne/ | 50 r
+350 hakket oksekød, spidskommen, kanel, stødt koriander, chilipulver, 2 hvidløg, 2 løg, 400 hakkede tomater, 40 soltørrede tomater, 1 bouillon, 480 kidneybønner, 40 mørk chokolade, 45 olivenolie, 125 glutenfri tortillachips, 250 ris, 200 creme fraiche, 150 cheddar, 1 koriander, 1 chili
+Svits løg, hvidløg og krydderier i olivenolie, og brun kødet med. / Tilsæt hakkede og soltørrede tomater og 1 dl bouillon, og lad det simre under låg i 30 min. / Rør kidneybønner og chokolade i, og varm det i 5 min. / Server med ris, tortillachips, creme fraiche, cheddar, koriander og chili.
+Nachos skal være glutenfri. Ellers som kilden.
+arla https://www.arla.dk/opskrifter/chili-con-carne/ | 30 r
+300 hakket oksekød, 15 olie, 2 løg, 2 hvidløg, paprika, spidskommen, chilipulver, 480 kidneybønner, 800 hakkede tomater, 3 chili, 3 gulerødder, 20 tomatpuré, 250 ris
+Brun kødet i olie i cirka 3 min. / Tilsæt løg, hvidløg og krydderier, og steg i 2 min. / Kom hakkede tomater, tomatpuré, bønner, hele chilier og gulerødder i små tern i. / Lad det simre under låg i cirka 20 min, og server med ris.
+Bønner i chilisauce er byttet til kidneybønner, ekstra tomat og chilipulver. Ris er vores tilbehør. Kilden oplyser ikke antal portioner.
+meny https://meny.dk/opskrift/chili-con-carne-1 | 45 r
+350 hakket oksekød, 100 bacon, 1 hvidløg, 1 løg, 1 chili, stødt koriander, spidskommen, paprika, røget paprika, kanel, 50 tomatpuré, 300 hakkede tomater, 1 bouillon, 350 kidneybønner, 15 mørk chokolade, 250 ris
+Steg bacon i en gryde, og svits løg, hvidløg og chili med i cirka 5 min. / Brun kødet, og rør krydderier og tomatpuré i. / Tilsæt hakkede tomater og 1 dl bouillon, og lad det simre i 25 min. / Vend bønner og chokolade i, og server med ris.
+Kilden er til 6 personer og er regnet om til 4. Tiden er midt i kildens 30-60 min, og ris er vores tilbehør.
+
+@us-kalkun-med-stuffing
+valdemarsro https://www.valdemarsro.dk/kalkunsteg-med-fyld/ | 180 p
+950 kalkunbryst, 3 løg, 200 hakket svinekød, 130 piskefløde, 30 dadler, 35 glutenfrit brød, 1 rosmarin, tørret timian, 1 appelsiner, 35 pistacienødder, 15 pinjekerner, 35 smør, 85 bacon, 4 gulerødder, 1 bladselleri, laurbærblade, 15 majsstivelse, 1000 kartofler
+Rør svinekød med hakket løg, brød i tern, dadler, pistacienødder, pinjekerner, revet appelsinskal, krydderurter og lidt af fløden. / Skær kalkunen op, så den kan foldes ud, fordel fyldet, rul den sammen, og bind den. / Dæk med smør og bacon, og læg den på løg, gulerødder og bladselleri med 7 dl vand og laurbærblade. / Steg ved 200 °C i cirka 1½ time, til midten er mindst 72 °C, og lad stegen hvile. / Bag kartoflerne sprøde, og kog skyen med resten af fløden og majsstivelse til sovs.
+Kilden er til 6 personer og er regnet om til 4. Den lægger kødet i saltlage natten over: det er udeladt, og tiden er kildens arbejdstid. Abrikoser er byttet til dadler, og glasuren er udeladt.
+
+@us-pancakes
+valdemarsro https://www.valdemarsro.dk/amerikanske-pandekager/ | 30 m
+150 glutenfri melblanding, 250 kærnemælk, 2 æg, 20 sukker, 5 bagepulver, 15 smør, 100 ahornsirup, 75 blåbær, 25 flormelis
+Bland melblanding, sukker, bagepulver og lidt salt. / Pisk kærnemælk og æg i til en tyk dej, og lad den hvile et par minutter. / Steg små, tykke pandekager i smør i 2-3 min på hver side. / Stabl dem, og server med ahornsirup, blåbær og flormelis.
+Hvedemel er byttet til glutenfri melblanding.
+arla https://www.arla.dk/opskrifter/amerikanske-pandekager/ | 30 m
+300 glutenfri melblanding, 300 sødmælk, 200 græsk yoghurt, 2 æg, 25 sukker, 8 bagepulver, 100 smør, 100 ahornsirup, 100 blåbær
+Bland melblanding, sukker, bagepulver og lidt salt. / Pisk mælk, græsk yoghurt, æg og halvdelen af smørret, smeltet, i til en glat dej. / Bag små pandekager på en varm pande i cirka 2 min på hver side. / Server med ahornsirup, blåbær og resten af smørret.
+Hvedemel er byttet til glutenfri melblanding.
+
+@us-brownie
+valdemarsro https://www.valdemarsro.dk/brownie/ | 60 m
+200 smør, 200 mørk chokolade, 4 æg, 225 sukker, 1 vaniljestang, 110 glutenfri melblanding, 100 valnødder
+Smelt smør og chokolade sammen, og lad det køle lidt. / Pisk æg, sukker og vaniljekorn luftigt. / Vend chokoladen i, og derefter melblanding, hakkede valnødder og lidt salt. / Bag i en form ved 170 °C varmluft i 25-27 min, så midten stadig er blød. / Lad kagen køle helt af, før den skæres ud.
+Giver 12 stykker. Hvedemel er byttet til glutenfri melblanding, og vaniljesukker til vaniljestang. Kagen er bedst, når den har stået på køl natten over: det er ikke med i tiden.
+arla https://www.arla.dk/opskrifter/brownies/ | 75 m
+250 smør, 150 mørk chokolade, 4 æg, 250 sukker, 150 glutenfri melblanding, 25 kakaopulver, 200 valnødder
+Smelt smør og chokolade ved svag varme. / Pisk æg og sukker, og rør chokoladen i. / Vend melblanding, kakaopulver, hakkede valnødder og lidt salt i. / Bag midt i ovnen ved 175 °C i cirka 25 min, og se til kagen efter 20 min. Midten skal være lidt ubagt.
+Giver 24 små stykker. Hvedemel er byttet til glutenfri melblanding.
+rema https://madogdrikke.rema1000.dk/opskrifter/brownies | 50 m
+200 mørk chokolade, 150 smør, 250 sukker, 4 æg, 100 glutenfri melblanding, 1 vaniljestang, 100 valnødder
+Smelt chokolade og smør sammen. / Rør sukker, vaniljekorn og æg i, ét ad gangen. / Vend melblanding og hakkede valnødder i. / Bag ved 175 °C i 25-30 min, og lad kagen køle af i formen.
+Giver 24 små stykker. Hvedemel er byttet til glutenfri melblanding, og vaniljesukker til vaniljestang. Tiden er vores skøn.
+
+@us-cheesecake
+arla https://www.arla.dk/opskrifter/bagt-cheesecake-med-hindbartopping/ | 60 m
+75 smør, 250 glutenfri kiks, 400 flødeost naturel, 2 æg, 85 sukker, 250 creme fraiche, 50 flormelis, 1 vaniljestang, 225 hindbær
+Knus kiksene, bland dem med smeltet smør, tryk dem ud i en springform, og bag bunden ved 175 °C i 5 min. / Rør flødeost, æg, sukker, vaniljekorn og halvdelen af flormelissen, og hæld det på bunden. / Bag i cirka 25 min, og lad kagen hvile i 10 min. / Smør creme fraiche på, og bag i 10 min mere. / Kog hindbær med resten af flormelissen i cirka 3 min, og fordel dem over den afkølede kage.
+Fuldkornskiks er byttet til glutenfri kiks, og vaniljesukker til vaniljestang. Tiden er uden afkøling.
+
+@us-apple-pie
+arla https://www.arla.dk/opskrifter/american-apple-pie/ | 120 m
+175 smør, 275 glutenfri melblanding, 1 æg, 6 æbler, 95 sukker, kanel, 20 majsstivelse, 75 rosiner
+Smuldr koldt smør i melblandingen, saml dejen med halvdelen af ægget og lidt koldt vand, og stil den koldt. / Vend tynde æbleskiver med det meste af sukkeret, kanel, majsstivelse og rosiner. / Rul to tredjedele af dejen ud mellem bagepapir, og læg den i en tærteform. / Fyld æblerne i, dæk med resten af dejen, prik huller, og drys med sukker. / Bag ved 200 °C i cirka 45 min, til tærten er gylden.
+Hvedemel er byttet til glutenfri melblanding, så dejen er skørere. Vaniljeis til servering er udeladt.
+meny https://meny.dk/opskrift/apple-pie-cheddardej | 90 m
+275 glutenfri melblanding, 150 sukker, 125 smør, 75 cheddar, 8 æbler, 100 brun farin, kanel, 20 majsstivelse, 1 æg, 5 ingefær
+Smuldr koldt smør i melblandingen med revet cheddar og lidt af sukkeret, og saml dejen med cirka ½ dl koldt vand. / Vend æbler i skiver med resten af sukkeret, brun farin, kanel, majsstivelse og revet ingefær. / Rul to tredjedele af dejen ud, læg den i en form, og fyld æblerne i. / Læg resten af dejen over, skær et par snit, og pensl med pisket æg. / Bag ved 175 °C i 40-50 min.
+Giver cirka 6 portioner. Hvedemel er byttet til glutenfri melblanding, så dejen er skørere.
+
+@mx-fajitas
+valdemarsro https://www.valdemarsro.dk/fajitas/ | 60 p
+450 kyllingebryst, 4 lime, 12 sukker, 30 olivenolie, spidskommen, stødt koriander, røget paprika, 3 peberfrugt, 3 løg, 8 majstortillas, 1 koriander, 60 sriracha, 1 avocado
+Rør limesaft, sukker, olivenolie og krydderier sammen, og lad kylling i strimler trække i det. / Steg løg og peberfrugt i strimler ved høj varme, og tag dem op. / Steg kyllingen på samme pande, til den er gennemstegt. / Lun tortillas, og fyld dem med kylling, grøntsager, avocado, koriander og sriracha.
+Tortillas er byttet til majstortillas. Ellers som kilden.
+arla https://www.arla.dk/opskrifter/fajitas/ | 35 p
+300 kyllingebryst, røget paprika, spidskommen, oregano, chilipulver, 1 hvidløg, 10 olie, 20 tomatpuré, 1 lime, 3 peberfrugt, 2 rødløg, 8 majstortillas, 200 creme fraiche, 2 tomater, 75 revet ost, 1 koriander
+Vend kylling, peberfrugt og rødløg i strimler med olie, tomatpuré, limesaft, hvidløg og krydderier. / Steg det i to omgange ved kraftig varme i cirka 2 min hver. / Saml det hele med lidt vand, og varm det i 3 min, til kyllingen er gennemstegt. / Lun tortillas, og server med creme fraiche, tomat i små tern, ost og koriander.
+Tortillas er byttet til majstortillas, hvidløgspulver til frisk hvidløg og færdig salsa til tomater. Kilden oplyser ikke antal portioner.
+
+@mx-enchiladas
+valdemarsro https://www.valdemarsro.dk/den-bedste-enchiladas/ | 60 p
+300 kyllingebryst, spidskommen, kanel, røget paprika, paprika, chilipulver, stødt koriander, 3 hvidløg, 1 løg, 3 majsstivelse, 800 hakkede tomater, 1 bouillon, 30 olivenolie, 150 majs, 240 sorte bønner, 50 cheddar, 1 persille, 8 majstortillas
+Svits løg, hvidløg og krydderier i olivenolie, og tilsæt hakkede tomater, majsstivelse og 1½ dl bouillon. / Lad kyllingen simre i sovsen, til den er gennemkogt, og træk den i trævler. / Bland kylling, majs, bønner og lidt af sovsen. / Lun tortillas, fyld og rul dem, og læg dem tæt i et fad. / Dæk med resten af sovsen og cheddar, bag ved 180 °C varmluft i 15-18 min, og drys med persille.
+Tortillas er byttet til majstortillas, hvedemel til majsstivelse og hvidløgspulver til frisk hvidløg.
+
+@mx-guacamole
+valdemarsro https://www.valdemarsro.dk/guacamole/ | 30 m
+2 avocado, 1 rødløg, 1 hvidløg, 1 citron, 1 koriander, spidskommen, stødt koriander, chilipulver, 30 creme fraiche, 100 glutenfri tortillachips
+Mos avocadoerne med citronsaft, så de holder farven. / Hak halvdelen af rødløget og hvidløg helt fint, og rør det i med krydderierne. / Vend creme fraiche og hakket koriander i, og smag til med salt. / Server med tortillachips.
+Tortillachips er vores tilbehør. Ellers som kilden.
+arla https://www.arla.dk/opskrifter/guacamole/ | 15 m
+4 avocado, 1 lime, 1 løg, 1 hvidløg, 60 creme fraiche, 100 glutenfri tortillachips
+Mos avocadoerne groft med en gaffel. / Rør limesaft, fire spiseskefulde finthakket løg, hvidløg og creme fraiche i. / Smag til med salt, og server med tortillachips.
+Vi har fordoblet kilden, så der er til fire. Tortillachips er vores tilbehør.
+
+@mx-huevos-rancheros
+valdemarsro https://www.valdemarsro.dk/huevos-rancheros/ | 35 m
+4 æg, 2 løg, 2 hvidløg, 1 chili, spidskommen, stødt koriander, røget paprika, 800 hakkede tomater, 1 peberfrugt, 1 squash, 240 kidneybønner, 100 cheddar, 30 olivenolie, 8 majstortillas, 2 avocado, 1 koriander, 2 lime, 100 creme fraiche
+Svits løg, hvidløg, chili og krydderier i olivenolie. / Tilsæt hakkede tomater, peberfrugt og squash i tern, og lad det simre i 20 min. / Rør bønnerne i, og varm dem i 5 min. / Lav fire fordybninger, slå æggene ud i dem, drys med cheddar, og lad dem stivne under låg i 6-8 min. / Server med lune tortillas, avocado, creme fraiche, koriander og lime.
+Tortillas er byttet til majstortillas. Ellers som kilden.
+arla https://www.arla.dk/opskrifter/huevos-rancheros/ | 30 m
+4 æg, 20 smør, 1 løg, 1 hvidløg, 1 knoldselleri, 800 hakkede tomater, oregano, 1 bouillon, 240 hvide bønner, 100 revet ost, 4 majstortillas, 100 creme fraiche
+Svits løg, hvidløg og cirka 100 g finthakket knoldselleri i smør i 2 min. / Tilsæt hakkede tomater, oregano og bouillon, og kog sovsen i 5 min. / Vend bønnerne i, slå æggene ud i sovsen, og drys med ost. / Læg låg på, og lad æggene stivne i cirka 12 min. / Varm tortillas på en tør pande, og server med creme fraiche.
+Tortillas er byttet til majstortillas, og frisk oregano til tørret. Kilden bruger kun 100 g af knoldsellerien.
+
+@mx-ceviche
+valdemarsro https://www.valdemarsro.dk/ceviche-med-laks/ | 180 f
+600 laksefilet, 1 citron, 2 lime, 1 koriander, 1 hvidløg, 2 avocado, 1 rødløg, 1 mango, 200 glutenfrit brød
+Brug laks, der har været frosset i mindst et døgn, og skær den i små tern. / Vend den med saft af citron og lime, hvidløg og lidt salt, og lad den trække på køl i 10-30 min. / Vend avocado, mango og fintsnittet rødløg i. / Drys med koriander, og server straks med ristet brød.
+Nektarin er byttet til mango, og brød er glutenfrit. Fisken er rå: frys den først, og server den ikke for gravide, små børn eller svækkede.
+meny https://meny.dk/opskrift/ceviche-kuller-chili-mango-og-avocado | 30 f
+500 torskefilet, 2 avocado, 2 lime, 1 mango, 1 agurk, 1 peberfrugt, 1 chili, 15 olivenolie, 1 koriander
+Brug fisk, der har været frosset i 24-36 timer, og skær den i små tern. / Vend den med limesaft og lidt salt, og stil den på køl, til kødet bliver hvidt. / Skær avocado, mango, agurk og peberfrugt i små tern, og hak chilien. / Vend det hele med olivenolie og koriander, og server straks.
+Kuller er byttet til torsk, og vi har fordoblet fisken, så der er til fire. Fisken er rå: frys den først, og server den ikke for gravide, små børn eller svækkede.
+
+@mx-elotes
+valdemarsro https://www.valdemarsro.dk/tex-mex-majskolber/ | 20 m
+500 majs, 60 creme fraiche, 30 mayonnaise, 40 cheddar, røget paprika, chilipulver, 1 koriander
+Rist majsene på en varm, tør pande i 10-15 min, til de har brune pletter. / Rør creme fraiche med mayonnaise, røget paprika og chilipulver. / Vend de varme majs i dressingen, og drys med revet cheddar og hakket koriander.
+Fire hele majskolber er byttet til løse majs, som er nemmere at få året rundt. Mængden er vores skøn.
+
+@mx-tacos-al-pastor
+meny https://meny.dk/opskrift/carnitas-nakkekotelet-ananassalsa | 90 r
+500 svinekød i tern, 15 smør, paprika, røget paprika, spidskommen, stødt koriander, 1 hvidløg, 1 ananas, 2 appelsiner, 1 rødløg, 1 chili, 1 lime, 1 spidskål, 1 koriander, 150 creme fraiche, 12 majstortillas
+Vend kødet med krydderier, hvidløg og salt, og brun det i smør. / Kom det i et fad med saft af appelsinerne og en tredjedel af ananassen i tern, og dæk til. / Steg ved 200 °C i cirka 75 min, til kødet er mørt og kan trækkes fra hinanden. / Rør resten af ananassen med rødløg, chili, limesaft og koriander. / Fyld lune tortillas med spidskål, kød, ananassalsa og creme fraiche.
+Kilden kalder retten carnitas: kødet er ovnstegt og ikke grillet på spyd, men har samme ananas og krydderier. Nakkekoteletter er byttet til svinekød i tern.
+
+@hi-poke-bowl
+valdemarsro https://www.valdemarsro.dk/sushi-bowl/ | 60 f
+250 laksefilet, 180 sushiris, 150 edamamebønner, 1 agurk, 2 avocado, 2 gulerødder, 20 sesamfrø, 1 noriark, 3 lime, 15 tamari, 15 riseddike, 12 sukker, 5 ingefær, 15 mayonnaise, 10 glutenfri wasabi, 1 hvidløg
+Brug laks, der har været frosset i mindst et døgn, eller steg den. / Kog risene som anvist på pakken, og hæld kogende vand over edamamebønnerne. / Rør riseddike, sukker, ingefær og lidt limesaft, og vend tern af laks i. / Blend den ene avocado med mayonnaise, wasabi, hvidløg og limesaft. / Anret ris med laks, grøntsager, avocado, noriark i strimler og sesamfrø, og server med dip og tamari.
+Soja er byttet til glutenfri tamari, og tangsalat er udeladt. Fisken er rå: gravide, små børn og svækkede skal have den gennemstegt.
+arla https://www.arla.dk/opskrifter/poke-bowl/ | 45 f
+200 røget laks, 250 ris, 200 græsk yoghurt, 60 tamari, 20 brun farin, 20 sambal oelek, 150 edamamebønner, 150 radiser, 2 avocado, 2 gulerødder, 1 agurk, 1 mango, 6 forårsløg, 10 sesamfrø, 1 lime
+Kog risene som anvist på pakken. / Rør græsk yoghurt med tamari, brun farin og sambal oelek til en dressing. / Skær radiser, avocado, gulerødder, agurk og mango i små stykker. / Anret ris med grøntsager, edamamebønner og laks, og top med dressing, forårsløg, sesamfrø og lime.
+Kilden er til 2 personer og er regnet om til 4. Teriyakisauce er byttet til glutenfri tamari og brun farin.
+rema https://madogdrikke.rema1000.dk/opskrifter/pokebowl-med-laks | 40 f
+500 laksefilet, 320 ris, 1 agurk, 3 forårsløg, 200 edamamebønner, 1 rødløg, 30 olivenolie, 1 citron, 15 riseddike, 50 solsikkekerner, 20 sesamfrø
+Kog risene som anvist på pakken, og vend dem med riseddike. / Bag laksen ved 185 °C i cirka 12 min, til den kan deles i flager. / Skær agurk, forårsløg og rødløg i tynde skiver. / Pisk olivenolie med citronsaft, salt og peber. / Anret ris med laks, grøntsager, edamamebønner, dressing, sesamfrø og kerner.
+Færdig vinaigrette er byttet til olivenolie og citron, og fuldkornsris til almindelige. Tiden er vores skøn.
+
+@ar-asado-med-chimichurri
+meny https://meny.dk/opskrift/grillet-cuvette-chimichurri | 60 r
+900 roastbeef, 90 olivenolie, 1 persille, 1 koriander, 1 hvidløg, 2 forårsløg, 1 chili, 15 eddike, 1 citron, 800 kartofler
+Gnid kødet med lidt olivenolie, salt og peber. / Grill det, eller steg det i ovnen, i 35-40 min, til midten er 55 °C, og lad det hvile. / Kog eller grill kartoflerne imens. / Hak persille, koriander, hvidløg, forårsløg og chili, og rør det med eddike, citronsaft og resten af olivenolien. / Skær kødet i tynde skiver, og server med chimichurri og kartofler.
+Cuvette er byttet til roastbeef, og kartofler er vores tilbehør.
+
+@ma-harira
+valdemarsro https://www.valdemarsro.dk/harira-marokkansk-suppe/ | 35 b
+480 kikærter, 75 røde linser, spidskommen, stødt koriander, 2 løg, 3 hvidløg, 1 bladselleri, 50 tomatpuré, 400 hakkede tomater, 1 squash, gurkemeje, 10 ingefær, 1 chili, paprika, røget paprika, safran, 2 bouillon, 1 citron, 45 olivenolie, 1 mynte, 1 persille
+Vend halvdelen af kikærterne med lidt olivenolie og røget paprika, og bag dem sprøde ved 175 °C i 20-25 min. / Svits løg, hvidløg, ingefær, chili, to stængler bladselleri og krydderier i resten af olien. / Tilsæt tomatpuré, hakkede tomater, linser, squash i tern og 1 l bouillon, og lad suppen simre i 20-25 min. / Varm resten af kikærterne i suppen, og smag til med citronsaft. / Top med sprøde kikærter, mynte og persille.
+Bladselleri er skrevet som et helt bundt: brug to stængler. Fordelingen af kikærterne er vores valg.
+
+@ma-lammetagine-med-svesker
+meny https://meny.dk/opskrift/marokkanske-lammeskanke-couscous | 120 r
+800 lammekød i tern, 30 olivenolie, 3 løg, 3 gulerødder, 2 hvidløg, 15 ingefær, 1 appelsiner, 1 chili, kanel, spidskommen, stødt koriander, paprika, 400 hakkede tomater, 240 kikærter, 100 svesker, 1 mynte, 250 quinoa
+Brun kødet i olivenolie med salt og peber. / Tilsæt løg, gulerødder, hvidløg, ingefær, chili og krydderier, og svits det kort. / Hæld hakkede tomater, 3 dl vand og skal og saft af appelsinen ved, og lad det simre under låg i 1½-2 timer. / Kom kikærter og svesker i de sidste 10 min. / Server med kogt quinoa og mynte.
+Lammeskanker er byttet til lam i tern, tørrede abrikoser til svesker og couscous til glutenfri quinoa.
