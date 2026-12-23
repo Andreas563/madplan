@@ -53,6 +53,7 @@ from . import (
     omit,
     own_recipes,
     planner,
+    prices,
     push,
     shopping,
 )
@@ -625,10 +626,20 @@ def create_app(
     offers_gw, reads_gw = readers or (main_gw, main_gw)
     # Two caches that never share: ours are fetched with our store logins. Demo offers are not saved.
     offers_dir = settings.data_dir if settings.store_mode != "demo" else None
-    main_offers = offers_mod.OfferCache(offers_gw, offers_dir and offers_dir / "offers.json.gz")
+    main_prices = prices.PriceHistory(offers_dir and offers_dir / "prices.json.gz")
+    guest_prices = prices.PriceHistory(offers_dir and offers_dir / "prices-guests.json.gz")
+
+    def note_in(history: prices.PriceHistory) -> offers_mod.OnNew:
+        return lambda store, found: history.note(store, found, offers_mod.today_here())
+
+    main_offers = offers_mod.OfferCache(
+        offers_gw, offers_dir and offers_dir / "offers.json.gz", note_in(main_prices)
+    )
     guest_gw = guest_gateway or make_guest_gateway(settings)
     guest_offers = (
-        offers_mod.OfferCache(guest_gw, offers_dir and offers_dir / "offers-guests.json.gz")
+        offers_mod.OfferCache(
+            guest_gw, offers_dir and offers_dir / "offers-guests.json.gz", note_in(guest_prices)
+        )
         if guest_gw
         else None
     )
@@ -1488,6 +1499,15 @@ def create_app(
         store. A mark changes when there are new offers in its group."""
         return offer_status(home)
 
+    def with_history(home: Home, offers: list[offers_tab.TabOffer]) -> list[offers_tab.TabOffer]:
+        history = main_prices if home.is_main else guest_prices
+        return history.mark(offers, offers_mod.today_here())
+
+    @app.get("/spending")
+    async def spending(home: InHome) -> list[prices.Month]:
+        """What they paid, or about, for the plans they marked as bought, month by month."""
+        return prices.spending(home.storage, home.load_profile())
+
     @app.get("/offers/tab")
     async def offers_for_tab(
         home: InHome, plan_id: str | None = None, refresh: bool = False, wait: bool = True
@@ -1509,7 +1529,7 @@ def create_app(
         plan = home.storage.load_plan(plan_id) if plan_id else None
         plan = as_now(home, plan) if plan else None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
-        shown = offers_tab.food(products, items, profile)
+        shown = with_history(home, offers_tab.food(products, items, profile))
         offers = [p.model_dump(mode="json") for p in shown]
         return {"offers": offers, "errors": errors, **status}
 
@@ -1521,7 +1541,7 @@ def create_app(
         ask = home.offers.get if wait else home.offers.ready
         products, errors = await ask(home.offer_profile(), offers_mod.HOME_CATEGORIES, refresh)
         products = await with_layers(home, [p for p in products if p.gluten.status != "contains"])
-        shown = offers_tab.household(products, home.load_profile())
+        shown = with_history(home, offers_tab.household(products, home.load_profile()))
         return {"offers": [p.model_dump(mode="json") for p in shown], "errors": errors}
 
     @app.post("/gluten/check", dependencies=[Depends(auth)])

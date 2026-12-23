@@ -11,7 +11,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from decimal import Decimal
 from pathlib import Path
@@ -174,9 +174,15 @@ class StoreStatus(BaseModel):
 
 
 Key = tuple[str, tuple[str, ...]]  # (store, categories)
+# Told about each store's new answers, in a thread.
+OnNew = Callable[[str, list[dict[str, Any]]], None]
 GROUPS = {
     "food": tuple(PLAN_CATEGORIES), "home": tuple(HOME_CATEGORIES), "drinks": tuple(DRINK_CATEGORIES),
 }  # fmt: skip
+
+
+def today_here() -> date:
+    return datetime.now(DENMARK).date()
 
 
 def _failure(answers: list[dict[str, Any]]) -> str | None:
@@ -206,8 +212,11 @@ class OfferCache:
     RETRY = 10 * 60  # a store that failed is left alone this long
     RETRY_ASKED = 30  # ... and this long when someone presses "fetch again"
 
-    def __init__(self, gw: st.StoreGateway, file: Path | None = None) -> None:
+    def __init__(
+        self, gw: st.StoreGateway, file: Path | None = None, on_new: OnNew | None = None
+    ) -> None:
         self._gw = gw
+        self._on_new = on_new
         self._file = file
         self._kept: dict[Key, Kept] = {}
         self._failed: dict[Key, Kept] = {}  # the last try, when it failed
@@ -269,7 +278,7 @@ class OfferCache:
     ) -> tuple[list[OfferProduct], list[str]]:
         # In a thread: thousands of gluten verdicts must not make the other phones wait.
         products, errors = await asyncio.to_thread(parse_answers, answers, profile)
-        today = datetime.now(DENMARK).date().isoformat()  # an old answer can hold ended offers
+        today = today_here().isoformat()  # an old answer can hold ended offers
         return [p for p in products if not p.offer_until or p.offer_until[:10] >= today], errors
 
     def status(self, profile: Profile) -> tuple[dict[str, StoreStatus], dict[str, str]]:
@@ -393,6 +402,14 @@ class OfferCache:
                 self._failed.pop(key, None)
         if new:
             await self._save()
+            if self._on_new:
+                for store in (
+                    s for s in stores if (s, cats) in self._kept and not _failure(out[s])
+                ):
+                    try:
+                        await asyncio.to_thread(self._on_new, store, out[store])
+                    except Exception:  # the offers are more important
+                        log.warning("the prices could not be noted", exc_info=True)
         return out
 
     def _done(self, key: Key, task: asyncio.Task) -> None:
