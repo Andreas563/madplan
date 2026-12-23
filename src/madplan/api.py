@@ -326,6 +326,17 @@ class PurchaseRequest(BaseModel):
     )
 
 
+class TicksRequest(BaseModel):
+    changes: dict[Annotated[str, Field(min_length=1, max_length=300)], bool] = Field(
+        max_length=500, description="Kun de linjer, der lige er ændret: {linje: krydset af}."
+    )
+
+
+class Ticks(BaseModel):
+    items: list[str] = Field(description="Linjer, der er krydset af i husstanden.")
+    goods: str = Field(description="Skifter, når nogen ændrer daglivarerne.")
+
+
 class EmptyCartRequest(BaseModel):
     confirm: bool = Field(False, description="Skal være true. Alt i kurven bliver fjernet.")
     only_if_empty: bool = Field(
@@ -1787,6 +1798,19 @@ def create_app(
         plan = get_plan(home, plan_id)
         result = shopping.build(plan, home.load_profile(), home.recipes(plan))
         return {**result.model_dump(mode="json"), "lines": result.lines}
+
+    @app.get("/plans/{plan_id}/ticks")
+    async def ticks(home: InHome, plan_id: str) -> Ticks:
+        """What the household has ticked on the shopping list. The phones ask every few seconds
+        while the list is open."""
+        get_plan(home, plan_id)
+        return Ticks(items=home.storage.ticks(plan_id), goods=home.storage.goods_mark())
+
+    @app.put("/plans/{plan_id}/ticks")
+    async def tick(home: InHome, plan_id: str, req: TicksRequest) -> Ticks:
+        get_plan(home, plan_id)
+        items = home.storage.tick(plan_id, req.changes)
+        return Ticks(items=items, goods=home.storage.goods_mark())
 
     @app.post("/plans/{plan_id}/compare")
     async def compare(home: InHome, plan_id: str, key: StoreKey = None) -> basket.Comparison:

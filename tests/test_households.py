@@ -209,3 +209,24 @@ def test_only_our_own_scripts_run_in_the_page(tmp_path):
         res = c.get("/")
         assert "script-src 'self';" in res.headers["content-security-policy"]
         assert "<script>" not in res.text and "onclick" not in c.get("/app/app.js").text
+
+
+def test_two_phones_tick_the_same_list_and_no_other_household_sees_it(world):
+    plan = world.post("/plans", json={"seed": 1}, headers=world.owner).json()["id"]
+    path = f"/plans/{plan}/ticks"
+
+    def tick(**changes):
+        return world.put(path, json={"changes": changes}, headers=world.owner).json()["items"]
+
+    assert tick(mælk=True) == ["mælk"]
+    assert tick(ris=True) == ["mælk", "ris"]  # the other phone did not know about the milk
+    assert tick(mælk=False, løg=False) == ["ris"]
+    before = world.get(path, headers=world.owner).json()
+    assert before["items"] == ["ris"]
+    world.post("/groceries", json={"name": "Kaffe", "quantity": 1}, headers=world.owner)
+    assert world.get(path, headers=world.owner).json()["goods"] != before["goods"]
+    assert world.get(path, headers=world.guest).status_code == 404
+    assert world.put(path, json={"changes": {"x": True}}, headers=world.guest).status_code == 404
+    assert world.get(path).status_code == 401
+    too_long = {"changes": {"x" * 301: True}}
+    assert world.put(path, json=too_long, headers=world.owner).status_code == 422
