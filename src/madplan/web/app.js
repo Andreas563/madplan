@@ -378,6 +378,7 @@ function showInvite(code, fresh = false, key = null) {
 function forgetHousehold() {
   for (const k of ["madplan.plan", TICKS_KEY, LIST_KEY, SENT_KEY]) localStorage.removeItem(k);
   Vault.lock();
+  if (pushSupported()) thisPhone().then((p) => p?.unsubscribe()).catch(() => {}); // else they still get the old one's
   Object.assign(state, { profile: null, savedProfile: null, plan: null, periods: [], recipes: null, order: null });
   goods.list = null;
   goods.shown = goods.offersFor = undefined;
@@ -2881,6 +2882,7 @@ function renderSettings() {
           <div class="p">${esc(storeName(b.split(":")[0]))}</div></div>
           <button class="btn small" data-action="blocked-del" data-i="${i}">Fjern</button></div>`).join("")}` : ""}
     </div>`)}
+    ${pushSupported() || needsInstall() ? settingsRow("push", "🔔 Påmindelser", "På denne telefon", `<div class="card" id="push"></div>`) : ""}
     ${settingsRow("login", "🔑 Login og deling", state.me?.recovery === false ? "⚠️ I mangler en genoprettelseskode" : "Passkeys, partner og genoprettelseskode", `
       <div class="card" id="passkeys"><p class="muted small">Henter…</p></div>`)}
     ${adminButton()}
@@ -2891,6 +2893,7 @@ function renderSettings() {
 
   bindSettingsInputs();
   renderPasskeys();
+  renderPush();
   renderStoreLogins();
   showNeverHits();
   showTasteHits();
@@ -3215,6 +3218,9 @@ document.addEventListener("click", async (e) => {
         e.preventDefault();
         return await payCheck();
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
+      case "push-on": return await pushOn();
+      case "push-off": await busy("Slår fra…", pushOff); return renderPush();
+      case "push-test": return await pushTest();
       case "shop-list": return await shopListSheet();
       case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item, el.dataset.id);
@@ -3399,6 +3405,7 @@ document.addEventListener("click", async (e) => {
         return;
       case "logout":
         if (!confirm("Log ud på denne telefon?")) return;
+        await pushOff().catch(() => {}); // before the login is gone
         try { await api("/auth/logout", { method: "POST" }); } catch { /* already logged out */ }
         for (const k of [TOKEN_KEY, "madplan.plan", TICKS_KEY, LIST_KEY]) localStorage.removeItem(k);
         Vault.lock();
