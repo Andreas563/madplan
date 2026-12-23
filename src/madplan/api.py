@@ -69,7 +69,7 @@ from .declarations import Declarations, DeclarationSource, add_to
 from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .ordinary import dish, find_dish
-from .profile import ApprovedProduct, Favourite, Need, Profile, StoreName, merge_profile
+from .profile import ApprovedProduct, Favourite, Need, Pin, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, Recipe, all_recipes, find
 from .storage import (
     PlanInfo,
@@ -452,6 +452,17 @@ class FavouriteRequest(BaseModel):
     only: bool = Field(False, description="Altid: køb hellere intet end noget andet.")
 
 
+class PickRequest(BaseModel):
+    """Another product for one line of the shopping, in one store."""
+
+    plan_id: str | None = None
+    line: str | None = Field(None, max_length=200, description="Linjen fra madplanen.")
+    grocery: str | None = Field(None, max_length=40, description="Eller daglivarens id.")
+    store: StoreName
+    product: FavouriteProduct | None = Field(None, description="Tom: lad appen vælge igen.")
+    remember: bool = Field(False, description="Også næste gang. Ellers kun i dette indkøb.")
+
+
 class PlanLine(BaseModel):
     name: str
     line: str
@@ -470,6 +481,12 @@ class GroceriesAnswer(BaseModel):
     regulars: list[groceries.Regular]
     due: list[groceries.Due] = Field(default_factory=list, description="Tid til at købe igen.")
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
+
+
+class PickAnswer(BaseModel):
+    comparison: basket.Comparison | None = None
+    favourite_products: list[Favourite]
+    groceries: GroceriesAnswer
 
 
 class RegisterOptionsRequest(BaseModel):
@@ -1281,12 +1298,7 @@ def create_app(
             if favourites.is_paper(req.product.name) and favourites.layers(product) is None:
                 await add_to(declarations, req.product.store, [product])
             new = favourites.make(req.good, req.product.store, product)
-            wish = favourites.wish_for(new.good, profile)
-            against = favourites.Standing.AGAINST
-            if wish and favourites.standing(wish, req.product.store, product) == against:
-                raise HTTPException(
-                    422, f"I har valgt, at {new.good} altid er {favourites.rule_text(wish)}."
-                )
+            refuse_against_rule(profile, new.good, req.product.store, product)
         elif req.brand or req.needs:
             good = " ".join(req.good.lower().split())
             name = " ".join(filter(None, [req.brand, *req.needs, good]))
@@ -1296,18 +1308,119 @@ def create_app(
             )  # fmt: skip
         else:
             raise HTTPException(422, "Vælg en vare, et mærke eller et krav.")
-        kept = favourites.put(profile.favourite_products, new)
+        profile.favourite_products = not_too_many(favourites.put(profile.favourite_products, new))
+        home.storage.save_profile(profile)
+        clear_older_pins(home, new)
+        return profile
+
+    def refuse_against_rule(
+        profile: Profile, good: str, store: str, product: dict[str, Any]
+    ) -> None:
+        wish = favourites.wish_for(good, profile)
+        if wish and favourites.standing(wish, store, product) == favourites.Standing.AGAINST:
+            raise HTTPException(
+                422, f"I har valgt, at {good} altid er {favourites.rule_text(wish)}."
+            )
+
+    def not_too_many(kept: list[Favourite]) -> list[Favourite]:
         if len(kept) > favourites.MOST:
             raise HTTPException(422, "I har for mange favoritter. Fjern en først.")
-        profile.favourite_products = kept
-        home.storage.save_profile(profile)
-        # An older choice for the same good must not go before it.
+        return kept
+
+    def clear_older_pins(home: Home, new: Favourite) -> None:
+        """An older choice for the same good must not go before the favourite."""
         book = home.storage.load_groceries()
         for item in [*book.waiting, *book.regulars, *(g for w in book.weeks.values() for g in w)]:
-            if favourites.stands_for(new, item.query):
+            if favourites.stands_for(new, item.query) and not getattr(item, "with_gluten", False):
                 item.pins = {}
         home.storage.save_groceries(book)
-        return profile
+
+    @app.post("/picks")
+    async def pick_product(home: InHome, req: PickRequest, key: StoreKey = None) -> PickAnswer:
+        """Buy this product instead of the one the app chose, now or from now on. It is looked up
+        in the store and checked like any other, and nothing is saved when it cannot be bought."""
+        if bool(req.line) == bool(req.grocery):
+            raise HTTPException(422, "Vælg én linje i indkøbet.")
+        if req.product:
+            refuse_gluten(home, req.product)
+        if req.grocery:
+            _, item, plan = one_grocery(home, req.grocery, req.plan_id)
+            if item.with_gluten:
+                raise HTTPException(422, "Fjern øllen, og vælg en anden under Drikkevarer.")
+            name = item.query
+        else:
+            plan = get_plan(home, req.plan_id or "")
+            name = basket.item_name(req.line or "")
+        if plan and plan.purchase:
+            raise HTTPException(422, "Indkøbet er allerede købt.")
+        comparison = current_comparison(home, plan) if plan else None
+        if req.line and (comparison is None or req.line not in (comparison.lines or [])):
+            raise HTTPException(409, "Indkøbslisten er ændret. Hent priserne igen først.")
+        product = req.product.model_dump() if req.product else None
+        if product:
+            if favourites.is_paper(product["name"]) and favourites.layers(product) is None:
+                await add_to(declarations, req.store, [product])
+            refuse_against_rule(home.load_profile(), name, req.store, product)
+        pin = Pin(id=product["id"], name=product["name"]) if product else None
+
+        def change_plan(plan: planner.WeekPlan) -> planner.WeekPlan:
+            picks = {n: dict(pins) for n, pins in plan.picks.items()}
+            mine = picks.setdefault(name.lower(), {})
+            mine.pop(req.store, None)
+            if pin and not req.remember:
+                mine[req.store] = pin
+            return plan.model_copy(update={"picks": {n: p for n, p in picks.items() if p}})
+
+        def change_profile(profile: Profile, had_pick: bool) -> Profile:
+            wished = profile.favourite_products
+            if product and req.remember:
+                wished = not_too_many(favourites.remember(wished, name, req.store, product))
+            elif not product and not had_pick:
+                wished = favourites.forget(wished, name, profile)
+            return profile.model_copy(update={"favourite_products": wished})
+
+        def had_pick() -> bool:
+            if req.grocery:
+                return req.store in one_grocery(home, req.grocery, req.plan_id)[1].pins
+            return bool(plan and req.store in plan.picks.get(name.lower(), {}))
+
+        picked = had_pick()
+        if plan and comparison and comparison.lines:
+            days = len(plan.dinners)
+            planned = change_plan(plan) if req.line else plan
+            profile = priced_for(change_profile(home.load_profile(), picked), planned)
+            async with stores_for(home, key) as gw:
+                comparison = await store_call(
+                    basket.reprice(gw, comparison, profile, req.store, days, declarations)
+                )
+            if req.line and pin:
+                quote = next(q for q in comparison.stores if q.store == req.store)
+                line = next(ln for ln in quote.lines if ln.item == req.line)
+                if line.product is None or line.product.id != pin.id:
+                    why = line.favourite_note or line.note or "Varen kan ikke købes lige nu."
+                    raise HTTPException(422, f"{why} Vælg en anden.")
+        # The stores took a while, so the change goes into what is saved now.
+        profile = change_profile(home.load_profile(), picked)
+        home.storage.save_profile(profile)
+        if req.line and (saved := home.storage.load_plan(plan.id)):
+            home.storage.save_plan(change_plan(saved))
+        if product and req.remember:
+            clear_older_pins(home, profile.favourite_products[-1])
+        elif req.grocery:
+            book, item, _ = one_grocery(home, req.grocery, req.plan_id)
+            item.pins.pop(req.store, None)
+            if pin:
+                item.pins[req.store] = pin
+            elif known := book.regular(item.name):
+                known.pins.pop(req.store, None)
+            home.storage.save_groceries(book)
+        if plan and comparison:
+            async with stores_for(home, key) as gw, grocery_locks[home.id]:
+                comparison = await price_groceries(home, plan, comparison, gw)
+        return PickAnswer(
+            comparison=comparison, favourite_products=profile.favourite_products,
+            groceries=groceries_answer(home, plan),
+        )  # fmt: skip
 
     @app.delete("/profile/favourite-products/{favourite_id}")
     async def remove_favourite(home: InHome, favourite_id: str) -> Profile:
@@ -1961,10 +2074,16 @@ def create_app(
         items = shopping.build(plan, profile, home.recipes(plan))
         async with stores_for(home, key) as gw:
             comparison = await store_call(
-                basket.compare(gw, items, profile, len(plan.dinners), declarations)
+                basket.compare(
+                    gw, items, priced_for(profile, plan), len(plan.dinners), declarations
+                )
             )
             async with grocery_locks[home.id]:
                 return await price_groceries(home, plan, comparison, gw)
+
+    def priced_for(profile: Profile, plan: planner.WeekPlan) -> Profile:
+        """With what they picked for this plan only."""
+        return profile.model_copy(update={"picks": plan.picks})
 
     grocery_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
@@ -1982,7 +2101,8 @@ def create_app(
         """The saved prices, unless the shopping list has changed since (e.g. a dish was swapped)."""
         comparison = home.storage.load_comparison(plan.id)
         if comparison is None or (
-            plan.purchase is None and basket.rules_changed(comparison, home.load_profile())
+            plan.purchase is None
+            and basket.rules_changed(comparison, priced_for(home.load_profile(), plan))
         ):
             return None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan))
@@ -2344,6 +2464,7 @@ def create_app(
                 known_orders=await order_ids(gw, store), lines=comparison.lines,
                 ordinary=comparison.ordinary,
                 groceries=groceries.signature(goods, store, home.load_profile()),
+                wishes=basket.wishes(comparison.lines or [], priced_for(home.load_profile(), plan)),
             ))  # fmt: skip
         return result
 
@@ -2395,6 +2516,8 @@ def create_app(
         profile = home.load_profile()
         now = shopping.build(plan, profile, home.recipes(plan)).lines
         changed = order.lines is not None and order.lines != now
+        if order.wishes is not None:  # the same list, but another product was chosen
+            changed |= order.wishes != basket.wishes(now, priced_for(profile, plan))
         # The list can be the same, but the products were chosen without a thought for gluten.
         return order.model_copy(
             update={"outdated": changed or order.ordinary and profile.gluten_free}

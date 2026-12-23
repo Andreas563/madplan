@@ -55,7 +55,7 @@ from .leftovers import Stock
 from .offers import DENMARK, OfferProduct, offers_for, price_per_unit
 from .omit import leaves_out, spoils
 from .ordinary import dish, find_dish
-from .profile import Profile
+from .profile import Pin, Profile, StoreName
 from .recipes import (
     DINNERS,
     MADPAKKER,
@@ -194,6 +194,10 @@ class WeekPlan(BaseModel):
     variants: dict[str, str] = Field(
         default_factory=dict,
         description="Hvilken opskrift planens retter er lavet med. Mangler en: appens egen.",
+    )
+    picks: dict[str, dict[StoreName, Pin]] = Field(
+        default_factory=dict,
+        description="Varer, de selv har valgt kun til denne plan: {varen på listen: {butik: vare}}.",
     )
 
     def skipped_dates(self) -> set[date]:

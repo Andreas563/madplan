@@ -507,7 +507,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
     chosen, verdict = min(usable, key=rank)
     sure = verdict is None or verdict.status == GlutenStatus.SAFE
     ours = stands(chosen) <= favourites.Standing.FAVOURITE
-    other = wish and wish.likes and not ours and not pin
+    other = wish and not pin and favourites.missed(wish, store, str(chosen.get("id")), ours)
     return line("ok" if sure else "tjek", None if sure else verdict.reason, gluten=verdict,
                 withdrawn=stopped, product=_product(store, chosen, item.quantity, profile),
                 favourite=ours,
