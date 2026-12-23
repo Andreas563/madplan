@@ -97,6 +97,9 @@ def items(client, plan):  # noqa: F811
 
 
 def test_a_dessert_goes_on_the_list_and_in_the_cart(client):  # noqa: F811
+    profile = client.get("/profile").json()
+    profile["excluded_recipes"] = ["kyllingesuppe-ris"]  # it uses the dessert's rice
+    assert client.put("/profile", json=profile).is_success
     plan = make_plan(client)
     assert "grødris" not in items(client, plan)
     client.post(f"/plans/{plan['id']}/compare")
