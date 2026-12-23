@@ -87,7 +87,9 @@ def _ingredient(text: str) -> tuple[Any, ...]:
         raise ValueError(f"{name!r} mangler en mængde")
     if shop and shop.startswith("glutenfri "):
         name = shop  # also said in the recipe, not only on the shopping list
-    return name, amount, unit, group, shop, pantry
+    # Without an amount it is a matter of taste: a fixed 5 g would be far too much saffron or clove.
+    to_taste = not found and unit == "g" and group == "smag"
+    return name, amount, unit, group, shop, pantry, to_taste
 
 
 def _dish(country: Country, head: str, ingredients: str, steps: str) -> dict[str, Any]:
