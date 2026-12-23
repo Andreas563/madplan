@@ -44,7 +44,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 10
+CHECK = 11
 MAX_LINES = 50  # handle-mcp's limit for one call
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements

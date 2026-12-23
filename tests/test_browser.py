@@ -512,7 +512,7 @@ def test_drinks_come_from_the_chosen_store(site, page):
     wait_true(
         page,
         "() => [...document.querySelectorAll('.good-name[data-good=drink]')]"
-        ".some((e) => e.dataset.store === drinkStore())"
+        ".some((e) => e.dataset.store === drinkStore())",
     )
     assert not broken_by(page)
 

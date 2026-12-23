@@ -398,3 +398,45 @@ def test_wine_juice_and_water_are_found_on_every_stores_shelves():
 )
 def test_the_new_shelves_make_nothing_else_a_drink(name, size, category):
     assert kind(name, size, category) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "size", "category"),
+    [
+        ("Ribbensteg i æblemost", "0,5 l", "Køl"),
+        ("Frikadeller æblemost", "0,5 l", "Køl"),
+        ("Dressing med appelsinjuice", "0,5 l", "Køl"),
+        ("Frokostpakke m. juice", "0,5 l", "Køl"),
+        ("Juice og sandwich", "0,5 l", "Køl"),
+        ("Boost juice fuldkorn", "0,5 l", "Køl"),
+        ("Appelsinjuice m. byg", "0,5 l", "Køl"),
+        ("Juice med maltekstrakt", "0,5 l", "Køl"),
+        ("Havrejuice", "0,5 l", "Køl"),
+        ("Æblemost øl", "0,5 l", "Køl"),
+        ("Glögg hvid", "0,75 l / rødvin", "VIN"),
+        ("Maltvin", "0,75 l / rødvin", "VIN"),
+        ("Gavekurv", "0,75 l / rødvin", "VIN"),
+        ("Hugo spritz mousserende", "0,75 l", "VIN"),
+        ("Vand m. malt", "0,5 l", "Drikkevarer > Vand & danskvand"),
+        ("Vand m. havre", "0,5 l", "Drikkevarer > Vand & danskvand"),
+        ("Vand med øl", "0,5 l", "Drikkevarer > Vand & danskvand"),
+        ("Vand og kiks", "0,5 l", "Drikke"),
+    ],
+)
+def test_the_new_shelves_call_nothing_doubtful_gluten_free(name, size, category):
+    product = {"name": name, "size": size, "category": category}
+    assert classify_product(product).status != "safe"
+
+
+@pytest.mark.parametrize(
+    ("name", "size", "category"),
+    [
+        ("Appelsinjuice", "0,85 l", "Køl"),
+        ("Santa Rita 120 Cabernet", "0,75 l / rødvin", "VIN"),
+        ("Vand m. brus citrus", "2 l Harboe", "Drikkevarer > Vand & danskvand"),
+    ],
+)
+def test_the_label_weighs_more_than_the_shelf(name, size, category):
+    product = {"name": name, "size": size, "category": category}
+    assert classify_product(product).status == "safe"
+    assert classify_product({**product, "declaration": "Vand, BYGMALT."}).status == "contains"
