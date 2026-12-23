@@ -54,6 +54,8 @@ _ALSO_NAMED = {
     "gule flækærter": re.compile(r"\bgule ærter\b|\bflækærter\b"),
     "syltede agurker": re.compile(r"\bcornichon"),
     "kyllingevinger": re.compile(r"\bhot wings\b"),
+    # The ordinary ones are thickened with wheat, and this is sold for the same use without it.
+    "madlavningsfløde": re.compile(r"\bcremefine\b(?!.*pisk)"),
 }
 # The ordinary kind, for a list without "glutenfri" (see ``ordinary.py``). A gluten-free list asks
 # for less here, as few of these are sold gluten-free.

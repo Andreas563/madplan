@@ -546,6 +546,8 @@ def _queries(name: str) -> list[str]:
     baking powder and the like are also searched for without it. Never bread or pasta: there the
     plain word only finds gluten."""
     query = search_query(name)
+    if query == "madlavningsfløde":  # most of it has wheat, so look for the other kind too
+        return [query, "cremefine"]
     plain = query.removeprefix("glutenfri ")
     if plain == query or classify(plain).status == GlutenStatus.CONTAINS:
         return [query]
@@ -623,7 +625,8 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
         for line in lines:
             if _choose(line, store, profile).status == "ok":
                 continue
-            for query in _queries(item_name(line["item"])):
+            queries = _queries(item_name(line["item"]))
+            for query in queries:
                 try:
                     found = (await st.search_products(gw, query, [store], limit=25)).get(store)
                 except st.StoreError:
@@ -634,7 +637,9 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
                         *(line.get("candidates") or []),
                         *(p for p in found if str(p.get("id")) not in known),
                     ]
-                if _choose(line, store, profile).status in ("ok", "tjek"):
+                # A cream that must be checked has mostly wheat, so there it takes a safe one.
+                enough = ("ok",) if "cremefine" in queries else ("ok", "tjek")
+                if _choose(line, store, profile).status in enough:
                     break
         quote["lines"], quote["missing"] = lines, []
 
