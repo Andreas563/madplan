@@ -219,3 +219,24 @@ def test_a_day_becomes_rye_bread_through_the_api(tmp_path):
         assert rye.is_rye(day["recipe_id"]) and "Spegepølse" in str(day["offers"])
         day = client.post(url, json={"rye": False}).json()["dinners"][n]
         assert not rye.is_rye(day["recipe_id"])
+
+
+async def test_the_lists_that_are_read_are_shared_between_the_kinds():
+    asked = []
+
+    class Source(Lists):
+        async def fetch(self, store, ids):
+            asked.extend(ids)
+            return await super().fetch(store, ids)
+
+    names = ["Spegepølse"] * 30 + ["Rullepølse", "Hamburgerryg", "Kogt skinke", "Hummus"]
+    offers = [offer(name, n) for n, name in enumerate(names)]
+    read = await rye.read_offers(Source({"30": "Svinekød, vand, salt"}), offers, who())
+    assert len(asked) == len(set(asked)) == rye.READ
+    assert {"30", "31", "32", "33"} <= set(asked)
+    assert [o.name for o in rye.sure(read, who())] == ["Rullepølse"]
+    # A kind that is sure already waits for the others.
+    asked.clear()
+    many = [offer(f"{n} spegepølse", i) for i, n in enumerate(["Dansk", "Fin", "Grov"])]
+    await rye.read_offers(Source({}), [*many, offer("Spegepølse glutenfri", 8), offers[31]], who())
+    assert asked[0] == "31"

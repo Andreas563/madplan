@@ -18,12 +18,13 @@ This only suggests. What is put in the cart goes through the full check in ``bas
 
 from __future__ import annotations
 
+import asyncio
 import random
 from collections import Counter
 from collections.abc import Callable, Iterable
 from functools import lru_cache
-from itertools import combinations
-from typing import Any, NamedTuple
+from itertools import combinations, zip_longest
+from typing import NamedTuple
 
 from . import allergy
 from .declarations import DeclarationSource, add_to
@@ -171,24 +172,42 @@ def usual(names: Iterable[str]) -> set[str]:
     return {t.key for t in TOPPINGS if any(same_grocery(t.name, n) for n in bought)}
 
 
+def _to_read(offers: list[OfferProduct], profile: Profile) -> dict[str, list[int]]:
+    """The offers to read for each store, by their place in ``offers``."""
+    known = sure(offers, profile)
+    found = {}
+    for store in dict.fromkeys(o.store for o in offers):
+        have = on_offer([o for o in known if o.store == store], profile)
+        open_ones = [
+            n for n, o in enumerate(offers)
+            if o.store == store and o.available and o.gluten.status == GlutenStatus.UNCERTAIN
+        ]  # fmt: skip
+        # The kinds with no sure offer yet go first, so a list is read where it can help.
+        kinds = [
+            [n for n in open_ones if matching_offers(t.name, [offers[n]])]
+            for t in sorted(TOPPINGS, key=lambda t: t.key in have)
+        ]
+        # One of each kind, then the next of each: ten sausages would hide the rest.
+        turns = [n for turn in zip_longest(*kinds) for n in turn if n is not None]
+        found[store] = list(dict.fromkeys(turns))[:READ]
+    return found
+
+
 async def read_offers(
     source: DeclarationSource | None, offers: list[OfferProduct], profile: Profile
 ) -> list[OfferProduct]:
     """The offers on pålæg judged by their ingredient lists. The name of a sausage says nothing."""
     if profile.ordinary:
         return offers
-    ask: dict[str, list[tuple[int, dict[str, Any]]]] = {}
-    for n, o in enumerate(offers):
-        if o.gluten.status != GlutenStatus.UNCERTAIN or not o.available:
-            continue
-        if any(matching_offers(t.name, [o]) for t in TOPPINGS):
-            product = o.model_dump(include={"id", "name", "size", "brand", "category"})
-            ask.setdefault(o.store, []).append((n, product))
     out = list(offers)
-    for store, found in ask.items():
-        some = found[:READ]
-        await add_to(source, store, [p for _, p in some])
-        for n, product in some:
+    # In a thread: thousands of names must not make the other phones wait.
+    for store, turns in (await asyncio.to_thread(_to_read, offers, profile)).items():
+        some = {
+            n: offers[n].model_dump(include={"id", "name", "size", "brand", "category"})
+            for n in turns
+        }
+        await add_to(source, store, list(some.values()))
+        for n, product in some.items():
             verdict = allergy.rate(store, product, profile, only_known=True)
             out[n] = out[n].model_copy(update={"gluten": verdict})
     return out
