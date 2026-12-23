@@ -177,7 +177,7 @@ async def test_offers_that_come_while_the_answer_is_made_are_still_looked_for(
     cache = app.state.open_home("Bearer t").offers
     parse = offers.parse_answers
 
-    def slow(answers, profile):  # the stores answer while we sort what we had
+    def slow(answers, profile, night=None):  # the stores answer while we sort what we had
         until = time.monotonic() + 5
         while (cache._running or cache._warming) and time.monotonic() < until:
             time.sleep(0.01)

@@ -4,8 +4,9 @@ handle-mcp gives names, prices and marks, but not ingredients, so this asks the 
 addresses as the stores' websites do. No login, no cookies and nothing about the household is
 sent: only product numbers.
 
-Gentle with the stores: only products we are about to choose are looked up, a few at a time, and
-each answer is kept for a week. Safe when it fails: no answer means no ingredient list, and then
+The night's work (``night.py``) has read most of them already, and then no store is asked. Gentle
+with the stores: of the rest, only products we are about to choose are looked up, a few at a time,
+and each answer is kept as long as the night's (``catalogue.FRESH``). Safe when it fails: no answer means no ingredient list, and then
 the product is judged by its name, as before (``gluten.classify_product``).
 """
 
@@ -21,13 +22,14 @@ from typing import Any, NamedTuple, Protocol
 
 import httpx
 
+from .catalogue import FRESH, Catalogue, List
 from .files import write_whole
 from .gluten import list_finding
 from .ingredients import Finding, clean_text
 
 log = logging.getLogger(__name__)
 
-KEEP = 7 * 24 * 3600  # recipes change, so an old list is asked for again
+KEEP = FRESH  # recipes change, so an old list is asked for again
 KEEP_EMPTY = 24 * 3600
 MAX_KEPT = 5000
 MAX_BYTES = 2_000_000  # one answer
@@ -108,8 +110,10 @@ class Declarations:
         path: Path,
         proxy: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        night: Catalogue | None = None,
     ) -> None:
         self._path = path
+        self._night = night
         options: dict[str, Any] = {
             "timeout": TIMEOUT, "follow_redirects": False,
             "headers": {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (compatible)"},
@@ -157,6 +161,9 @@ class Declarations:
         A list that named gluten counts until there is a new one to read: a look-up that fails
         must never make the product fine again."""
         ids = [i for i in dict.fromkeys(ids) if _ID.fullmatch(i)]
+        if self._night:
+            for i, kept in (await asyncio.to_thread(self._night.lists, store, ids)).items():
+                self._from_the_night(f"{store}:{i}", kept)
         found = {i: d for i in ids if (d := self._known(store, i)) is not None}
         ask = [i for i in ids if i not in found]
         bad = {i: d for i in ask if (d := self._named_gluten(store, i))}
@@ -182,7 +189,15 @@ class Declarations:
             for pid, d in new.items():
                 self._kept[f"{store}:{pid}"] = [now, d.text, d.gluten_free]
             self._save()
+            if self._night:
+                await asyncio.to_thread(self._night.put_lists, store, new)
         return {**found, **bad, **new}
+
+    def _from_the_night(self, key: str, new: List) -> None:
+        """The newest of the two counts. It is only kept here until the next look-up is saved."""
+        kept = self._kept.get(key)
+        if kept is None or kept[0] < new.read:
+            self._kept[key] = [new.read, new.text, new.gluten_free]
 
     def _named_gluten(self, store: str, pid: str) -> Declaration | None:
         """The list we have, however old, when it names gluten."""

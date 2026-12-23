@@ -16,7 +16,7 @@ import itertools
 import re
 import secrets
 import statistics
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -685,7 +685,11 @@ class Found(BaseModel):
     brand: str | None = None
     size: str | None = None
     price: Decimal
+    before_price: Decimal | None = None
     offer_text: str | None = None
+    available: bool = True
+    checked: datetime | None = Field(None, description="Hvornår varedeklarationen er læst.")
+    picture: str | None = None
     category: str | None = Field(None, description="Butikkens afdeling, til ikonet.")
     drink: drink_words.Look | None = Field(None, description="Slags drikkevare, til ikonet.")
     layers: int | None = Field(None, description="Toiletpapir og køkkenrulle: antal lag.")
@@ -767,20 +771,34 @@ async def search(
             if verdict and verdict.status == GlutenStatus.CONTAINS:
                 answer.hidden += 1
                 continue
-            name = p.get("name") or ""
-            answer.products.append(Found(
-                store=store, id=str(p.get("id")), name=name, title=short_title(name),
-                brand=maker(store, p.get("brand"), p.get("size")), size=p.get("size"), price=price,
-                offer_text=p.get("offer_text"), category=p.get("category"), gluten=verdict,
-                drink=drink_words.look(name, _details(p), p.get("category")),
-                layers=favourites.layers(p) if favourites.is_paper(name) else None,
-                favourite=next(
-                    (f.id for f in profile.favourite_products
-                     if not f.only and favourites.fits(f, store, p)), None,
-                ),
-                allergy=None if verdict else allergy_text(store, name, p.get("brand"), p.get("size")),
-            ))  # fmt: skip
-    answer.products.sort(
+            answer.products.append(as_found(store, p, profile, verdict))
+    sort_found(answer.products, query)
+    return answer
+
+
+def as_found(
+    store: str, p: dict[str, Any], profile: Profile, verdict: GlutenVerdict | None
+) -> Found:
+    name = p.get("name") or ""
+    return Found(
+        store=store, id=str(p.get("id")), name=name, title=short_title(name),
+        brand=maker(store, p.get("brand"), p.get("size")), size=p.get("size"),
+        price=Decimal(str(p.get("price") or 0)), before_price=p.get("before_price"),
+        offer_text=p.get("offer_text"), category=p.get("category"), gluten=verdict,
+        available=p.get("available") is not False, checked=p.get("checked"),
+        drink=drink_words.look(name, _details(p), p.get("category")),
+        layers=favourites.layers(p) if favourites.is_paper(name) else None,
+        favourite=next(
+            (f.id for f in profile.favourite_products
+             if not f.only and favourites.fits(f, store, p)), None,
+        ),
+        allergy=None if verdict else allergy_text(store, name, p.get("brand"), p.get("size")),
+    )  # fmt: skip
+
+
+def sort_found(products: list[Found], query: str) -> None:
+    """The ones that surely fit first."""
+    products.sort(
         key=lambda f: (
             not f.favourite,
             not same_grocery(query, f.name, f"{f.size or ''} {f.brand or ''}"),
@@ -788,7 +806,6 @@ async def search(
             f.gluten is None and f.allergy is None,
         )
     )
-    return answer
 
 
 def short_query(name: str) -> str:
