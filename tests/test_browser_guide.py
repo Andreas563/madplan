@@ -113,8 +113,15 @@ def close_guide(page):
     page.wait_for_selector("#tabs:not([hidden])")
 
 
-def settings(page):
+def open_settings(page):
+    """With every row unfolded."""
     page.click("[data-tab=os]")
+    page.wait_for_selector(".fold")
+    page.evaluate("document.querySelectorAll('.fold').forEach((d) => { d.open = true; })")
+
+
+def settings(page):
+    open_settings(page)
     page.wait_for_selector("#passkeys .line")
 
 
@@ -311,7 +318,7 @@ def test_coeliac_disease_is_under_gluten_and_old_choices_stand(site, phone):
     page.on("dialog", lambda d: d.accept() if answers.pop(0) else d.dismiss())
     page.add_init_script("localStorage.setItem('madplan.kode', 't')")
     page.goto(base)
-    page.click("[data-tab=os]")
+    open_settings(page)
     texts = page.locator("[data-allergy-text]").all_inner_texts()
     assert texts == ["gluten (cøliaki)", "gluten (cøliaki)", "gluten, mælk", "ingen"]
     for summary in page.locator(".allergies summary").all():
@@ -359,7 +366,7 @@ def test_a_baby_needs_no_birth_date_and_the_app_asks_later(site, phone):
     page = phone()
     page.add_init_script("localStorage.setItem('madplan.kode', 't')")
     page.goto(base)
-    page.click("[data-tab=os]")
+    open_settings(page)
     assert page.locator("input[type=date]").count() == 0
     page.click(".choices label:has([name=age-0][value=baby])")
     page.evaluate("saveProfile()")
@@ -391,7 +398,7 @@ def test_ordinary_goods_are_an_answer_and_gluten_takes_it_back(site, phone):
     page.on("dialog", lambda d: d.accept() if answers.pop(0) else d.dismiss())
     page.add_init_script("localStorage.setItem('madplan.kode', 't')")
     page.goto(base)
-    page.click("[data-tab=os]")
+    open_settings(page)
 
     def saved():
         page.evaluate("saving")
@@ -410,13 +417,13 @@ def test_ordinary_goods_are_an_answer_and_gluten_takes_it_back(site, phone):
     page.click("[data-action=make-plan]")
     page.wait_for_selector(".week-head", timeout=60000)
     assert "almindelige varer" in page.inner_text(".week-head")
-    page.click("[data-tab=os]")
+    open_settings(page)
     page.locator(".allergies summary").first.click()
     page.click("[data-allergy-pick='0'] [data-a=gluten]")
     assert not pressed() and page.is_disabled("[data-how=ordinary]") and not saved()
     page.click("[data-tab=uge]")
     page.wait_for_selector(".week-head :text('glutenfrit')")
-    page.click("[data-tab=os]")
+    open_settings(page)
     page.locator(".allergies summary").first.click()
     page.click("[data-allergy-pick='0'] [data-a=gluten]")  # off again: they must answer anew
     assert not pressed() and page.is_enabled("[data-how=ordinary]") and not saved()
