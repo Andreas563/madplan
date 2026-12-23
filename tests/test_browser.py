@@ -555,3 +555,29 @@ def test_beer_with_gluten_is_shown_when_asked_for_and_marked(site, page):
     page.wait_for_selector("[data-section=drinks] .good .chip.green")
     assert page.locator("[data-section=drinks] .good .chip.red").count() == 0
     assert not broken_by(page)
+
+
+def test_two_phones_share_the_ticks_also_after_a_time_without_internet(site, page, browser):
+    other = browser.new_context(service_workers="block")
+    other.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+    phones = [page, other.new_page()]
+    for p in phones:
+        open_shop(site, p)
+        p.click("[data-action=shop-list]")
+        p.wait_for_selector("#sheet [data-buy]")
+    first, second = phones
+    ticked = "(n) => document.querySelectorAll('#sheet [data-buy]')[n].checked"
+    first.locator("#sheet [data-buy]").nth(0).check()
+    second.locator("#sheet [data-buy]").nth(1).check()
+    for p in phones:
+        wait_true(p, ticked, 0)
+        wait_true(p, ticked, 1)
+    other.set_offline(True)
+    second.locator("#sheet [data-buy]").nth(2).check()
+    wait_true(second, "() => document.querySelector('[data-ticks]').textContent.includes('sendes')")
+    first.locator("#sheet [data-buy]").nth(0).uncheck()
+    other.set_offline(False)
+    wait_true(first, ticked, 2)
+    wait_true(second, f"() => !({ticked})(0) && ({ticked})(2)")
+    assert not broken_by(page)
+    other.close()
