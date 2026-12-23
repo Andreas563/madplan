@@ -70,13 +70,16 @@ FREE_BEER = re.compile(r"\bdaura\b")
 _OTHER = re.compile(
     r"malt|\bøl|\bhard\b|\bgær|sirup|hvirvler|cola\s?flasker|gumm|trøf|truf|snack|sennep|popkorn|"
     r"snegle|salami|\bfond\b|harissa|hummus|fritter|salat|\blage\b|pulver|brusetab|grillet|kalv|"
-    r"(?:ginger|root) beer|barley|wheat|\brye\b|\bsake\b|gløgg|ornament|\bte\b|\btea\b|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
+    r"(?:ginger|root) beer|barley|wheat|\brye\b|\bsake\b|gl[øö]gg|ornament|\bte\b|\btea\b|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|fuldkorn|spritz|gave|\bkurv|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
     r"kakao|mælk|kaffe|latte|cappuccino|espresso|kombucha|kefir|yoghurt|\bris|soja|mandel|grød|kiks|"
     r"eddike|sauce|sovs|gel[eé]|vingummi|\b(?:is|vandis|softice)\b|ispind|sodavandsis|kylling|okse|gris|svin|\bkød|skinke|laks\b|pølse|gryde|marine|chokolade|slik|haribo|"
     r"bolsje|pastil|tyggegummi|slush|popcorn|chips|kage|glas\b|flaskehold|\blys\b|bloklys|vodka|\bgin\b|\brom\b|\brum\b|"
     r"whisky|likør|\bmos\b|marmelade|grapefrugt \d"
 )
-_SHELF = re.compile(r"drikke")
+# nemlig's search only says "Drikke", "VIN" or "Køl".
+_SHELF = re.compile(r"drikke|^vin$")
+_COLD = re.compile(r"^køl$")  # juice, and much that is not a drink
+_JUST_WATER = re.compile(r"^vand\b(?!\s?-)")
 _BEER_SHELF = re.compile(r"(?:^|>\s*|special)øl\s*$|(?:^|>\s*)øl\s*(?:>|&)")
 _VOLUME = re.compile(r"[\d.,]*\d\s*(?:l|cl|ml|dl|ltr)\b", re.IGNORECASE)
 _WEIGHT = re.compile(r"\d\s*(?:g|gr|kg)\b", re.IGNORECASE)
@@ -106,6 +109,10 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
         return None
     if _OTHER.search(_VOLUME.sub(" ", text)):
         return None
+    if _COLD.search(shelf):
+        # Ready meals stand there too: "Ribbensteg i æblemost". The name may hold nothing else.
+        plain = _JUICE.search(name) and _VOLUME.search(details) and _nothing_else(name)
+        return "juice" if plain else None
     if shelf and not in_shelf and "juice" not in shelf:
         return None  # chicken in cola
     if not in_shelf and not _VOLUME.search(details) and re.search(r"\b(?:i|med|m|på|til)\b", name):
@@ -114,6 +121,9 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
         return "energy"
     if not in_shelf and not _VOLUME.search(text) and not _nothing_else(text):
         return None  # only a name to go by, and it says more than the drink
+    # "Vand m. brus citrus" is no soda.
+    if in_shelf and _JUST_WATER.search(name) and ("> vand" in shelf or _nothing_else(name)):
+        return "water"
     # The shelf alone is not enough: other drinks stand there too. "Blodappelsin" there is soda.
     if soda or "sodavand" in shelf and _only_a_taste(text):
         return "soda"
