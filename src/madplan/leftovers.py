@@ -34,6 +34,17 @@ GROUP_SHELF: dict[str, int] = {
 
 # Exceptions by word in the ingredient's name. The first match wins, so specific words first.
 SHELF_WORDS: list[tuple[str, int]] = [
+    ("leverpostej", 7),  # cold cuts and tins: unopened, they keep longer than fresh meat
+    ("spegepølse", 21),
+    ("rullepølse", 7),
+    ("kogt skinke", 7),
+    ("hamburgerryg", 7),
+    ("roastbeef", 5),
+    ("kyllingepålæg", 7),
+    ("røget laks", 7),
+    ("makrel i tomat", 90),
+    ("torskerogn", 90),
+    ("marinerede sild", 30),
     ("forårsløg", 5),
     ("hvidløg", 30),
     ("rødløg", 30),
@@ -96,6 +107,18 @@ FREEZABLE = ("fisk", "fjerkræ", "rødt kød")
 
 # Typical pack in the recipe's unit, when no offer tells us better.
 PACK_WORDS: list[tuple[str, float]] = [
+    ("leverpostej", 200),
+    ("spegepølse", 100),
+    ("rullepølse", 100),
+    ("kogt skinke", 100),
+    ("hamburgerryg", 100),
+    ("roastbeef", 100),
+    ("kyllingepålæg", 100),
+    ("røget laks", 200),
+    ("makrel i tomat", 125),
+    ("torskerogn", 200),
+    ("marinerede sild", 250),
+    ("hummus", 200),
     ("babyspinat", 150),
     ("spinat", 250),
     ("kartof", 1000),

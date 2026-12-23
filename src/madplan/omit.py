@@ -48,8 +48,10 @@ def spoils(recipe: Recipe, words: list[str]) -> bool:
 def known() -> list[str]:
     """Every ingredient in the app's recipes, to choose from."""
     from .recipes import all_recipes
+    from .rye import TOPPINGS
 
-    return sorted({i.name for r in all_recipes() for i in r.ingredients})
+    found = {i.name for r in all_recipes() for i in r.ingredients}
+    return sorted(found | {t.name for t in TOPPINGS})
 
 
 def hits(word: str) -> list[str]:

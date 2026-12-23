@@ -1105,6 +1105,9 @@ function newPlanSheet(start = null, maxDays = null) {
     <div class="stepper"><span>Rester til dagen efter<small class="muted" style="display:block;font-size:13px">Så mange gange laves der dobbelt, så næste aften er rester.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-leftovers" data-d="-1" data-max="7" aria-label="Færre">−</button><b id="np-leftovers">${r.leftover_dinners || 0}</b>
       <button data-action="np-step" data-target="np-leftovers" data-d="1" data-max="7" aria-label="Flere">+</button></div></div>
+    <div class="stepper"><span>Dage med rugbrød<small class="muted" style="display:block;font-size:13px">${ordinary() ? "Rugbrød" : "Glutenfrit rugbrød"} med pålæg i stedet for varm mad. Helst pålæg på tilbud.</small></span>
+      <div class="ctl"><button data-action="np-step" data-target="np-rye" data-d="-1" aria-label="Færre">−</button><b id="np-rye">${Math.min(state.npMax, r.plan_days || 7, r.rye_dinners || 0)}</b>
+      <button data-action="np-step" data-target="np-rye" data-d="1" aria-label="Flere">+</button></div></div>
     <div class="spacer"></div>
     <button class="btn primary" data-action="make-plan">Lav ny madplan</button>`);
 }
@@ -1115,20 +1118,22 @@ async function makePlan() {
   const seasonal = $("#np-season").checked;
   const days = Number($("#np-days").textContent) || 7;
   const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
+  const rye = Math.min(days, Number($("#np-rye").textContent) || 0);
   const start = state.npStart;
   const old = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id) : [];
   closeSheet();
   await busy("Laver planen ud fra ugens tilbud…", async () => {
     const r = state.profile?.rules;
-    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners)) {
+    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners || (r.rye_dinners || 0) !== rye)) {
       r.offers_only = offersOnly;
       r.seasonal = seasonal;
       r.plan_days = days;
       r.leftover_dinners = leftoverDinners;
+      r.rye_dinners = rye;
     }
     if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
-    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners };
+    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
     state.plan = await api("/plans", { method: "POST", body });
@@ -1216,6 +1221,8 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
 
 /** The day after eats what is cooked today. */
 const eatsLeftovers = (d) => !!d?.leftover && (!d.skipped || !!d.had);
+/** Rye bread with pålæg. The server makes the dish from what is in its id (rye.py). */
+const isRye = (d) => !!d?.recipe_id?.startsWith("rygbroed.");
 
 /** Leave a day out, or take it in again. The server puts leftovers right and says what changed. */
 async function skipDay(day) {
@@ -1271,14 +1278,14 @@ async function openDinner(day) {
     <h2>${esc(d.name)}</h2>
     <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · ${d.minutes} min · ${PROTEIN_EMOJI[d.protein] || ""} ${esc(d.protein)}</p>
     ${state.offline || d.had || weekOver(state.plan) ? "" : `<div class="sheet-actions">
-      <button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>
-      <button class="btn" data-action="swap" data-day="${day}">🔀 Byt</button>
+      ${isRye(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
+      <button class="btn" data-action="swap" data-day="${day}">🔀 ${isRye(d) ? "Andet pålæg" : "Byt"}</button>
       <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
     </div>`}
     ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
     ${doubled ? `<div class="note green">🍲 Lav ${portionsText(d.cook_portions)}: i morgen er der rester til aftensmaden${mp ? `, og madpakke ${esc(mp.weekday)}` : ""}.</div>`
       : d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er madpakke${mp ? " " + esc(mp.weekday) : ""}.</div>` : ""}
-    ${next && !next.skipped && !d.had && !state.offline ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen<small>${doubled ? "I morgen spiser I rester. Indkøbet er tilpasset." : recipeKeeps(recipe) ? "Så er aftensmaden klar i morgen. Den holder sig fint." : "Kan godt, men retten er bedst frisk."}</small></span>
+    ${next && !next.skipped && !d.had && !state.offline && !isRye(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen<small>${doubled ? "I morgen spiser I rester. Indkøbet er tilpasset." : recipeKeeps(recipe) ? "Så er aftensmaden klar i morgen. Den holder sig fint." : "Kan godt, men retten er bedst frisk."}</small></span>
       <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}
     ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
     ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før.</div>` : ""}
@@ -3239,13 +3246,15 @@ document.addEventListener("click", async (e) => {
       case "fav": return await toggleFavourite(Number(el.dataset.day));
       case "np-step": {
         const b = $("#" + el.dataset.target);
-        b.textContent = Math.min(Number(el.dataset.max), Math.max(0, Number(b.textContent) + Number(el.dataset.d)));
+        const max = b.id === "np-rye" ? Number($("#np-days").textContent) : Number(el.dataset.max);
+        b.textContent = Math.min(max, Math.max(0, Number(b.textContent) + Number(el.dataset.d)));
         return;
       }
       case "leftovers": return await setLeftovers(Number(el.dataset.day), el.dataset.on === "1");
       case "np-days": {
         const b = $("#np-days");
         b.textContent = Math.min(state.npMax || 14, Math.max(1, Number(b.textContent) + Number(el.dataset.d)));
+        $("#np-rye").textContent = Math.min(Number(b.textContent), Number($("#np-rye").textContent));
         return;
       }
       case "hide-share": localStorage.setItem("madplan.hideShare", "1"); return render();

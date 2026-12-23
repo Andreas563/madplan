@@ -56,6 +56,7 @@ from . import (
     planner,
     prices,
     push,
+    rye,
     shopping,
 )
 from . import offers as offers_mod
@@ -320,6 +321,10 @@ class PlanRequest(BaseModel):
     leftover_dinners: int | None = Field(
         None, ge=0, le=7,
         description="Lav dobbelt så mange gange, så næste dag er rester. Standard: profilens.",
+    )  # fmt: skip
+    rye_dinners: int | None = Field(
+        None, ge=0, le=MAX_DAYS,
+        description="Så mange aftener med rugbrød og pålæg. Standard: profilens.",
     )  # fmt: skip
 
 
@@ -1596,6 +1601,10 @@ def create_app(
             c.model_copy(update={"good_until": c.good_until - gone})
             for c in carried if c.good_until >= gone and not had
         ]  # fmt: skip
+        bread = profile.rules.rye_dinners if req.rye_dinners is None else req.rye_dinners
+        bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
+        cold, failed = await topping_offers(home) if bread else (None, [])
+        errors = list(dict.fromkeys([*errors, *failed]))
         try:
             plan = planner.make_plan(
                 profile, products, week_start=begin, madpakke=req.madpakke, carried=left,
@@ -1603,6 +1612,7 @@ def create_app(
                 keep=keep, avoid=req.avoid, days=days,
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=eaten_before, eaten=eaten,
+                rye_dinners=bread, rye_offers=cold, usual=usual_toppings(home) if bread else None,
             )  # fmt: skip
             if passed:
                 plan = planner.join_passed(old, plan, carried, profile, products, recipes)
@@ -1632,6 +1642,23 @@ def create_app(
         book.begin(week, len(plan.dinners), bought)
         home.storage.save_groceries(book)
         return plan
+
+    async def topping_offers(home: Home) -> tuple[list[offers_mod.OfferProduct], list[str]]:
+        """What pålæg can be chosen from, with the ingredient lists read. Cold cuts are asked for
+        on their own, and only by those who want days with rye bread."""
+        asked = home.offer_profile()
+        found: list[offers_mod.OfferProduct] = []
+        errors: list[str] = []
+        for cats in (offers_mod.PLAN_CATEGORIES, rye.CATEGORIES):
+            products, failed = await home.offers.get(asked, cats)
+            found += products
+            errors += failed
+        return await rye.read_offers(declarations, found, home.load_profile()), errors
+
+    def usual_toppings(home: Home) -> set[str]:
+        goods = home.storage.load_groceries().regulars
+        favourite = home.load_profile().favourite_products
+        return rye.usual([*(g.query for g in goods), *(f.good for f in favourite)])
 
     def latest_before(home: Home, start: date) -> planner.WeekPlan | None:
         """The newest plan for the period that starts last before ``start``."""
@@ -1815,11 +1842,15 @@ def create_app(
         refuse_skipped(plan.dinners[day])
         profile = home.load_profile()
         recipes = home.recipes(plan)
+        other_bread = rye.is_rye(plan.dinners[day].recipe_id) and not req.recipe_id
+        cold = (await topping_offers(home))[0] if other_bread else None
         try:
             plan = planner.swap_dinner(
                 plan,
                 day,
                 profile,
+                cold,
+                usual=usual_toppings(home) if other_bread else None,
                 extra_recipes=recipes,
                 recipe_id=req.recipe_id,
                 eaten_before=planner.last_dinners(

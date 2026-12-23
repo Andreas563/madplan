@@ -197,6 +197,10 @@ class PlanRules(BaseModel):
             "Kun retter der kan holde sig."
         ),
     )
+    rye_dinners: int = Field(
+        0, ge=0, le=14,
+        description="Så mange aftener i planen er rugbrød med pålæg i stedet for en varm ret.",
+    )  # fmt: skip
 
 
 class Profile(BaseModel):

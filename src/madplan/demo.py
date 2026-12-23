@@ -47,6 +47,8 @@ OFFERS += [
     ("Stearinlys hvide", "10 stk", "20.00", "husholdning"),
     ("Flydende håndsæbe Den Blå Krans", "500 ml", "15.00", "pleje"),
     ("Shampoo sensitive", "250 ml", "20.00", "pleje"),
+    ("Spegepølse glutenfri", "100 g", "12.00", "pålæg"),
+    ("Hamburgerryg", "100 g", "10.00", "pålæg"),
 ]
 BEFORE = {
     "laksefilet 4 stk": "89.00", "Kyllingebryst": "79.00", "Broccoli": "14.00",

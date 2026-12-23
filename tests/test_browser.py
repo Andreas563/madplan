@@ -739,3 +739,47 @@ def test_the_time_of_year_can_be_turned_off_and_is_remembered(browser, tmp_path)
         page.click(again)
         assert not season.is_checked()
         page.close()
+
+
+def shot(page, name):
+    """A picture to look at, when SHOTS says where."""
+    if shots := os.environ.get("SHOTS"):
+        page.wait_for_timeout(500)
+        page.screenshot(path=f"{shots}/{name}.png")
+
+
+def test_days_with_rye_bread_are_chosen_and_shown(browser, tmp_path):
+    from madplan import rye
+    from madplan.storage import Storage
+
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        fill(base)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        page.click("[data-action=new-plan]:has-text('Lav planen om')")
+        more = page.locator("[data-target=np-rye][data-d='1']")
+        for _ in range(20):
+            more.click()
+        days = page.locator("#np-days").inner_text()
+        assert page.locator("#np-rye").inner_text() == days  # never more than the plan has
+        for _ in range(int(days) - 2):
+            page.locator("[data-target=np-rye][data-d='-1']").click()
+        shot(page, "rygbroed-valg")
+        page.click("[data-action=make-plan]")
+        playwright.expect(page.locator("#toast")).to_contain_text("Ny madplan klar")
+        assert Storage(tmp_path).load_profile().rules.rye_dinners == 2
+        rows = page.locator(".dayrow:has-text('Glutenfrit rugbrød med'):not(.gone)")
+        shot(page, "rygbroed-uge")
+        plan = Storage(tmp_path).list_plans()[0]
+        n = next(n for n, d in enumerate(plan.dinners) if rye.is_rye(d.recipe_id))
+        assert rows.count() >= 1
+        page.click(f".dayrow[data-day='{n}'] .name")
+        swap = page.locator("[data-action=swap]")
+        playwright.expect(swap).to_contain_text("Andet pålæg")
+        assert not page.locator("[data-action=fav], input[data-action=leftovers]").count()
+        shot(page, "rygbroed-dag")
+        swap.click()
+        playwright.expect(page.locator("#toast")).to_contain_text("rugbrød med")
+        page.close()

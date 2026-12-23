@@ -824,4 +824,11 @@ def all_recipes(extra: list[Recipe] | None = None) -> list[Recipe]:
 def find(recipe_id: str, extra: list[Recipe] | None = None) -> Recipe | None:
     own = [r for r in extra or [] if r.id == recipe_id]
     chosen = next((r for r in own if r.variant), None)
-    return chosen or _BUILT_IN.get(recipe_id) or next(iter(own), None)
+    return chosen or _BUILT_IN.get(recipe_id) or next(iter(own), None) or _rye(recipe_id)
+
+
+def _rye(recipe_id: str) -> Recipe | None:
+    """Rye bread with pålæg is made from its id. Imported here, as ``rye`` needs this module."""
+    from . import rye
+
+    return rye.find(recipe_id)
