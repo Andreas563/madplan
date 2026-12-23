@@ -97,7 +97,8 @@ def make_gateway(settings: Settings) -> st.StoreGateway:
 
 # The stores that work without a login. The other households also get those they log in to.
 GUEST_STORES = ("nemlig", "rema1000")
-GUEST_CONNECTIONS = 3  # families the stores can answer at once. Few, to be gentle with them.
+# Questions the stores can answer at once. Few, to be gentle with them.
+CONNECTIONS = 3
 TIDY_EVERY = 24 * 3600
 MAX_DAYS = 14  # the longest plan
 
@@ -556,9 +557,20 @@ def make_guest_gateway(settings: Settings) -> st.StoreGateway | None:
     """The stores for the other households. Never the main one: that has our logins."""
     if settings.guest_mcp_url:
         return st.PooledGateway(
-            [st.McpStoreGateway(url=settings.guest_mcp_url) for _ in range(GUEST_CONNECTIONS)]
+            [st.McpStoreGateway(url=settings.guest_mcp_url) for _ in range(CONNECTIONS)]
         )
     return DemoGateway() if settings.store_mode == "demo" else None
+
+
+def make_readers(settings: Settings) -> tuple[st.StoreGateway, st.StoreGateway] | None:
+    """Two more ways to our own stores, for looking only: one for fetching offers, so a price
+    comparison never waits behind hundreds of them, and one for prices and searches. Carts keep
+    the main connection, where one thing happens at a time. None: use the main one for all."""
+    if settings.store_mode != "url":  # stdio would start a handle-mcp for each
+        return None
+    return make_gateway(settings), st.PooledGateway(
+        [make_gateway(settings) for _ in range(CONNECTIONS)]
+    )
 
 
 async def keep_tidy(data_dir: Path) -> None:
@@ -583,9 +595,11 @@ def create_app(
     Storage(settings.data_dir)  # makes the folders, also for auth.json
     forget_birth_dates(settings.data_dir)
     main_gw = gateway or make_gateway(settings)
+    readers = None if gateway else make_readers(settings)
+    offers_gw, reads_gw = readers or (main_gw, main_gw)
     # Two caches that never share: ours are fetched with our store logins. Demo offers are not saved.
     offers_dir = settings.data_dir if settings.store_mode != "demo" else None
-    main_offers = offers_mod.OfferCache(main_gw, offers_dir and offers_dir / "offers.json.gz")
+    main_offers = offers_mod.OfferCache(offers_gw, offers_dir and offers_dir / "offers.json.gz")
     guest_gw = guest_gateway or make_guest_gateway(settings)
     guest_offers = (
         offers_mod.OfferCache(guest_gw, offers_dir and offers_dir / "offers-guests.json.gz")
@@ -593,7 +607,7 @@ def create_app(
         else None
     )
     # Searches for drinks are kept in the same way, and apart in the same way.
-    main_drinks = drinks.DrinkCache(main_gw, offers_dir and offers_dir / "drinks.json.gz")
+    main_drinks = drinks.DrinkCache(reads_gw, offers_dir and offers_dir / "drinks.json.gz")
     guest_drinks = (
         drinks.DrinkCache(guest_gw, offers_dir and offers_dir / "drinks-guests.json.gz")
         if guest_gw
@@ -646,7 +660,8 @@ def create_app(
         await asyncio.gather(*jobs, return_exceptions=True)
         await main_offers.aclose()
         await main_drinks.aclose()
-        await main_gw.aclose()
+        for gw in {main_gw, offers_gw, reads_gw}:
+            await gw.aclose()
         if guest_offers and guest_drinks and guest_gw:
             await guest_offers.aclose()
             await guest_drinks.aclose()
@@ -769,10 +784,10 @@ def create_app(
     async def stores_for(home: Home, key: str | None, need: str | None = None) -> Any:
         """The stores with this household's own logins, and no one else's. Ours for the main
         household. For the others their locked logins are opened with the phone's key, only while
-        this runs. ``need``: a store that must be logged in."""
+        this runs. ``need``: a store that must be logged in, for its cart. Without it: only looking."""
         logins = {} if home.is_main else home.vault.load().logins
         if home.is_main:
-            yield home.gw
+            yield home.gw if need else reads_gw
             return
         if need is not None and need not in logins:
             raise HTTPException(409, "Log ind på butikken under Indstillinger → Butikker først.")

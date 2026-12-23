@@ -1101,7 +1101,7 @@ async function makePlan() {
   const old = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id).filter((id) => !Object.values(keep).includes(id)) : [];
   closeSheet();
-  await busy("Finder ugens tilbud og laver planen. Det kan tage et halvt minut…", async () => {
+  await busy("Laver planen ud fra ugens tilbud…", async () => {
     const r = state.profile?.rules;
     if (r && (r.offers_only !== offersOnly || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners)) {
       r.offers_only = offersOnly;

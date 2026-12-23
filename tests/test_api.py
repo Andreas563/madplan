@@ -3,7 +3,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from madplan import api
+from madplan import api, stores
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
@@ -320,3 +320,10 @@ def test_scripts_are_packed_for_the_phone(client):
     again = {"Accept-Encoding": "gzip", "If-None-Match": small.headers["etag"]}
     assert client.get("/app/app.js", headers=again).status_code == 304
     assert "content-encoding" not in client.get("/app/icons/goods.webp").headers
+
+
+def test_our_carts_have_their_own_connection():
+    url = Settings(store_mode="url", handle_mcp_url="http://handle-mcp:8000/mcp")
+    offers_gw, reads_gw = api.make_readers(url)
+    assert isinstance(reads_gw, stores.PooledGateway) and offers_gw not in reads_gw._all
+    assert api.make_readers(Settings(store_mode="stdio")) is None  # no extra programs

@@ -320,3 +320,16 @@ async def test_the_morning_fetch_asks_each_cache_once(monkeypatch):
     guests.fail = True
     caches[1][0].FRESH = 0
     assert not await offers.fetch_for_all(lambda: caches)
+
+
+async def test_a_plan_in_the_evening_does_not_wait_for_the_stores():
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile()
+    await cache.get(profile)
+    for kept in cache._kept.values():
+        kept.at -= 24.5 * 3600  # yesterday morning's, just before today's are fetched
+    gw.answer.clear()  # the stores are slow
+    async with asyncio.timeout(5):
+        assert (await cache.get(profile))[0]
+    gw.answer.set()
+    await cache.aclose()

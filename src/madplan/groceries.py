@@ -634,7 +634,8 @@ async def price_in(
     blocked = set(profile.blocked_products)
     for quote in quotes:
         quote.lines = [ln for ln in quote.lines if not ln.grocery]
-    for item in items:
+
+    async def one(item: Grocery) -> dict[str, LineChoice]:
         fresh: dict[str, LineChoice] = {}
         ask = []
         for quote in quotes:
@@ -656,6 +657,9 @@ async def price_in(
             fresh[quote.store] = line
         if ask:
             fresh.update(await _find(gw, item, ask, profile, source))
+        return fresh
+
+    for fresh in await asyncio.gather(*map(one, items)):
         for quote in quotes:
             if quote.ok:
                 quote.lines.append(fresh[quote.store])
