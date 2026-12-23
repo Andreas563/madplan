@@ -1897,6 +1897,7 @@ function offerRow(o) {
     o.section !== "home" && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
     o.section !== "home" || o.aisle === "kolonial" ? traceChip(o.gluten) : "",
     !o.available ? `<span class="chip red">udsolgt</span>` : "",
+    o.price_note ? `<span class="chip ${o.price_good ? "green" : ""}">${o.price_good ? "laveste pris" : "set billigere"}</span>` : "",
     o.rule_note ? `<span class="chip yellow">${esc(o.rule_note)}</span>` : "",
   ].join(" ").trim();
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
@@ -1924,6 +1925,7 @@ function openOffer(store, id) {
     ["Pris", o.multi ? `${o.multi.count} for ${kr(o.multi.total)} (${kr(perPiece(o))} pr. stk.)` : kr(o.price)],
     ["Normalpris", o.normal_price == null ? "Ikke oplyst" : kr(o.normal_price)],
     ["Du sparer", o.percent ? `${o.percent}%${offerSaving(o).endsWith("kr") ? ` (${offerSaving(o).slice(1)})` : ""}${o.multi ? `, når du køber ${o.multi.count}` : ""}` : ""],
+    ["Prishistorik", o.price_note],
     ["Højst", o.max_per_order ? `${o.max_per_order} stk.` : ""],
     ["Gælder til", o.offer_until ? fmtDate(o.offer_until) : ""],
     ["Til", o.dishes.join(", ")],
@@ -2865,6 +2867,7 @@ function renderSettings() {
       ${settingsPart.week()}
       <h3>Opskrifter</h3>
       ${settingsPart.recipeSource()}`)}
+    ${settingsRow("spend", "📊 Budget og forbrug", budgetText(), `${budgetPicker()}<div class="card" id="spending"></div>`)}
     ${settingsRow("stores", "🛒 Butikker", settingsNow.stores(), settingsPart.stores())}
     ${settingsRow("goods", "🧺 Varer", settingsNow.goods(), `
       <h3>Basisvarer I altid har</h3>
@@ -2894,6 +2897,7 @@ function renderSettings() {
   bindSettingsInputs();
   renderPasskeys();
   renderPush();
+  renderSpending();
   renderStoreLogins();
   showNeverHits();
   showTasteHits();
@@ -3218,6 +3222,7 @@ document.addEventListener("click", async (e) => {
         e.preventDefault();
         return await payCheck();
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
+      case "budget": return changeBudget(Number(el.dataset.d));
       case "push-on": return await pushOn();
       case "push-off": await busy("Slår fra…", pushOff); return renderPush();
       case "push-test": return await pushTest();

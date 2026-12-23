@@ -55,6 +55,8 @@ class TabOffer(OfferProduct):
     best_in_store: bool = False  # the cheapest per kg for its ingredient, in its store
     kind: str | None = None  # for household goods: "Toiletpapir"
     rule_note: str | None = None  # the store does not say whether it keeps one of their rules
+    price_note: str | None = None  # against its earlier offers, see ``prices.py``
+    price_good: bool | None = None
     allergy: str | None = None  # why we suggest it, e.g. "Uden parfume"; None is unknown
 
 

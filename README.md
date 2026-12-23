@@ -124,7 +124,10 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.
-- **Budget**: 1000 kr. om ugen som standard, kan justeres.
+- **Budget og forbrug**: 1000 kr. om ugen som standard. Under Indstillinger kan I ændre det og se måned for
+  måned, hvad de købte madplaner har kostet.
+- **Prishistorik**: appen gemmer tilbudspriserne i godt et år og siger, om et tilbud er det laveste, den har
+  set, eller om varen har været billigere. Den siger intet, før den har fulgt varen i fire uger.
 - **Ønsker, kan lide / kan ikke lide**: "laks", "ikke rosenkål", "tacos fredag".
   Ental, flertal og sammensatte ord tæller med: "jordskok" rammer også "jordskokker" og "jordskokkesuppe",
   men "is" rammer ikke "ris". Under Indstillinger kan I se, hvor mange retter hvert ord finder. Det er smag,

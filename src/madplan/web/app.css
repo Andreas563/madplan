@@ -589,3 +589,12 @@ ul.ing li.without { cursor: default; color: var(--muted); }
 .goods-pick { display: flex; gap: 8px; margin-top: 10px; }
 .goods-pick .btn { flex: 1; min-height: 44px; }
 .goods-pick .btn[aria-pressed="true"] { background: var(--green-soft); border-color: var(--green); color: var(--green); font-weight: 600; }
+
+/* Budget and spending: one bar a month, with a mark where the budget is. */
+.spend { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.spend:last-of-type { border-bottom: 0; }
+.spend .sum { display: flex; justify-content: space-between; gap: 10px; }
+.spend .track { position: relative; height: 10px; margin: 8px 0 6px; border-radius: 4px; background: var(--bg); }
+.spend .fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--green); }
+.spend .fill.over { background: var(--red); }
+.spend .limit { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
