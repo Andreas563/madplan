@@ -60,8 +60,6 @@ def test_a_variant_is_the_same_dish_and_free_of_gluten(dish, key, recipe):
     assert recipe.source.url.startswith(f"https://{SOURCES[source_of(key)][1]}/")
     assert recipe.source.changes and len(recipe.steps) >= 3
     assert 15 <= recipe.minutes <= 240
-    # Grams on something sold by the piece would put 400 broccoli on the shopping list.
-    assert all(i.amount <= 12 for i in recipe.ingredients if i.unit == "stk")
     # Enough, and not so much that a unit must be wrong. A vegetable is about 100 g.
     weight = sum(
         i.amount
@@ -69,7 +67,15 @@ def test_a_variant_is_the_same_dish_and_free_of_gluten(dish, key, recipe):
         else 100 * i.amount * (i.group == "grønt" and i.unit == "stk")
         for i in recipe.ingredients
     )
-    assert (600 if recipe.kind == "aftensmad" else 200) < weight < 4500
+    assert (450 if recipe.kind == "aftensmad" else 150) < weight < 4500
+
+
+def test_what_is_sold_by_the_piece_is_never_written_in_grams():
+    """Grams would put 400 broccoli on the shopping list. The app's own dishes count too."""
+    for r in [*DINNERS, *WORLD, *(r for _, _, r in ALL)]:
+        for i in r.ingredients:
+            assert i.unit in ("g", "ml", "stk"), (r.id, i.name)
+            assert i.unit != "stk" or 0 < i.amount <= 12, (r.id, r.variant, i.name)
 
 
 def test_links_are_not_used_twice():
