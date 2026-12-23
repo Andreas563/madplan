@@ -26,6 +26,8 @@ The rules, in order:
    (``world``) is only used for chosen dishes and wishes.
 7. Wishes: "tacos fredag" puts a taco dish on Friday, and "noget med laks" puts a salmon dish on
    the day it fits best. Likes score higher.
+   The time of year (``rules.seasonal``, on by default, see ``season.py``) only decides between
+   dishes that are else about as good: it counts less than a like.
 8. Madpakker: leftovers from a suitable dinner the evening before (cook extra portions), else a
    gluten-free madpakke from the library.
 """
@@ -41,7 +43,7 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
-from . import foodwords
+from . import foodwords, season
 from .allergens import conflicts
 from .allergy import words as listed
 from .brands import maker
@@ -426,6 +428,14 @@ def _slots(fish: int, veg: int, days: int = 7) -> list[str]:
     return slots
 
 
+# The most the time of year adds or takes away. From the worst to the best dish is then less than
+# one like (5), also with the draw (1).
+SEASON = 2.0
+# A swap has little else to go by, and must not go back and forth between two dishes.
+SEASON_SWAP = 1.0
+IN_SEASON = 0.35  # from here the plan says so
+
+
 def make_plan(
     profile: Profile,
     offers: list[OfferProduct] | None = None,
@@ -536,8 +546,20 @@ def make_plan(
                 s -= 6 if near else 2
         return s
 
+    seasons: dict[tuple[str, int], float] = {}
+
+    def in_season(r: Recipe, day: int) -> float:
+        if not rules.seasonal:
+            return 0.0
+        on = start + timedelta(days=day)
+        key = (r.id, on.month)
+        if key not in seasons:
+            seasons[key] = season.fit(r, on)
+        return seasons[key]
+
     def score(r: Recipe) -> float:
         s = rng.random() + variety(r, current_day[0])
+        s += SEASON * in_season(r, current_day[0])
         if r.id not in liked:
             liked[r.id] = sum(about(r, w) for w in likes)
         s += 5 * liked[r.id]
@@ -789,6 +811,8 @@ def make_plan(
             reason = f"Har {listed(found)}. Der var ikke nok andre retter, der passede."
         elif r.id in on_offer:
             reason = "Hovedingrediensen er på tilbud."
+        elif in_season(r, day) >= IN_SEASON:
+            reason = "Passer til årstiden."
         dinners.append(PlannedDinner(
             date=start + timedelta(days=day), weekday=WEEKDAYS[weekday(day)], recipe_id=r.id,
             name=r.name,
@@ -873,7 +897,12 @@ def swap_dinner(
         # Prefer a dish that uses what the other days leave over.
         stock = _replay(plan, profile, extra_recipes, offers, until=day)
         portions = plan.portions or 1
-        new = max(options, key=lambda r: stock.score(r, day, portions / r.servings) + rng.random())
+
+        def score(r: Recipe) -> float:
+            s = stock.score(r, day, portions / r.servings) + rng.random()
+            return s + SEASON_SWAP * season.fit(r, old.date) if profile.rules.seasonal else s
+
+        new = max(options, key=score)
     hits = _offer_hits(new, offers or [], profile.omitted())
     dinners = list(plan.dinners)
     update: dict = {

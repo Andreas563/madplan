@@ -617,7 +617,6 @@ function renderWeek() {
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
           ${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
-          ${d.reason === "I beholdt den fra sidste plan." ? `<span class="chip">Beholdt</span>` : ""}
           ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbruger</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}`}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}
@@ -1092,15 +1091,14 @@ function newPlanSheet(start = null, maxDays = null) {
     ${prev && !prev.purchase && (prev.left_after || []).length ? `<div class="note">Ugen før er ikke markeret som købt, så det, der er til overs derfra, bliver ikke regnet med.
       <a href="#" data-action="bought" data-id="${esc(prev.id)}" data-reopen="1"><b>✓ Den er købt</b></a></div>` : ""}
     ${prev?.purchase && (prev.left_after || []).length ? `<div class="note green">♻️ Planen bruger det, der er til overs fra ugen før.</div>` : ""}
-    ${plan ? `<p class="muted" style="margin-top:0">Sæt flueben ved de retter, I vil beholde. Resten bliver nye retter.</p>
-      <div class="card" style="box-shadow:none;background:var(--bg)">${plan.dinners.map((d, i) => d.date < todayIso() ? "" : `
-        <label class="keep-row"><span><b style="text-transform:capitalize">${esc(d.weekday)}</b> <small>${esc(d.name)}${d.skipped ? " (fravalgt)" : ""}</small></span>
-          <input type="checkbox" data-keep="${i}" value="${esc(d.recipe_id)}"></label>`).join("")}</div>`
+    ${plan ? `<p class="muted" style="margin-top:0">Alle dage, der er tilbage, får nye retter. Fravalgte dage bliver ved med at være fravalgte.</p>`
       : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver ${ordinary() ? "" : "glutenfri "}aftensmåltider til det antal dage, I vælger.</p>`}
     <label class="toggle"><span>Madpakker på hverdage<small>Rester fra aftensmaden eller ${ordinary() ? "" : "glutenfrit "}rugbrød.</small></span>
       <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
+    <label class="toggle"><span>Retter efter årstiden<small>F.eks. gryderetter om vinteren og salater om sommeren.</small></span>
+      <input type="checkbox" id="np-season" ${r.seasonal !== false ? "checked" : ""}></label>
     <div class="stepper"><span>Antal dage<small class="muted" style="display:block;font-size:13px">Flere dage: mere af pakkerne bliver brugt.</small></span>
       <div class="ctl"><button data-action="np-days" data-d="-1" aria-label="Færre">−</button><b id="np-days">${Math.min(state.npMax, r.plan_days || 7)}</b>
       <button data-action="np-days" data-d="1" aria-label="Flere">+</button></div></div>
@@ -1114,23 +1112,23 @@ function newPlanSheet(start = null, maxDays = null) {
 async function makePlan() {
   const madpakke = $("#np-madpakke").checked;
   const offersOnly = $("#np-offers").checked;
+  const seasonal = $("#np-season").checked;
   const days = Number($("#np-days").textContent) || 7;
   const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
-  const keep = {};
-  document.querySelectorAll("[data-keep]:checked").forEach((el) => (keep[el.dataset.keep] = el.value));
   const start = state.npStart;
   const old = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
-  const avoid = old ? old.dinners.map((d) => d.recipe_id).filter((id) => !Object.values(keep).includes(id)) : [];
+  const avoid = old ? old.dinners.map((d) => d.recipe_id) : [];
   closeSheet();
   await busy("Laver planen ud fra ugens tilbud…", async () => {
     const r = state.profile?.rules;
-    if (r && (r.offers_only !== offersOnly || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners)) {
+    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners)) {
       r.offers_only = offersOnly;
+      r.seasonal = seasonal;
       r.plan_days = days;
       r.leftover_dinners = leftoverDinners;
     }
     if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
-    const body = { madpakke, keep, avoid, days, leftover_dinners: leftoverDinners };
+    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
     state.plan = await api("/plans", { method: "POST", body });

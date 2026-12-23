@@ -63,6 +63,7 @@ Køb hele pakker og brug dem op. Det er bedre at spise lidt mindre end at købe 
 
 - `rules.offers_only: true` (standard): byg retterne op omkring ugens tilbud (`list_offers`). Basisvarer som salt, olie og mælk må købes uden tilbud, men vælg den billigste per kg/l.
 - `rules.offers_only: false`: vælg frit, men stadig billigt.
+- `rules.seasonal: true` (standard): vælg helst retter, der passer til årstiden. Ønsker, og hvad de kan lide, går forud.
 - Budgettet er familiens grænse for hele indkøbet inkl. levering. Gå aldrig over. Er der penge til overs, så nævn det, men brug dem ikke uden at spørge.
 - Husk at glutenfri brød og pasta er dyrere. Lav selv brød eller brug kartofler og ris, når budgettet er stramt.
 
