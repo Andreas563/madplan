@@ -138,6 +138,10 @@ class Favourite(BaseModel):
     needs: list[Need] = Field(default_factory=list, max_length=6)
     pins: dict[StoreName, Pin] = Field(default_factory=dict)
     only: bool = Field(False, description="Altid: køb hellere intet end noget andet.")
+    exact: bool = Field(
+        False,
+        description="Valgt på en linje i indkøbet: gælder kun den. Løg er ikke også rødløg.",
+    )
 
 
 class PlanRules(BaseModel):
@@ -269,6 +273,10 @@ class Profile(BaseModel):
     favourite_products: list[Favourite] = Field(
         default_factory=list, description="Faste valg: mælk er laktosefri fra Arla."
     )
+    picks: dict[str, dict[StoreName, Pin]] = Field(
+        default_factory=dict, exclude=True,
+        description="Kun mens en plan prissættes: varer valgt til netop den (WeekPlan.picks).",
+    )  # fmt: skip
     guide_step: int | None = Field(
         None, ge=0, le=20,
         description="Så langt er husstanden i opstartsguiden. Tom: den er færdig.",

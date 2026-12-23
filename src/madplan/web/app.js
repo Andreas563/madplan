@@ -2407,18 +2407,18 @@ async function renderShop() {
       ${favouritesMissing(sel)}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
         <div class="card">${missing.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
-          <div class="p">${esc(l.note || "Ikke på lager lige nu")}</div></div><div class="muted small">${esc(lineAmount(l.item))}</div></div>`).join("")}
+          <div class="p">${esc([lineAmount(l.item), l.note || "Ikke på lager lige nu"].filter(Boolean).join(" · "))}</div></div>${swapButton(sel.store, l, "Vælg selv")}</div>`).join("")}
           <p class="muted small">Køb det et andet sted, eller byt retten ud.</p></div>` : ""}
       ${notGf.length ? `<h3>${allergies().length ? "Passer ikke til jer" : "Ikke glutenfri"}</h3>
         <div class="card">${notGf.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
-      <details class="card"><summary>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}</summary>
+      <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}</span></summary>
         ${ok.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-          ${l.with_gluten ? withGlutenChip : ""}${l.favourite ? ` ${favouriteChip}` : ""} ${productSaving(l.product)}
+          ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(l.product)}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
-          <div class="price">${kr(l.product?.line_total)}</div></div>`).join("")}
+          <div class="line-side"><span class="price">${kr(l.product?.line_total)}</span>${swapButton(sel.store, l)}</div></div>`).join("")}
       </details>`;
   }
 
@@ -2528,7 +2528,8 @@ function checkLine(store, l) {
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
       : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ ${allergies().length ? "Etiketten er i orden" : "Glutenfri"}</button>
-             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">Aldrig denne</button>` : ""}</div>
+             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">Aldrig denne</button>` : ""}
+      ${swapButton(store, l)}</div>
   </div>`;
 }
 

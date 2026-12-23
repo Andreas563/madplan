@@ -142,7 +142,7 @@ def _goods(store: str, query: str) -> list[dict[str, Any]]:
 
 
 def _price(name: str, store: str) -> Decimal:
-    digest = int(hashlib.sha256(name.encode()).hexdigest()[:6], 16)
+    digest = int(hashlib.sha256(name.lower().encode()).hexdigest()[:6], 16)
     base = Decimal(8 + digest % 40)
     return (base * STORE_FACTOR[store]).quantize(Decimal("0.01"))
 
@@ -189,7 +189,7 @@ class DemoGateway:
     def _product(self, store: str, name: str, suffix: str = "") -> dict[str, Any]:
         key = name.split()[0].lower()
         size = SIZES.get(key, "1 stk")
-        pid = f"{store}-{hashlib.sha1((name + suffix).encode()).hexdigest()[:8]}"
+        pid = f"{store}-{hashlib.sha1((name + suffix).lower().encode()).hexdigest()[:8]}"
         product = {
             "id": pid, "name": (name + suffix).strip().capitalize(), "size": size,
             "price": str(_price(name + suffix, store)), "category": None, "available": True,

@@ -214,6 +214,7 @@ Kør `uv run madplan serve`, og åbn `http://127.0.0.1:8000/docs` for den fulde,
 | `GET/POST /groceries?plan_id=` | Daglivarer til ugens indkøb, det I har købt før, og det der er tid til at købe igen |
 | `POST /profile/favourite-products` | Fast favorit: en vare, eller mærke og krav (`only`: aldrig andet) |
 | `DELETE /profile/favourite-products/{id}` | Fjern favoritten |
+| `POST /picks` | Skift varen på én linje i én butik, kun nu eller fremover (`remember`). Uden vare: appen vælger igen |
 | `PATCH/DELETE /groceries/{id}` | Ret antal eller vare, eller fjern den |
 | `GET /groceries/search?q=` | Find varer i butikkerne (varer med gluten er skjult) |
 | `GET /groceries/everyday` | Den lange liste med daglivarer, uden husstandens allergener |

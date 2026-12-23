@@ -11,6 +11,8 @@ There are two kinds:
 * A *rule* (``only``): nothing else is ever bought. When the store does not say whether a product
   keeps the rule, the app does not guess: it says so, and the household chooses.
 
+What they picked for one plan only (``Profile.picks``) goes before both kinds of favourite.
+
 This only decides the order. Every product passes the gluten check and the allergies first, in
 ``basket.py`` and ``groceries.py``, and one that does not is never brought back here.
 """
@@ -23,8 +25,8 @@ from typing import Any, NamedTuple
 
 from .brands import maker
 from .declarations import DeclarationSource, add_to
-from .matching import same_grocery, special
-from .profile import Favourite, Need, Profile
+from .matching import is_variant, same_food, same_grocery, special
+from .profile import Favourite, Need, Pin, Profile, StoreName
 
 MOST = 40
 READ = 10  # product pages to read in one store, to find the number of layers
@@ -57,6 +59,12 @@ class Wish(NamedTuple):
 
     rules: list[Favourite]
     likes: list[Favourite]
+    picks: dict[StoreName, Pin]  # for this plan only
+
+    def pin(self, store: str) -> Pin | None:
+        """The very product they chose in this store."""
+        pins = (f.pins.get(store) for f in self.likes)
+        return self.picks.get(store) or next((p for p in pins if p), None)
 
     @property
     def key(self) -> str:
@@ -65,7 +73,7 @@ class Wish(NamedTuple):
             f"{f.good}:{f.brand}:{','.join(sorted(f.needs))}:{f.only}:"
             + ",".join(f"{s}={p.id}" for s, p in sorted(f.pins.items()))
             for f in [*self.rules, *self.likes]
-        )
+        ) + "".join(f"|nu:{s}={p.id}" for s, p in sorted(self.picks.items()))
 
 
 def _text(product: dict[str, Any]) -> str:
@@ -84,8 +92,19 @@ def is_paper(name: str) -> bool:
     return bool(_PAPER.search(name.lower()))
 
 
+def _is_line(favourite: Favourite, name: str) -> bool:
+    """Whether the favourite is for exactly this line, not only for something like it."""
+    asked = " ".join(name.lower().split())
+    good, kind = (t.removeprefix("glutenfri ") for t in (favourite.good, kind_of_good(name, None)))
+    if favourite.good == asked[:60]:
+        return True
+    return good == kind and not special(f"{favourite.name} {' '.join(favourite.needs)}", name)
+
+
 def stands_for(favourite: Favourite, name: str, details: str = "") -> bool:
     """Whether what they ask for is the kind of good that the favourite stands for."""
+    if favourite.exact:
+        return _is_line(favourite, name)
     if special(f"{favourite.name} {' '.join(favourite.needs)}", name, details):
         return False  # "hele kaffebønner" is not the favourite ground coffee
     return same_grocery(favourite.good, name, details)
@@ -93,9 +112,13 @@ def stands_for(favourite: Favourite, name: str, details: str = "") -> bool:
 
 def wish_for(name: str, profile: Profile) -> Wish | None:
     found = [f for f in profile.favourite_products if stands_for(f, name)]
-    if not found:
+    picks = profile.picks.get(name.lower(), {})
+    if not found and not picks:
         return None
-    return Wish([f for f in found if f.only], [f for f in found if not f.only])
+    likes = [f for f in found if not f.only]
+    return Wish(
+        [f for f in found if f.only], [f for f in likes if _is_line(f, name)] or likes, picks
+    )
 
 
 def key_for(name: str, profile: Profile) -> str | None:
@@ -108,6 +131,8 @@ def _is_the_good(favourite: Favourite, product: dict[str, Any]) -> bool:
     if favourite.good == "mælk" and "laktosefri" in favourite.needs:
         name = _MILK_DRINK.sub("mælk", name)
     details = " ".join(str(product.get(k) or "") for k in ("size", "brand"))
+    if favourite.exact:  # "løg" is not the same maker's "rødløg"
+        return same_food(favourite.good, name) and not is_variant(favourite.good, product)
     return same_grocery(favourite.good, name, details)
 
 
@@ -147,7 +172,10 @@ def standing(wish: Wish, store: str, product: dict[str, Any]) -> Standing:
     if None in kept:
         return Standing.UNKNOWN
     pid = str(product.get("id"))
-    if any((p := f.pins.get(store)) and p.id == pid for f in wish.likes):
+    if pick := wish.picks.get(store):
+        if pick.id == pid:
+            return Standing.CHOSEN
+    elif any((p := f.pins.get(store)) and p.id == pid for f in wish.likes):
         return Standing.CHOSEN
     liked = any(fits(f, store, product) for f in wish.likes)
     return Standing.FAVOURITE if liked else Standing.ALLOWED
@@ -171,15 +199,29 @@ def rule_text(wish: Wish) -> str:
 
 
 def missing_text(wish: Wish, store: str, products: list[dict[str, Any]]) -> str:
-    """Why the favourite was not chosen."""
-    ours = [p for p in products if standing(wish, store, p) <= Standing.FAVOURITE]
+    """Why the favourite, or the very product they chose, was not bought."""
+    from .offers_tab import short_title
+
+    if pin := wish.pin(store):
+        ours = [p for p in products if str(p.get("id")) == pin.id]
+        what = f"Jeres valg, {short_title(pin.name)},"
+    else:
+        ours = [p for p in products if standing(wish, store, p) <= Standing.FAVOURITE]
+        what = f"Jeres favorit, {title(wish)},"
     if not ours:
         why = "blev ikke fundet i butikken"
     elif all(p.get("available") is False for p in ours):
         why = "er udsolgt"
     else:
         why = "passer ikke til jeres gluten- eller allergivalg her"
-    return f"Jeres favorit, {title(wish)}, {why}."
+    return f"{what} {why}."
+
+
+def missed(wish: Wish, store: str, product_id: str | None, liked: bool) -> bool:
+    """Whether they get something else than they chose, and must be told."""
+    if pin := wish.pin(store):
+        return product_id != pin.id
+    return bool(wish.likes) and not liked
 
 
 def rule_note(wish: Wish, store: str, products: list[dict[str, Any]]) -> str:
@@ -195,7 +237,7 @@ def rule_note(wish: Wish, store: str, products: list[dict[str, Any]]) -> str:
 
 def searches(wish: Wish, store: str) -> list[str]:
     """What to search the store for to find it."""
-    found = []
+    found = [pick.name] if (pick := wish.picks.get(store)) else []
     for f in wish.likes:
         if pin := f.pins.get(store):
             found.append(pin.name)
@@ -257,10 +299,9 @@ def needs_of(product: dict[str, Any]) -> list[Need]:
     return [*found, f"{count}-lags"] if count and 2 <= count <= 5 else found
 
 
-def make(good: str, store: str, product: dict[str, Any]) -> Favourite:
-    """A favourite from the product they chose."""
+def make(good: str, store: str, product: dict[str, Any], exact: bool = False) -> Favourite:
+    """A favourite from the product they chose. ``exact``: for the line ``good`` and no other."""
     from .offers_tab import short_title
-    from .profile import Pin
 
     brand = maker(store, product.get("brand"), product.get("size"))
     needs = needs_of(product)
@@ -275,8 +316,13 @@ def make(good: str, store: str, product: dict[str, Any]) -> Favourite:
         name=" ".join([name, *more])[:100],
         brand=brand[:40] if brand else None,
         needs=needs,
+        exact=exact,
     )
-    if not _is_the_good(new, product):  # they searched for "arla", not for a good
+    if exact:
+        new.good = kind_of_good(good, None)
+        if not _is_line(new, good):
+            new.good = " ".join(good.lower().split())[:60]
+    elif not _is_the_good(new, product):  # they searched for "arla", not for a good
         new.good = kind_of_good(shown, brand)
     new.pins = {store: Pin(id=str(product["id"]), name=product["name"][:200])}
     return new
@@ -289,3 +335,27 @@ def put(favourites: list[Favourite], new: Favourite) -> list[Favourite]:
     if same and (same.brand or "").lower() == (new.brand or "").lower() and same.needs == new.needs:
         new = same.model_copy(update={"pins": {**same.pins, **new.pins}})
     return [*(f for f in favourites if f is not same), new]
+
+
+def remember(
+    favourites: list[Favourite], line: str, store: str, product: dict[str, Any]
+) -> list[Favourite]:
+    """With the product they chose for a line in one store. What they chose for it in the other
+    stores, or a favourite that names only a brand, still holds there."""
+    new = make(line, store, product, exact=True)
+    likes = [f for f in favourites if not f.only]
+    same = next((f for f in likes if f.good == new.good), None) or next(
+        (f for f in likes if _is_line(f, line)), None
+    )
+    if same is None:
+        return [*favourites, new]
+    if not same.pins or set(same.pins) - {store}:
+        new = same.model_copy(update={"pins": {**same.pins, **new.pins}})
+    return [*(f for f in favourites if f is not same), new]
+
+
+def forget(favourites: list[Favourite], line: str, profile: Profile) -> list[Favourite]:
+    """Without what they had chosen for a line. A rule stays."""
+    wish = wish_for(line, profile)
+    gone = {f.id for f in wish.likes} if wish else set()
+    return [f for f in favourites if f.id not in gone]

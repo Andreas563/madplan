@@ -107,6 +107,7 @@ class LineChoice(BaseModel):
         None, description="Godkendt af jer, men stoppet: varedeklarationen nævner gluten."
     )
     favourite: bool = Field(False, description="Det er jeres favorit.")
+    picked: bool = Field(False, description="Valgt af husstanden, kun til denne plan.")
     favourite_note: str | None = Field(
         None, description="Jeres favorit blev ikke valgt, og hvorfor."
     )
@@ -376,11 +377,15 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
     chosen = next(
         (c for c in products if choice.product and str(c.get("id")) == choice.product.id), None
     )
+    got = choice.product.id if choice.product else None
+    pick = wish.picks.get(store)
+    choice.picked = pick is not None and got == pick.id
     choice.favourite = (
         chosen is not None
+        and not choice.picked
         and favourites.standing(wish, store, chosen) <= favourites.Standing.FAVOURITE
     )
-    if wish.likes and not choice.favourite:
+    if favourites.missed(wish, store, got, choice.favourite or choice.picked):
         choice.favourite_note = favourites.missing_text(wish, store, products)
     if wish.rules and choice.product is None and choice.status == "mangler":
         choice.note = favourites.rule_note(wish, store, products)
@@ -593,8 +598,10 @@ async def find_favourite(
     products: list[dict[str, Any]],
     source: DeclarationSource | None,
 ) -> None:
-    """Add what the store has of a favourite to ``products``. Stops at the first in stock."""
-    aim = favourites.Standing.FAVOURITE if wish.likes else favourites.Standing.ALLOWED
+    """Add what the store has of a favourite to ``products``. Stops at the first in stock. The
+    very product they chose is searched for by its name before another of the same kind will do."""
+    usual = favourites.Standing.FAVOURITE if wish.likes else favourites.Standing.ALLOWED
+    aim = favourites.Standing.CHOSEN if wish.pin(store) else usual
 
     async def there() -> bool:
         await favourites.read_layers(source, wish, store, products)
@@ -613,6 +620,7 @@ async def find_favourite(
         if isinstance(more, list):
             known = {str(c.get("id")) for c in products}
             products += [c for c in more if str(c.get("id")) not in known]
+        aim = usual
     await there()
 
 
@@ -697,6 +705,17 @@ def for_days(profile: Profile, days: int) -> Profile:
     return profile.model_copy(update={"rules": rules})
 
 
+async def _look_up(
+    gw: st.StoreGateway, lines: list[str], profile: Profile, source: DeclarationSource | None
+) -> dict[str, Any]:
+    raw = await _raw_comparison(gw, lines, list(profile.stores))
+    await _find_favourites(gw, raw, profile, source)
+    await read_lists(source, raw, profile)  # it may settle a line without another search
+    await _search_again(gw, raw, profile)
+    await read_lists(source, raw, profile)
+    return raw
+
+
 async def compare(
     gw: st.StoreGateway,
     shopping: ShoppingList,
@@ -706,11 +725,7 @@ async def compare(
 ) -> Comparison:
     """``days``: the plan's length (see ``for_days``). ``source``: where ingredient lists are."""
     profile = for_days(profile, days)
-    raw = await _raw_comparison(gw, shopping.lines, list(profile.stores))
-    await _find_favourites(gw, raw, profile, source)
-    await read_lists(source, raw, profile)  # it may settle a line without another search
-    await _search_again(gw, raw, profile)
-    await read_lists(source, raw, profile)
+    raw = await _look_up(gw, shopping.lines, profile, source)
     return analyse(raw, profile, shopping.plan_id).model_copy(
         update={
             "lines": shopping.lines,
@@ -719,6 +734,48 @@ async def compare(
             "ordinary": profile.ordinary,
         }
     )
+
+
+async def reprice(
+    gw: st.StoreGateway,
+    comparison: Comparison,
+    profile: Profile,
+    store: str,
+    days: int = 7,
+    source: DeclarationSource | None = None,
+) -> Comparison:
+    """The saved prices after they chose another product, by looking up only the lines it is about.
+    Everything is checked as in ``compare``. ``store``: where they chose it, so it must answer."""
+    keys = {i: favourites.key_for(item_name(i), profile) for i in comparison.lines or []}
+    quotes = [q.model_copy(deep=True) for q in comparison.stores]
+    ours = [ln for q in quotes if q.ok for ln in q.lines if not ln.grocery]
+    changed = [i for i in keys if any(ln.item == i and ln.favourite_key != keys[i] for ln in ours)]
+    if not changed:
+        return comparison
+    asked = profile.model_copy(update={"stores": [q.store for q in quotes if q.ok]})
+    raw = await _look_up(gw, changed, for_days(asked, days), source)
+    found = {q.store: q for q in analyse(raw, profile).stores}
+    if store not in found or not found[store].ok:
+        raise st.StoreError(found[store].error if store in found else "Butikken svarede ikke.")
+    for quote in quotes:
+        new = found.get(quote.store)
+        fresh = {ln.item: ln for ln in new.lines} if new and new.ok else {}
+        for at, ln in enumerate(quote.lines):
+            if ln.grocery or ln.item not in changed:
+                continue
+            # A store that did not answer keeps the product it had, which was checked then.
+            quote.lines[at] = fresh.get(ln.item, ln)
+            quote.lines[at].favourite_key = keys[ln.item]
+    settled = settle(quotes, for_days(profile, days), comparison.plan_id)
+    return settled.model_copy(
+        update={k: getattr(comparison, k) for k in ("lines", "check", "allergies", "ordinary")}
+    )
+
+
+def wishes(lines: list[str], profile: Profile) -> dict[str, str]:
+    """What they have chosen for the lines. Different from when the cart was filled: fill again."""
+    keys = {i: favourites.key_for(item_name(i), profile) for i in lines}
+    return {i: key for i, key in keys.items() if key}
 
 
 async def check_approved(
@@ -799,6 +856,9 @@ class CartOrder(BaseModel):
     )
     groceries: dict[str, str] = Field(
         default_factory=dict, description="Daglivarerne, som de var, da kurven blev fyldt."
+    )
+    wishes: dict[str, str] | None = Field(
+        None, description="Valgte varer, da kurven blev fyldt. None: fra før, det blev gemt."
     )
 
 
