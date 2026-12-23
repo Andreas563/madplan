@@ -18,7 +18,7 @@
 [fedt ml] olie=rapsolie*, olivenolie*, kokosmælk, sesamolie
 [fedt stk] avocado
 [fedt g] smør, mandler, valnødder, pistacienødder, cashewnødder, jordnødder, jordnøddesmør, tahin, pinjekerner, sorte oliven, grønne oliven, sesamfrø, kokosmel, mayonnaise=glutenfri mayonnaise, marcipan, solsikkekerner, græskarkerner
-[smag stk] hvidløg, chili, persille, dild, koriander, basilikum, mynte, purløg, timian, rosmarin, salvie, citrongræs, bouillon=glutenfri bouillon, vaniljestang, laurbærblade*
+[smag stk] hvidløg, chili, persille, dild, koriander, basilikum, mynte, purløg, timian, rosmarin, salvie, citrongræs, bouillon=glutenfri bouillon, vaniljestang, estragon, laurbærblade*
 [smag g] ingefær, tomatpuré, dijonsennep, kapers, honning, sukker, brun farin, ahornsirup, flormelis, kakaopulver, mørk chokolade, tørgær, bagepulver=glutenfri bagepulver, natron*, peberrod, ketchup, sambal oelek, tamarindpasta, rød karrypasta=glutenfri rød karrypasta, grøn karrypasta=glutenfri grøn karrypasta, glutenfri miso, glutenfri wasabi, glutenfri barbecuesauce, hindbærmarmelade, tranebærsauce, kanel*, spidskommen*, paprika*, røget paprika*, karry*, garam masala*, gurkemeje*, oregano*, kardemomme*, nelliker*, muskatnød*, stjerneanis*, kommen*, chilipulver*, stødt koriander*, fennikelfrø*, allehånde*, sumak*, safran*, tørret timian*
 [smag ml] tamari=tamari glutenfri, fiskesauce, riseddike, balsamico, eddike*, rødvin, hvidvin, glutenfri øl, kaffe*, sriracha
 # With gluten. A dish with one of these can be seen, but never planned or bought.
