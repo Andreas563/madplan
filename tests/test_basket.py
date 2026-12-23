@@ -174,7 +174,7 @@ async def test_second_search_finds_gluten_free_and_long_lists_are_split():
     raw = await basket._raw_comparison(Store(), names, ["nemlig"])
     await basket._search_again(Store(), raw, Profile())
     lines = basket.analyse(raw, Profile()).stores[0].lines
-    assert len(lines) == 60 and calls == ["compare_basket"] * 2 + ["search_products"]
+    assert len(lines) == 60 and calls == ["compare_basket"] * 3 + ["search_products"]
     assert (lines[0].status, lines[0].product.id) == ("ok", "7")
 
 
@@ -309,3 +309,22 @@ async def test_lines_without_a_safe_product_are_searched_for_side_by_side():
     await basket._search_again(store, raw, Profile())
     assert store.most == 4
     assert [ln["item"] for ln in raw["stores"]["nemlig"]["lines"]] == ["2 stk løg", "500 g ris"]
+
+
+async def test_a_list_is_priced_in_parts_and_keeps_every_line_in_order():
+    parts = []
+
+    class Store:
+        async def call(self, tool, arguments):
+            parts.append(arguments["items"])
+            await asyncio.sleep(0.01 if len(parts) == 1 else 0)  # the first answers last
+            lines = [{"item": i} for i in arguments["items"]]
+            down = "vare 20" in arguments["items"]
+            rema = {"error": "nede"} if down else {"lines": lines, "missing": []}
+            return {"stores": {"nemlig": {"lines": lines, "missing": []}, "rema1000": rema}}
+
+    items = [f"vare {n}" for n in range(31)]
+    raw = await basket._raw_comparison(Store(), items, ["nemlig", "rema1000"])
+    assert [len(p) for p in parts] == [11, 11, 9]
+    assert [ln["item"] for ln in raw["stores"]["nemlig"]["lines"]] == items
+    assert raw["stores"]["rema1000"] == {"error": "nede"}  # never half a list as a cheap store

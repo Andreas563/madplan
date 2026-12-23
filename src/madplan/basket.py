@@ -47,6 +47,8 @@ ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
 CHECK = 12
 MAX_LINES = 50  # handle-mcp's limit for one call
+PARTS = 3  # price a list in this many parts at once: as many as we have connections
+MIN_PART = 5
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
 
@@ -527,10 +529,12 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
 async def _raw_comparison(
     gw: st.StoreGateway, lines: list[str], stores: list[str]
 ) -> dict[str, Any]:
-    """compare_basket for lists of any length (handle-mcp takes at most MAX_LINES at a time)."""
+    """compare_basket for lists of any length. handle-mcp looks up one line at a time in each
+    store, so the list is asked for in a few parts side by side."""
+    size = min(MAX_LINES, max(MIN_PART, -(-len(lines) // PARTS)))
+    parts = [lines[start : start + size] for start in range(0, len(lines), size)]
     merged: dict[str, Any] = {}
-    for start in range(0, len(lines), MAX_LINES):
-        raw = await st.compare_basket(gw, lines[start : start + MAX_LINES], stores)
+    for raw in await asyncio.gather(*(st.compare_basket(gw, part, stores) for part in parts)):
         for store, quote in (raw.get("stores") or {}).items():
             first = merged.get(store)
             if first is None or "error" in quote:
