@@ -284,9 +284,7 @@ class Catalogue:
             "CASE instr(p.words, ?) WHEN 1 THEN 0 WHEN 0 THEN 2 ELSE 1 END, "
             "p.available DESC, p.offer_text IS NULL, length(p.name), p.id"
         )
-        return self._products(
-            " AND ".join(where), [*values, first], order, most
-        )
+        return self._products(" AND ".join(where), [*values, first], order, most)
 
 
 def _as_product(row: tuple) -> dict[str, Any]:

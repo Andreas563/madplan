@@ -217,6 +217,9 @@ Kør `uv run madplan serve`, og åbn `http://127.0.0.1:8000/docs` for den fulde,
 | `POST /picks` | Skift varen på én linje i én butik, kun nu eller fremover (`remember`). Uden vare: appen vælger igen |
 | `PATCH/DELETE /groceries/{id}` | Ret antal eller vare, eller fjern den |
 | `GET /groceries/search?q=` | Find varer i butikkerne (varer med gluten er skjult) |
+| `GET /products?q=&store=&section=` | Søg i alle butikkernes varer fra i nat, eller gå en afdeling igennem |
+| `GET /products/{butik}/{id}` | Én vare med varedeklarationen, og hvornår den er læst |
+| `GET /product-pictures?keys=` | Adresserne på små billeder af varerne. De er signeret og kræver login at få |
 | `GET /groceries/everyday` | Den lange liste med daglivarer, uden husstandens allergener |
 | `GET /groceries/drinks` og `/groceries/drinks/{slags}?store=` | Drikkevarer i én butik: glutenfri øl, sodavand, vin osv. Svarene gemmes som tilbuddene |
 | `POST /groceries/{id}/restore` | Fortryd: læg en fjernet vare tilbage |
@@ -239,7 +242,10 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/allergens.py` | De 14 allergener: hvad en ingrediens og en ret har i sig |
 | `src/madplan/allergy.py` | Tjek af en vare mod husstandens allergier |
 | `src/madplan/admin.py` | Administratorens kald: husstande, brugere og links |
-| `src/madplan/declarations.py` | Henter varedeklarationer hos butikkerne (uden login, gemt i 7 dage) |
+| `src/madplan/declarations.py` | Henter varedeklarationer hos butikkerne (uden login, gemt i 36 timer) |
+| `src/madplan/night.py` | Henter alle varer, tilbud og varedeklarationer hver nat fra kl. 1.30, roligt og uden login |
+| `src/madplan/catalogue.py`, `shelves.py` | Gemmer nattens varer i én SQLite-fil, og søger i dem efter husstandens regler |
+| `src/madplan/pictures.py` | Små varebilleder (240 px WebP), hentet én gang fra butikkernes egne billedservere |
 | `src/madplan/recipes.py` | Glutenfri opskrifter og madpakker |
 | `src/madplan/own_recipes.py` | Husstandens egne opskrifter: læser teksten og tjekker for gluten |
 | `src/madplan/everyday.py` | Den lange liste med daglivarer, og dem der er på tilbud |

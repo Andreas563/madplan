@@ -249,8 +249,8 @@ class NightFetch:
             try:
                 n = await self.products(store)
                 log.info("%s: %d products", store, n)
-            except Exception as exc:
-                log.warning("%s: the night's products failed: %r", store, exc)
+            except Exception:
+                log.warning("%s: the night's products failed", store, exc_info=True)
 
         await asyncio.gather(*map(one, ("rema1000", "nemlig", "bilkatogo")))
         log.info("nemlig: %d ingredient lists", await self.lists())
@@ -265,7 +265,9 @@ def next_night(now: datetime) -> datetime:
     return datetime.combine(day, START, DENMARK).astimezone(UTC)
 
 
-async def every_night(fetch: NightFetch, catalogue: cat.Catalogue, after: Callable[[], Any]) -> None:
+async def every_night(
+    fetch: NightFetch, catalogue: cat.Catalogue, after: Callable[[], Any]
+) -> None:
     """At once when what we have is old, and then every night. ``after``: tidying up."""
     had = await asyncio.to_thread(catalogue.fetched)
     now = len(had) < 3 or time.time() - min(had.values()) > OLD

@@ -16,7 +16,7 @@ from .catalogue import SECTION_NAMES, Catalogue
 from .foodwords import _roots
 from .gluten import GlutenStatus, product_key
 from .groceries import Found, as_found, rate
-from .matching import right_aisle, same_grocery, special
+from .matching import is_fresh, right_aisle, same_grocery, special
 from .omit import found_in
 from .profile import Profile
 
@@ -67,6 +67,7 @@ def browse(
             not same_grocery(query, p["name"], details),
             not right_aisle(query, p["name"], p["category"]),
             special(query, p["name"], details),
+            not is_fresh(p["category"]),  # potatoes before potatoes in a jar
             not p["available"],
         )
 

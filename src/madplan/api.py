@@ -683,9 +683,11 @@ def create_app(
     guest_gw = guest_gateway or make_guest_gateway(settings)
     guest_offers = (
         offers_mod.OfferCache(
-            guest_gw, offers_dir and offers_dir / "offers-guests.json.gz", note_in(guest_prices),
+            guest_gw,
+            offers_dir and offers_dir / "offers-guests.json.gz",
+            note_in(guest_prices),
             goods,
-        )  # fmt: skip
+        )
         if guest_gw
         else None
     )

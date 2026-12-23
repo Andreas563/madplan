@@ -174,8 +174,8 @@ class Pictures:
                         if len(body) > MAX_BYTES:
                             raise ValueError("picture too large")
                 small = await asyncio.to_thread(make_small, bytes(body))
-        except Exception as exc:  # Pillow has many of its own
-            log.info("%s: a picture failed: %r", store, exc)
+        except Exception:  # Pillow has many of its own
+            log.info("%s: a picture failed", store, exc_info=True)
             now = time.monotonic()
             self._failed = {k: t for k, t in self._failed.items() if t > now}
             self._failed[link] = now + REST
