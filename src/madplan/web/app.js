@@ -1281,6 +1281,9 @@ async function openDinner(day) {
       ${isRye(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
       <button class="btn" data-action="swap" data-day="${day}">🔀 ${isRye(d) ? "Andet pålæg" : "Byt"}</button>
       <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn" data-action="swap" data-day="${day}" data-rye="${isRye(d) ? "0" : "1"}">${isRye(d) ? "🍲 Varm mad i stedet" : "🍞 Rugbrød i stedet"}</button>
     </div>`}
     ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
     ${doubled ? `<div class="note green">🍲 Lav ${portionsText(d.cook_portions)}: i morgen er der rester til aftensmaden${mp ? `, og madpakke ${esc(mp.weekday)}` : ""}.</div>`
@@ -1390,15 +1393,20 @@ async function toggleFavourite(day) {
   if (state.tab === "uge") renderWeek();
 }
 
-async function swapDinner(day, recipeId) {
+/** ``rye``: "1" for rye bread with pålæg that day, "0" for hot food again. */
+async function swapDinner(day, recipeId, rye) {
+  const next = state.plan.dinners[day + 1];
   closeSheet();
-  await busy("Finder en anden ret…", async () => {
+  await busy(rye === "1" ? "Finder pålæg…" : "Finder en anden ret…", async () => {
     state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/swap`, {
-      method: "POST", body: recipeId ? { recipe_id: recipeId } : {},
+      method: "POST", body: recipeId ? { recipe_id: recipeId } : rye ? { rye: rye === "1" } : {},
     });
     await planChanged(state.plan);
   });
-  toast(`${state.plan.dinners[day].weekday}: ${state.plan.dinners[day].name}`);
+  const after = state.plan.dinners[day + 1];
+  // Bread leaves nothing for tomorrow, so the server found a dish for that day too.
+  const also = rye === "1" && next?.leftover && !after.leftover ? `. ${after.weekday}: ${after.name}` : "";
+  toast(`${state.plan.dinners[day].weekday}: ${state.plan.dinners[day].name}${also}`);
   render();
 }
 
@@ -3185,7 +3193,7 @@ document.addEventListener("click", async (e) => {
       case "make-plan": return await makePlan();
       case "skip-day": closeSheet(); return await skipDay(Number(el.dataset.day));
       case "open-dinner": return await openDinner(Number(el.dataset.day));
-      case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe);
+      case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe, el.dataset.rye);
       case "find-dish": return await findDish();
       case "find-filter": state.find.filter = el.dataset.kind; return findSheet();
       case "find-open": return dishSheet(el.dataset.recipe);

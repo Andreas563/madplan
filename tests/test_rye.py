@@ -185,3 +185,37 @@ def test_through_the_api(tmp_path):
         assert rye.is_rye(swapped["dinners"][days[0]]["recipe_id"])
         assert swapped["dinners"][days[0]]["recipe_id"] != rid
         assert client.post("/plans", json={**body, "rye_dinners": 15}).status_code == 422
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_day_becomes_rye_bread_and_hot_again(seed):
+    """Also when the day after, or its madpakke, should have been leftovers of the dish."""
+    home = who()
+    plan = planner.make_plan(
+        home, [], week_start=MONDAY, seed=seed, leftover_dinners=2, madpakke=True
+    )
+    for n in range(7):
+        new = planner.swap_dinner(plan, n, home, seed=seed, to_rye=True)
+        assert rye.is_rye(new.dinners[n].recipe_id) and not new.dinners[n].leftover
+        assert not any(d.leftover and rye.is_rye(d.recipe_id) for d in new.dinners)
+        assert not any(rye.is_rye(m.leftovers_from or "") for m in new.madpakker)
+        assert len(bread(new)) == 1  # no other day changed to bread
+        assert new.dinners[n].cook_portions == new.dinners[n].portions
+        used = {u for i in shopping.build(new, home).items for u in i.used_in}
+        assert new.dinners[n].name in used
+        back = planner.swap_dinner(new, n, home, seed=seed, to_rye=False)
+        assert not bread(back) and not back.dinners[n].leftover
+
+
+def test_a_day_becomes_rye_bread_through_the_api(tmp_path):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with TestClient(app, headers={"Authorization": "Bearer t"}) as client:
+        body = {"seed": 1, "week_start": planner.next_monday().isoformat()}
+        plan = client.post("/plans", json=body).json()
+        meat = ("fjerkræ", "rødt kød")  # a fish or meat-free day keeps its kind
+        n = next(n for n, d in enumerate(plan["dinners"]) if d["protein"] in meat)
+        url = f"/plans/{plan['id']}/dinners/{n}/swap"
+        day = client.post(url, json={"rye": True}).json()["dinners"][n]
+        assert rye.is_rye(day["recipe_id"]) and "Spegepølse" in str(day["offers"])
+        day = client.post(url, json={"rye": False}).json()["dinners"][n]
+        assert not rye.is_rye(day["recipe_id"])

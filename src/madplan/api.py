@@ -378,6 +378,9 @@ class SkipAnswer(BaseModel):
 
 class SwapRequest(BaseModel):
     recipe_id: str | None = Field(None, description="Ønsket ret. Tom: vi vælger en lignende.")
+    rye: bool | None = Field(
+        None, description="True: rugbrød med pålæg den dag. False: varm mad igen. Tom: som før."
+    )
 
 
 class ChoiceRequest(BaseModel):
@@ -1842,15 +1845,17 @@ def create_app(
         refuse_skipped(plan.dinners[day])
         profile = home.load_profile()
         recipes = home.recipes(plan)
-        other_bread = rye.is_rye(plan.dinners[day].recipe_id) and not req.recipe_id
-        cold = (await topping_offers(home))[0] if other_bread else None
+        bread = rye.is_rye(plan.dinners[day].recipe_id) if req.rye is None else req.rye
+        bread = bread and not req.recipe_id
+        cold = (await topping_offers(home))[0] if bread else None
         try:
             plan = planner.swap_dinner(
                 plan,
                 day,
                 profile,
                 cold,
-                usual=usual_toppings(home) if other_bread else None,
+                usual=usual_toppings(home) if bread else None,
+                to_rye=req.rye,
                 extra_recipes=recipes,
                 recipe_id=req.recipe_id,
                 eaten_before=planner.last_dinners(
