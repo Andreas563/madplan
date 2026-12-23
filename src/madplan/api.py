@@ -21,7 +21,6 @@ import gzip
 import hashlib
 import logging
 import re
-import secrets
 import time
 import uuid
 from collections import defaultdict
@@ -33,10 +32,10 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import (
@@ -57,7 +56,7 @@ from . import (
 from . import offers as offers_mod
 from . import stores as st
 from .admin import delete_everything, make_router
-from .auth import MAIN, AuthError, InviteInfo, PasskeyAuth, PasskeyInfo
+from .auth import MAIN, AuthError, InviteInfo, PasskeyAuth, PasskeyInfo, same
 from .catalog import Catalog, catalog
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
@@ -143,20 +142,72 @@ class Home:
         return profile if self.is_main else only_stores(profile, set(GUEST_STORES))
 
 
-class NotInSearchEngines:
-    """Adds one header. Not ``@app.middleware("http")``: that runs each request in a task group of
-    its own, and the connection to the stores, opened inside it, is torn down when it ends."""
+MAX_BODY = 1_000_000  # bytes in one request. The largest real one, a profile, is far below it.
 
-    def __init__(self, app: ASGIApp) -> None:
+
+class Guard:
+    """Safe headers on every answer, and a limit on what anyone can send us, also before login.
+
+    Not ``@app.middleware("http")``: that runs each request in a task group of its own, and the
+    connection to the stores, opened inside it, is torn down when it ends."""
+
+    def __init__(self, app: ASGIApp, https: bool = False) -> None:
         self.app = app
+        self.headers = {
+            "X-Robots-Tag": "noindex, nofollow",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+            # The answers hold allergies and plans: never left in a browser's or proxy's cache.
+            "Cache-Control": "no-store",
+        }
+        if https:
+            self.headers["Strict-Transport-Security"] = "max-age=31536000"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async def with_header(message: Message) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        size = 0
+
+        async def limited() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body") or b"")
+            if size > MAX_BODY:  # also when it did not say how much would come
+                raise HTTPException(413, "For meget data.")
+            return message
+
+        async def with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["X-Robots-Tag"] = "noindex, nofollow"
+                headers = MutableHeaders(scope=message)
+                for name, value in self.headers.items():
+                    headers.setdefault(name, value)
             await send(message)
 
-        await self.app(scope, receive, with_header if scope["type"] == "http" else send)
+        length = Headers(scope=scope).get("content-length", "")
+        if length.isdigit() and int(length) > MAX_BODY:
+            refused = JSONResponse({"detail": "For meget data."}, 413)
+            return await refused(scope, receive, with_headers)
+        await self.app(scope, limited, with_headers)
+
+
+class Attempts:
+    """Wrong codes from one address: at most ``MOST`` in ``WINDOW`` seconds."""
+
+    MOST, WINDOW = 10, 900
+
+    def __init__(self) -> None:
+        self._wrong: dict[str, list[float]] = {}
+
+    def check(self, ip: str) -> None:
+        now = time.monotonic()
+        recent = {k: [t for t in v if now - t < self.WINDOW] for k, v in self._wrong.items()}
+        self._wrong = {k: v for k, v in recent.items() if v}
+        if len(self._wrong.get(ip, [])) >= self.MOST:
+            raise HTTPException(429, "For mange forkerte forsøg. Vent et kvarter.")
+
+    def wrong(self, ip: str) -> None:
+        self._wrong.setdefault(ip, []).append(time.monotonic())
 
 
 class WebFiles(StaticFiles):
@@ -591,6 +642,8 @@ def create_app(
         version="0.1.0",
         description="Glutenfri madplan efter kostrådene, med tilbud og prissammenligning.",
         lifespan=lifespan,
+        # A map of every call is a help to us on our own machine, and to a burglar on the server.
+        openapi_url="/openapi.json" if not settings.public_url else None,
     )
     if settings.cors_origins:
         app.add_middleware(
@@ -598,7 +651,7 @@ def create_app(
             allow_headers=["*"],
         )  # fmt: skip
 
-    app.add_middleware(NotInSearchEngines)
+    app.add_middleware(Guard, https=(settings.public_url or "").startswith("https://"))
 
     passkeys = PasskeyAuth(settings.data_dir)
 
@@ -613,7 +666,7 @@ def create_app(
         if not settings.api_token and not passkeys.has_passkeys():
             return MAIN
         token = bearer(authorization)
-        if token and settings.api_token and secrets.compare_digest(token, settings.api_token):
+        if same(token, settings.api_token):
             return MAIN
         household = passkeys.check_session(token) if token else None
         if household is None:
@@ -647,8 +700,8 @@ def create_app(
         if settings.public_url:
             return settings.public_url.rstrip("/")
         proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0]
-        host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-        return f"{proto.strip()}://{host.split(',')[0].strip()}"
+        # Not X-Forwarded-Host: the proxy keeps the address in Host, and a visitor can make it up.
+        return f"{proto.strip()}://{request.headers.get('host', '')}"
 
     def auth_call(fn: Any, *args: Any) -> Any:
         try:
@@ -797,8 +850,7 @@ def create_app(
         has = passkeys.has_passkeys()
         return {"passkeys": has, "setup": not has}
 
-    failed_recoveries: list[float] = []
-    failed_invites: dict[str, list[float]] = {}
+    recoveries, invitations = Attempts(), Attempts()
 
     def client_ip(request: Request) -> str:
         """The proxy adds the address it was called from last. Anything before it can be made up."""
@@ -806,15 +858,9 @@ def create_app(
         return seen or (request.client.host if request.client else "")
 
     def check_invite(code: str, request: Request) -> None:
-        now, ip = time.monotonic(), client_ip(request)
-        for other, times in list(failed_invites.items()):
-            failed_invites[other] = [t for t in times if now - t < 900]
-            if not failed_invites[other]:
-                del failed_invites[other]
-        if len(failed_invites.get(ip, [])) >= 10:
-            raise HTTPException(429, "For mange forkerte forsøg. Vent et kvarter.")
+        invitations.check(ip := client_ip(request))
         if not passkeys.invite_valid(code):
-            failed_invites.setdefault(ip, []).append(now)
+            invitations.wrong(ip)
             raise HTTPException(400, "Invitationen er udløbet eller brugt. Bed om en ny.")
 
     def check_register_right(
@@ -829,15 +875,11 @@ def create_app(
                     409, "Madplanen er allerede sat op. Log ind, eller bed om et link."
                 )
         elif recovery is not None:
-            now = time.monotonic()
-            failed_recoveries[:] = [t for t in failed_recoveries if now - t < 900]
-            if len(failed_recoveries) >= 10:
-                raise HTTPException(429, "For mange forkerte forsøg. Vent et kvarter.")
-            token_ok = bool(settings.api_token) and secrets.compare_digest(
-                recovery.strip(), settings.api_token or ""
-            )
-            if not (token_ok or passkeys.recovery_valid(recovery)):
-                failed_recoveries.append(now)
+            recoveries.check(ip := client_ip(request))
+            if not (
+                same(recovery.strip(), settings.api_token) or passkeys.recovery_valid(recovery)
+            ):
+                recoveries.wrong(ip)
                 raise HTTPException(400, "Genoprettelseskoden passer ikke.")
         elif invite is not None:
             check_invite(invite, request)
@@ -2121,8 +2163,6 @@ def create_app(
             "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
             "frame-ancestors 'none'"
         ),
-        "Referrer-Policy": "no-referrer",
-        "X-Content-Type-Options": "nosniff",
     }
 
     @app.get("/", include_in_schema=False)
@@ -2137,7 +2177,9 @@ def create_app(
     @app.get("/manifest.webmanifest", include_in_schema=False)
     async def web_manifest() -> FileResponse:
         return FileResponse(
-            WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json"
+            WEB_DIR / "manifest.webmanifest",
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "no-cache"},
         )
 
     app.mount("/app", WebFiles(directory=WEB_DIR), name="app")

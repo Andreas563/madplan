@@ -185,7 +185,8 @@ Uden indstillinger kører den i demo-tilstand: falske priser, ingen login, intet
 
 ## API (til appen)
 
-Åbn `http://<server>/docs` for den fulde, klikbare dokumentation. Det vigtigste:
+Kør `uv run madplan serve`, og åbn `http://127.0.0.1:8000/docs` for den fulde, klikbare dokumentation
+(slået fra på serveren). Det vigtigste:
 
 | Kald | Hvad |
 |---|---|

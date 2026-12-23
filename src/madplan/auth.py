@@ -29,7 +29,6 @@ import hashlib
 import json
 import os
 import secrets
-import tempfile
 import threading
 import time
 from collections.abc import Iterator
@@ -48,6 +47,8 @@ from webauthn.helpers.structs import (
     ResidentKeyRequirement,
     UserVerificationRequirement,
 )
+
+from .files import write_whole
 
 try:
     import fcntl
@@ -229,6 +230,11 @@ def _norm(code: str) -> str:
     return "".join(c for c in code.upper() if c.isalnum())
 
 
+def same(given: str, secret: str | None) -> bool:
+    """Compared in the same time whatever is wrong, and with any letters in ``given``."""
+    return bool(secret) and secrets.compare_digest(given.encode(), (secret or "").encode())
+
+
 def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
@@ -262,11 +268,7 @@ class PasskeyAuth:
         now = _now()
         data.sessions = [s for s in data.sessions if s.expires > now]
         data.invites = [i for i in data.invites if i.expires > now]
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(data.model_dump_json(indent=2))
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        write_whole(self.path, data.model_dump_json(indent=2))
 
     def has_passkeys(self) -> bool:
         return bool(self._load().passkeys)
@@ -696,10 +698,11 @@ class PasskeyAuth:
                 household = MAIN
                 new_code = self._new_recovery(data, household)
             elif recovery is not None:
-                by_token = bool(recovery_token) and secrets.compare_digest(
-                    recovery.strip(), recovery_token or ""
+                owner = (
+                    MAIN
+                    if same(recovery.strip(), recovery_token)
+                    else data.recovery_household(recovery)
                 )
-                owner = MAIN if by_token else data.recovery_household(recovery)
                 if owner is None:
                     raise AuthError("Genoprettelseskoden passer ikke.")
                 household = owner
@@ -720,9 +723,10 @@ class PasskeyAuth:
             if not data.exists(household):  # deleted while the phone made its passkey
                 raise AuthError("Husstanden findes ikke længere.")
             pid = bytes_to_base64url(verified.credential_id)
-            if any(p.id == pid and p.household != household for p in data.passkeys):
-                raise AuthError("Den passkey hører til en anden madplan.")
-            data.passkeys = [p for p in data.passkeys if p.id != pid]
+            # A phone makes a new id each time. Else someone could put their own key in the place
+            # of another's, and take away the administrator's.
+            if any(p.id == pid for p in data.passkeys):
+                raise AuthError("Den passkey er allerede i brug.")
             if recovery is None:  # who has lost every phone must always get in again
                 data.check_room(household)
             data.passkeys.append(

@@ -244,3 +244,11 @@ def test_fresh_prices_are_not_thrown_away():
     assert not basket.rules_changed(saved, Profile())
     saved.stores[0].lines[0].product.name = "Chili mix m. brød"
     assert basket.rules_changed(saved, Profile())
+
+
+def test_a_text_that_cleared_frozen_fish_is_kept_with_the_price():
+    """Else the saved prices would be thrown away each time they are checked again."""
+    fish = {"id": "7", "name": "Torskefilet", "size": "400 g", "category": "Frost",
+            "declaration": "Torskefileter (Gadus morhua) uden skind og ben."}  # fmt: skip
+    kept = basket.evidence(fish)
+    assert kept["check"] == "safe" and kept["declaration"]

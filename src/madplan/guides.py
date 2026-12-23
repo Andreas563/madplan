@@ -13,15 +13,6 @@ says what the part is (the app shows the icon and a heading):
 
 from __future__ import annotations
 
-GUIDE_ICONS = {
-    "🔪": "Sådan gør du",
-    "👀": "Se efter",
-    "💡": "Tip",
-    "🧊": "Opbevaring",
-    "🌾": "Gluten",
-    "🔥": "Opvarmning",
-}
-
 GUIDES: dict[str, list[str]] = {
     "ovnlaks-kartofler-broccoli": [
         (

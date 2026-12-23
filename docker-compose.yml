@@ -3,8 +3,18 @@
 # Guide: docs/HOSTING.md
 name: madplan
 
+# No container needs special rights on the server, or more memory than this. If one is broken into,
+# it stays in the container.
+x-locked: &locked
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 512
+  mem_limit: 1g
+  restart: unless-stopped
+
 services:
   handle-mcp:
+    <<: *locked
     build:
       context: .
       dockerfile: deploy/handle-mcp.Dockerfile
@@ -18,13 +28,13 @@ services:
     volumes:
       - handle-logins:/root/.config/handle-mcp
     networks: [internal]
-    restart: unless-stopped
     # No ports and not on the "web" network: only madplan can reach it.
 
   # The stores for the other households, on their own network with no way to our logins. Port 8090
   # has no login. Port 8091 (deploy/guest_stores.py) uses a household's own login, sent by madplan
   # for one piece of work and kept only in memory. No volume, so nothing is saved here.
   handle-mcp-guest:
+    <<: *locked
     build:
       context: .
       dockerfile: deploy/handle-mcp.Dockerfile
@@ -37,9 +47,11 @@ services:
       NO_PROXY: localhost,127.0.0.1,handle-mcp-guest,nemlig.com,nemlig.it,pypi.org,pythonhosted.org,handlemcp.dk,umami.is
     tmpfs: [/root/.config/handle-mcp, "/run/logins:mode=0700"]
     networks: [guest]
-    restart: unless-stopped
 
   madplan:
+    <<: *locked
+    read_only: true # it only writes in /data
+    tmpfs: [/tmp]
     build:
       context: .
       target: app
@@ -63,7 +75,6 @@ services:
     depends_on:
       handle-mcp:
         condition: service_healthy
-    restart: unless-stopped
 
   # A way out through a machine at home (a Tailscale exit node). Start: server/dansk-ip
   dansk-ip:

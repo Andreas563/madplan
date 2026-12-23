@@ -15,9 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
-import tempfile
 import threading
 import unicodedata
 from datetime import UTC, datetime
@@ -29,6 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from . import own_recipes
 from .allergens import conflicts
+from .files import write_whole
 from .gluten import gluten_word
 from .planner import is_disliked, is_gluten_free
 from .profile import Profile
@@ -198,10 +197,7 @@ class Budget:
         return spent if spent.month == _month() else Spent(month=_month())
 
     def _save(self, spent: Spent) -> None:
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(spent.model_dump_json())
-        os.replace(tmp, self.path)
+        write_whole(self.path, spent.model_dump_json())
 
     def used_percent(self) -> int:
         with self._lock:

@@ -30,6 +30,7 @@ from .gluten import (
     classify,
     classify_product,
     labelled_gluten_free,
+    needs_the_list,
     product_key,
 )
 from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query
@@ -44,7 +45,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 11
+CHECK = 12
 MAX_LINES = 50  # handle-mcp's limit for one call
 _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
@@ -194,7 +195,10 @@ def evidence(c: dict[str, Any], store: str = "", profile: Profile | None = None)
     return {
         "allergens": allergens,
         "check": verdict.status,
-        "declaration": c.get("declaration") if verdict.declared or allergens else None,
+        # Also when the check only holds because there is a text: it is checked again from this.
+        "declaration": c.get("declaration")
+        if verdict.declared or allergens or needs_the_list({**c, "declaration": None})
+        else None,
         "names": verdict.names,
         "category": c.get("category"),  # the check reads it, so it is needed to check again
         "labels": ["Glutenfri"] if labelled_gluten_free(c) else [],

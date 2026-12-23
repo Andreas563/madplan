@@ -17,7 +17,6 @@ import logging
 import os
 import secrets
 import shutil
-import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -29,6 +28,7 @@ from pydantic import TypeAdapter
 
 from .auth import MAIN
 from .basket import CartOrder, Comparison
+from .files import write_whole
 from .groceries import GroceryBook
 from .planner import WeekPlan
 from .profile import Profile, new_household
@@ -250,16 +250,8 @@ class Storage:
 
 
 def _write_bytes(path: Path, data: bytes) -> None:
-    """All of it or nothing, also when the disk is full."""
     with _lock:
-        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, path)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        write_whole(path, data)
 
 
 def _write_packed(path: Path, data: bytes) -> None:

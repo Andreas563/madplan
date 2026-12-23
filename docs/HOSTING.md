@@ -80,7 +80,8 @@ curl https://<dit-domæne>/health
 ```
 
 Svarer den `{"status":"ok","store_mode":"url"}`, kører det. Den interaktive API-dokumentation
-ligger på `https://<dit-domæne>/docs`.
+(`/docs`) er slået fra på serveren, når `MADPLAN_PUBLIC_URL` er sat, så fremmede ikke får et kort over
+alle kald. Se den på din egen computer med `uv run madplan serve`.
 
 Prøv med rigtige butikker:
 

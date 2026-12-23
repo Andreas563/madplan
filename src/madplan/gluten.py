@@ -369,7 +369,23 @@ _MADE_OF_PLAIN = re.compile(
     r"(?:kylling|kalkun|svin|gris|lam|kød|mini|laks|torsk|sej|tun)\w{0,3}[\s-]?bøf|"
     # Mash, and beans in sauce.
     r"\b(?!tomat|æble|frugt)\w+puré|bønner i tomat|"
+    # Biscuits, chocolates and bread are shaped as hearts: "Mandelhjerter", "Søde hjerter".
+    r"(?:mandel|nødde?|sukker|honning|smør|abrikos|dadel|kokos|ris|mælke?|\w*bær|søde?|mini|røde?|hvide?)"
+    r"[\s-]?hjerter|"
+    # Roasted with soy sauce, and a risotto that only needs water.
+    r"salat[\s-]?kerner|\bkerner og\b|\bog kerner\b|\brisotto\b|(?:smør|oste?|fløde ?ost)[\s-]?creme|"
     r"(?:ært|bønne|linse|kikært|soja|tofu)\w{0,3}[\s-]?(?:filet|bøf|steak)"
+)
+# Wheat hides in these although the name is only the plain food. Danish cooking cream is thickened
+# with wheat flour or starch, so it must be proved by its ingredient list or a gluten-free mark.
+_THICKENED = re.compile(r"(?:mad)?lavnings?fløde|fløde\b.*\bmadlavning")
+CREAM = "Madlavningsfløde er ofte jævnet med hvede: tjek etiketten for gluten."
+# And REMA 1000's frozen "Rødspættefileter" are breaded: only the ingredient list says so. So fish
+# in pieces from an unknown shelf, and all meat and fish in the freezer, are not safe while the
+# list could not be read.
+_FISH_PIECES = re.compile(
+    r"(?:laks|torsk|\bsej|rødspætte|kuller|makrel|sild|\btun|ørred|pangasius|fiske?)\w*[\s-]?"
+    r"(?:filet|stykke|portion|loin|strimler|tern)"
 )
 # Shelves where the plain name is only the taste or the main thing in it: "Gule ærter" among the
 # ready meals is a soup, and "Pære & banan" among the yoghurts is a yoghurt.
@@ -386,6 +402,8 @@ _PLAIN_TOO = re.compile(
     r"jordskok|persillerod|persillerødder|majroe|rucola|papaya|portobello|shiitake|okra|pak ?choi|"
     r"spirer|hokkaido|butternut|granat"
 )
+# "Hvide bønner", "420 g / i tomat": the size text is the only place that tells.
+_IN_SAUCE = re.compile(r"\bi (?:tomat|chili|karry|sennep|lage|marinade|dild)")
 _CULTURED_SHELF = re.compile(r"yoghurt|skyr|kvark|koldskål")
 
 
@@ -553,6 +571,11 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
             "Kan indeholde spor af gluten. Mel, brød, bagværk og havre skal være mærket glutenfri.",
         )
     if found.finding != Finding.CLEAN:
+        if verdict.status == GlutenStatus.SAFE and needs_the_list(product):
+            return GlutenVerdict(
+                status=GlutenStatus.UNCERTAIN, trace=trace,
+                reason="Varedeklarationen er ikke læst, og varen kan være paneret: tjek etiketten.",
+            )  # fmt: skip
         return verdict
     if verdict.status == GlutenStatus.UNCERTAIN and _MUST_BE_LABELLED.search(name):
         return because(
@@ -563,6 +586,18 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
         return verdict
     note = " Kan indeholde spor: det er i orden ifølge Sundhedsstyrelsen." if trace else ""
     return because(GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}")
+
+
+def needs_the_list(product: dict[str, Any]) -> bool:
+    """Whether plain fish or meat can be breaded without the name telling, and no text says what
+    it is. A text that only describes it ("Rødspættefileter med skind") is enough: it would have
+    named the wheat."""
+    if str(product.get("declaration") or "").strip():
+        return False
+    name, shelf = (str(product.get(k) or "").lower() for k in ("name", "category"))
+    if "frost" in f"{shelf} {str(product.get('size') or '').lower()}":
+        return bool(_MEAT.search(name) or _FISH_PIECES.search(name))
+    return not shelf and bool(_FISH_PIECES.search(name))
 
 
 _FRESH_MIX = re.compile(
@@ -663,6 +698,8 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
             status=GlutenStatus.UNCERTAIN,
             reason="Pålæg, færdigret eller dåse: tjek etiketten for gluten.",
         )
+    if _THICKENED.search(lowered):
+        return GlutenVerdict(status=GlutenStatus.UNCERTAIN, reason=CREAM)
     if any(_PROCESSED.search(t) or _WITH.search(t) for t in (text, extra)):
         return GlutenVerdict(
             status=GlutenStatus.UNCERTAIN,
@@ -674,7 +711,7 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
                 status=GlutenStatus.UNCERTAIN,
                 reason="Tilsat smag eller blandet: tjek etiketten for gluten.",
             )
-        if _made(" ".join(lowered.split()), cat):
+        if _made(" ".join(lowered.split()), cat) or _IN_SAUCE.search(extra):
             return GlutenVerdict(
                 status=GlutenStatus.UNCERTAIN,
                 reason="Kan være en færdig vare: tjek etiketten for gluten.",

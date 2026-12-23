@@ -15,7 +15,6 @@ from __future__ import annotations
 import binascii
 import json
 import os
-import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -28,6 +27,7 @@ from pydantic import BaseModel, Field
 from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
 
 from . import stores as st
+from .files import write_whole
 from .store_login import LoginRefused
 
 SEALED_STORES = ("nemlig", "bilkatogo")  # REMA 1000 refuses logins from apps
@@ -67,10 +67,7 @@ class Vault:
         return VaultData.model_validate_json(self.path.read_text("utf-8"))
 
     def _save(self, data: VaultData) -> None:
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")  # 0600
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(data.model_dump_json(indent=2))
-        os.replace(tmp, self.path)
+        write_whole(self.path, data.model_dump_json(indent=2))
 
     def _bound_to(self, store: str) -> bytes:
         """A locked login only opens for the household and store it was locked for."""

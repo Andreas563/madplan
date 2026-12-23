@@ -24,6 +24,11 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   const isShell = url.pathname === "/" || url.pathname.startsWith("/app/") || url.pathname === "/manifest.webmanifest";
   if (!isShell) return;
+  // The version in the address changes with the file, so a saved one is never old.
+  if (url.searchParams.has("v")) {
+    e.respondWith(caches.open(CACHE).then((c) => c.match(e.request)).then((saved) => saved || fetch(e.request)));
+    return;
+  }
   // Network first, so updates arrive at once; the cache is only for when there is no internet.
   e.respondWith(
     fetch(e.request)
