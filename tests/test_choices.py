@@ -90,6 +90,14 @@ def test_vegetables_sold_by_weight_are_never_written_as_a_number():
                 assert i.amount >= 10, (r.id, r.variant, i.name)
 
 
+def test_a_spice_without_an_amount_is_to_taste():
+    """The app would otherwise ask for 5 g of saffron, cloves or nutmeg."""
+    for r in [*WORLD, *(r for _, _, r in ALL)]:
+        for i in r.ingredients:
+            if i.name in ("safran", "nelliker", "muskatnød", "stjerneanis"):
+                assert i.to_taste or i.amount <= 2, (r.id, r.variant, i.name)
+
+
 def test_links_are_not_used_twice():
     urls = [r.source.url for _, _, r in ALL]
     assert len(urls) == len(set(urls))

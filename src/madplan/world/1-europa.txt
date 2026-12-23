@@ -256,7 +256,7 @@ Boxty: Irske kartoffelpandekager med laks | 40 f g panderet/kartofler
 800 kartofler, 100 glutenfri melblanding, 150 kærnemælk, 1 æg, 40 smør, 200 røget laks, 200 creme fraiche, 1 purløg, 1 agurk
 Mos halvdelen af kartoflerne kogte, riv resten rå, og pres væden ud. / Rør det hele med mel, æg og kærnemælk. / Steg små pandekager gyldne i smør. / Server med laks, creme fraiche, purløg og agurk.
 Soda bread: Hurtigt brød med natron | 50 t
-450 grahamsmel, 400 kærnemælk, natron
+450 grahamsmel, 400 kærnemælk, 5 natron
 Rør mel, natron og salt, og hæld kærnemælken i. / Saml dejen hurtigt, form et rundt brød, og skær et kryds i toppen. / Bag ved 200 °C i 40 min.
 == DE Tyskland | tysk
 Currywurst: Pølse i krydret tomatsovs | 35 r panderet/kartofler
@@ -284,7 +284,7 @@ Käsespätzle: Friske ægnudler med ost og løg | 40 m g ovnret/pasta
 350 glutenfri melblanding, 5 æg, 250 emmentaler, 4 løg, 50 smør, 1 purløg, 1 salat
 Pisk mel, æg, salt og 1,5 dl vand til en tyk, sej dej. / Steg løgene mørkegyldne i smør. / Pres dejen gennem en grov si ned i kogende vand, og tag nudlerne op, når de flyder. / Bland med ost, top med løg og purløg, og server med salat.
 Brezel: Saltkringler | 90 t
-500 hvedemel, 7 tørgær, 30 smør, natron
+500 hvedemel, 7 tørgær, 30 smør, 5 natron
 Ælt mel, gær, smør, salt og 3 dl vand til en fast dej, og lad den hæve 45 min. / Form kringler, og kog dem 30 sekunder i vand med natron. / Drys med groft salt, og bag ved 220 °C i 14 min.
 Schwarzwälder Kirschtorte: Chokoladelagkage med kirsebær | 75 d g
 6 æg, 200 sukker, 120 glutenfri melblanding, 50 kakaopulver, 8 bagepulver, 600 piskefløde, 400 kirsebærsauce, 50 mørk chokolade
@@ -530,7 +530,7 @@ Bulgarsk moussaka: Kartoffel og kød med yoghurttopping | 75 r ovnret/kartofler
 Brun kød og løg med paprika, og kog det med gulerod og tomat i 10 min. / Bland med kartofler i små tern i et fad med 2 dl vand, og bag ved 190 °C i 45 min. / Pisk yoghurt og æg, hæld det over, og bag 15 min mere. / Server med salat.
 == RS Serbien | serbisk
 Ćevapi: Små grillede kødpølser | 35 r grill/kartofler
-600 hakket oksekød, 200 hakket lammekød, 2 hvidløg, natron, paprika, 2 løg, 2 peberfrugt, 200 creme fraiche, 800 kartofler
+600 hakket oksekød, 200 hakket lammekød, 2 hvidløg, 5 natron, paprika, 2 løg, 2 peberfrugt, 200 creme fraiche, 800 kartofler
 Rør kød med hvidløg, paprika, natron og salt, og lad det hvile koldt. / Form fingerlange pølser, og grill eller steg dem 8 min. / Server med hakket løg, grillet peberfrugt, creme fraiche og kartofler.
 Pljeskavica: Stor, krydret hakkebøf | 30 r grill/kartofler
 700 hakket oksekød, 1 løg, 1 chili, paprika, 150 feta, 800 kartofler, 0.5 hvidkål, 3 tomater

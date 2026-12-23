@@ -132,10 +132,11 @@ def is_gluten_free(recipe: Recipe) -> bool:
 
 
 def _i(name: str, amount: float, unit: Unit, group: FoodGroup, shop_as: str | None = None,
-       pantry: bool = False) -> Ingredient:  # fmt: skip
+       pantry: bool = False, to_taste: bool = False) -> Ingredient:  # fmt: skip
     return Ingredient(
-        name=name, amount=amount, unit=unit, group=group, shop_as=shop_as, pantry=pantry
-    )
+        name=name, amount=amount, unit=unit, group=group, shop_as=shop_as, pantry=pantry,
+        to_taste=to_taste,
+    )  # fmt: skip
 
 
 SPICE = "smag"
@@ -772,10 +773,7 @@ DINNERS += [_from_data(d) for d in MORE_DINNERS]
 
 
 def _from_world(d: dict[str, Any]) -> Recipe:
-    ingredients = [
-        _i(name, amount, unit, group, shop_as=shop, pantry=pantry)
-        for name, amount, unit, group, shop, pantry in d["ingredients"]
-    ]
+    ingredients = [_i(*i) for i in d["ingredients"]]
     return Recipe(**{**d, "ingredients": ingredients}, leftovers_guide=LEFTOVERS_DEFAULT)
 
 
@@ -787,10 +785,7 @@ _BUILT_IN = {r.id: r for r in [*DINNERS, *MADPAKKER, *DESSERTS, *WORLD]}
 def _from_variant(dish: str, key: str, d: dict[str, Any]) -> Recipe:
     """The same dish by another recipe. Checked here, so one with gluten can never be served."""
     base = _BUILT_IN[dish]
-    ingredients = [
-        _i(name, amount, unit, group, shop_as=shop, pantry=pantry)
-        for name, amount, unit, group, shop, pantry in d["ingredients"]
-    ]
+    ingredients = [_i(*i) for i in d["ingredients"]]
     recipe = base.model_copy(update={
         **d, "ingredients": ingredients, "source": RecipeSource(**d["source"]), "guides": [],
         "servings": 4, "variant": key,
