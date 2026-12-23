@@ -90,8 +90,14 @@ async function pushTest() {
   toast("Sendt. Den kommer om et øjeblik.");
 }
 
-document.addEventListener("change", async (e) => {
-  if (!e.target.closest?.("#push")) return;
+// One at a time, each with what is chosen by then, so two quick taps never end as the first one.
+let pushSaving = Promise.resolve();
+document.addEventListener("change", (e) => {
+  if (e.target.closest?.("#push")) pushSaving = pushSaving.then(pushChanged);
+});
+
+async function pushChanged() {
+  if (!$("[data-push-hour]:checked")) return; // they have left the page
   try {
     const phone = await thisPhone();
     const kinds = [...document.querySelectorAll("[data-push]:checked")].map((el) => el.dataset.push);
@@ -104,4 +110,4 @@ document.addEventListener("change", async (e) => {
     if (err.status !== 401) toast(err.message, true);
     renderPush();
   }
-});
+}

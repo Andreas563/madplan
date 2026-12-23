@@ -669,7 +669,7 @@ def test_reminders_are_turned_on_changed_and_off(browser, tmp_path):
         while (saved := book.load()[0]).hour != 8 and time.monotonic() < end:
             time.sleep(0.05)
         assert (saved.hour, saved.kinds) == (8, ["thaw", "shop"])
-        assert "kl. 8" in page.inner_text("[data-row=push] > summary")
+        page.wait_for_selector("[data-row=push] > summary:has-text('kl. 8')")
         if shots := os.environ.get("SHOTS"):
             page.locator("[data-row=push]").screenshot(path=f"{shots}/push.png")
         page.click("[data-action=push-off]")
