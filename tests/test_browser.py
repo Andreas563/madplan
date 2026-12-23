@@ -18,6 +18,7 @@ import uvicorn
 from madplan.api import WEB_DIR, create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.storage import Storage
 
 playwright = pytest.importorskip("playwright.sync_api")
 TABS = {
@@ -589,3 +590,48 @@ def test_two_phones_share_the_ticks_also_after_a_time_without_internet(site, pag
     wait_true(second, f"() => !({ticked})(0) && ({ticked})(2)")
     assert not broken_by(page)
     other.close()
+
+
+PHONE = """
+  const phone = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+    toJSON: () => ({ endpoint: phone.endpoint, keys: { p256dh: '%s', auth: '%s' } }),
+    unsubscribe: async () => { window.on = null; } };
+  const worker = { pushManager: { getSubscription: async () => window.on,
+    subscribe: async () => (window.on = phone) } };
+  Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => worker,
+    getRegistration: async () => worker, ready: Promise.resolve(worker) } });
+  Notification.requestPermission = async () => 'granted';
+"""
+
+
+def test_reminders_are_turned_on_changed_and_off(browser, tmp_path):
+    from madplan import push
+
+    from .test_push import AUTH, KEY
+
+    settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="t")
+    sender = push.Sender(tmp_path / "key.pem", "https://madplan.example")
+    with serving(create_app(settings, DemoGateway(), sender=sender)) as base:
+        fill(base)
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        context.add_init_script(PHONE % (KEY, AUTH))
+        page = context.new_page()
+        page.goto(f"{base}/#os")
+        page.click("[data-row=push] > summary")
+        page.click("[data-action=push-on]")
+        page.wait_for_selector("[data-push=thaw]:checked")
+        page.locator("[data-push=plan]").uncheck()
+        page.click(".choices label:has([data-push-hour][value='8'])")
+        book = push.PhoneBook(Storage(tmp_path))
+        end = time.monotonic() + 5
+        while (saved := book.load()[0]).hour != 8 and time.monotonic() < end:
+            time.sleep(0.05)
+        assert (saved.hour, saved.kinds) == (8, ["thaw", "shop"])
+        assert "kl. 8" in page.inner_text("[data-row=push] > summary")
+        if shots := os.environ.get("SHOTS"):
+            page.locator("[data-row=push]").screenshot(path=f"{shots}/push.png")
+        page.click("[data-action=push-off]")
+        page.wait_for_selector("[data-action=push-on]")
+        assert not book.load() and not page.evaluate("window.on")
+        context.close()

@@ -3,7 +3,7 @@
 // The server writes the version here and on the files below, so nobody has to count it up.
 const CACHE = "madplan-__VERSION__";
 const SHELL = [
-  "/", "/app/app.css", "/app/app.js", "/app/icons.js", "/app/groceries.js", "/app/ticks.js", "/app/ai.js", "/app/places.js", "/app/recipes.js", "/app/guide.js", "/app/admin.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
+  "/", "/app/app.css", "/app/app.js", "/app/icons.js", "/app/groceries.js", "/app/ticks.js", "/app/push.js", "/app/ai.js", "/app/places.js", "/app/recipes.js", "/app/guide.js", "/app/admin.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
   "/app/icons/icon-192.png", "/app/icons/icon-512.png", "/app/icons/apple-touch-icon.png", "/app/icons/flags.webp", "/app/icons/goods.webp",
 ];
 
@@ -41,4 +41,19 @@ self.addEventListener("fetch", (e) => {
       })
       .catch(() => caches.match(url.pathname === "/" ? "/" : e.request)),
   );
+});
+
+// Reminders (see src/madplan/push.py). The phone must show one for every message it gets.
+self.addEventListener("push", (e) => {
+  let body = "";
+  try { body = String(e.data.json().body || ""); } catch { /* not ours */ }
+  e.waitUntil(self.registration.showNotification("Madplan", {
+    body: body || "Der er nyt i madplanen.", icon: "/app/icons/icon-192.png", tag: "madplan", lang: "da",
+  }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then((open) => (open.length ? open[0].focus() : self.clients.openWindow("/"))));
 });

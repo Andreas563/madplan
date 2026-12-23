@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -52,6 +53,7 @@ from . import (
     omit,
     own_recipes,
     planner,
+    push,
     shopping,
 )
 from . import offers as offers_mod
@@ -321,6 +323,10 @@ class PlanRequest(BaseModel):
 
 class PurchaseRequest(BaseModel):
     store: str | None = Field(None, description="Butikken. Standard: den kurven blev fyldt i.")
+
+
+class PhoneRequest(BaseModel):
+    endpoint: str = Field(max_length=1000)
 
 
 class TicksRequest(BaseModel):
@@ -601,6 +607,7 @@ def create_app(
     guest_gateway: st.StoreGateway | None = None,
     declarations: DeclarationSource | None = None,
     asker: ai.Asker | None = None,
+    sender: push.Sender | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
@@ -659,10 +666,25 @@ def create_app(
         else None
     )  # fmt: skip
 
+    # The phones only allow them over https, and the address is who we say we are.
+    if sender is None and (settings.public_url or "").startswith("https://"):
+        sender = push.Sender(settings.data_dir / "push-key.pem", settings.public_url)
+
+    def phones_of() -> list[tuple[Storage, set[str], bool]]:
+        homes = [(MAIN, settings.data_dir)]
+        homes += [(d.name, d) for d in household_dirs(settings.data_dir)[1:]]
+        return [
+            (Storage(folder), {p.id for p in passkeys.passkeys(home)}, home == MAIN)
+            for home, folder in homes
+            if (folder / "push.json").exists()
+        ]
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         tidying = asyncio.create_task(keep_tidy(settings.data_dir))
         jobs = [tidying]
+        if sender:
+            jobs.append(asyncio.create_task(push.remind_forever(sender, phones_of)))
         if settings.store_mode != "demo":
             jobs.append(asyncio.create_task(offers_mod.fetch_every_morning(offers_to_fetch)))
         yield
@@ -681,6 +703,8 @@ def create_app(
             await own_declarations.aclose()
         if asker:
             await asker.aclose()
+        if sender:
+            await sender.aclose()
         if store_login:
             await store_login.aclose()
         if guest_stores:
@@ -1043,6 +1067,64 @@ def create_app(
         """The person who joined has told about themselves, or did not want to."""
         if passkey := passkeys.passkey_of(bearer(authorization)):
             passkeys.finish_guide(passkey.id)
+        return {"ok": True}
+
+    # Reminders -------------------------------------------------------------------------------
+
+    def push_sender() -> push.Sender:
+        if sender is None:
+            raise HTTPException(404, "Påmindelser er ikke slået til på serveren.")
+        return sender
+
+    @app.get("/push")
+    async def push_key(home: InHome) -> dict[str, str]:
+        """The server's public key. The phone needs it to turn reminders on."""
+        return {"key": push_sender().public_key}
+
+    @app.post("/push/mine")
+    async def my_push(home: InHome, req: PhoneRequest) -> push.Phone | None:
+        """What this phone chose. Null: off. Its address is a secret, so never in a URL."""
+        phone = push.PhoneBook(home.storage).find(req.endpoint)
+        return (
+            push.Phone(**phone.model_dump(include=set(push.Phone.model_fields))) if phone else None
+        )
+
+    @app.put("/push")
+    async def save_push(
+        home: InHome, phone: push.Phone, authorization: Annotated[str | None, Header()] = None
+    ) -> dict[str, bool]:
+        push_sender()
+        passkey = passkeys.passkey_of(bearer(authorization))
+        book = push.PhoneBook(home.storage)
+        before = book.find(phone.endpoint)
+        book.put(
+            push.SavedPhone(
+                **phone.model_dump(), passkey_id=passkey.id if passkey else None,
+                # A new time later today counts today.
+                done=before.done if before and before.hour == phone.hour else None,
+            )
+        )  # fmt: skip
+        return {"ok": True}
+
+    @app.post("/push/off")
+    async def push_off(home: InHome, req: PhoneRequest) -> dict[str, bool]:
+        push.PhoneBook(home.storage).remove(req.endpoint)
+        return {"ok": True}
+
+    @app.post("/push/test")
+    async def push_test(home: InHome, req: PhoneRequest) -> dict[str, bool]:
+        """One to this phone now, so they can see that it works."""
+        book = push.PhoneBook(home.storage)
+        phone = book.find(req.endpoint)
+        if phone is None:
+            raise HTTPException(404, "Slå påmindelser til på telefonen først.")
+        try:
+            there = await push_sender().send(phone, "Sådan ser en påmindelse ud.")
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, "Beskeden kunne ikke sendes. Prøv igen om lidt.") from exc
+        if not there:
+            book.remove(phone.endpoint)
+            raise HTTPException(404, "Telefonen har slået dem fra. Slå dem til igen.")
         return {"ok": True}
 
     @app.delete("/households/me")

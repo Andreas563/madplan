@@ -138,6 +138,12 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Daglivarer**: mælk, kaffe, toiletpapir osv. ved siden af madplanen. Søg eller skriv, vælg antal, og
   køb igen med ét tryk eller hver uge. Mad får samme glutentjek som madplanens varer, og appen siger til,
   hvis madplanen allerede køber det samme.
+- **Fælles indkøbsliste**: alle telefoner i husstanden ser de samme krydser med det samme. Uden internet
+  i butikken gemmes krydserne og sendes bagefter.
+- **Påmindelser** (valgfrit, pr. telefon): tag op af fryseren, bestil varerne, lav en ny madplan. Beskeden
+  kan ses på en låst telefon og nævner derfor aldrig gluten eller allergi. Den er krypteret til den ene
+  telefon, og serveren sender kun til Apples, Googles, Mozillas og Microsofts beskedtjenester. Kræver
+  `MADPLAN_PUBLIC_URL` med https. På iPhone skal appen ligge på hjemmeskærmen.
 - **Én butik**: tydelig prissammenligning inkl. levering (nemlig ca. 35 kr.), hvad der er udsolgt,
   og hvad der skal tjekkes. Anbefaler den billigste butik, der har det hele.
 - **Klar kurv**: fylder kurven og giver jer linket. Åbn det, vælg leveringstid og betal.
