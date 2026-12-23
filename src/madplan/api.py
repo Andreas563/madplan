@@ -36,6 +36,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import (
     ai,
@@ -139,6 +141,22 @@ class Home:
         """Offers are shared and fetched without a login, so only from the stores that allow it."""
         profile = self.load_profile()
         return profile if self.is_main else only_stores(profile, set(GUEST_STORES))
+
+
+class NotInSearchEngines:
+    """Adds one header. Not ``@app.middleware("http")``: that runs each request in a task group of
+    its own, and the connection to the stores, opened inside it, is torn down when it ends."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def with_header(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["X-Robots-Tag"] = "noindex, nofollow"
+            await send(message)
+
+        await self.app(scope, receive, with_header if scope["type"] == "http" else send)
 
 
 class WebFiles(StaticFiles):
@@ -580,11 +598,7 @@ def create_app(
             allow_headers=["*"],
         )  # fmt: skip
 
-    @app.middleware("http")
-    async def not_in_search_engines(request: Request, call_next: Any) -> Response:
-        response = await call_next(request)
-        response.headers["X-Robots-Tag"] = "noindex, nofollow"
-        return response
+    app.add_middleware(NotInSearchEngines)
 
     passkeys = PasskeyAuth(settings.data_dir)
 
