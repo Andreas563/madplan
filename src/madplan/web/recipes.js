@@ -345,7 +345,7 @@ async function chooseOption(el) {
   const { id, key } = el.dataset;
   if (el.getAttribute("aria-pressed") === "true") return;
   const inSheet = !!el.closest("#sheet");
-  const day = state.plan ? state.plan.dinners.findIndex((d) => d.recipe_id === id && !d.leftover) : -1;
+  const day = state.plan ? state.plan.dinners.findIndex((d) => d.recipe_id === id && !d.leftover && !isGone(d)) : -1;
   const extra = (state.plan?.extras || []).find((e) => e.recipe_id === id);
   const finding = inSheet && !!$("#dish-body");
   const planned = day >= 0 || !!extra;

@@ -551,6 +551,8 @@ const addDays = (iso, n) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const lastDay = (plan) => addDays(plan.week_start, (plan.dinners?.length || 7) - 1);
+/** Passed before anything was bought for it: nothing to show or do. ``had``: bought with an earlier plan, so eaten. */
+const isGone = (d) => !!d?.passed && !d.had;
 const weekOver = (plan) => plan && lastDay(plan) < todayIso();
 
 /** What the week is made of. Only "glutenfrit" when nothing says otherwise. */
@@ -597,14 +599,20 @@ function renderWeek() {
   }
 
   const rows = plan.dinners.map((d, i) => {
+    if (isGone(d)) {
+      return `<div class="dayrow past gone ${canSkip ? "has-check" : ""}">
+        <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
+        <div class="meta">Dagen er gået</div></div>`;
+    }
+    const off = d.skipped && !d.had;
     const mp = mpByDate[d.date];
     const cls = d.date === today ? "today" : d.date < today ? "past" : "";
     const note = state.dayNote?.plan === plan && state.dayNote.day === i ? `<div class="day-note" role="status">${esc(state.dayNote.text)}</div>` : "";
-    const box = canSkip ? `<button class="day-check" role="checkbox" aria-checked="${!d.skipped}" aria-label="Aftensmad ${esc(d.weekday)}" data-action="skip-day" data-day="${i}"><span aria-hidden="true">✓</span></button>` : "";
-    return `<div class="dayrow ${cls} ${canSkip ? "has-check" : ""} ${d.skipped ? "off" : ""}" data-action="open-dinner" data-day="${i}">
+    const box = canSkip && !d.had ? `<button class="day-check" role="checkbox" aria-checked="${!d.skipped}" aria-label="Aftensmad ${esc(d.weekday)}" data-action="skip-day" data-day="${i}"><span aria-hidden="true">✓</span></button>` : "";
+    return `<div class="dayrow ${cls} ${canSkip ? "has-check" : ""} ${off ? "off" : ""}" data-action="open-dinner" data-day="${i}">
       <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
       <div><div class="name">${d.leftover ? "🍲 Rester: " : favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
-        <div class="meta">${d.skipped ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${d.minutes} min</span>`}
+        <div class="meta">${off ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${d.minutes} min</span>`}
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
           ${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
@@ -621,7 +629,7 @@ function renderWeek() {
     <div class="week-head">
       <button class="icon-btn nav" data-action="week-step" data-d="-1" aria-label="Ugen før">‹</button>
       <div><h2>${weekTitle(plan)} ${periodChip(plan)}</h2>
-      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.some((d) => d.skipped) ? `${plan.dinners.filter((d) => !d.skipped).length} af ` : ""}${plan.dinners.length} dage · ${portionsText(plan.portions)} · ${goodsKind(plan)}</p></div>
+      <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.some((d) => d.skipped && !d.had) ? `${plan.dinners.filter((d) => !d.skipped || d.had).length} af ` : ""}${plan.dinners.length} dage · ${portionsText(plan.portions)} · ${goodsKind(plan)}</p></div>
       <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
     ${weekOver(plan) ? "" : boughtOrdinary(plan) + conflictNote() + avoidedNote()}
     ${purchaseNote(plan)}
@@ -640,6 +648,8 @@ function renderWeek() {
         : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
     </div>` : ""}
     ${canSkip ? `<p class="muted small days-tip">Skal I ud, eller har I mad? Fjern fluebenet, så købes der ikke ind til dagen.</p>` : ""}
+    ${canSkip && !plan.purchase && plan.dinners.some(isGone) ? `<div class="gone-note"><span class="muted small">Dage, der er gået, er taget ud, fordi ugen ikke er markeret som købt.</span>
+      <button class="btn small" data-action="bought" data-id="${esc(plan.id)}" data-all="1">Vi har købt</button></div>` : ""}
     <div class="card days" style="padding:0">${rows.join("")}</div>
     ${weekOver(plan) || state.offline ? "" : `<button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>`}
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
@@ -845,12 +855,17 @@ function checkCart() {
         replacePlan(fresh);
         if (state.plan?.id === fresh.id) state.plan = fresh;
         toast("✓ Købet er fundet i jeres ordrer");
+      } else if (seen.plan_changed) { // not paid, so the days that passed are out of the plan
+        const fresh = await api(`/plans/${plan.id}`);
+        if (state.plan?.id === fresh.id) await planChanged(fresh);
+        else replacePlan(fresh);
       }
     } catch { /* shown as not checked */ }
     const before = seenCart();
     state.cart = { ...seen, plan: plan.id, store: done.store, filled_at: done.filled_at, at: Date.now() };
     if (cartLook === look) cartLook = null;
     if (state.plan?.id !== plan.id) return;
+    if (seen.plan_changed) return ["uge", "indkob"].includes(state.tab) ? render() : renderCta();
     renderCta();
     const same = (c) => JSON.stringify([c?.status, c?.missing]);
     if (seen.status !== "bought" && same(before) === same(seen)) return; // do not redraw for nothing
@@ -1005,8 +1020,8 @@ function askNote() {
   });
 }
 
-async function markBought(id, on, store = null) {
-  const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: store ? { store } : {} } : { method: "DELETE" });
+async function markBought(id, on, store = null, allDays = false) {
+  const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: { ...(store && { store }), ...(allDays && { all_days: true }) } } : { method: "DELETE" });
   replacePlan(fresh);
   if (state.plan?.id === id) state.plan = fresh;
   if (sentTo()?.plan === id) forgetSent();
@@ -1016,18 +1031,22 @@ async function markBought(id, on, store = null) {
   render();
 }
 
-// When the app stays open over midnight into Monday, move on to the new week.
+// When the app stays open over midnight: the day that passed may be out of the plan now, and
+// into Monday, move on to the new week.
 let shownDay = todayIso();
-document.addEventListener("visibilitychange", () => {
+document.addEventListener("visibilitychange", async () => {
   if (document.visibilityState !== "visible" || todayIso() === shownDay) return;
   shownDay = todayIso();
+  if (state.profile && !state.offline) await loadPlans().catch(() => {});
   showWeek(mondayOf(shownDay));
 });
 
 function leftoverCard(plan) {
   const reused = plan.dinners.reduce((n, d) => n + (d.uses_leftovers?.length || 0), 0);
   const freeze = plan.dinners.filter((d) => d.freeze?.length);
-  const carried = (plan.carried || []).map((c) => c.name);
+  // With days they had, it went with them. Else what still kept after the days that passed.
+  const past = plan.dinners.filter((d) => d.passed).length;
+  const carried = plan.dinners.some((d) => d.had) ? [] : (plan.carried || []).filter((c) => c.good_until >= past).map((c) => c.name);
   if (!reused && !freeze.length && !(plan.leftovers || []).length && !carried.length) return "";
   return `<details class="card"><summary><span>♻️ Rester og holdbarhed<br><span class="muted small" style="font-weight:400">
       ${reused} ingredienser genbruges fra tidligere dage</span></span></summary>
@@ -1073,7 +1092,7 @@ function newPlanSheet(start = null, maxDays = null) {
       <a href="#" data-action="bought" data-id="${esc(prev.id)}" data-reopen="1"><b>✓ Den er købt</b></a></div>` : ""}
     ${prev?.purchase && (prev.left_after || []).length ? `<div class="note green">♻️ Planen bruger det, der er til overs fra ugen før.</div>` : ""}
     ${plan ? `<p class="muted" style="margin-top:0">Sæt flueben ved de retter, I vil beholde. Resten bliver nye retter.</p>
-      <div class="card" style="box-shadow:none;background:var(--bg)">${plan.dinners.map((d, i) => `
+      <div class="card" style="box-shadow:none;background:var(--bg)">${plan.dinners.map((d, i) => d.date < todayIso() ? "" : `
         <label class="keep-row"><span><b style="text-transform:capitalize">${esc(d.weekday)}</b> <small>${esc(d.name)}${d.skipped ? " (fravalgt)" : ""}</small></span>
           <input type="checkbox" data-keep="${i}" value="${esc(d.recipe_id)}"></label>`).join("")}</div>`
       : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver ${ordinary() ? "" : "glutenfri "}aftensmåltider til det antal dage, I vælger.</p>`}
@@ -1197,7 +1216,7 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
 }
 
 /** The day after eats what is cooked today. */
-const eatsLeftovers = (d) => !!d?.leftover && !d.skipped;
+const eatsLeftovers = (d) => !!d?.leftover && (!d.skipped || !!d.had);
 
 /** Leave a day out, or take it in again. The server puts leftovers right and says what changed. */
 async function skipDay(day) {
@@ -1222,7 +1241,8 @@ async function skipDay(day) {
 
 async function openDinner(day) {
   const d = state.plan.dinners[day];
-  if (d.skipped) {
+  if (isGone(d)) return;
+  if (d.skipped && !d.had) {
     return openSheet(`
       <h2>${esc(d.name)}</h2>
       <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · fravalgt</p>
@@ -1245,13 +1265,13 @@ async function openDinner(day) {
       <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · ingen madlavning</p>
       <div class="note green">🍲 Der blev lavet dobbelt i går, så i aften skal resterne bare varmes. Der købes ikke ind til i dag.</div>
       ${reheat}
-      ${state.offline ? "" : `<div class="spacer"></div>
+      ${state.offline || d.had ? "" : `<div class="spacer"></div>
         <button class="btn" data-action="leftovers" data-day="${day - 1}" data-on="0">🔀 Lav en ny ret i stedet</button>`}`);
   }
   openSheet(`
     <h2>${esc(d.name)}</h2>
     <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d.weekday)}</span> ${esc(fmtDate(d.date))} · ${d.minutes} min · ${PROTEIN_EMOJI[d.protein] || ""} ${esc(d.protein)}</p>
-    ${state.offline || weekOver(state.plan) ? "" : `<div class="sheet-actions">
+    ${state.offline || d.had || weekOver(state.plan) ? "" : `<div class="sheet-actions">
       <button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>
       <button class="btn" data-action="swap" data-day="${day}">🔀 Byt</button>
       <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
@@ -1259,7 +1279,7 @@ async function openDinner(day) {
     ${d.reason ? `<div class="note green">${esc(d.reason)}</div>` : ""}
     ${doubled ? `<div class="note green">🍲 Lav ${portionsText(d.cook_portions)}: i morgen er der rester til aftensmaden${mp ? `, og madpakke ${esc(mp.weekday)}` : ""}.</div>`
       : d.cook_portions > d.portions ? `<div class="note">Lav ${portionsText(d.cook_portions)}: resten er madpakke${mp ? " " + esc(mp.weekday) : ""}.</div>` : ""}
-    ${next && !next.skipped && !state.offline ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen<small>${doubled ? "I morgen spiser I rester. Indkøbet er tilpasset." : recipeKeeps(recipe) ? "Så er aftensmaden klar i morgen. Den holder sig fint." : "Kan godt, men retten er bedst frisk."}</small></span>
+    ${next && !next.skipped && !d.had && !state.offline ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen<small>${doubled ? "I morgen spiser I rester. Indkøbet er tilpasset." : recipeKeeps(recipe) ? "Så er aftensmaden klar i morgen. Den holder sig fint." : "Kan godt, men retten er bedst frisk."}</small></span>
       <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}
     ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
     ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før.</div>` : ""}
@@ -1429,7 +1449,7 @@ function findList() {
   const f = state.find;
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   const favs = new Set(state.profile?.favourite_recipes || []);
-  const inPlan = new Set(state.plan.dinners.map((d) => d.recipe_id));
+  const inPlan = new Set(state.plan.dinners.filter((d) => !isGone(d)).map((d) => d.recipe_id));
   const inName = (r) => words.some((w) => hasWord(r.name.toLowerCase(), w));
   const list = state.recipes
     .filter((r) => r.gluten !== "only_view" && !clash(r).length && (!f.instead || (r.kind === "aftensmad" && !inPlan.has(r.id))))
@@ -2063,6 +2083,7 @@ async function payCheck() {
   await busy(`Ser i kurven hos ${storeName(done.store)}…`, checkCart);
   const c = seenCart();
   if (state.plan?.purchase || !c) return;
+  if (savedCheckout()?.outdated) return toast("Planen er ændret, siden kurven blev fyldt. Fyld den igen.");
   const link = storeLink(done.store, done.url, `Gå til betaling hos ${esc(storeName(done.store))}`);
   const refill = `<button class="btn" data-action="refill">Fyld kurven igen</button>`;
   const name = esc(storeName(done.store));
@@ -2090,6 +2111,7 @@ async function order(again = false) {
     if (savedCheckout() && !savedCheckout().outdated && savedCheckout().store === selectedStore()) {
       await busy("Ser i kurven…", checkCart);
       if (state.plan.purchase) return;
+      if (savedCheckout()?.outdated) return order(true); // days that passed are out of the plan
       const seen = seenCart();
       if (seen?.status === "empty" && seen.count) return order(true); // only their own goods there now
       if (seen?.status === "empty") { // filled by the other phone and gone again: paid?
@@ -2154,8 +2176,11 @@ async function fillCart() {
   const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
     api(`/plans/${state.plan.id}/checkout`, {
       method: "POST", unlocked: true, body: { store, confirm: true },
-    }).catch((err) => {
-      if (err.status === 409) resetShop(); // the list changed on the other phone: find prices again
+    }).catch(async (err) => {
+      if (err.status === 409) { // the list changed on the other phone, or a day passed
+        await planChanged(await api(`/plans/${state.plan.id}`));
+        render();
+      }
       throw err;
     }));
   const n = Object.values(res.added || {}).filter(Boolean).length;
@@ -3142,7 +3167,7 @@ document.addEventListener("click", async (e) => {
       case "week-step": return await stepWeek(Number(el.dataset.d));
       case "bought":
         e.preventDefault();
-        await markBought(el.dataset.id || state.plan.id, true, el.dataset.store || null);
+        await markBought(el.dataset.id || state.plan.id, true, el.dataset.store || null, !!el.dataset.all);
         return el.dataset.reopen ? newPlanSheet(state.npStart) : undefined;
       case "not-bought": e.preventDefault(); return await markBought(el.dataset.id || state.plan.id, false);
       case "make-plan": return await makePlan();

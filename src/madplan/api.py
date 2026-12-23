@@ -321,6 +321,9 @@ class PlanRequest(BaseModel):
 
 class PurchaseRequest(BaseModel):
     store: str | None = Field(None, description="Butikken. Standard: den kurven blev fyldt i.")
+    all_days: bool = Field(
+        False, description="Også dagene, der er gået: de havde købt, men ikke sagt det."
+    )
 
 
 class TicksRequest(BaseModel):
@@ -564,6 +567,11 @@ def _when(text: object) -> datetime | None:
     return when.astimezone().replace(tzinfo=None) if when.tzinfo else when
 
 
+def danish_day(iso: str) -> date:
+    when = datetime.fromisoformat(iso)
+    return when.astimezone(offers_mod.DENMARK).date()
+
+
 def make_guest_gateway(settings: Settings) -> st.StoreGateway | None:
     """The stores for the other households. Never the main one: that has our logins."""
     if settings.guest_mcp_url:
@@ -762,7 +770,30 @@ def create_app(
         plan = home.storage.load_plan(plan_id)
         if plan is None:
             raise HTTPException(404, "Planen findes ikke.")
-        return plan
+        return as_now(home, plan)
+
+    def as_now(home: Home, plan: planner.WeekPlan) -> planner.WeekPlan:
+        """The plan as it is today: days that passed before anything was bought are out. With a
+        cart filled for it, only those before that day, as it was probably ordered then."""
+        if not is_open(plan) or plan.week_start >= planner.today():
+            return plan
+        orders = home.storage.load_orders(plan.week_start.isoformat()).values()
+        filled = [danish_day(o.filled_at) for o in orders if o.plan_id == plan.id]
+        return without_passed(home, plan, min(planner.today(), max(filled, default=date.max)))
+
+    def without_passed(home: Home, plan: planner.WeekPlan, as_of: date) -> planner.WeekPlan:
+        """The very same plan when no day has to go."""
+        if not any(d.date < as_of and not d.passed for d in plan.dinners):
+            return plan
+        recipes = home.recipes(plan)
+        new = planner.drop_passed(plan, as_of, home.load_profile(), recipes)
+        return plan if new is plan else choices.remember(new, recipes)
+
+    def refuse_skipped(dinner: planner.PlannedDinner) -> None:
+        if dinner.passed:
+            raise HTTPException(422, "Dagen er gået.")
+        if dinner.skipped:
+            raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
 
     async def store_call(coro: Any) -> Any:
         try:
@@ -1309,7 +1340,7 @@ def create_app(
     @app.delete("/recipes/own/{recipe_id}", status_code=204)
     async def delete_own_recipe(home: InHome, recipe_id: str) -> None:
         own_recipe(home, recipe_id)
-        today = date.today()
+        today = planner.today()
         for plan in home.storage.list_plans(lambda i: i.last_day >= today):
             used = [*plan.dinners, *plan.extras]
             if any(d.recipe_id == recipe_id and d.date >= today for d in used):
@@ -1394,6 +1425,7 @@ def create_app(
             products, errors = await home.offers.ready(profile)
         products = [p for p in products if p.gluten.status != "contains"]
         plan = home.storage.load_plan(plan_id) if plan_id else None
+        plan = as_now(home, plan) if plan else None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
         shown = offers_tab.food(products, items, profile)
         offers = [p.model_dump(mode="json") for p in shown]
@@ -1423,7 +1455,23 @@ def create_app(
         errors: list[str] = []
         if profile.rules.offers_only:
             products, errors = await home.offers.get(home.offer_profile())
-        start = req.week_start or planner.next_monday()
+        start, days, keep = req.week_start or planner.next_monday(), req.days, req.keep
+        old = newest_from(home, start)
+        # Begun already: only the days that are left are made. A period that is over stays whole.
+        gone = max(0, (planner.today() - start).days)
+        if gone:
+            days = days or profile.rules.plan_days
+            old_days = len(old.dinners) if old else 0
+            if gone >= max(days, old_days):
+                gone = 0
+            else:
+                days, keep = max(1, days - gone), {n - gone: r for n, r in keep.items()}
+                if old_days < gone:  # no plan for the days that passed: it starts today
+                    start, gone = planner.today(), 0
+                    old = newest_from(home, start)
+        begin = start + timedelta(days=gone)
+        passed = [d for d in old.dinners if d.date < begin] if old and gone else []
+        had = [d for d in passed if d.had or (old.purchase is not None and not d.skipped)]
         previous = latest_before(home, start)
         carried = planner.carry_over(previous, start, home.load_profile().gluten_free)
         right_before = previous is not None and planner.follows(previous, start)
@@ -1436,17 +1484,24 @@ def create_app(
                 ),
             ]
         recipes = home.recipes()
+        eaten = eaten_near(home, profile, start) | {d.recipe_id: d.date for d in had}
+        eaten_before = planner.last_dinners(previous, begin)
+        eaten_before |= {(d.date - begin).days: d.recipe_id for d in had}
+        left = [  # what still keeps today. With days they had, it went with them.
+            c.model_copy(update={"good_until": c.good_until - gone})
+            for c in carried if c.good_until >= gone and not had
+        ]  # fmt: skip
         try:
             plan = planner.make_plan(
-                profile, products, week_start=start, madpakke=req.madpakke, carried=carried,
+                profile, products, week_start=begin, madpakke=req.madpakke, carried=left,
                 extra_recipes=recipes, seed=req.seed, offer_errors=errors,
-                keep=req.keep, avoid=req.avoid, days=req.days,
+                keep=keep, avoid=req.avoid, days=days,
                 leftover_dinners=req.leftover_dinners,
-                eaten_before=planner.last_dinners(previous, start),
-                eaten=eaten_near(home, profile, start),
+                eaten_before=eaten_before, eaten=eaten,
             )  # fmt: skip
+            if passed:
+                plan = planner.join_passed(old, plan, carried, profile, products, recipes)
             # Made again: what they added themselves stays.
-            old = next(iter(home.storage.list_plans(lambda i: i.week_start == start)), None)
             last = start + timedelta(days=plan.days - 1)
             kept = [e for e in old.extras if start <= e.date <= last] if old else []
             for e in list(kept):
@@ -1475,7 +1530,12 @@ def create_app(
 
     def latest_before(home: Home, start: date) -> planner.WeekPlan | None:
         """The newest plan for the period that starts last before ``start``."""
-        return next(iter(home.storage.periods(1, before=start)), None)
+        plan = next(iter(home.storage.periods(1, before=start)), None)
+        return as_now(home, plan) if plan else None
+
+    def newest_from(home: Home, start: date) -> planner.WeekPlan | None:
+        """The plan that counts for the period from ``start``."""
+        return next(iter(home.storage.list_plans(lambda i: i.week_start == start)), None)
 
     def eaten_near(home: Home, profile: Profile, start: date) -> dict[str, date]:
         """What they ate near ``start``. Only the plans the rule about repeats can reach."""
@@ -1496,13 +1556,19 @@ def create_app(
         ``periods``: only the plans that count, for so many periods, the latest first, and with
         ``before`` only those that start before that day. After years, all is a lot for a phone."""
         if periods is None:
-            return home.storage.list_plans()
-        return home.storage.periods(periods, before)
+            plans = home.storage.list_plans()
+        else:
+            plans = home.storage.periods(periods, before)
+        return [as_now(home, p) for p in plans]
 
     @app.put("/plans/{plan_id}/purchase")
     async def mark_bought(home: InHome, plan_id: str, req: PurchaseRequest) -> planner.WeekPlan:
         """We bought it (e.g. paid at nemlig.com). Then the next plan uses what is left."""
         plan = get_plan(home, plan_id)
+        if req.all_days and plan.purchase is None:
+            recipes = home.recipes(plan)
+            plan = planner.take_back_passed(plan, home.load_profile(), recipes)
+            plan = choices.remember(plan, recipes)
         orders = home.storage.load_orders(plan.week_start.isoformat())
         store = req.store or next(iter(orders), None) or home.load_profile().home_store
         order = orders.get(store or "")
@@ -1547,7 +1613,7 @@ def create_app(
         book = home.storage.load_groceries()
         book.forget_bought(plan.id)
         home.storage.save_groceries(book)
-        return plan
+        return as_now(home, plan)
 
     @app.post("/plans/{plan_id}/purchase/check")
     async def check_bought(home: InMain, plan_id: str) -> planner.WeekPlan:
@@ -1641,8 +1707,7 @@ def create_app(
         plan = get_plan(home, plan_id)
         if not 0 <= day < len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
-        if plan.dinners[day].skipped:
-            raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
+        refuse_skipped(plan.dinners[day])
         profile = home.load_profile()
         recipes = home.recipes(plan)
         try:
@@ -1669,8 +1734,7 @@ def create_app(
         plan = get_plan(home, plan_id)
         if req.day >= len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
-        if plan.dinners[req.day].skipped:
-            raise HTTPException(422, "Dagen er fravalgt. Vælg den til først.")
+        refuse_skipped(plan.dinners[req.day])
         recipes = home.recipes(plan)
         recipe = find_dish(req.recipe_id, recipes, home.load_profile())
         if recipe is None:
@@ -1704,6 +1768,8 @@ def create_app(
         plan = get_plan(home, plan_id)
         if not 0 <= day < len(plan.dinners):
             raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        if plan.dinners[day].passed and plan.purchase is None and not req.skipped:
+            raise HTTPException(422, "Dagen er gået.")
         recipes = home.recipes(plan)
         plan, notes = planner.set_skipped(plan, day, req.skipped, home.load_profile(), recipes)
         plan = choices.remember(plan, recipes)
@@ -1790,15 +1856,15 @@ def create_app(
 
     def is_open(plan: planner.WeekPlan) -> bool:
         last = plan.week_start + timedelta(days=max(1, len(plan.dinners)) - 1)
-        return plan.purchase is None and last >= date.today()
+        return plan.purchase is None and last >= planner.today()
 
     def newest_plans(home: Home) -> list[planner.WeekPlan]:
         """The plan that counts for each period that may still run, first period first."""
-        recent = date.today() - timedelta(days=MAX_DAYS)
+        recent = planner.today() - timedelta(days=MAX_DAYS)
         newest: dict[date, planner.WeekPlan] = {}
         for plan in home.storage.list_plans(lambda i: i.week_start > recent):
             newest.setdefault(plan.week_start, plan)
-        return [newest[start] for start in sorted(newest)]
+        return [as_now(home, newest[start]) for start in sorted(newest)]
 
     def shopping_plan(home: Home, plan_id: str | None) -> planner.WeekPlan | None:
         """The plan new goods go with: the shown one, else the next that is not bought yet.
@@ -1840,7 +1906,7 @@ def create_app(
         return GroceriesAnswer(
             plan_id=plan.id if plan else None, week_start=plan.week_start if plan else None,
             items=shown, regulars=book.regulars,
-            due=groceries.reminders(book, items, plan_items, date.today()), cart_outdated=outdated,
+            due=groceries.reminders(book, items, plan_items, planner.today()), cart_outdated=outdated,
         )  # fmt: skip
 
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
@@ -2051,7 +2117,7 @@ def create_app(
         if req.weekly is not None:
             known.weekly = req.weekly
         if req.later:
-            known.rest_until = date.today() + timedelta(days=groceries.REST)
+            known.rest_until = planner.today() + timedelta(days=groceries.REST)
         home.storage.save_groceries(book)
         return {"ok": True}
 
@@ -2094,6 +2160,9 @@ def create_app(
         if not req.confirm:
             raise HTTPException(422, "Sæt confirm=true for at lægge varerne i kurven.")
         plan = get_plan(home, plan_id)
+        # Filled on an earlier day and now again: it was not ordered, so those days go.
+        if is_open(plan) and (new := without_passed(home, plan, planner.today())) is not plan:
+            home.storage.save_plan(plan := new)
         comparison = current_comparison(home, plan)
         if comparison is None:
             raise HTTPException(409, "Sammenlign priserne først (POST /plans/{id}/compare).")
@@ -2203,7 +2272,13 @@ def create_app(
                 cart = with_own(home, await basket.read_cart(gw, order.store))
         except (st.StoreError, HTTPException):
             return unknown
-        return basket.check_cart(order, cart, home.storage.load_comparison(plan_id))
+        seen = basket.check_cart(order, cart, home.storage.load_comparison(plan_id))
+        if seen.status == "filled":  # all of it is still there, so it was not ordered that day
+            plan = get_plan(home, plan_id)  # it may have been changed while the store answered
+            if is_open(plan) and (new := without_passed(home, plan, planner.today())) is not plan:
+                home.storage.save_plan(new)
+                seen.plan_changed = True
+        return seen
 
     # The app (PWA) ---------------------------------------------------------------------------
     # Served from the same address as the API, so the phone only needs one link. The files are
