@@ -1833,3 +1833,45 @@ valdemarsro https://www.valdemarsro.dk/groenkaalssuppe/ | 30 m
 2 løg, 1 hvidløg, 800 kartofler, 1 bouillon, 250 grønkål, 100 piskefløde, 15 olivenolie, 1 æbler, 50 græskarkerner, 4 æg, 400 glutenfrit brød
 Svits hakket løg og hvidløg i olien. / Tilsæt kartofler i tern og 1,2 liter bouillon, og kog, til kartoflerne er møre. / Kom grønkål og fløde i, og blend suppen. / Kog æggene i 7 min. / Smag suppen til, og server med æbletern, ristede græskarkerner, æg og brød.
 Bouillon og brød er glutenfri. Æg og brød er vores tilbehør, så det mætter.
+
+@th-pad-krapow
+valdemarsro https://www.valdemarsro.dk/pad-krapow/ | 30 r
+500 hakket svinekød, 3 hvidløg, 1 chili, 30 fiskesauce, 30 tamari, 3 sukker, 1 basilikum, 4 æg, 250 jasminris, 60 sesamolie
+Kog risene efter pakken. / Steg hvidløg og chili kort, og brun kødet godt af. / Rør fiskesauce, tamari og sukker i, og lad det karamellisere let. Vend basilikum i til sidst. / Steg spejlæg ved høj varme, så kanten bliver sprød og blommen blød. / Server med ris, spejlæg og basilikum.
+Sojasaucen er byttet til glutenfri tamari. Kildens østerssauce er byttet til ekstra tamari, og almindelig basilikum bruges i stedet for hellig basilikum.
+arla https://www.arla.dk/opskrifter/pad-krapow/ | 30 r
+400 hakket svinekød, 2 hvidløg, 8 sukker, 1 chili, 60 tamari, 15 fiskesauce, 200 grønne bønner, 100 spinat, 1 basilikum, 200 jasminris, 2 æg, 15 olie
+Kog risene efter pakken. / Brun kødet i olien. / Tilsæt presset hvidløg, sukker og chili i ringe. / Kom tamari, fiskesauce og bønner i stykker ved, og steg, til bønnerne har bid. / Vend spinat og basilikum i til sidst, og server med ris og spejlæg.
+Østerssauce og sojasauce er byttet til glutenfri tamari. Siden angiver hverken portioner eller tid: det er vores skøn.
+
+@us-clam-chowder
+valdemarsro https://www.valdemarsro.dk/clam-chowder-muslingesuppe/ | 45 f
+1000 blåmuslinger, 100 bacon, 50 smør, 200 gulerødder, 700 kartofler, 3 løg, 3 hvidløg, 3 timian, 1 rosmarin, 1 salvie, 2 laurbærblade, 100 hvidvin, 200 piskefløde, 300 sødmælk, 1 bouillon, 1 persille, 1 purløg
+Rens muslingerne, og kassér dem, der er knækket eller ikke lukker sig. Damp dem i hvidvin under låg i 5-6 min, og gem væden. Kassér dem, der ikke har åbnet sig. / Steg bacon i smørret, og svits løgene bløde. / Kom hvidløg, laurbær, urter, kartofler, gulerødder, væden fra muslingerne, mælk, fløde og 4 dl bouillon ved. / Lad det simre, til kartoflerne er møre. / Varm muslingerne kort med, smag til, og drys med persille og purløg.
+Bouillonen er glutenfri. Kildens fennikel er udeladt.
+
+@fr-cassoulet
+valdemarsro https://www.valdemarsro.dk/cassoulet/ | 180 p
+270 hvide bønner, 65 stegeflæsk, 50 bacon, 3 løg, 5 hvidløg, 1 bladselleri, 100 gulerødder, 130 hvidvin, 1 bouillon, 270 hakkede tomater, 20 tomatpuré, 2 tørret timian, 2 oregano, 1 nelliker, 2 laurbærblade, 1 persille, 350 andebryst, 350 glutenfri pølser, 50 glutenfri rasp, 10 olivenolie
+Læg bønnerne i blød natten over. / Kog dem ca. 1 time med flæsk, persille, laurbær, løg, hvidløg og salt. Si, og gem flæsket. / Steg bacon, og svits løg, hvidløg, selleri og gulerod. Tilsæt vin, 2 dl bouillon, tomater, puré, krydderier, bønner og flæsk, og lad det simre 15 min. / Steg pølser og andebryst, skær dem i skiver, og læg dem i lag med bønnerne i et fad. / Drys med rasp og olie, og bag ved 175 °C varmluft i 30-45 min, til anden er gennemstegt. / Drys med persille.
+Rasp, pølser og bouillon er glutenfri. Confiterede andelår er byttet til andebryst, og mængderne er regnet ned fra 6 til 4.
+meny https://meny.dk/opskrift/cassoulet | 90 p
+300 hvide bønner, 300 gulerødder, 2 porrer, 2 løg, 2 hvidløg, 2 rosmarin, 2 timian, 300 bacon, 30 olivenolie, 45 tomatpuré, 200 hvidvin, 1 bouillon, 400 hakkede tomater, 250 grønkål, 350 andebryst, 300 glutenfri pølser, 60 glutenfri rasp
+Læg bønnerne i blød natten over, og hæld vandet fra. / Rist bacon i olien, og svits grøntsager, hvidløg og urter med. / Tilsæt tomatpuré, vin, tomater, 2 dl bouillon og bønnerne, og lad det simre ca. 40 min. Spæd med vand efter behov, til bønnerne er møre. / Steg andebryst og pølser gennem, og skær dem i skiver. Blanchér grønkålen. / Vend det hele sammen, smag til, kom det i et fad, og drys med rasp. / Bag ved 180 °C i ca. 20 min.
+Rasp, pølser og bouillon er glutenfri. Confiteret and er byttet til andebryst, og ringriderpølser til glutenfri pølser.
+
+@dessert-pavlova
+valdemarsro https://www.valdemarsro.dk/pavlova/ | 360 d
+3 æg, 170 sukker, 10 majsstivelse, 2 eddike, 15 flormelis, 170 piskefløde, 70 hindbær, 170 jordbær, 35 blåbær, 1 mynte
+Pisk æggehviderne stive, og tilsæt sukkeret lidt ad gangen, til marengsen er blank og fast. / Vend majsstivelse og eddike i. / Form en bund på bagepapir, bag ved 115 °C varmluft i 1½ time, og lad den køle af i den lukkede ovn. / Pisk fløden med flormelis, fordel den på bunden, og pynt med bær og mynte.
+Majsmel er skrevet som majsstivelse. Kildens ribs og vaniljesukker er udeladt, og mængderne er regnet ned fra 6 til 4. Der bruges kun hviderne.
+arla https://www.arla.dk/opskrifter/pavlova/ | 400 d
+4 æg, 250 sukker, 1 vaniljestang, 25 flormelis, 200 piskefløde, 200 hindbær
+Pisk æggehviderne stive, og tilsæt sukkeret gradvist. Pisk 5-10 min mere. / Form en cirkel på ca. 24 cm på bagepapir, og bag ved 100 °C varmluft i 2 timer. / Sluk ovnen, og lad bunden blive i den, til den er helt kold. / Bland vaniljekorn med flormelis, pisk fløden fast med det, og fordel den på bunden. / Læg bærrene på, og server straks.
+Siden angiver ikke portioner: mængderne er regnet til 4 efter vores skøn. Kildens ferskner er udeladt. Der bruges kun hviderne.
+
+@dessert-chokolademousse
+arla https://www.arla.dk/opskrifter/chokolademousse/ | 210 d
+120 mørk chokolade, 230 piskefløde, 3 æg, 10 sukker
+Smelt chokoladen med en del af fløden (ca. 1 dl), og lad den køle lidt af. / Rør æggeblommerne i. / Pisk æggehviderne stive med sukkeret, og pisk resten af fløden til skum. / Vend det hele forsigtigt sammen. / Stil moussen på køl i mindst 3 timer.
+Mængderne er regnet ned fra 6 til 4. Moussen har rå æg: brug pasteuriserede, hvis nogen er gravid eller svækket.
