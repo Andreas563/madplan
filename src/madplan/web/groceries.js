@@ -16,7 +16,7 @@ const goods = {
   offersProfile: null, // the settings they were rated for
   offersFor: undefined, // the plan and the goods it was asked for
   allOffers: false,
-  open: { daily: true, drinks: false }, // the sections that are folded out
+  open: { daily: true, drinks: false, cart: false }, // the sections that are folded out
   drinks: { groups: null, group: "", store: null, key: null, answer: null, error: null, locked: false, all: false, gluten: false },
 };
 try { Object.assign(goods.open, JSON.parse(localStorage.getItem("madplan.sektioner") || "{}")); } catch { /* not ours */ }
@@ -27,6 +27,15 @@ const favourites = () => wished().filter((f) => !f.only);
 const paperRule = () => wished().find((f) => f.only && f.good === PAPER_RULE.good && f.needs.includes("3-lags"));
 const withGlutenChip = `<span class="chip red">med gluten</span>`;
 const favouriteChip = `<span class="chip green">♥ favorit</span>`;
+const pickedChip = `<span class="chip green">valgt af jer</span>`;
+/** Why the app bought this one, when it is their own choice. */
+const choiceChip = (line) => (line?.favourite ? favouriteChip : line?.picked ? pickedChip : "");
+/** "Skift" on a line in the shopping. `more`: what stands on the button. */
+function swapButton(store, line, more = "Skift") {
+  if (line.with_gluten || state.offline || state.plan?.purchase) return "";
+  return `<button class="btn small" data-good="swap" data-store="${esc(store)}" data-line="${esc(line.item)}" ${line.grocery ? `data-id="${esc(line.grocery)}"` : ""}
+    aria-label="Skift ${esc(lineName(line.item))}">${more}</button>`;
+}
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n) => `${n} ${n === 1 ? "vare" : "varer"}`;
@@ -150,8 +159,8 @@ function productSaving(p) {
 
 function goodChips(g, line) {
   const chips = g.with_gluten ? [withGlutenChip] : [];
-  if (line?.favourite) chips.push(favouriteChip);
-  if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres favorit</span>`);
+  if (choiceChip(line)) chips.push(choiceChip(line));
+  if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres valg</span>`);
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
   if (line?.status === "tjek" && !isApproved(selectedQuote().store, line.product)) chips.push(`<span class="chip yellow">tjek etiketten</span>`);
   if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare passer ikke længere</span>`);
@@ -329,13 +338,13 @@ function dueHtml() {
         <button data-good="again" data-id="${esc(d.id)}" aria-label="Tilføj ${esc(d.name)}">+</button></span></div>`).join("")}</div>` : "";
 }
 
-/** Lines in the shopping where the favourite could not be used, and what is bought instead. */
+/** Lines in the shopping where what they chose could not be used, and what is bought instead. */
 function favouritesMissing(quote) {
   const lines = (quote?.lines || []).filter((l) => l.favourite_note);
-  return lines.length ? `<h3>Ikke jeres favorit</h3>
+  return lines.length ? `<h3>Ikke jeres valg</h3>
     <div class="card">${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(capital(lineName(l.item)))}
       <div class="p">${esc(l.favourite_note)} ${["ok", "tjek"].includes(l.status) && l.product
-        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div></div>`).join("")}</div>` : "";
+        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div>${swapButton(quote.store, l)}</div>`).join("")}</div>` : "";
 }
 
 /** Under Indstillinger. */
@@ -343,21 +352,25 @@ function favouritesHtml() {
   const list = favourites();
   const other = wished().filter((f) => f.only && f !== paperRule());
   const row = (f) => `<div class="line"><div>${goodsIcon(f.good, "", "s")}${esc(f.name)}
-    <div class="p">Når I køber ${esc(f.good)}${f.only ? ", aldrig andet" : ""}${f.brand || f.needs.length ? "" : `, kun hos ${esc(Object.keys(f.pins).map(storeName).join(" og "))}`}</div></div>
+    <div class="p">Når I køber ${esc(f.good)}${f.only ? ", aldrig andet" : ""}</div>
+    ${Object.entries(f.pins).map(([s, p]) => `<div class="p">${esc(storeName(s))}: ${esc(calm(p.name))}</div>`).join("")}</div>
     <button class="btn small" data-good="unfavourite" data-id="${esc(f.id)}" aria-label="Fjern ${esc(f.name)}">Fjern</button></div>`;
   return `<h3>Faste favoritter</h3>
     <div class="card">
       ${[...list, ...other].map(row).join("") || `<p class="muted small">Ingen endnu.</p>`}
-      <p class="muted small">Appen vælger favoritten først, også når andet er på tilbud. Tryk på ♡ ved en vare, når I søger under Indkøb. Gluten og allergier tjekkes stadig.</p>
+      <p class="muted small">Appen vælger favoritten først, også når andet er på tilbud. Er den udsolgt, tager den en anden og siger til. Tryk på Skift eller ♡ ved en vare under Indkøb. Gluten og allergier tjekkes stadig.</p>
       <label class="toggle"><span>Toiletpapir altid 3-lags<small>Findes det ikke, siger appen til i stedet for at vælge andet</small></span>
         <input type="checkbox" id="paper-rule" ${paperRule() ? "checked" : ""}></label>
     </div>`;
 }
 
+// Only these: other settings may have edits that are not saved yet.
+function takeFavourites(list) {
+  for (const p of [state.profile, state.savedProfile]) if (p) p.favourite_products = clone(list);
+}
+
 async function changeFavourites(path, options) {
-  const { favourite_products } = await api(`/profile/favourite-products${path}`, options);
-  // Only these: other settings may have edits that are not saved yet.
-  for (const p of [state.profile, state.savedProfile]) if (p) p.favourite_products = clone(favourite_products);
+  takeFavourites((await api(`/profile/favourite-products${path}`, options)).favourite_products);
   goods.offersFor = undefined;
   state.comparisonLoaded = false; // the server knows whether the prices still hold
   await loadGoods();
@@ -464,7 +477,8 @@ function doublesHtml() {
 
 function addSheet(pick = null) {
   Object.assign(goods, { pick, found: null, store: "alle", query: pick ? pick.query : "" });
-  openSheet(`<h2>${pick ? `Vælg vare hos ${esc(storeName(pick.store))}` : "Tilføj daglivarer"}</h2>
+  openSheet(`<h2>${pick ? `Skift ${esc(pick.query)} hos ${esc(storeName(pick.store))}` : "Tilføj daglivarer"}</h2>
+    ${pick ? `<div id="swap-now">${swapNow(pick)}</div>` : ""}
     <form id="goods-form" class="addrow"><input type="search" id="goods-q" maxlength="60" enterkeyhint="search" autocomplete="off"
       aria-label="Søg efter en vare" placeholder="Fx kaffe eller toiletpapir" value="${esc(goods.query)}">
       <button class="btn small primary" type="submit">Søg</button></form>
@@ -477,6 +491,55 @@ function addSheet(pick = null) {
     $("#goods-found").innerHTML = beforeSearch();
   });
   loadGoodsGroups();
+}
+
+/** The line in the saved prices that they want another product for. */
+const pickLine = ({ id, line, store }) => (goodsHere() || line ? state.comparison?.stores.find((q) => q.store === store)?.lines
+  .find((l) => (id ? l.grocery === id : l.item === line)) : null);
+
+/** What is bought now, and a way back when they chose it themselves. */
+function swapNow(pick) {
+  const line = pickLine(pick);
+  const p = ["ok", "tjek"].includes(line?.status) ? line.product : null;
+  const item = pick.id && goodsItems().find((g) => g.id === pick.id);
+  const own = line?.picked || !!item?.pins[pick.store];
+  if (!p && !own) return "";
+  return `<div class="line"><div>${p ? `<b>${esc(calm(p.name))}</b> ${own ? pickedChip : choiceChip(line)}
+      <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
+    ${own || line?.favourite ? `<button class="btn small" data-good="swap-back">${own ? "Lad appen vælge" : "Glem favorit"}</button>` : ""}</div>`;
+}
+
+/** After the tap on another product: only now, or also the next times? */
+function askRemember(p) {
+  const { query, store } = goods.pick;
+  $("#swap-now").hidden = $("#goods-form").hidden = true;
+  $("#goods-found").innerHTML = `<div class="line"><div>${goodsIcon(p.name, p.category, "s", p.drink)}<b>${esc(calm(p.title))}</b>
+      <div class="p">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div></div><div class="price">${kr(p.price)}</div></div>
+    ${p.gluten?.status === "uncertain" ? `<div class="note">Den skal godkendes på etiketten, før den kommer i kurven.</div>` : ""}
+    <h3>Skal appen huske det?</h3>
+    <div class="stack"><button class="btn primary" data-good="swap-yes" data-remember="1">♥ Ja, vælg den altid</button>
+      <button class="btn" data-good="swap-yes">Nej, kun denne gang</button>
+      <button class="btn ghost" data-good="swap-again">Tilbage</button></div>
+    <p class="muted small">Husker I den, vælges den først til ${esc(query)} hos ${esc(storeName(store))}, også når andet er på tilbud. Er den udsolgt, tager appen en anden, der passer til jer, og siger til.</p>`;
+  $(".sheet-box").scrollTop = 0;
+}
+
+/** `product` null: the app chooses again. */
+async function swapTo(product, remember = false) {
+  const { id, line, store, query } = goods.pick;
+  if (!(await unlockStores())) return;
+  if (goods.pricing) await busy("Henter priser…", () => goods.pricing.promise);
+  const res = await busy(product ? "Tjekker varen i butikken…" : "Finder en vare…", () => api("/picks", { method: "POST", unlocked: true,
+    body: { plan_id: state.plan?.id ?? null, line: id ? null : line, grocery: id || null, store, product: product && chosenGood(product), remember } }));
+  takeFavourites(res.favourite_products);
+  takeGoods(res.groceries);
+  if (res.comparison) state.comparison = res.comparison;
+  goods.offersFor = undefined;
+  closeSheet();
+  await loadOrder(); // a filled cart may be out of date now
+  if (state.tab === "indkob") await renderShop();
+  renderCta();
+  toast(!product ? "Appen vælger selv igen" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
 }
 
 async function loadGoodsGroups() {
@@ -577,7 +640,7 @@ function foundHtml() {
         <span class="tags">${p.favourite ? favouriteChip : ""}${p.layers ? `<span class="chip">${p.layers}-lags</span>` : ""}${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
         ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
       <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>
-      <button class="heart ${p.favourite ? "on" : ""}" data-good="heart" data-i="${i}" aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button></div>`).join("")
+      ${goods.pick ? "<span></span>" : `<button class="heart ${p.favourite ? "on" : ""}" data-good="heart" data-i="${i}" aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button>`}</div>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
     ${hidden ? `<p class="muted small">${plural(hidden)} med ${ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`} er skjult.</p>` : ""}
     ${Object.entries(failed).map(([s, e]) => `<div class="note">${s ? `${esc(storeName(s))}: ` : ""}${esc(friendlyStoreError(e))}</div>`).join("")}`;
@@ -595,7 +658,7 @@ function goodSheet(id) {
       : line?.note || (g.pins[s] ? calm(g.pins[s].name) : g.with_gluten ? "Ikke valgt her" : "Appen vælger, når priserne hentes");
     return `<div class="line"><div><b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
-      ${line?.favourite ? favouriteChip : ""}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
+      ${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
       ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>
       ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   }).join("");
@@ -731,11 +794,20 @@ async function onGood(el) {
       const p = goods.found.products[Number(el.dataset.i)];
       const product = chosenGood(p);
       if (!goods.pick) return await addGood(goods.query, 1, product, { drink: p.drink });
-      const { id: gid } = goods.pick;
-      await patchGood(gid, { product, drink: p.drink });
-      if (goods.pricing) await busy("Henter prisen…", () => goods.pricing.promise);
-      return goodSheet(gid);
+      goods.pick.product = p;
+      return askRemember(p);
     }
+    case "swap": {
+      if (!(await unlockStores())) return;
+      const { store, line } = el.dataset;
+      return addSheet(id ? { id, store, query: item.query } : { line, store, query: lineName(line) });
+    }
+    case "swap-yes": return await swapTo(goods.pick.product, !!el.dataset.remember);
+    case "swap-back": return await swapTo(null);
+    case "swap-again":
+      $("#swap-now").hidden = $("#goods-form").hidden = false;
+      $("#goods-found").innerHTML = foundHtml();
+      return;
     case "double-yes": await patchGood(id, { double_ok: true }); return await afterDouble();
     case "double-no": await removeGood(id); return await afterDouble();
     case "offer": {

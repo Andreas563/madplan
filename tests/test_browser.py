@@ -790,3 +790,47 @@ def test_days_with_rye_bread_are_chosen_and_shown(browser, tmp_path):
             has = playwright.expect(row)
             (has.to_contain_text if bread else has.not_to_contain_text)("rugbrød med")
         page.close()
+
+
+def test_a_product_is_swapped_and_remembered(browser, tmp_path):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        fill(base)
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 390, "height": 844}, device_scale_factor=2
+        )
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        swap_and_back(base, page)
+        context.close()
+
+
+def swap_and_back(base, page):
+    open_shop(base, page)
+    page.click("[data-section=cart] summary")
+    row = page.locator("[data-section=cart] .line", has=page.locator("[data-good=swap]")).first
+    line = row.locator("[data-good=swap]").get_attribute("data-line")
+    row.locator("[data-good=swap]").click()
+    page.wait_for_selector("#swap-now >> text=Valgt nu")
+    page.fill("#goods-q", "rugbrød")
+    page.press("#goods-q", "Enter")
+    page.locator("[data-good=take]", has_text="Glutenfri rugbrød").click()
+    page.wait_for_selector("text=Skal appen huske det?")
+    shot(page, "skift-husk")
+    page.click("[data-remember='1']")
+    page.wait_for_selector("#sheet", state="hidden")
+    mine = page.locator(f'[data-section=cart] .line:has([data-line="{line}"])')
+    playwright.expect(mine).to_contain_text("Glutenfri rugbrød")
+    playwright.expect(mine).to_contain_text("favorit")
+    mine.scroll_into_view_if_needed()
+    shot(page, "skift-kurv")
+
+    mine.locator("[data-good=swap]").click()  # and back again
+    page.wait_for_selector("[data-good=take]")
+    shot(page, "skift-liste")
+    page.click("[data-good=swap-back]")
+    page.wait_for_selector("#sheet", state="hidden")
+    playwright.expect(mine).not_to_contain_text("favorit")
+    assert not broken_by(page)
