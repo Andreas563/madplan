@@ -1,7 +1,8 @@
 """Simple JSON storage in a folder, one folder per household (see ``household_dir``).
 
 Files: ``profile.json``, ``recipes.json`` (the household's own recipes), ``plans/<id>.json``,
-``orders/<week>.json`` and ``comparisons/<plan id>.json.gz``. Easy to back up and easy to swap for a
+``orders/<week>.json``, ``ticks/<plan id>.json`` (the shopping list) and
+``comparisons/<plan id>.json.gz``. Easy to back up and easy to swap for a
 database later: the API only uses the methods below.
 
 Made for many years of plans. Built-in recipes, icons and offers are never copied here. Prices are
@@ -37,10 +38,12 @@ from .recipes import Recipe
 log = logging.getLogger(__name__)
 
 PRICES_KEPT = timedelta(days=30)  # after the plan's last day, when it was never bought
+MAX_TICKS = 500
 DELETED = "deleted-"  # folders on their way out
 STRAY_AFTER = 24 * 3600  # half-written files from a crash
 
 _recipes = TypeAdapter(list[Recipe])
+_ticked = TypeAdapter(list[str])
 _orders = TypeAdapter(dict[str, CartOrder])
 
 
@@ -116,6 +119,7 @@ class Storage:
         (root / "plans").mkdir(parents=True, exist_ok=True)
         (root / "comparisons").mkdir(parents=True, exist_ok=True)
         (root / "orders").mkdir(parents=True, exist_ok=True)
+        (root / "ticks").mkdir(parents=True, exist_ok=True)
 
     def _write(self, path: Path, text: str) -> None:
         _write_bytes(path, text.encode())
@@ -218,6 +222,34 @@ class Storage:
         plan = self.load_plan(plan_id)
         return plan is not None and plan.purchase is not None
 
+    def ticks(self, plan_id: str) -> list[str]:
+        """The lines on the plan's shopping list that somebody has ticked."""
+        path = self._ticks(plan_id)
+        return _ticked.validate_json(path.read_text("utf-8")) if path.exists() else []
+
+    def tick(self, plan_id: str, changes: dict[str, bool]) -> list[str]:
+        """Only these lines change, so two phones never undo each other's ticks."""
+        with _lock:
+            ticked = dict.fromkeys(self.ticks(plan_id))
+            for line, on in changes.items():
+                if on:
+                    ticked[line] = None
+                else:
+                    ticked.pop(line, None)
+            kept = list(ticked)[-MAX_TICKS:]
+            self._write(self._ticks(plan_id), _ticked.dump_json(kept).decode())
+        return kept
+
+    def _ticks(self, plan_id: str) -> Path:
+        if not plan_id.isalnum():
+            raise ValueError("Ugyldig plan.")
+        return self.root / "ticks" / f"{plan_id}.json"
+
+    def goods_mark(self) -> str:
+        """Changes when somebody changes the everyday goods."""
+        path = self.root / "groceries.json"
+        return str(path.stat().st_mtime_ns) if path.exists() else ""
+
     def save_order(self, order: CartOrder) -> None:
         orders = self.load_orders(order.week_start)
         orders[order.store] = order
@@ -300,14 +332,26 @@ def forget_birth_dates(data_dir: Path) -> None:
 def tidy(data_dir: Path, today: date | None = None) -> int:
     """Pack old prices and drop those that can only be fetched again anyway: the plan was never
     bought and ended more than ``PRICES_KEPT`` ago. Safe to run any time and again. Touches only
-    prices and half-written files, never a plan, an order or a wish. Returns the bytes freed."""
+    prices, ticks on old lists and half-written files, never a plan, an order or a wish. Returns the bytes freed."""
     empty_deleted(data_dir)
     freed = 0
     for root in household_dirs(data_dir):
         try:
             freed += _tidy_prices(root, today or date.today())
+            freed += _tidy_ticks(root, today or date.today())
         except (OSError, ValueError):  # the others still get their turn
             log.warning("could not tidy up in one household", exc_info=True)
+    return freed
+
+
+def _tidy_ticks(root: Path, today: date) -> int:
+    """Nobody shops from an old list."""
+    current = {i.id for i in _plan_infos(root) if i.last_day + PRICES_KEPT >= today}
+    freed = 0
+    for path in (root / "ticks").glob("*.json"):
+        if path.stem not in current:
+            freed += path.stat().st_size
+            path.unlink(missing_ok=True)
     return freed
 
 

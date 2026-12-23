@@ -376,7 +376,7 @@ function showInvite(code, fresh = false, key = null) {
 
 /** Nothing from the household this phone was in before may be shown in, or used for, the next. */
 function forgetHousehold() {
-  for (const k of ["madplan.plan", "madplan.bought", SENT_KEY]) localStorage.removeItem(k);
+  for (const k of ["madplan.plan", TICKS_KEY, LIST_KEY, SENT_KEY]) localStorage.removeItem(k);
   Vault.lock();
   Object.assign(state, { profile: null, savedProfile: null, plan: null, periods: [], recipes: null, order: null });
   goods.list = null;
@@ -1337,7 +1337,7 @@ function glutenChip(i) {
 
 async function ensureList(plan) {
   if (!plan || (state.list?.plan_id === plan.id && state.listFor === plan)) return state.list;
-  state.list = await api(`/plans/${plan.id}/shopping-list`);
+  state.list = await fetchList(plan);
   state.listFor = plan;
   return state.list;
 }
@@ -2243,7 +2243,7 @@ async function renderShoppingList(plan) {
   if (state.list?.plan_id !== plan.id || state.listFor !== plan) {
     $("#main").innerHTML = `<div class="center"><div class="spinner"></div></div>`;
     try {
-      state.list = await api(`/plans/${plan.id}/shopping-list`);
+      state.list = await fetchList(plan);
       state.listFor = plan;
     } catch (err) {
       if (err.status !== 401) $("#main").innerHTML = `<div class="note">${esc(err.message)}</div>`;
@@ -2257,6 +2257,7 @@ async function renderShoppingList(plan) {
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div id="goods">${goodsHtml()}</div>
     ${listHtml(plan, stores)}`;
+  syncTicks();
 }
 
 function listHtml(plan, stores) {
@@ -2270,10 +2271,11 @@ function listHtml(plan, stores) {
     return l?.product ? l.status === "tjek" && !isApproved(quote.store, l.product) : i.gluten?.status === "uncertain";
   };
   return `
-    <div class="stack">${stores.map((s) => `<a class="btn" data-leave="${esc(s)}" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
+    <div class="stack" style="margin-bottom:12px">${stores.map((s) => `<a class="btn" data-leave="${esc(s)}" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
-    <h3>Indkøbsliste</h3>
+    <h3>Til madplanen</h3>
+    <p class="muted small" data-ticks role="status"></p>
     <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
       ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
       <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
@@ -2291,22 +2293,12 @@ async function storeListSheet(store) {
       Åbn butikken, og læg varerne i kurven dér.</p>
     ${listHtml(plan, [store])}
     ${plan.purchase ? "" : `<button class="btn" data-action="bought" data-store="${esc(store)}">✓ Jeg har købt hos ${esc(storeName(store))}</button>`}`);
+  syncTicks();
 }
 
-function tickedItems(planId) {
-  try {
-    const saved = JSON.parse(localStorage.getItem("madplan.bought") || "{}");
-    return new Set(saved.plan === planId ? saved.items : []);
-  } catch { return new Set(); }
-}
 document.addEventListener("focusin", (e) => { if (e.target.id === "invite-url") e.target.select(); });
-document.addEventListener("change", (e) => {
-  const item = e.target.dataset?.buy;
-  if (!item || !state.plan) return;
-  const items = tickedItems(state.plan.id);
-  if (e.target.checked) items.add(item); else items.delete(item);
-  localStorage.setItem("madplan.bought", JSON.stringify({ plan: state.plan.id, items: [...items] }));
-});
+
+const shopListButton = `<button class="btn" data-action="shop-list">📋 Åbn den fælles indkøbsliste</button>`;
 
 async function renderShop() {
   const plan = state.plan;
@@ -2331,6 +2323,7 @@ async function renderShop() {
     $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>Find den billigste butik</h2>
       <p class="sub">Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt.</p></div>
       ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare">Find priser</button>` : ""}
+      ${shopListButton}
       <div id="goods">${goodsHtml()}</div>
       ${plainStores()}`;
     return;
@@ -2397,6 +2390,7 @@ async function renderShop() {
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
+    ${shopListButton}
     <h3>Butik</h3>
     ${storeCards.join("")}
     <div id="goods">${goodsHtml()}</div>
@@ -3174,6 +3168,7 @@ document.addEventListener("click", async (e) => {
         e.preventDefault();
         return await payCheck();
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
+      case "shop-list": return await shopListSheet();
       case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item, el.dataset.id);
       case "unapprove": return await unapprove(el.dataset.store, el.dataset.id);
@@ -3322,7 +3317,7 @@ document.addEventListener("click", async (e) => {
       case "household-del": {
         if (!confirm("Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes.")) return;
         await busy("Sletter…", () => api("/households/me", { method: "DELETE" }));
-        for (const k of [TOKEN_KEY, "madplan.plan", "madplan.bought"]) localStorage.removeItem(k);
+        for (const k of [TOKEN_KEY, "madplan.plan", TICKS_KEY, LIST_KEY]) localStorage.removeItem(k);
         return location.reload();
       }
       case "vault-clear":
@@ -3358,8 +3353,7 @@ document.addEventListener("click", async (e) => {
       case "logout":
         if (!confirm("Log ud på denne telefon?")) return;
         try { await api("/auth/logout", { method: "POST" }); } catch { /* already logged out */ }
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem("madplan.plan");
+        for (const k of [TOKEN_KEY, "madplan.plan", TICKS_KEY, LIST_KEY]) localStorage.removeItem(k);
         Vault.lock();
         return showLogin();
     }

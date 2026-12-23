@@ -68,13 +68,18 @@ def test_tidy_packs_old_files_and_keeps_everything_the_family_made(tmp_path):
             old_prices(store.root, plan_id)
         (store.root / "orders" / "2020-01-06.json").write_text("{}")
         store.save_profile(Profile())
+        store.tick("now", {"mælk": True})
+        store.tick("draft", {"mælk": True})
     before = {
         p: p.read_bytes()
         for p in tmp_path.rglob("*")
-        if p.is_file() and p.parent.name != "comparisons"
+        if p.is_file()
+        and p.parent.name != "comparisons"
+        and p.parts[-2:] != ("ticks", "draft.json")
     }
     assert tidy(tmp_path, TODAY) > 0
     for store in (main, other):
+        assert store.ticks("now") == ["mælk"] and not store.ticks("draft")
         names = sorted(p.name for p in (store.root / "comparisons").iterdir())
         assert names == ["bought.json.gz", "now.json.gz"]
         assert store.load_comparison("bought") == prices("bought")
