@@ -167,3 +167,48 @@ def test_new_recovery_code_needs_login(tmp_path, monkeypatch):
         h = {"Authorization": f"Bearer {session}"}
         code = c.post("/auth/recovery-code", headers=h).json()["recovery_code"]
         assert register(c, recovery=code).status_code == 200
+
+
+def test_wrong_codes_only_lock_out_the_one_who_guesses(tmp_path, monkeypatch):
+    fake_register(monkeypatch)
+    with make(tmp_path) as c:
+        code = register(c, setup=True).json()["recovery_code"]
+        c.headers["X-Forwarded-For"] = "203.0.113.9"
+        for _ in range(10):
+            assert register(c, recovery="nøgle æøå").status_code == 400
+        assert register(c, recovery=code).status_code == 429
+        c.headers["X-Forwarded-For"] = "203.0.113.9, 198.51.100.7"  # the proxy adds the last one
+        assert register(c, recovery=code).status_code == 200
+
+
+def test_odd_letters_in_a_token_are_just_wrong(tmp_path):
+    with make(tmp_path) as c:
+        header = {"Authorization": "Bearer hemmelig\u00e6".encode("latin-1")}
+        assert c.get("/profile", headers=header).status_code == 401
+
+
+def test_every_answer_is_guarded(tmp_path):
+    with make(tmp_path, public_url="https://madplan.example.dk") as c:
+        for path in ("/", "/profile", "/auth/status", "/app/app.js", "/findes-ikke"):
+            h = c.get(path).headers
+            assert h["x-content-type-options"] == "nosniff" and h["referrer-policy"], path
+            assert h["strict-transport-security"] and "camera=()" in h["permissions-policy"]
+        token = {"Authorization": "Bearer hemmelig"}
+        assert c.get("/profile", headers=token).headers["cache-control"] == "no-store"
+        for path in ("/docs", "/redoc", "/openapi.json"):  # a map for a burglar
+            assert c.get(path).status_code == 404
+
+
+def test_nobody_can_send_a_mountain(tmp_path):
+    with make(tmp_path) as c:
+        big = b'{"challenge_id": "' + b"x" * 1_100_000
+        assert c.post("/auth/login", content=big).status_code == 413
+        parts = (big[n : n + 50_000] for n in range(0, len(big), 50_000))
+        assert c.post("/auth/login", content=parts).status_code == 413  # without a length
+
+
+def test_a_visitor_cannot_choose_the_address(tmp_path):
+    with make(tmp_path) as c:
+        headers = {"Host": "madplan.wbrun.dk", "X-Forwarded-Host": "ond.example"}
+        opts = c.post("/auth/login/options", headers=headers).json()
+        assert opts["options"]["rpId"] == "madplan.wbrun.dk"

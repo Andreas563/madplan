@@ -1,10 +1,14 @@
+import asyncio
 from decimal import Decimal
 
 import pytest
 
 from madplan import basket
+from madplan.declarations import Declaration
 from madplan.demo import DemoGateway
+from madplan.gluten import classify
 from madplan.profile import ApprovedProduct, PlanRules, Profile
+from madplan.shopping import ShoppingItem, ShoppingList
 
 
 def raw_quote(lines, missing=(), fees=None, store="nemlig"):
@@ -244,3 +248,46 @@ def test_fresh_prices_are_not_thrown_away():
     assert not basket.rules_changed(saved, Profile())
     saved.stores[0].lines[0].product.name = "Chili mix m. brød"
     assert basket.rules_changed(saved, Profile())
+
+
+def test_a_text_that_cleared_frozen_fish_is_kept_with_the_price():
+    """Else the saved prices would be thrown away each time they are checked again."""
+    fish = {"id": "7", "name": "Torskefilet", "size": "400 g", "category": "Frost",
+            "declaration": "Torskefileter (Gadus morhua) uden skind og ben."}  # fmt: skip
+    kept = basket.evidence(fish)
+    assert kept["check"] == "safe" and kept["declaration"]
+
+
+def test_a_cream_without_wheat_is_found():
+    """REMA 1000's own cooking creams all have wheat (December 2026), and Cremefine does not."""
+    wheat = {"id": "1", "name": "MADLAVNINGSFLØDE 8%", "size": "250 ML.", "price": 9,
+             "category": "Mejeri", "available": True}  # fmt: skip
+    clean = wheat | {"id": "2", "name": "CREMEFINE 7%", "price": 12}
+    lists = {
+        "1": Declaration("FLØDE 8% fedt, HVEDEMEL (indeholder gluten)."),
+        "2": Declaration("Vand, skummetmælk, rapsolie, modificeret stivelse, sukker, aroma"),
+    }
+
+    class Shop:
+        async def call(self, tool, args):
+            if tool == "compare_basket":
+                line = {"item": args["items"][0], "candidates": [wheat]}
+                return {"stores": {"rema1000": {"lines": [line], "missing": []}}}
+            return {"rema1000": [clean if args["query"] == "cremefine" else wheat]}
+
+    class Lists:
+        async def fetch(self, store, ids):
+            return {i: lists[i] for i in ids}
+
+    raw = asyncio.run(_priced(Shop(), Lists()))
+    assert raw.status == "ok" and raw.product.name == "CREMEFINE 7%"
+
+
+async def _priced(shop, source):
+    item = ShoppingItem(
+        name="madlavningsfløde 9%", amount=250, unit="ml", line="madlavningsfløde 9% 250 ml",
+        used_in=[], gluten=classify("madlavningsfløde 9%"),
+    )  # fmt: skip
+    wanted = ShoppingList(plan_id="p", items=[item], skipped_pantry=[], pantry_gluten_check=[])
+    result = await basket.compare(shop, wanted, Profile(stores=["rema1000"]), source=source)
+    return result.stores[0].lines[0]

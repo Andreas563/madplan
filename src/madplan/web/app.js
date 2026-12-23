@@ -431,6 +431,14 @@ function offerPasskeySheet() {
     <button class="btn" data-action="close-sheet">Ikke nu</button>`);
 }
 
+async function loadPhones() {
+  try {
+    const all = await api("/auth/passkeys");
+    state.passkeyCount = all.length;
+    state.myName = all.find((k) => k.id === state.me.passkey_id)?.name || "";
+  } catch { state.passkeyCount = null; }
+}
+
 // Start -------------------------------------------------------------------------------------
 
 async function start() {
@@ -443,15 +451,19 @@ async function start() {
   }
   const m = location.hash.match(/kode=([^&]+)/);
   if (m) {
-    state.offerPasskey = true;
-    localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1]));
+    // Never in place of a login: a link from a stranger could then move this phone to their plan.
+    if (!localStorage.getItem(TOKEN_KEY)) {
+      state.offerPasskey = true;
+      localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1]));
+    }
     history.replaceState(null, "", location.pathname);
   }
   try {
     state.me = await api("/me");
-    await loadSealed();
-    setProfile(await api("/profile"));
-    await loadPlans();
+    // Everything that does not wait for something else is asked for at once: on a phone each
+    // round to the server is felt.
+    const [profile] = await Promise.all([api("/profile"), loadPlans(), loadSealed()]);
+    setProfile(profile);
     state.plan = defaultPlan();
     state.viewWeek = mondayOf(todayIso());
     const left = sentPlan(); // back from the store: show the plan they went to pay for
@@ -460,15 +472,8 @@ async function start() {
       if (left.week_start > todayIso()) state.viewWeek = mondayOf(left.week_start);
     }
     state.offline = false;
-    await loadStoreLogins();
-    await loadOrder();
-    await loadComparison();
+    await Promise.all([loadStoreLogins(), loadOrder().then(loadComparison), loadPhones()]);
     checkCart();
-    try {
-      const all = await api("/auth/passkeys");
-      state.passkeyCount = all.length;
-      state.myName = all.find((k) => k.id === state.me.passkey_id)?.name || "";
-    } catch { state.passkeyCount = null; }
     if (state.plan) localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
   } catch (err) {
     if (err.status === 401) return;
@@ -492,15 +497,16 @@ async function start() {
   }
   if (guideAtStart()) return;
   const tab = location.hash.replace("#", "");
-  show(["uge", "tilbud", "indkob", "retter", "os", state.me?.admin && !state.offline && "admin"].includes(tab) ? tab : "uge");
+  show(["uge", "tilbud", "indkob", "retter", "os", state.me?.admin && !state.offline && "admin"].includes(tab) ? tab : "uge", true);
   backFromStore();
 }
 
-function show(tab) {
+/** `fresh`: the order and prices were read a moment ago. */
+function show(tab, fresh = false) {
   guide.kind = null;
   $("#tabs").hidden = false;
   state.tab = tab;
-  if (["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
+  if (!fresh && ["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (tab === "admin" ? "os" : tab)));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
@@ -680,7 +686,6 @@ function replacePlan(plan) {
   localStorage.setItem("madplan.plan", JSON.stringify(plan));
 }
 
-const periodIndex = (plan) => (state.periods || []).findIndex((p) => p.id === plan?.id);
 const currentPeriod = () => (state.periods || []).find((p) => p.week_start <= todayIso() && lastDay(p) >= todayIso()) || null;
 
 // This week's plan; before it exists the next one; else the newest. So on Monday it moves on by itself.

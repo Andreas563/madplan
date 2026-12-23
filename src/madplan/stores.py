@@ -222,7 +222,3 @@ async def set_cart_quantities(
     gw: StoreGateway, store: str, items: dict[str, int]
 ) -> dict[str, Any]:
     return await gw.call("set_cart_quantities", {"store": store, "items": items})
-
-
-async def get_delivery_info(gw: StoreGateway, store: str) -> dict[str, Any]:
-    return await gw.call("get_delivery_info", {"store": store})

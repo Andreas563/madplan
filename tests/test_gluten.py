@@ -390,3 +390,69 @@ def test_soda_and_juice_named_only_by_their_taste_need_no_check(name, brand, she
                                   "Rucola salat", "Iceberg salat", "Coca-Cola zero", "Hvidvin"])  # fmt: skip
 def test_plain_names_stay_safe(name):
     assert classify(name).status is GlutenStatus.SAFE
+
+
+# Real products from REMA 1000 (December 2026) that the name alone called gluten-free, although
+# their ingredient lists name wheat, and names of the same kind.
+WHEAT_CREAM = "**FLØDE** 8% fedt, **HVEDEMEL** (indeholder **gluten**)."
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["MADLAVNINGSFLØDE 8%", "Madlavningsfløde 15%", "Fløde til madlavning", "madlavningsfløde 9%"],
+)
+def test_cooking_cream_must_prove_it(name):
+    assert classify(name).status == GlutenStatus.UNCERTAIN
+    product = {"id": "1", "name": name, "size": "250 ML.", "category": "Mejeri"}
+    assert classify_product(product).status == GlutenStatus.UNCERTAIN
+    assert classify_product(product | {"declaration": WHEAT_CREAM}).status == GlutenStatus.CONTAINS
+    clean = "Fløde, skummetmælk, modificeret majsstivelse, stabilisator (E 407)"
+    assert classify_product(product | {"declaration": clean}).status == GlutenStatus.SAFE
+    assert classify("Piskefløde 38%").status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "product",
+    [
+        {"name": "RØDSPÆTTEFILETER", "size": "300 GR. / REMA 1000, DANSKE", "category": "Frost"},
+        {"name": "Torskefilet", "size": "400 g / frost", "category": "Fisk"},
+        {"name": "Kyllingestrimler", "size": "300 g", "category": "Frost"},
+        {"name": "Rødspættefileter", "size": "300 g"},
+    ],
+)
+def test_it_can_be_breaded_while_the_list_is_not_read(product):
+    assert classify_product(product).status == GlutenStatus.UNCERTAIN
+    breaded = "64 % rødspættefilet, 36 % panering (rasp (hvedemel, salt, gær), vand, rapsolie)"
+    assert classify_product(product | {"declaration": breaded}).status == GlutenStatus.CONTAINS
+    told = {"declaration": "Fileter (Pleuronectes platessa) med hvidt skind og uden ben."}
+    assert classify_product(product | told).status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Mandelhjerter", "Abrikoshjerter", "Søde hjerter", "Salatkerner", "Risotto", "Bær og kerner",
+     "Ostecreme"],
+)  # fmt: skip
+def test_plain_words_that_name_something_made(name):
+    assert classify(name).status == GlutenStatus.UNCERTAIN
+
+
+def test_beans_in_sauce_are_told_by_the_size_text():
+    assert (
+        classify("HVIDE BØNNER", "Kolonial", "420 GR. / I TOMAT").status == GlutenStatus.UNCERTAIN
+    )
+    assert classify("HVIDE BØNNER", "Kolonial", "400 GR. / REMA 1000").status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "product",  # nemlig and BilkaToGo, December 2026: soy sauce, barley malt and wheat starch
+    [
+        {"name": "Tofu", "size": "225 g", "category": "Mad fra hele verden > Asiatisk mad > Tofu"},
+        {"name": "Roastbeef", "size": "70 g / Hammel", "category": "Køl"},
+        {"name": "Roastbeef i skiver", "size": "70 g"},
+        {"name": "Strimler jordbær", "size": "80 g"},
+        {"name": "Kokostern", "size": "250 g"},
+    ],
+)
+def test_more_real_products_that_need_their_list(product):
+    assert classify_product(product).status == GlutenStatus.UNCERTAIN

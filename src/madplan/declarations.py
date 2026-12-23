@@ -14,15 +14,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 import httpx
 
+from .files import write_whole
 from .gluten import list_finding
 from .ingredients import Finding, clean_text
 
@@ -141,10 +140,7 @@ class Declarations:
         newest = sorted(self._kept.items(), key=lambda kv: kv[1][0], reverse=True)[:MAX_KEPT]
         self._kept = dict(newest)
         try:
-            fd, tmp = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._kept, f, ensure_ascii=False)
-            os.replace(tmp, self._path)
+            write_whole(self._path, json.dumps(self._kept, ensure_ascii=False))
         except OSError:
             log.warning("could not save the ingredient lists", exc_info=True)
 

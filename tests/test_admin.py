@@ -114,11 +114,11 @@ def test_the_role_stops_at_once_and_is_never_inherited(world, monkeypatch):
     for how in ({"recovery": "t"}, {"invite": world.store.new_invite("main")[0]}):
         session = register(world, **how).json()["session"]
         assert world.get("/admin/overview", headers=bearer(session)).status_code == 403
-    # The same passkey id with a new key, as when it is made again: the role does not follow.
+    # Someone in the household cannot put their own key in the administrator's place.
     monkeypatch.setattr("madplan.auth.bytes_to_base64url", lambda b: "adminA")
-    session = register(world, recovery="t").json()["session"]
-    assert world.get("/admin/overview", headers=bearer(session)).status_code == 403
-    world.store.set_admin("adminA", True)
+    refused = register(world, invite=world.store.new_invite("main")[0])
+    assert refused.status_code == 400 and "i brug" in refused.json()["detail"]
+    session = world.admin["Authorization"].removeprefix("Bearer ")
     assert world.get("/admin/overview", headers=bearer(session)).status_code == 200
     world.store.set_admin("adminA", False)
     assert world.get("/admin/overview", headers=bearer(session)).status_code == 403
