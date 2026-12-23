@@ -20,6 +20,7 @@ import functools
 import gzip
 import hashlib
 import logging
+import os
 import re
 import time
 import uuid
@@ -212,12 +213,34 @@ class Attempts:
 
 class WebFiles(StaticFiles):
     """The app's own files. The browser must ask each time whether they are changed (a short 304):
-    without this it keeps some of them for hours, and old scripts then run beside new ones."""
+    without this it keeps some of them for hours, and old scripts then run beside new ones.
 
-    def file_response(self, *args: Any, **kwargs: Any) -> Response:
-        response = super().file_response(*args, **kwargs)
+    Scripts and styles are sent packed, to a quarter of the size. They are the same for everyone,
+    so their size tells nobody anything."""
+
+    def file_response(
+        self, full_path: Any, stat_result: os.stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
         response.headers["Cache-Control"] = "no-cache"
+        if str(full_path).endswith((".js", ".css")):
+            response.headers["Vary"] = "Accept-Encoding"
+            asked = Headers(scope=scope).get("accept-encoding", "")
+            if (
+                response.status_code == 200
+                and "gzip" in asked
+                and "range" not in Headers(scope=scope)
+            ):
+                headers = {k: v for k, v in response.headers.items() if k != "content-length"}
+                headers["Content-Encoding"] = "gzip"
+                return Response(packed(str(full_path), stat_result.st_mtime_ns), 200, headers)
         return response
+
+
+@functools.lru_cache(maxsize=64)
+def packed(path: str, changed: int) -> bytes:
+    """A file packed once for each time it is ``changed``."""
+    return gzip.compress(Path(path).read_bytes(), 9)
 
 
 @functools.cache

@@ -308,3 +308,15 @@ def test_the_version_follows_the_files(tmp_path, monkeypatch):
         (tmp_path / "app.js").write_text(text)
         seen.add(api.web_version.__wrapped__())
     assert len(seen) == 2
+
+
+def test_scripts_are_packed_for_the_phone(client):
+    plain = client.get("/app/app.js", headers={"Accept-Encoding": "identity"})
+    small = client.get("/app/app.js", headers={"Accept-Encoding": "gzip"})
+    assert "content-encoding" not in plain.headers and small.headers["content-encoding"] == "gzip"
+    assert small.text == plain.text
+    assert int(small.headers["content-length"]) < len(plain.content) / 3
+    assert small.headers["cache-control"] == "no-cache" and small.headers["vary"]
+    again = {"Accept-Encoding": "gzip", "If-None-Match": small.headers["etag"]}
+    assert client.get("/app/app.js", headers=again).status_code == 304
+    assert "content-encoding" not in client.get("/app/icons/goods.webp").headers

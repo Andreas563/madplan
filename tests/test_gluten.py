@@ -442,3 +442,17 @@ def test_beans_in_sauce_are_told_by_the_size_text():
         classify("HVIDE BØNNER", "Kolonial", "420 GR. / I TOMAT").status == GlutenStatus.UNCERTAIN
     )
     assert classify("HVIDE BØNNER", "Kolonial", "400 GR. / REMA 1000").status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "product",  # nemlig and BilkaToGo, December 2026: soy sauce, barley malt and wheat starch
+    [
+        {"name": "Tofu", "size": "225 g", "category": "Mad fra hele verden > Asiatisk mad > Tofu"},
+        {"name": "Roastbeef", "size": "70 g / Hammel", "category": "Køl"},
+        {"name": "Roastbeef i skiver", "size": "70 g"},
+        {"name": "Strimler jordbær", "size": "80 g"},
+        {"name": "Kokostern", "size": "250 g"},
+    ],
+)
+def test_more_real_products_that_need_their_list(product):
+    assert classify_product(product).status == GlutenStatus.UNCERTAIN

@@ -296,7 +296,7 @@ def _something_added(name: str, details: str) -> bool:
 # Meat and fish from another aisle than the meat, fish or freezer one is cold cuts, ready food or
 # canned: "Kyllingebryst" in the chilled aisle is sliced for bread and can hold gluten.
 _MEAT = re.compile(
-    r"kylling|kalkun|andebryst|okse|kalv|svin|gris|lam|kød|mørbrad|laks|torsk|sej|makrel|sild|"
+    r"kylling|kalkun|andebryst|roastbeef|okse|kalv|svin|gris|lam|kød|mørbrad|laks|torsk|sej|makrel|sild|"
     r"tun|reje|musling|ørred"
 )
 
@@ -387,6 +387,8 @@ _FISH_PIECES = re.compile(
     r"(?:laks|torsk|\bsej|rødspætte|kuller|makrel|sild|\btun|ørred|pangasius|fiske?)\w*[\s-]?"
     r"(?:filet|stykke|portion|loin|strimler|tern)"
 )
+# Sliced for bread, sweets and dried fruit rolled in wheat starch: only the shelf or the list tells.
+_TOLD_BY_SHELF = re.compile(r"roastbeef|kokostern|\bstrimler\b.*bær|bær.*\bstrimler\b")
 # Shelves where the plain name is only the taste or the main thing in it: "Gule ærter" among the
 # ready meals is a soup, and "Pære & banan" among the yoghurts is a yoghurt.
 _MADE_SHELF = re.compile(
@@ -597,7 +599,9 @@ def needs_the_list(product: dict[str, Any]) -> bool:
     name, shelf = (str(product.get(k) or "").lower() for k in ("name", "category"))
     if "frost" in f"{shelf} {str(product.get('size') or '').lower()}":
         return bool(_MEAT.search(name) or _FISH_PIECES.search(name))
-    return not shelf and bool(_FISH_PIECES.search(name))
+    if "tofu" in name:  # often fried or seasoned with soy sauce, on any shelf
+        return True
+    return not shelf and bool(_FISH_PIECES.search(name) or _TOLD_BY_SHELF.search(name))
 
 
 _FRESH_MIX = re.compile(
