@@ -23,7 +23,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from . import favourites
+from . import drink_words, favourites
 from .brands import maker
 from .offers import OfferProduct, matching_offers, price_per_unit
 from .profile import Profile
@@ -48,6 +48,7 @@ class TabOffer(OfferProduct):
     title: str
     short_size: str | None = None
     section: Section
+    drink: drink_words.Look | None = None  # for the icon
     normal_price: Decimal | None = None
     percent: int | None = None
     multi: MultiBuy | None = None
@@ -233,6 +234,11 @@ def view(offer: OfferProduct, section: Section, **extra: object) -> TabOffer:
         **{**offer.model_dump(), "brand": maker(offer.store, offer.brand, offer.size)},
         title=short_title(offer.name),
         short_size=short_size(offer.size),
+        drink=drink_words.look(
+            offer.name,
+            f"{offer.size or ''} {offer.brand or ''}",
+            offer.category or offer.aisle,
+        ),
         section=section,
         multi=multi,
         normal_price=normal_price(offer, multi),

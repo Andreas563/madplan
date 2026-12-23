@@ -31,6 +31,12 @@ const favouriteChip = `<span class="chip green">♥ favorit</span>`;
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n) => `${n} ${n === 1 ? "vare" : "varer"}`;
 const goodsItems = () => goods.list?.items || [];
+/** What kind of drink a good or a product in the cart is, if they chose it as one: then it has the same icon everywhere. */
+function knownDrink(name) {
+  const same = (n) => lineName(n).toLowerCase() === lineName(String(name || "")).toLowerCase();
+  const of = (list) => list.find((g) => g.drink && (same(g.name) || Object.values(g.pins || {}).some((p) => same(p.name))))?.drink;
+  return of(goodsItems()) || of(goods.list?.regulars || []) || null;
+}
 const goodsHere = () => !!goods.list && !!state.plan && goods.list.plan_id === state.plan.id;
 const goodsQuery = () => (state.plan ? `?plan_id=${encodeURIComponent(state.plan.id)}` : "");
 /** The filled cart is older than the list. */
@@ -297,7 +303,7 @@ function drinkRow(o) {
   const item = drinkOnList(o);
   const unsure = o.gluten?.status === "uncertain";
   return `<div class="good ${item ? "on" : ""}">
-    ${goodsIcon(o.name, "drikkevarer")}
+    ${goodsIcon(o.good, "drikkevarer", "", o.drink)}
     <button class="good-name" data-good="drink" data-store="${esc(o.store)}" data-id="${esc(o.id)}" aria-pressed="${!!item}"><b>${item ? "✓ " : ""}${esc(o.title)}</b>
       <small>${esc([o.brand, o.short_size, kr(o.price)].filter(Boolean).join(" · "))}</small>
       ${unsure ? `<small>${esc(o.gluten.reason)}</small>` : ""}
@@ -412,7 +418,7 @@ function goodsOfferRow(o, withStore) {
     o.regular ? `<span class="chip">køber I tit</span>` : "",
   ].join("");
   return `<div class="good">
-    ${goodsIcon(o.name, o.aisle)}
+    ${goodsIcon(o.name, o.aisle, "", o.drink)}
     <button class="good-name" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}"><b>${esc(o.title)}</b>
       <small>${esc([o.brand, o.short_size, withStore ? storeName(o.store) : ""].filter(Boolean).join(" · "))}</small>
       <span class="tags">${chips}</span></button>
@@ -566,7 +572,7 @@ function foundHtml() {
     ${products.length && !goods.pick ? `<h3>Eller vælg en bestemt vare</h3>` : ""}
     ${stores.length > 1 ? `<div class="filters">${stores.map((s) => `<button data-good="store" data-store="${esc(s)}" class="${s === goods.store ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
     ${rows.map(({ p, i }) => `<div class="found-row"><button class="offer found" data-good="take" data-i="${i}">
-      ${goodsIcon(p.name, p.category)}
+      ${goodsIcon(p.name, p.category, "", p.drink)}
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.favourite ? favouriteChip : ""}${p.layers ? `<span class="chip">${p.layers}-lags</span>` : ""}${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
         ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
@@ -619,8 +625,8 @@ function offerBuyHtml(o) {
 
 // Actions ------------------------------------------------------------------------------------
 
-async function addGood(name, quantity = 1, product = null, query = null, withGluten = false) {
-  await changeGoods("/groceries", { method: "POST", body: { name, quantity, product, query, with_gluten: withGluten, plan_id: state.plan?.id ?? null } });
+async function addGood(name, quantity = 1, product = null, { query = null, withGluten = false, drink = null } = {}) {
+  await changeGoods("/groceries", { method: "POST", body: { name, quantity, product, query, with_gluten: withGluten, drink, plan_id: state.plan?.id ?? null } });
   const added = goodsItems().find((g) => g.name.toLowerCase() === name.trim().replace(/\s+/g, " ").slice(0, 60).toLowerCase());
   if (goodsHere() && added?.in_plan && !added.double_ok) return doubleSheet(added);
   toast(`${capital(name)}${withGluten ? " (med gluten)" : ""} er på listen${goodsHere() ? "" : " til næste madplan"} ✓`);
@@ -677,7 +683,7 @@ async function onGood(el) {
       const on = drinkOnList(o);
       if (on) return await takeOff(on);
       if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store); // a new price must not move them
-      return await addGood(o.good, 1, { ...chosenGood(o), category: o.category || o.aisle }, o.query, beerWithGluten());
+      return await addGood(o.good, 1, { ...chosenGood(o), category: o.category || o.aisle }, { query: o.query, withGluten: beerWithGluten(), drink: o.drink });
     }
     case "drink-store": goods.drinks.store = el.dataset.store; return redrawGoods();
     case "drink-unlock":
@@ -724,9 +730,9 @@ async function onGood(el) {
     case "take": {
       const p = goods.found.products[Number(el.dataset.i)];
       const product = chosenGood(p);
-      if (!goods.pick) return await addGood(goods.query, 1, product);
+      if (!goods.pick) return await addGood(goods.query, 1, product, { drink: p.drink });
       const { id: gid } = goods.pick;
-      await patchGood(gid, { product });
+      await patchGood(gid, { product, drink: p.drink });
       if (goods.pricing) await busy("Henter prisen…", () => goods.pricing.promise);
       return goodSheet(gid);
     }
@@ -739,7 +745,7 @@ async function onGood(el) {
       if (state.plan && selectedQuote()?.store === o.store) pickStore(o.store);
       // Under the name they know it by, so "mælk" is one thing to remember.
       const name = o.favourite || o.regular ? o.good : o.title;
-      return await addGood(name.slice(0, 60), o.multi?.count || 1, chosenGood(o));
+      return await addGood(name.slice(0, 60), o.multi?.count || 1, chosenGood(o), { drink: o.drink });
     }
   }
 }

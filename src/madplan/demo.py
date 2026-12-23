@@ -114,6 +114,11 @@ GOODS = {
         ("Squash", "Tuborg", "1,5 l", "20.00", "Drikkevarer > Sodavand"),
     ],
     "rødvin": [("Primitivo 14% rødvin", "Il Capolavoro", "75 cl", "59.00", "Drikkevarer > Rødvin")],
+    "hvidvin": [
+        ("Santa Rita 120", "Santa Rita", "75 cl", "49.00", "Drikkevarer > Hvidvin"),
+        ("Riesling 11%", "Moselland", "75 cl", "55.00", "Drikkevarer > Hvidvin"),
+    ],
+    "rosevin": [("Côtes de Provence 13%", "Miraval", "75 cl", "99.00", "Drikkevarer > Rosevin")],
     "mousserende vin": [("Prosecco brut 11%", "Canti", "75 cl", "69.00", "Drikkevarer > Vin")],
 }
 

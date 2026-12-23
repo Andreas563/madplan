@@ -526,6 +526,42 @@ def test_drinks_come_from_the_chosen_store(site, page):
     assert not broken_by(page)
 
 
+def test_a_wine_has_the_icon_of_its_colour_also_on_the_list(site, page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{site}/")
+    shopping(page)
+    page.click("[data-section=drinks] > summary")
+    # Where on the picture an icon is.
+    at = (
+        "(icon) => { const e = document.createElement('div');"
+        " e.innerHTML = goodsIcon('x', '', '', icon); return e.firstChild.style.backgroundPosition; }"
+    )
+    spot = "(e) => e.querySelector('.goods-pic').style.backgroundPosition"
+    seen = set()
+    for group, drink in [("rodvin", "red"), ("hvidvin", "white"), ("rose", "rose")]:
+        page.click(f"label:has([value={group}])")
+        page.wait_for_selector(".good-name[data-good=drink]")
+        rows = page.locator("[data-section=drinks] .good")
+        icon = page.evaluate(at, drink)
+        assert {rows.nth(i).evaluate(spot) for i in range(rows.count())} == {icon}
+        page.click(".good-name[data-good=drink] >> nth=0")
+        page.wait_for_selector("[data-section=drinks] .good.on")
+        name = page.inner_text("[data-section=drinks] .good.on .good-name b").removeprefix("✓ ")
+        known = page.evaluate("(n) => goodsItems().find((g) => g.name.includes(n)).name", name)
+        assert page.evaluate("(n) => knownDrink(n)", known) == drink
+        listed = page.locator("[data-section=daily] .good", has_text=known).first
+        assert listed.evaluate(spot) == icon
+        if shots := os.environ.get("SHOTS"):
+            page.evaluate("document.querySelector('[data-section=drinks]').scrollIntoView()")
+            page.screenshot(path=f"{shots}/{group}.png")
+            page.evaluate("document.querySelector('[data-section=daily]').scrollIntoView()")
+            page.screenshot(path=f"{shots}/{group}-liste.png")
+        page.click("[data-section=drinks] .good.on .good-name")
+        page.wait_for_selector("[data-section=drinks] .good.on", state="detached")
+        seen.add(icon)
+    assert len(seen) == 3 and not broken_by(page)
+
+
 def test_a_saving_is_a_percentage_or_whole_kroner(site, page):
     page.goto(f"{site}/")
     press(page, "indkob")

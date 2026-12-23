@@ -22,12 +22,19 @@ const GOODS_ICONS = `
   tomato cucumber bell-pepper hot-pepper carrot potato roasted-sweet-potato onion garlic ginger-root leek broccoli
   cauliflower cabbage redcabbage leafy-green eggplant squash pumpkin brown-mushroom ear-of-corn pea-pod asparagus celery
   celeriac beetroot radish parsnip herb coffeebag hot-beverage teacup-without-handle juice beverage-box syrup soda
-  fizz water beer-mug wine-glass bottle-with-popping-cork cocktail-glass roll-of-paper kitchenroll napkins foil bakingpaper freezerbag
+  fizz water beer-mug red-wine bottle-with-popping-cork cocktail-glass roll-of-paper kitchenroll napkins foil bakingpaper freezerbag
   binbag detergent dishtabs dishsoap cleaner sponge bucket broom gloves soap shampoo hairspray
   hair-pick deodorant toothpaste toothbrush lotion-bottle lipstick razor pads cotton pill adhesive-bandage diaper
   wipes baby-bottle dogfood cat-face candle matches battery light-bulb potted-plant bouquet wrapped-gift cooking
-  electric-plug
+  electric-plug white-wine rose-wine wine cider energy
 `.trim().split(/\s+/);
+
+// Grapes and wines that only come in one colour. Rioja and bourgogne come in more, so they say nothing.
+const RED_GRAPES = "cabernet sauvignon|cabernet franc|cabernet|merlot|syrah|shiraz|malbec|pinot noir|pinot nero|pinotage|tempranillo|"
+  + "sangiovese|primitivo|zinfandel|barbera|nebbiolo|montepulciano|nero d.avola|negroamaro|carm.n.re|grenache|garnacha|mourv.dre|"
+  + "gamay|dolcetto|barolo|barbaresco|brunello|amarone|ripasso|valpolicella|chianti|beaujolais";
+const WHITE_GRAPES = "sauvignon blanc|pinot (?:grigio|gris|blanc|bianco)|cabernet blanc|chenin blanc|chardonnay|riesling|gew.rztraminer|"
+  + "veltliner|viognier|verdejo|albari.o|s.millon|moscato|chablis|vermentino|silvaner|m.ller.thurgau|grauburgunder|weissburgunder";
 
 // The first line that fits decides, so what a thing is comes before what it tastes of. In the
 // patterns "_" is the edge of a word.
@@ -65,7 +72,7 @@ const GOODS_RULES = [
   ["shampoo", "shampoo|hårbalsam|_balsam_(?!ico)|conditioner|hårkur|shower|brusegel|body ?wash|bodyshampoo|badesæbe"],
   ["hairspray", "hårspray|hårlak|hårskum|hårvoks|hårgel|tørshampoo|voks til hår"],
   ["hair-pick", "hårbørste|hårbøjle|hårelastik|_kam_|hårclips|hårfarve"],
-  ["razor", "barber|skraber(e|blade)?_"],
+  ["razor", "(?<!ra)barber(?!a_)|skraber(e|blade)?_"],
   ["pads", "hygiejnebind|trusseindlæg|tampon|_bind_|menstruation|inkontinens"],
   ["cotton", "vatpind|vatrondel|_vat_"],
   ["adhesive-bandage", "plaster|_gaze_|førstehjælp"],
@@ -77,21 +84,24 @@ const GOODS_RULES = [
   ["potted-plant", "potteplante|krydderurt i potte|pottemuld|plantejord|gødning|orkid"],
 
   // Drinks
-  ["bottle-with-popping-cork", "champagne|prosecco|_cava_|mousserende|crémant|børne.bobler"],
-  ["beer-mug", "_øl_|pilsner|_ipa_|_ale_|weissbier|_porter_|_stout_|frokostøl|juleøl|carlsberg|heineken|guinness|erdinger|brooklyn|tuborg(?!.*(squash|sodavand))|somersby|_cider|pærecider|classic øl|hvidtøl"],
-  ["cocktail-glass", "_gin_|vodka|_rom_|whisky|likør|(?<!sugar)snaps_|akvavit|mojito|breezer|_shaker_|cocktail|tequila|aperol|bitter_"],
+  ["bottle-with-popping-cork", "champagne|prosecco|_cava_|mousserende|crémant|_bobler_|børne.bobler|spumante|_sekt_|sparkling (wine|white|ros)|(?<!d.)_asti_"],
+  ["beer-mug", "_øl_|pilsner|_ipa_|_ale_|weissbier|_porter_|_stout_|frokostøl|juleøl|carlsberg|heineken|guinness|erdinger|brooklyn|tuborg(?!.*(squash|sodavand))|classic øl|hvidtøl"],
+  ["cider", "somersby|cider_(?!.?eddike)|breezer|_shaker_|smirnoff ice"],
+  ["cocktail-glass", "_gin_|vodka|_rom_|whisky|likør|(?<!sugar)snaps_|akvavit|mojito|cocktail|tequila|aperol|bitter_"],
+  ["energy", "energidrik|energishot|energy drink|_monster_|red bull"],
   ["vinegar", "eddike|balsamico|sojasauce|_soja_|tamari(?!nd)|worcester|fiskesauce|østerssauce|teriyaki"],
-  ["wine-glass", "vin_(?!gummi)|chardonnay|sauvignon|riesling|pinot|merlot|syrah|shiraz|barolo|chablis|amarone|ripasso|brunello|bourgogne|gewurz|rioja|gran reserva|grand? cru|1er cru|gløgg|portvin|villages"],
+  // Any wine. Which colour: see wineIcon.
+  ["wine", "(?<!_s|vilds)vin_(?!gummi)|_rosevin_|_rosé|_rosato|_rosado|chardonnay|sauvignon|riesling|pinot|merlot|syrah|shiraz|barolo|chablis|amarone|ripasso|brunello|bourgogne|gewurz|rioja|gran reserva|grand? cru|1er cru|gløgg|portvin|villages|c.tes du|gew.rz|" + RED_GRAPES + "|" + WHITE_GRAPES],
   ["coffeebag", "kaffebønner|formalet kaffe|filterkaffe|instant ?kaffe|_kaffe_|kaffekaps|lavazza|qualit. (oro|rossa)|oro quality|mocca|merrild|gevalia|colombia|mellemristet|decaf|barista perfetto|malet kaffe|caff. crema classico"],
   ["roll-of-paper", "kaffefilt"],
   ["hot-beverage", "caff.\\b|caff. |cappuccino|_latte_|iskaffe|espresso|kakao(?!pulver)|cocio"],
   ["teacup-without-handle", "_te_|\\w+(?<!pa)te_(?=.*brev)|tebreve|earl grey|english breakfast|_chai_|matcha|kamille|chamomile|rooibos|three (mint|ginger)|lemon & ginger|lemongrass & ginger|night time|morning berry|yerba|peppermint"],
-  ["soda", "cola|pepsi"],
-  ["fizz", "sodavand|fanta|sprite|faxe kondi|squash (sukkerfri|sport|fersken)|tuborg squash|schweppes|læskedrik|tonic|lemonade|energidrik|energishot|_monster_|red bull|frugtbrus|ginger beer|ginger ale"],
+  ["soda", "cola|pepsi|fritz.kola"],
+  ["fizz", "sodavand|fanta|sprite|faxe kondi|squash (sukkerfri|sport|fersken)|tuborg squash|schweppes|læskedrik|tonic|lemonade|frugtbrus|ginger beer|ginger ale"],
   ["water", "danskvand|kildevand|mineralvand|ramlösa|_vand_(?!melon)|sodastream"],
   ["plantmilk", "havredrik|sojadrik|soyadrik|mandeldrik|risdrik|havremælk|mandelmælk|sojamælk|kokosdrik|plantedrik"],
   ["syrup", "(?<!ahorn)(?<!lys )(?<!mørk )saftevand|_saft_|hyldeblomstdrik|_drik_|juicedrik|\\w+drik_|koncentreret saft"],
-  ["juice", "juice|most_|smoothie|ingefærshot"],
+  ["juice", "juice|nektar_|most_|smoothie|ingefærshot"],
 
   // What it is made into comes before what it is made of.
   ["ice-cream", "_is_|flødeis|vaniljeis|isvaffel|ispind|_iskage|sorbet"],
@@ -248,7 +258,9 @@ const AISLE_ICONS = [
   ["cheese-wedge", "mejeri|_køl|ost"],
   ["bread", "brød|bageri"],
   ["candy", "slik|snack|chips"],
-  ["wine-glass", "vin|spiritus"],
+  ["beverage-box", "øl/vin"], // on that shelf only the name can say which
+  ["wine", "vin_|rosé"],
+  ["cocktail-glass", "spiritus"],
   ["beverage-box", "drikke"],
   ["diaper", "baby|børn"],
   ["dogfood", "dyr"],
@@ -265,8 +277,33 @@ const NAME_RULES = iconRules(GOODS_RULES);
 const AISLE_RULES = iconRules(AISLE_ICONS);
 const iconCache = new Map();
 
-/** Which icon a good gets, from its name and, if the name says nothing, the store's aisle. */
-function goodsIconName(name, aisle = "") {
+/** The colour of a wine, from what is written. "wine" when it does not say, or says two things: never a guess. */
+function wineIcon(text) {
+  let t = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/\brose(vin)?\b|\brosato\b|\brosado\b|\bblush\b|white zinfandel/.test(t)) return "rose-wine";
+  // White wine from dark grapes.
+  if (/blanc de noirs?\b/.test(t)) return "white-wine";
+  // The white kind of a dark grape: "Tempranillo blanco", "Grenache blanc". Not "Cabernet, Sauvignon blanc".
+  t = t.replace(WHITE_KIND, " hvidvin ");
+  let red = false, white = false;
+  t = t.replace(WHITE_WINE, () => { white = true; return " "; });
+  t = t.replace(RED_WINE, () => { red = true; return " "; });
+  return red === white ? "wine" : red ? "red-wine" : "white-wine";
+}
+const WHITE_KIND = new RegExp(`\\b(?:tempranillo|grenache|garnacha|merlot|malbec|pinot noir) (?:blanco?|bianco)\\b`, "g");
+const WHITE_WINE = new RegExp(`${WHITE_GRAPES}|\\b(?:hvidvin|blanc|blanco|bianco|white wine|white blend)\\b`, "g");
+const RED_WINE = new RegExp(`${RED_GRAPES}|\\b(?:roedvin|rouge|rosso|tinto|red wine|red blend)\\b`, "g");
+
+// What the server says a drink is (drink_words.Look). It has read the store's shelf and small print,
+// so it goes before the name: "Santa Rita 120" says nothing.
+const DRINK_ICONS = {
+  beer: "beer-mug", soda: "fizz", cola: "soda", water: "water", juice: "juice", cordial: "syrup", red: "red-wine",
+  white: "white-wine", rose: "rose-wine", bubbles: "bottle-with-popping-cork", cider: "cider", energy: "energy",
+};
+
+/** Which icon a good gets: what the server says the drink is, else its name and, if the name says nothing, the store's aisle. */
+function goodsIconName(name, aisle = "", drink = null) {
+  if (Object.hasOwn(DRINK_ICONS, drink || "")) return DRINK_ICONS[drink];
   const key = `${name}|${aisle}`;
   if (!iconCache.has(key)) {
     const text = plainText(name).replace(/\b(oeko|glutenfrit?)\b\.?/g, " ").replace(/\s+/g, " ").trim();
@@ -274,14 +311,17 @@ function goodsIconName(name, aisle = "") {
     const head = text.split(/ (?:i|med|m\.?|til|t\.|fra|u\.|uden) | [mu]\/|, /)[0];
     const by = (rules, t) => rules.find(([, words]) => words.test(t))?.[0];
     if (iconCache.size > 3000) iconCache.clear();
-    iconCache.set(key, by(NAME_RULES, head) || by(NAME_RULES, text) || by(AISLE_RULES, plainText(aisle)) || "basket");
+    let icon = by(NAME_RULES, head) || by(NAME_RULES, text) || by(AISLE_RULES, plainText(aisle)) || "basket";
+    if (icon === "wine") icon = wineIcon(text);
+    if (icon === "wine") icon = wineIcon(plainText(aisle));
+    iconCache.set(key, icon);
   }
   return iconCache.get(key);
 }
 
 /** The icon beside a good's name. Only a picture: the name says it all to a screen reader. */
-function goodsIcon(name, aisle = "", size = "") {
-  const n = GOODS_ICONS.indexOf(goodsIconName(name, aisle));
+function goodsIcon(name, aisle = "", size = "", drink = knownDrink(name)) {
+  const n = GOODS_ICONS.indexOf(goodsIconName(name, aisle, drink));
   const rows = Math.ceil(GOODS_ICONS.length / GOODS_COLUMNS);
   const at = (i, count) => ((i / (count - 1)) * 100).toFixed(3);
   return `<i class="goods-pic ${size}" aria-hidden="true" style="background-position:${at(n % GOODS_COLUMNS, GOODS_COLUMNS)}% ${at(Math.floor(n / GOODS_COLUMNS), rows)}%"></i>`;
