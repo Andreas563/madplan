@@ -824,6 +824,9 @@ class CartCheck(BaseModel):
     total: Decimal | None = None
     count: int = Field(0, description="Varer i kurven i alt.")
     own: list[str] = Field(default_factory=list, description="Som i StoreCart.")
+    plan_changed: bool = Field(
+        False, description="Ikke betalt, så de dage, der er gået, er taget ud af planen."
+    )
 
 
 def own_products(cart: StoreCart, ours: dict[str, int]) -> list[str]:

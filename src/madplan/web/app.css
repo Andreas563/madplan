@@ -205,6 +205,9 @@ textarea { resize: vertical; line-height: 1.5; }
 .dayrow.off { background: color-mix(in srgb, var(--line) 45%, transparent); }
 .dayrow.off :is(.wd, .name, .pill, .extra) { opacity: .5; filter: grayscale(1); }
 .dayrow.off .name { font-weight: 500; }
+.dayrow.gone, .dayrow.gone:active { cursor: default; background: color-mix(in srgb, var(--line) 45%, transparent); }
+.gone-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
+.gone-note .btn { flex: none; width: auto; }
 .day-note { grid-column: 1 / -1; margin-right: 8px; background: var(--yellow-soft); color: var(--yellow); border-radius: 10px; padding: 8px 10px; font-size: 13px; cursor: default; }
 @media (max-width: 350px) { .dayrow.has-check { grid-template-columns: 34px 1fr 44px; } .has-check .pill { display: none; } }
 .pill { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: var(--line); }

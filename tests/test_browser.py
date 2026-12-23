@@ -555,3 +555,44 @@ def test_beer_with_gluten_is_shown_when_asked_for_and_marked(site, page):
     page.wait_for_selector("[data-section=drinks] .good .chip.green")
     assert page.locator("[data-section=drinks] .good .chip.red").count() == 0
     assert not broken_by(page)
+
+
+def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monkeypatch):
+    from madplan import planner
+
+    start = date.today() - timedelta(days=2)
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        monkeypatch.setattr(planner, "today", lambda: start)
+        with httpx.Client(base_url=base, headers={"Authorization": "Bearer t"}, timeout=60) as c:
+            body = {"seed": 1, "week_start": start.isoformat(), "days": 7, "leftover_dinners": 0}
+            plan = c.post("/plans", json=body).json()
+            c.put(f"/plans/{plan['id']}/dinners/1/leftovers", json={"on": True})
+        monkeypatch.setattr(planner, "today", date.today)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        rows = page.locator(".dayrow")
+        playwright.expect(rows.nth(0)).to_contain_text("Dagen er gået")
+        playwright.expect(rows.nth(1)).to_contain_text("Dagen er gået")
+        assert plan["dinners"][0]["name"] not in rows.nth(0).inner_text()
+        assert rows.nth(0).locator("button").count() == 0
+        playwright.expect(rows.nth(2)).to_contain_text("Laves i dag")
+        assert page.locator(".day-check").count() == 5
+        playwright.expect(page.locator(".week-head .sub")).to_contain_text("5 af 7 dage")
+        rows.nth(0).click()
+        assert page.is_hidden("#sheet")
+        if shots := os.environ.get("SHOTS"):
+            page.locator(".gone-note").evaluate("e => scrollTo(0, e.offsetTop - 70)")
+            page.screenshot(path=f"{shots}/gaaet.png")
+        page.click("[data-action=new-plan]:has-text('Lav planen om')")
+        playwright.expect(page.locator(".keep-row")).to_have_count(5)
+        page.reload()
+        page.click(".gone-note [data-action=bought]")
+        playwright.expect(rows.nth(0)).to_contain_text(plan["dinners"][0]["name"])
+        playwright.expect(rows.nth(2)).to_contain_text("Rester:")
+        assert page.locator(".gone-note").count() == 0
+        assert errors == []
+        page.close()

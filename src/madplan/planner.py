@@ -47,7 +47,7 @@ from .allergy import words as listed
 from .brands import maker
 from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
-from .offers import OfferProduct, offers_for, price_per_unit
+from .offers import DENMARK, OfferProduct, offers_for, price_per_unit
 from .omit import leaves_out, spoils
 from .ordinary import dish, find_dish
 from .profile import Profile
@@ -64,6 +64,11 @@ from .recipes import (
 
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 MAIN_GROUPS = ("fisk", "fjerkræ", "rødt kød", "bælgfrugter", "æg")
+
+
+def today() -> date:
+    """The day it is in Denmark. The server's own clock is behind, so its day changes later."""
+    return datetime.now(DENMARK).date()
 
 
 class OfferHit(BaseModel):
@@ -101,6 +106,13 @@ class PlannedDinner(BaseModel):
     skipped_bought: bool = Field(False, description="Fravalgt, efter at varerne var købt.")
     moved: bool = Field(
         False, description="Skulle være rester, men laves i dag, fordi dagen før er fravalgt."
+    )
+    passed: bool = Field(
+        False, description="Gået, før der var købt ind. Så er den også ``skipped``."
+    )
+    left_out: bool = Field(False, description="Gået, men var fravalgt af husstanden i forvejen.")
+    had: bool = Field(
+        False, description="Gået, og spist: købt med den plan, som denne er lavet om fra."
     )
 
 
@@ -182,6 +194,9 @@ class WeekPlan(BaseModel):
     def skipped_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.skipped}
 
+    def passed_dates(self) -> set[date]:
+        return {d.date for d in self.dinners if d.passed}
+
 
 def follows(previous: WeekPlan, start: date) -> bool:
     """Whether a plan starting on ``start`` comes right after ``previous`` (a day or two of
@@ -218,28 +233,35 @@ def note_goods(plan: WeekPlan, ordinary: bool) -> None:
 
 def usable_leftovers(plan: WeekPlan, profile: Profile) -> list[CarryItem]:
     """What is left from the period before. Bought as ordinary goods, it may hold gluten, so then
-    it is nothing for a household that avoids it now."""
-    return [] if plan.ordinary and profile.gluten_free else plan.carried
+    it is nothing for a household that avoids it now. Days that passed before anything was bought:
+    only what still keeps, and nothing when some of them were eaten, as it went with them."""
+    if plan.ordinary and profile.gluten_free or any(d.had for d in plan.dinners):
+        return []
+    return [c for c in plan.carried if c.good_until >= len(plan.passed_dates())]
 
 
 def last_dinners(previous: WeekPlan | None, start: date, days: int = 7) -> dict[int, str]:
     """The dinners just before ``start``: {-1: recipe id of the day before, -2: ...}."""
     if previous is None:
         return {}
-    ago = {(d.date - start).days: d.recipe_id for d in previous.dinners if not d.skipped}
+    ago = {(d.date - start).days: d.recipe_id for d in previous.dinners if d.had or not d.skipped}
     return {n: rid for n, rid in ago.items() if -days <= n < 0}
 
 
 def eaten_dishes(plans: list[WeekPlan], start: date) -> dict[str, date]:
     """{recipe id: the day closest to ``start`` it was eaten}, from the plans that were bought.
 
-    Planned leftovers are the same dish, not one more time. A skipped day was not eaten. The plan for the same period does not
-    count: it is the one being made again."""
+    Planned leftovers are the same dish, not one more time. A skipped day was not eaten, but one
+    they ``had`` was. The plan for the same period does not count: it is being made again."""
     out: dict[str, date] = {}
     for plan in plans:
-        if plan.purchase is None or plan.week_start == start:
+        if plan.week_start == start:
             continue
-        off = plan.skipped_dates()
+        had = {d.date for d in plan.dinners if d.had}  # bought with the plan before this one
+        if plan.purchase is None:
+            off = {d.date for d in plan.dinners} - had
+        else:
+            off = plan.skipped_dates() - had
         cooked = [d for d in plan.dinners if not d.leftover]
         for d in [*cooked, *(e for e in plan.extras if e.kind == "aftensmad")]:
             if d.date in off:
@@ -250,9 +272,9 @@ def eaten_dishes(plans: list[WeekPlan], start: date) -> dict[str, date]:
     return out
 
 
-def next_monday(today: date | None = None) -> date:
-    today = today or date.today()
-    return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+def next_monday(after: date | None = None) -> date:
+    after = after or today()
+    return after + timedelta(days=(7 - after.weekday()) % 7 or 7)
 
 
 def main_ingredient(recipe: Recipe) -> Ingredient | None:
@@ -947,8 +969,11 @@ def set_skipped(
         return plan, []
     dinners = list(plan.dinners)
     dinners[day] = old.model_copy(
-        update={"skipped": skipped, "skipped_bought": skipped and plan.purchase is not None}
-    )
+        update={
+            "skipped": skipped, "skipped_bought": skipped and plan.purchase is not None,
+            "passed": False, "left_out": False, "had": False,
+        }
+    )  # fmt: skip
     new = _refresh(plan.model_copy(update={"dinners": dinners}), profile, extra_recipes, None)
 
     now = new.dinners[day]
@@ -966,7 +991,7 @@ def set_skipped(
             else f"Der laves dobbelt igen {before.weekday}, så {now.weekday} er rester."
         )  # fmt: skip
     elif before and now.moved and not skipped:
-        notes.append(f"Retten laves {now.weekday}, fordi {before.weekday} er fravalgt.")
+        notes.append(f"Retten laves {now.weekday}, fordi {_no_leftovers(before)}.")
     bought = plan.purchase is not None
     for m, was in zip(new.madpakker, plan.madpakker, strict=True):
         if m.was_leftovers and not was.was_leftovers:
@@ -983,16 +1008,87 @@ def set_skipped(
     return new, notes
 
 
+def drop_passed(
+    plan: WeekPlan, as_of: date, profile: Profile, extra_recipes: list[Recipe] | None = None
+) -> WeekPlan:
+    """The plan without the days before ``as_of``, when nothing was bought for them: no dishes, no
+    goods and no leftovers from them. The same plan back when there is nothing to change: it is
+    bought, or all of it has passed."""
+    gone = [n for n, d in enumerate(plan.dinners) if d.date < as_of and not d.passed]
+    if plan.purchase is not None or not gone or plan.dinners[-1].date < as_of:
+        return plan
+    plan = plan.model_copy(deep=True)  # ``_refresh`` writes on the dinners
+    for n in gone:
+        d = plan.dinners[n]
+        plan.dinners[n] = d.model_copy(
+            update={"skipped": True, "passed": True, "left_out": d.skipped}
+        )
+    return _refresh(plan, profile, extra_recipes, None)
+
+
+def take_back_passed(
+    plan: WeekPlan, profile: Profile, extra_recipes: list[Recipe] | None = None
+) -> WeekPlan:
+    """They had bought it all along: the days that passed are as they were planned."""
+    if not any(d.passed and not d.had for d in plan.dinners):
+        return plan
+    plan = plan.model_copy(deep=True)
+    for n, d in enumerate(plan.dinners):
+        if d.passed and not d.had:
+            plan.dinners[n] = d.model_copy(
+                update={"skipped": d.left_out, "passed": False, "left_out": False}
+            )
+    return _refresh(plan, profile, extra_recipes, None)
+
+
+def join_passed(
+    old: WeekPlan,
+    rest: WeekPlan,
+    carried: list[CarryItem],
+    profile: Profile,
+    offers: list[OfferProduct] | None = None,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """A plan made again after it began: the days of ``old`` that have passed, then ``rest``."""
+    bought = old.purchase is not None
+    gone = [
+        d.model_copy(
+            update={
+                "skipped": True, "passed": True, "skipped_bought": False,
+                "left_out": d.left_out if d.passed else d.skipped,
+                "had": d.had or (bought and not d.skipped),
+            }
+        )
+        for d in old.dinners
+        if d.date < rest.week_start
+    ]  # fmt: skip
+    dinners = [*gone, *rest.dinners]
+    update = {
+        "week_start": old.week_start, "days": len(dinners), "dinners": dinners, "carried": carried
+    }  # fmt: skip
+    return _refresh(rest.model_copy(update=update), profile, extra_recipes, offers)
+
+
+def _no_leftovers(before: PlannedDinner) -> str:
+    """Why there are no leftovers from the day before."""
+    if before.passed:
+        return f"der ikke var købt ind til {before.weekday}"
+    return f"{before.weekday} er fravalgt"
+
+
 def _settle(plan: WeekPlan, profile: Profile) -> WeekPlan:
     """No leftovers from a day they left out: the next day cooks the dish itself, and the madpakke
-    comes from the library. When the day is taken in again, both go back to leftovers."""
+    comes from the library. When the day is taken in again, both go back to leftovers.
+    Days that have passed stay as they were."""
     dinners = list(plan.dinners)
     for n in range(1, len(dinners)):
         d, before = dinners[n], dinners[n - 1]
+        if d.passed:
+            continue
         if d.leftover and before.skipped:
             dinners[n] = d.model_copy(update={
                 "leftover": False, "moved": True, "offers": before.offers,
-                "reason": f"Laves i dag, fordi {before.weekday} er fravalgt.",
+                "reason": f"Laves i dag, fordi {_no_leftovers(before)}.",
             })  # fmt: skip
         elif d.moved and not before.skipped:
             dinners[n] = d.model_copy(update={
@@ -1004,7 +1100,9 @@ def _settle(plan: WeekPlan, profile: Profile) -> WeekPlan:
     madpakker = []
     for n, m in enumerate(plan.madpakker):
         evening = by_date.get(m.date - timedelta(days=1))
-        if evening and evening.skipped and m.leftovers_from:
+        if m.date in by_date and by_date[m.date].passed:
+            pass
+        elif evening and evening.skipped and m.leftovers_from:
             library = _madpakker(profile)
             r = library[n % len(library)] if library else None
             m = m.model_copy(update={
@@ -1101,6 +1199,7 @@ def _refresh(
     mp = [
         find_dish(m.leftovers_from or m.recipe_id or "", extra_recipes, profile)
         for m in plan.madpakker
+        if m.date not in plan.passed_dates()
     ]
     days = len(plan.dinners)
     home = len(eaten) or 1

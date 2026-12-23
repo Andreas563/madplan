@@ -135,8 +135,10 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
         recipe = find_dish(dinner.recipe_id, extra, profile)
         if recipe:
             add(recipe, dinner.cook_portions / recipe.servings)
+    passed = plan.passed_dates()
     for mp in plan.madpakker:
-        if mp.recipe_id:  # leftovers are already in the dinner's cook_portions
+        # Leftovers are already in the dinner's cook_portions.
+        if mp.recipe_id and mp.date not in passed:
             recipe = find_dish(mp.recipe_id, extra, profile)
             if recipe:
                 add(recipe, len(mp.members) / recipe.servings)
