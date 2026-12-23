@@ -370,3 +370,31 @@ def test_another_allergy_still_stops_the_beer():
     assert g.choose(item, "nemlig", [stout], milk).product is None  # the store does not say
     told = {**stout, "declaration": "Vand, BYGMALT, MÆLK, humle, gær."}
     assert g.choose(item, "nemlig", [told], milk).product is None
+
+
+# The shelves as each store writes them -------------------------------------------------------
+
+
+def test_wine_juice_and_water_are_found_on_every_stores_shelves():
+    assert kind("Santa Rita 120 Cabernet", "Chile / 0,75 l / rødvin", "VIN") == "red"
+    assert kind("Faina Vinho Blanco", "Portugal / 1 l brik / hvidvin", "VIN") == "white"
+    assert kind("Appelsinjuice", "0,85 l / ex. pant / Valsølille", "Køl") == "juice"
+    shelf = "Drikkevarer > Vand & danskvand > Danskvand > Vand m. brus"
+    assert kind("Vand m. brus citrus", "2 l Harboe", shelf) == "water"
+    assert kind("Hyldeblomstbrus", "1.5 l", "Drikkevarer > Sodavand") == "soda"
+
+
+@pytest.mark.parametrize(
+    ("name", "size", "category"),
+    [
+        ("Appelsiner til Juice øko.", "2 kg", "Grønt"),
+        ("Kylling i cola", "500 g", "Køl"),
+        ("Coca-Cola", "0,5 l", "Køl"),
+        ("Juicy burgerbøf", "0,5 kg", "Køl"),
+        ("Smoothie m. æblejuice og havre", "0,25 l", "Køl"),
+        ("Gløgg m. rødvin", "0,75 l", "VIN"),
+        ("Vandmelonbrød", "300 g", "Drikke"),
+    ],
+)
+def test_the_new_shelves_make_nothing_else_a_drink(name, size, category):
+    assert kind(name, size, category) is None
