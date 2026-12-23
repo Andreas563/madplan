@@ -78,6 +78,18 @@ def test_what_is_sold_by_the_piece_is_never_written_in_grams():
             assert i.unit != "stk" or 0 < i.amount <= 12, (r.id, r.variant, i.name)
 
 
+def test_vegetables_sold_by_weight_are_never_written_as_a_number():
+    """Two carrots written as "2" would be 2 grams. Ginger, garlic and chili are used in small amounts."""
+    for r in [*DINNERS, *WORLD, *(r for _, _, r in ALL)]:
+        for i in r.ingredients:
+            if (
+                i.group == "grønt"
+                and i.unit == "g"
+                and i.name not in ("ingefær", "hvidløg", "chili")
+            ):
+                assert i.amount >= 10, (r.id, r.variant, i.name)
+
+
 def test_links_are_not_used_twice():
     urls = [r.source.url for _, _, r in ALL]
     assert len(urls) == len(set(urls))
