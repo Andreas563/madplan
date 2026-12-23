@@ -129,7 +129,10 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
     (r"rasp|panko|paneret|paneer?ing", "rasp/panering"),
     (r"(?:^|[\s\-])mel(?:et)?(?:$|[\s\-,])|hvedemel|fuldkornsmel|grahamsmel", "mel"),
     (
-        r"kiks|digestive|knækbrød|kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte",
+        (
+            r"æbleskive|honninghjerte|peber\s?nød(?!\w* krydderi)|vaniljekrans|klejne|"
+            r"kiks|digestive|knækbrød|kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte"
+        ),
         "bagværk",
     ),
     (r"malt|(?:^|[\s\-])øl(?:let|len)?(?:$|[\s\-,])|ølbrød", "malt/øl"),
@@ -141,7 +144,7 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
             r"grissini|ciap+a|crouton|crostini|bruschetta|cracker|focaccia|bagel|panini|pretzel"
             r"|muffin|cookie|scone|donut|brownie|cheesecake|butterdej|filodej|(?:^|\s)\w*dej(?:$|\s)"
             r"|strudel|quiche|calzone|biscuit|tempura|cordon bleu|gyoza|for[åa]rsrulle|vafler|snurre|brioche|foc+ac+ia|krustade|frøsnapper|mysli"
-            r"|(?:^|\s)oats?(?:$|\s)"
+            r"|(?:^|\s)oat(?:s|\W|$)"
         ),
         "bagværk/dej",
     ),
@@ -181,7 +184,8 @@ _FOOD = (
     r"kidney|clementin|blad|forår|skole|roastbeef|kølle|flæske|ribben|nakke|bov|skank|poussin|"
     r"flanksteak|"
     # Fresh fruit, vegetables and herbs: "kinakål", "rosenkål", "granatæble", "bønnespirer".
-    r"kina|rosen|knold|granat|trane|spirer|pak|choi|okra|citrongræs|mynte|fennikel|jordskok|"
+    r"kinakål|rosenkål|knoldselleri|granatæble|tranebær|bønnespirer|spirer|pak|choi|okra|"
+    r"citrongræs|mynte|fennikel|jordskok|"
     r"persillerod|persillerødder|majroe|rucola|papaya|rabarber|portobello|shiitake|hokkaido|butternut"
 )
 # Words that say how a plain food is cut, packed, graded or grown. No recipe information.
@@ -234,7 +238,9 @@ _KINDS = {
     r"broccoli|spinat|salat|agurk|tomat|peberfrugt|squash|aubergine|ært|bønner?|linse|kikært|"
     r"edamame|champignon|svampe|avocado|æble|pære|banan|appelsin|klementin|clementin|mandarin|bær|"
     r"drue|haricot|vindrue|melon|kiwi|ananas|mango|blomme|nektarin|fersken|asparges|radise|oliven|majs|"
-    r"græskar|kokos|rosin|dadler|abrikos|sugarsnap",
+    r"græskar|kokos|rosin|dadler|abrikos|sugarsnap|spirer|okra|citrongræs|mynte|fennikel|jordskok|"
+    r"persillerod|persillerødder|majroe|rucola|papaya|rabarber|portobello|shiitake|hokkaido|butternut|"
+    r"granatæble",
 }
 # One food whose name holds two: olive oil, coconut milk, sugar snaps.
 _ONE_FOOD = [
@@ -298,7 +304,8 @@ _MEAT = re.compile(
 # The shelf with fruit and vegetables: a name there is mostly a sort or a place ("Fuji æbler",
 # "Samsø kartofler"), so it need not be a word we know. But it must name the fruit or vegetable, and
 # nothing may show that it is made into something.
-_PRODUCE_SHELF = re.compile(r"frugt (?:&|og) grønt")
+# Only as the aisle itself: "Konserveret frugt & grønt" is tins and jars.
+_PRODUCE_SHELF = re.compile(r"^\s*frugt (?:&|og) grønt")
 _PRODUCE = re.compile(
     rf"{_KINDS['produce']}|{_KINDS['herb']}|frugt|tomat|peber|mynte|estragon|oregano|salvie|merian|karse|"
     r"gurkemeje|rucola|pak ?choi|portobello|shiitake|østershat|kantarel|hokkaido|butternut|fennikel|"
@@ -307,6 +314,8 @@ _PRODUCE = re.compile(
     r"pink lady|cantaloupe|galia"
 )
 _PREPARED = re.compile(
+    r"rist|røst|sprød|stuve|ringe\b|hasselback|både\b|fritter|krokett|kompot|chutney|relish|ketchup|"
+    r"karamel|sirup|lage\b|røge[dt]|langkål|honning(?! ?melon)|"
     r"måltid|menu|bowl|\bkit\b|c(?:æ|ae)sar|falafel|hummus|fars\b|deller\b|spread|creme|\bmos\b|mosede|"
     r"kartoffelmos|bund\b|bunde\b|rösti|røsti|pandekage|\bwok|tørre[dt]|syltet|syltede|pickle|kimchi|"
     r"krydder(?!urt)|stegt|bagt|grill|gratin|puré|smoothie|juice|grød|\bret\b|færdig|ovnklar|"
@@ -331,6 +340,7 @@ def _fresh_produce(text: str, details: str, category: str) -> bool:
     words = [w for w in re.findall(r"[^\W\d_]+", text) if _WORD.fullmatch(w)]
     return bool(
         _PRODUCE.search(text)
+        and not _MADE_OF_PLAIN.search(text)
         and not _PREPARED.search(both)
         and not _PROCESSED.search(both)
         and not re.search(
@@ -342,6 +352,52 @@ def _fresh_produce(text: str, details: str, category: str) -> bool:
 
 
 _GRAIN_FREE = {"soda", "water", "juice", "red", "white", "rose", "bubbles"}
+
+
+# Words of plain food that together name something made: rolls, biscuits, minced and mixed goods.
+_MADE_OF_PLAIN = re.compile(
+    # A salad is mixed with a dressing, unless it is the plant: "icebergsalat".
+    r"\b(?!(?:iceberg|hjerte|smør|hoved|feldt?|romaine|spids|baby|blad|pluk|krøl|rucola|mini|grøn)\w*salat)"
+    r"\w+salat(?:er|en)?\b|"
+    r"\b(?:kartof|rødbede|gulerod|gulerød|\w*kål|bønne|broccoli|linse|tomat|agurk|majs|kikært|æble|squash|"
+    r"avocado|melon|frugt|selleri)\w*[\s-]salat\b|"
+    # "Kernestykker" are rolls and "mandelstykker" are biscuits. Meat, fish and cheese are cut so.
+    r"(?:kerne|mandel|honning|rosin|smør|mælke?|fløde|sukker|æble|bær|abrikos|kokos|yoghurt|majs|"
+    r"ært|bønne|linse|nødd?e?|cashew|solsikke|græskar|hjerte)\w{0,3}[\s-]?(?:stykke|snitte)|"
+    r"(?:kerne|mandel|honning|mælke?|smør|rosin|bær|sukker|yoghurt|majs|citron|æble)\w{0,3}[\s-]?skive|"
+    # Minced: often with crumbs, and made of peas or wheat protein too.
+    r"(?:kylling|kalkun|svin|gris|lam|kød|mini|laks|torsk|sej|tun)\w{0,3}[\s-]?bøf|"
+    # Mash, and beans in sauce.
+    r"\b(?!tomat|æble|frugt)\w+puré|bønner i tomat|"
+    r"(?:ært|bønne|linse|kikært|soja|tofu)\w{0,3}[\s-]?(?:filet|bøf|steak)"
+)
+# Shelves where the plain name is only the taste or the main thing in it: "Gule ærter" among the
+# ready meals is a soup, and "Pære & banan" among the yoghurts is a yoghurt.
+_MADE_SHELF = re.compile(
+    r"brød|\bkager?\b|æbleskive|bager|kiks|\bdej\b|færdigret|måltid|pizza|kødpålæg|\bpålæg\b|pålægs|"
+    r"\bchips\b|snacks?\b|slik|dessert|konfekt|morgenmad|müsli|grød|chokolade|marmelade|pastil|bolsje|sauce|sovs|dressing|suppe|"
+    r"vegetar|vegansk|plantebas|kødfri|kartoffeltilbehør|kartoffelsalat|(?:^|> *)is(?: |$)|ispind"
+)
+# Dried fruit, nuts, seeds and honey keep their place among the snacks and the spreads.
+_DRY = re.compile(r"nød|mandel|mandler|cashew|rosin|dadler|abrikos|kerne|frø|honning")
+# Plain foods that none of ``_KINDS`` names.
+_PLAIN_TOO = re.compile(
+    r"halloumi|iceberg|lagret|nakke|passata|græskarkerne|skank|kølle|hjerter af|rabarber|mynte|fennikel|"
+    r"jordskok|persillerod|persillerødder|majroe|rucola|papaya|portobello|shiitake|okra|pak ?choi|"
+    r"spirer|hokkaido|butternut|granat"
+)
+_CULTURED_SHELF = re.compile(r"yoghurt|skyr|kvark|koldskål")
+
+
+def _made(text: str, category: str) -> bool:
+    """Whether plain words are not enough: the name must clearly be the plain food itself."""
+    kinds = _kinds(text)
+    if _MADE_OF_PLAIN.search(text) or not (kinds or _PLAIN_TOO.search(text)):
+        return True
+    if _MADE_SHELF.search(category):
+        # Oil and vinegar stand next to the dressings, and prawns next to the cold cuts.
+        return not (_DRY.search(text) or kinds and kinds <= {"oil", "vinegar"} or "reje" in text)
+    return bool(_CULTURED_SHELF.search(category) and kinds != {"dairy"})
 
 
 def _normalise(text: str) -> str:
@@ -617,6 +673,11 @@ def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict
             return GlutenVerdict(
                 status=GlutenStatus.UNCERTAIN,
                 reason="Tilsat smag eller blandet: tjek etiketten for gluten.",
+            )
+        if _made(" ".join(lowered.split()), cat):
+            return GlutenVerdict(
+                status=GlutenStatus.UNCERTAIN,
+                reason="Kan være en færdig vare: tjek etiketten for gluten.",
             )
         return GlutenVerdict(status=GlutenStatus.SAFE, reason=PLAIN)
     return GlutenVerdict(
