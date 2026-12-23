@@ -633,7 +633,11 @@ def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monke
             page.locator(".gone-note").evaluate("e => scrollTo(0, e.offsetTop - 70)")
             page.screenshot(path=f"{shots}/gaaet.png")
         page.click("[data-action=new-plan]:has-text('Lav planen om')")
-        playwright.expect(page.locator(".keep-row")).to_have_count(5)
+        assert page.locator("#sheet input[type=checkbox]").count() == 3  # none for the dishes
+        playwright.expect(page.locator("#sheet")).to_contain_text("får nye retter")
+        if shots:
+            page.wait_for_timeout(500)
+            page.screenshot(path=f"{shots}/lav-om.png")
         page.reload()
         page.click(".gone-note [data-action=bought]")
         playwright.expect(rows.nth(0)).to_contain_text(plan["dinners"][0]["name"])
@@ -712,3 +716,26 @@ def test_reminders_are_turned_on_changed_and_off(browser, tmp_path):
         page.wait_for_selector("[data-action=push-on]")
         assert not book.load() and not page.evaluate("window.on")
         context.close()
+
+
+def test_the_time_of_year_can_be_turned_off_and_is_remembered(browser, tmp_path):
+    from madplan.storage import Storage
+
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        fill(base)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        again = "[data-action=new-plan]:has-text('Lav planen om')"
+        page.click(again)
+        season = page.locator("#np-season")
+        assert season.is_checked()
+        season.uncheck()
+        page.click("[data-action=make-plan]")
+        playwright.expect(page.locator("#toast")).to_contain_text("Ny madplan klar")
+        assert Storage(tmp_path).load_profile().rules.seasonal is False
+        page.reload()
+        page.click(again)
+        assert not season.is_checked()
+        page.close()

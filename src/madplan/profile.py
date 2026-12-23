@@ -163,6 +163,10 @@ class PlanRules(BaseModel):
             "tilbud. Slå fra for at vælge frit."
         ),
     )
+    seasonal: bool = Field(
+        True,
+        description="Vælg helst retter, der passer til årstiden. Ingen ret bliver udelukket.",
+    )
     pack_tolerance: float = Field(
         0.15,
         ge=0,

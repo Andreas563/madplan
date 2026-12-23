@@ -71,7 +71,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { max-width: 100%; overflow-x: hidden; }
 main, .sheet-box, .toast, .busy-box { overflow-wrap: anywhere; }
 img, svg, video { max-width: 100%; }
-.line > *, .dayrow > *, .store > *, .keep-row > *, .pick > *, .toggle > *, .row > *, .addrow > *,
+.line > *, .dayrow > *, .store > *, .pick > *, .toggle > *, .row > *, .addrow > *,
 .check, .facts, .chips .tag { min-width: 0; }
 input, select, textarea { max-width: 100%; min-width: 0; }
 body {
@@ -387,10 +387,6 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .pick { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; width: 100%; text-align: left; border: 0; background: var(--bg); border-radius: 14px; padding: 10px 12px; margin-bottom: 6px; cursor: pointer; }
 .pick .pill { width: 44px; height: 44px; font-size: 22px; }
 .pick small { color: var(--muted); }
-.keep-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
-.keep-row:last-child { border-bottom: 0; }
-.keep-row small { color: var(--muted); display: block; }
-.keep-row input { width: 24px; height: 24px; accent-color: var(--green); }
 .sheet-actions { display: flex; gap: 8px; margin: 6px 0 4px; }
 .sheet-actions .btn { flex: 1; min-height: 46px; font-size: 15px; background: var(--bg); box-shadow: none; }
 .sheet-actions .btn.on { color: var(--red); }
