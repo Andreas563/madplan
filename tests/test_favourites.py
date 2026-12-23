@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from madplan import basket, everyday, offers_tab
+from madplan import basket, everyday, offers_tab, planner
 from madplan import favourites as fav
 from madplan import groceries as g
 from madplan.api import create_app
@@ -297,5 +297,5 @@ def test_not_now_rests_a_week(world):
     regular = listed["regulars"][0]["id"]
     ok(world.put(f"/groceries/regulars/{regular}", json={"later": True}))
     rest = ok(world.get("/groceries"))["regulars"][0]
-    assert rest["rest_until"] == (date.today() + timedelta(days=7)).isoformat()
+    assert rest["rest_until"] == (planner.today() + timedelta(days=7)).isoformat()
     assert rest["weekly"] is False
