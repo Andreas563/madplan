@@ -343,11 +343,17 @@ def test_another_recipe_can_be_chosen_under_a_dish(site, page):
         link = page.query_selector(f"{row} .options-now a")
         assert (source in link.get_attribute("href")) if source else link is None
     press(page, "os")
+    page.click("[data-row=week] > summary")
     page.wait_for_selector("[name=recipe-source]")
     assert page.input_value("[name=recipe-source]:checked") == "valdemarsro"
     with page.expect_response(lambda r: r.request.method == "PATCH") as saved:
         page.click(".choices label:has([name=recipe-source][value=arla])")
     assert saved.value.json()["recipe_source"] == "arla"
+    page.evaluate("renderSettings()")  # what they opened stays open, until they leave
+    assert page.is_visible("[data-row=week] [data-key=plan_days] >> nth=0")
+    press(page, "uge")
+    press(page, "os")
+    assert not page.is_visible("[data-row=week] [data-key=plan_days] >> nth=0")
     assert broken_by(page) == []
 
 
@@ -398,6 +404,8 @@ def test_one_tap_on_a_choice_saves_it(site, page):
     page.set_viewport_size({"width": 320, "height": 700})
     page.goto("about:blank")
     page.goto(f"{site}/#os")
+    page.wait_for_selector(".fold")
+    page.evaluate("document.querySelectorAll('.fold').forEach((d) => { d.open = true; })")
     page.wait_for_selector(".choices")
     assert picked("weekend_max_cook_minutes") == "50"
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -427,7 +435,7 @@ def test_one_tap_on_a_choice_saves_it(site, page):
     page.keyboard.press("ArrowRight")
     assert page.evaluate("saveProfile()") and profile()["members"] == people
     page.reload()
-    page.wait_for_selector(".choices")
+    page.wait_for_selector(".choices", state="attached")
     assert picked("max_cook_minutes") == "" and picked("home_store") == "bilkatogo"
     assert broken_by(page) == []
 

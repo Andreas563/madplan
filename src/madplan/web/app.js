@@ -504,6 +504,7 @@ async function start() {
 /** `fresh`: the order and prices were read a moment ago. */
 function show(tab, fresh = false) {
   guide.kind = null;
+  if (tab !== state.tab) openRows.clear();
   $("#tabs").hidden = false;
   state.tab = tab;
   if (!fresh && ["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
@@ -2780,6 +2781,38 @@ const settingsPart = {
   pantry: () => chipEditor("pantry", "Kommer ikke på indkøbslisten", "fx mel, bouillon"),
 };
 
+/** One row under Indstillinger. What is open stays open when the page is drawn again. */
+const openRows = new Set();
+const settingsRow = (id, title, now, html) => `<details class="card fold" data-row="${id}" ${openRows.has(id) ? "open" : ""}>
+  <summary><span>${title}<small>${esc(now)}</small></span></summary>${html}</details>`;
+document.addEventListener("toggle", (e) => {
+  const id = e.target.dataset?.row;
+  if (id) openRows[e.target.open ? "add" : "delete"](id);
+}, true);
+
+/** What is chosen now, so nobody has to open a row to see it. */
+const settingsNow = {
+  family() {
+    const { members } = state.profile;
+    const babies = members.filter((m) => m.age_group === "baby").length;
+    const people = members.length - babies;
+    return [`${people} ${people === 1 ? "person" : "personer"}${babies ? ` og ${babies} baby` : ""}`, ordinary() ? "almindelige varer" : "glutenfri varer"].join(" · ");
+  },
+  taste() {
+    const n = (key) => chipList(key).length;
+    return `${n("likes")} kan lide · ${n("dislikes")} kan ikke lide · ${n("never_buy")} undgås`;
+  },
+  week() {
+    const r = state.profile.rules;
+    return [`${r.plan_days} dage`, r.max_cook_minutes && `højst ${r.max_cook_minutes} min på hverdage`, r.offers_only && "kun tilbud"].filter(Boolean).join(" · ");
+  },
+  stores: () => state.profile.stores.map(storeName).join(", "),
+  goods() {
+    const p = state.profile;
+    return `${p.pantry.length} basisvarer · ${favourites().length} ${favourites().length === 1 ? "favorit" : "favoritter"} · ${p.approved_products.length} godkendte`;
+  },
+};
+
 function renderSettings() {
   if (guide.kind) return renderGuide();
   const p = state.profile;
@@ -2790,36 +2823,28 @@ function renderSettings() {
 
   $("#main").innerHTML = `
     <button class="btn" data-action="guide-open" style="margin-top:6px" ${state.offline ? "disabled" : ""}>🧭 Gå opstartsguiden igennem</button>
-    <h3>Familien</h3>
-    ${settingsPart.people()}
-    <div id="allergy-box">${allergyNote()}</div>
-
-    <h3>Glutenfrit</h3>
-    ${settingsPart.glutenFree()}
-
-    <h3>Smag og ønsker</h3>
-    <p class="muted small" style="margin-top:0">Gælder, næste gang I laver en madplan eller bytter en ret. Den plan, I har, beholder sine retter.</p>
-    ${settingsPart.taste()}
-    ${settingsPart.neverBuy()}
-    <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
-    ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
-    ${aiButton()}
-
-    <h3>Ugen</h3>
-    ${settingsPart.week()}
-
-    <h3>Opskrifter</h3>
-    ${settingsPart.recipeSource()}
-
-    <h3>Butikker</h3>
-    ${settingsPart.stores()}
-
-    <h3>Basisvarer I altid har</h3>
-    ${settingsPart.pantry()}
-
-    ${favouritesHtml()}
-
-    <h3>Tjekkede varer</h3>
+    <div class="spacer"></div>
+    ${settingsRow("family", "👨‍👩‍👧 Familien og gluten", settingsNow.family(), `
+      ${settingsPart.people()}
+      <div id="allergy-box">${allergyNote()}</div>
+      ${settingsPart.glutenFree()}`)}
+    ${settingsRow("taste", "😋 Smag og ønsker", settingsNow.taste(), `
+      <p class="muted small" style="margin-top:0">Gælder, næste gang I laver en madplan eller bytter en ret. Den plan, I har, beholder sine retter.</p>
+      ${settingsPart.taste()}
+      ${settingsPart.neverBuy()}
+      <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
+      ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
+      ${aiButton()}`)}
+    ${settingsRow("week", "📅 Ugen og opskrifter", settingsNow.week(), `
+      ${settingsPart.week()}
+      <h3>Opskrifter</h3>
+      ${settingsPart.recipeSource()}`)}
+    ${settingsRow("stores", "🛒 Butikker", settingsNow.stores(), settingsPart.stores())}
+    ${settingsRow("goods", "🧺 Varer", settingsNow.goods(), `
+      <h3>Basisvarer I altid har</h3>
+      ${settingsPart.pantry()}
+      ${favouritesHtml()}
+      <h3>Tjekkede varer</h3>
     <div class="card">
       <b>Etiketter, I har godkendt</b>
       ${p.approved_products.length ? p.approved_products.map((a, i) => `<div class="line"><div>${goodsIcon(a.name, "", "s")}${esc(calm(a.name))}
@@ -2830,14 +2855,11 @@ function renderSettings() {
         ${p.blocked_products.map((b, i) => `<div class="line"><div>${esc(b.split(":").slice(1).join(":"))}
           <div class="p">${esc(storeName(b.split(":")[0]))}</div></div>
           <button class="btn small" data-action="blocked-del" data-i="${i}">Fjern</button></div>`).join("")}` : ""}
-    </div>
-
+    </div>`)}
+    ${settingsRow("login", "🔑 Login og deling", state.me?.recovery === false ? "⚠️ I mangler en genoprettelseskode" : "Passkeys, partner og genoprettelseskode", `
+      <div class="card" id="passkeys"><p class="muted small">Henter…</p></div>`)}
     ${adminButton()}
 
-    <h3>Login</h3>
-    <div class="card" id="passkeys"><p class="muted small">Henter…</p></div>
-
-    <div class="spacer"></div>
     ${installHint(true)}
     <button class="btn" data-action="logout">Log ud på denne telefon</button>
     <p class="muted small center">Ændringer gemmes automatisk.</p>`;

@@ -29,11 +29,12 @@ def new_phone(phone, base, url, name, code=False):  # noqa: F811
     page.evaluate("api('/me/guide-done', { method: 'POST' })")
     page.goto(base + "/#os")
     page.reload()
-    page.wait_for_selector("#passkeys .line")
+    page.wait_for_selector("#passkeys .line", state="attached")
     return page
 
 
 def partner_link(page):
+    page.click("[data-row=login] > summary")
     page.click("[data-action=invite]")
     url = page.input_value("#invite-url")
     page.click(".sheet-x")
@@ -51,7 +52,7 @@ def test_the_administrator_invites_and_deletes(site, phone):  # noqa: F811
     andreas.evaluate("saving")
     andreas.goto(base + "/#os")
     andreas.reload()
-    andreas.wait_for_selector("#passkeys .line")
+    andreas.wait_for_selector("#passkeys .line", state="attached")
     assert andreas.locator("[data-action=admin-open]").count() == 0  # not until the server says so
     partner = new_phone(phone, base, partner_link(andreas), "Marie")
     make_admin(andreas, data)
@@ -99,7 +100,7 @@ def test_the_administrator_invites_and_deletes(site, phone):  # noqa: F811
     ida.wait_for_selector("[data-action=passkey-login]")
     bo.goto(base + "/#os")
     bo.reload()
-    bo.wait_for_selector("#no-recovery")
+    bo.wait_for_selector("[data-row=login] > summary:has-text('mangler')")  # said without unfolding
 
     andreas.click(f"{card} [data-action=admin-del-home]")
     button = andreas.locator("#admin-del button")
