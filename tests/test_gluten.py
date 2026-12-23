@@ -345,3 +345,48 @@ def test_a_drink_is_not_soda_or_juice_because_of_its_shelf(name, shelf):
 )
 def test_plain_fresh_fruit_and_vegetables_stay_safe(name, category):
     assert classify_product({"name": name, "category": category}).status is GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Rabarberyoghurt", "Rabarber yoghurt", "Myntesmør", "Rosenmandel", "Kartoffelpuré",
+        "Ærtepuré", "Hvide bønner i tomat", "Kartoffel salat", "Agurke salat", "Squash salat",
+        "Kerne stykker", "Mandel stykker", "Æble skiver", "Kylling bøffer", "Avocadosalat",
+        "Squash fritters", "Grillet squash", "Cola popkorn", "Cola flasker", "Cola sirup",
+        "Sprite gummies", "Pepsi snack", "Champagne trøfler", "Champagne sennep", "Rosé kalv",
+        "Rødvin salami", "Rødvin snegle", "Hvidvin fond", "Rose harissa", "Hard lemonade",
+        "Brus pulver",
+    ],
+)  # fmt: skip
+def test_more_tricky_names_ask_for_the_label(name):
+    assert classify(name).status is not GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize("name", ["Pilsner sodavand", "Ølbrus", "Julebryg brus", "Hard lemonade"])
+def test_beer_or_malt_in_a_soda_is_not_soda(name):
+    product = {"name": name, "size": "33 cl", "category": "Drikkevarer > Sodavand"}
+    assert classify_product(product).status is not GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    ("name", "brand", "shelf"),
+    [
+        ("BLODAPPELSIN", "EGO", "Drikkevarer > Sodavand, vand, smoothies m.v."),
+        ("HINDBÆR NUL SUKKER", "HARBOE", "Drikkevarer > Sodavand, vand, smoothies m.v."),
+        ("TONICWATER", "FEVERTREE", "Drikkevarer > Sodavand, vand, smoothies m.v."),
+        ("BLUE KELD", "HINDBÆR & JORDBÆR", "Drikkevarer > Sodavand, vand, smoothies m.v."),
+        ("HYLDEBLOMST", "REMA 1000", "Drikkevarer > Saft m.v."),
+        ("PINK GRAPEFRUGT", "REMA 1000", "Drikkevarer > Juice m.v."),
+        ("ØKO. ICEBERG", "SPANIEN KL. 1", "Frugt & grønt > Salater, fint grønt & avocado"),
+    ],
+)
+def test_soda_and_juice_named_only_by_their_taste_need_no_check(name, brand, shelf):
+    product = {"name": name, "brand": brand, "size": "50 CL.", "category": shelf}
+    assert classify_product(product).status is GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize("name", ["Rosenkål", "Kinakål", "Pak choi", "Granatæble", "Tomatpuré",
+                                  "Rucola salat", "Iceberg salat", "Coca-Cola zero", "Hvidvin"])  # fmt: skip
+def test_plain_names_stay_safe(name):
+    assert classify(name).status is GlutenStatus.SAFE

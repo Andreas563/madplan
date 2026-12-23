@@ -14,12 +14,12 @@ import re
 
 _SODA = re.compile(
     r"sodavand\b|\b(?:coca[\s-]?)?cola\b|\bpepsi\b|\bfanta\b|\bsprite\b|\bfaxe kondi\b|\bsquash\b|"
-    r"\b7[\s-]?up\b|mountain dew|dr\.? pepper|\bschweppes\b|\btonic\b|\bginger ale\b|"
+    r"\b7[\s-]?up\b|mountain dew|dr\.? pepper|\bschweppes\b|\btonic(?:\s?water)?\b|\btopform\b|\bginger ale\b|"
     r"\blimonade\b|\blemonade\b|\w*brus\b|\bcitronvand\b|\bappelsinvand\b|\bnikoline\b|"
     r"\bjolly\b|\bsport cola\b"
 )
 _WATER = re.compile(
-    r"danskvand|kildevand|mineralvand|\bramlösa\b|\begekilde\b|\biskilde\b|\bsan pellegrino\b"
+    r"danskvand|kildevand|mineralvand|\bramlösa\b|\begekilde\b|\bblue keld\b|\biskilde\b|\bsan pellegrino\b"
 )
 _JUICE = re.compile(r"\w*juice\b|\w*frugtsaft\b|\bsaft\b|\w*(?:æble|pære)most\b|\bnektar\b")
 # On the shelf for juice and cordial, a name must still say what it is.
@@ -35,6 +35,18 @@ _WINE = {
         r"\bsekt\b|\basti\b|\bspumante\b|\bbobler\b"
     ),
 }
+# All a plain drink may say besides what it is. One word more, and we do not know it: "Cola popkorn".
+_TASTE = re.compile(
+    r"(?:blod)?appelsin|orange|citron|lemon|lime|citrus|æble|pære|ananas|mango|exotic|tropisk|fersken|"
+    r"abrikos|passionsfrugt|passion|grapefrugt|grape|rabarber|hyldeblomst|(?:hind|jord|sol|blå|tyrke|tyt|"
+    r"trane|hylde|kirse|skov)bær|multifrugt|druer?|tomat|gulerod"
+)
+_PLAIN_WORD = re.compile(
+    r"original|classic|cloudy|pink|nul|zero|light|max|diet|uden|u|sukker|sukkerfri[t]?|b?free|kcal|kalorier|"
+    r"øko|økologiske?|pk|pak|stk|dåser?|flasker?|pet|pant|ex|l|ltr|liter|cl|ml|x|m|med|og|af|frugtkød|bland|"
+    r"blandet|selv|koncentrat|koncentreret|friskpresset|alkoholfri|rød|hvid|tør|sød|halvtør|vand|brus|b|"
+    r"rema|harboe|nornir|ego|ribena|fevertree|tuborg|innocent|god|morgen|rynkeby"
+)
 _CIDER = re.compile(r"cider\b|\bsomersby\b|\bbreezer\b|\bshaker\b|\bsmirnoff ice\b")
 _ENERGY = re.compile(r"energidrik|\benergy\b|\bred bull\b|\bmonster\b|\bbooster\b")
 
@@ -56,7 +68,9 @@ _BREWER = re.compile(
 FREE_BEER = re.compile(r"\bdaura\b")
 # Not a plain drink, whatever else the text says.
 _OTHER = re.compile(
-    r"malt|(?:ginger|root) beer|barley|wheat|\brye\b|\bsake\b|gløgg|ornament|\bte\b|\btea\b|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
+    r"malt|\bøl|\bhard\b|\bgær|sirup|hvirvler|cola\s?flasker|gumm|trøf|truf|snack|sennep|popkorn|"
+    r"snegle|salami|\bfond\b|harissa|hummus|fritter|salat|\blage\b|pulver|brusetab|grillet|kalv|"
+    r"(?:ginger|root) beer|barley|wheat|\brye\b|\bsake\b|gløgg|ornament|\bte\b|\btea\b|\bbyg\b|havre|\boats?\b|\bkorn|kvass?\b|smoothie|shake\b|\bshots?\b|\w*shot\b|protein|"
     r"kakao|mælk|kaffe|latte|cappuccino|espresso|kombucha|kefir|yoghurt|\bris|soja|mandel|grød|kiks|"
     r"eddike|sauce|sovs|gel[eé]|vingummi|\b(?:is|vandis|softice)\b|ispind|sodavandsis|kylling|okse|gris|svin|\bkød|skinke|laks\b|pølse|gryde|marine|chokolade|slik|haribo|"
     r"bolsje|pastil|tyggegummi|slush|popcorn|chips|kage|glas\b|flaskehold|\blys\b|bloklys|vodka|\bgin\b|\brom\b|\brum\b|"
@@ -64,7 +78,7 @@ _OTHER = re.compile(
 )
 _SHELF = re.compile(r"drikke")
 _BEER_SHELF = re.compile(r"(?:^|>\s*|special)øl\s*$|(?:^|>\s*)øl\s*(?:>|&)")
-_VOLUME = re.compile(r"\d\s*(?:l|cl|ml|dl|ltr)\b", re.IGNORECASE)
+_VOLUME = re.compile(r"[\d.,]*\d\s*(?:l|cl|ml|dl|ltr)\b", re.IGNORECASE)
 _WEIGHT = re.compile(r"\d\s*(?:g|gr|kg)\b", re.IGNORECASE)
 _NO_SUGAR = re.compile(
     r"sukkerfri|\bzero\b|\bnul$|\bnul\b(?! alkohol)|\bmax\b|\blight\b|\bdiet\b|(?:uden|nul|0)\s+sukker|\bsugar\s*free\b|"
@@ -88,6 +102,8 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
     beer = _BEER_KIND.search(text) or _BREWER.search(text) or _BEER_SHELF.search(shelf)
     if beer and not soda and not _WATER.search(text):
         return "beer"
+    if _BEER_KIND.search(text):  # beer mixed with soda, or soda from a brewery: read the label
+        return None
     if _OTHER.search(_VOLUME.sub(" ", text)):
         return None
     if shelf and not in_shelf and "juice" not in shelf:
@@ -96,7 +112,10 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
         return None
     if _ENERGY.search(text) or "energidrik" in shelf:
         return "energy"
-    if soda:  # the shelf alone is not enough: other drinks stand there too
+    if not in_shelf and not _VOLUME.search(text) and not _nothing_else(text):
+        return None  # only a name to go by, and it says more than the drink
+    # The shelf alone is not enough: other drinks stand there too. "Blodappelsin" there is soda.
+    if soda or "sodavand" in shelf and _only_a_taste(text):
         return "soda"
     if _WATER.search(text):
         return "water"
@@ -104,7 +123,7 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
         _JUICE.search(text)
         or in_shelf
         and re.search(r"> (?:juice|saft)", shelf)
-        and _FRUIT.search(name)
+        and (_FRUIT.search(name) or _only_a_taste(text))
     ):
         return "juice"
     order = ("bubbles", "rose", "red", "white")
@@ -116,6 +135,19 @@ def kind(name: str, details: str = "", shelf: str | None = None) -> str | None:
             if word in shelf.replace("é", "e"):
                 return found
     return None
+
+
+def _nothing_else(text: str) -> bool:
+    """Whether a text names a plain drink and no more: "Hvidvin", "Coca-Cola zero"."""
+    for pattern in (_SODA, _WATER, _JUICE, *_WINE.values(), _ENERGY):
+        text = pattern.sub(" ", text)
+    return all(
+        _PLAIN_WORD.fullmatch(w) or _TASTE.fullmatch(w) for w in re.findall(r"[^\W\d_]+", text)
+    )
+
+
+def _only_a_taste(text: str) -> bool:
+    return bool(_TASTE.search(text)) and _nothing_else(text)
 
 
 def sugar_free(text: str) -> bool:
