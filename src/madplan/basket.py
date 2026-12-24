@@ -33,7 +33,7 @@ from .gluten import (
     needs_the_list,
     product_key,
 )
-from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query
+from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query, too_fat
 from .offers_tab import normal_of
 from .omit import found_in
 from .profile import Profile
@@ -45,7 +45,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 15
+CHECK = 16
 MAX_LINES = 50  # handle-mcp's limit for one call
 PARTS = 3  # price a list in this many parts at once: as many as we have connections
 MIN_PART = 5
@@ -357,6 +357,7 @@ def _fitting(
             bool(avoids and allergy.check(c, avoids).has),
             ordinary and bool(_LACTOSE_FREE.search(label)),
             v.declared,  # the pack's own mark is better proof than the text on a website
+            too_fat(name, c.get("name") or ""),
             not is_fresh(c.get("category")),  # fresh before cans and frozen
             _product("", c, _packs(item, c, profile.rules.pack_tolerance)).line_total,
             not c.get("offer_text"),
