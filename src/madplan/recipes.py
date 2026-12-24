@@ -23,8 +23,9 @@ from .desserts import DESSERTS_DATA
 from .gluten import GlutenStatus, classify
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
 from .more_dinners import MORE_DINNERS
-from .variants import EASY, EASY_DATA, VARIANTS_DATA
-from .world import COUNTRIES, WORLD_DATA
+from .variants import ALREADY_EASY, EASY, EASY_DATA, VARIANTS_DATA
+from .variants.shortcuts import swaps_for
+from .world import COUNTRIES, WORLD_DATA, _ingredient
 
 FoodGroup = Literal[
     "grønt", "frugt", "fuldkorn", "stivelse", "fisk", "bælgfrugter", "fjerkræ", "rødt kød",
@@ -820,6 +821,34 @@ VARIANTS: dict[str, dict[str, Recipe]] = {
 }
 for _dish_id, _data in EASY_DATA.items():
     VARIANTS.setdefault(_dish_id, {})[EASY] = _from_variant(_dish_id, EASY, _data)
+
+
+def _shortcut(recipe: Recipe) -> Recipe | None:
+    """The same recipe with what is peeled or cut bought that way, or None when nothing fits."""
+    swaps = {s.name: s for s in swaps_for({i.name: i.amount for i in recipe.ingredients},
+                                         recipe.steps)}  # fmt: skip
+    if not swaps:
+        return None
+    ingredients = []
+    for i in recipe.ingredients:
+        if s := swaps.get(i.name):
+            name, _, unit, group, shop, pantry, _ = _ingredient(f"1 {s.ready}")
+            amount = i.amount * (s.grams if i.unit == "stk" else 1)
+            i = _i(name, amount, unit, group, shop, pantry)
+        ingredients.append(i)
+    bought = ", ".join(name for name in swaps)
+    return recipe.model_copy(update={
+        "ingredients": ingredients, "variant": EASY, "source": None, "guides": [],
+        "easy": f"Samme opskrift, men købt skåret eller skrællet: {bought}.",
+    })  # fmt: skip
+
+
+# Every other dinner gets a shortcut where one fits, so "nem mad" helps there too.
+for _r in [*DINNERS, *WORLD]:
+    if _r.kind != "aftensmad" or _r.id in EASY_DATA or _r.id in ALREADY_EASY:
+        continue
+    if is_gluten_free(_r) and (_easy := _shortcut(_r)):
+        VARIANTS.setdefault(_r.id, {})[EASY] = _easy
 
 
 # From here on "minutes" is the work: the time in the oven is told for itself.
