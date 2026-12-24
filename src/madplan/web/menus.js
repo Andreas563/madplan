@@ -1,5 +1,6 @@
 // The menus on the shopping page: Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt, which
-// can be hidden. They look and work the same: turn on a field, tap a product to add it, and tap again for one more. Everything
+// can be hidden. They look and work the same: turn on a field, tap a product to add it, and tap
+// again for one more. Everything
 // is from the store chosen above them, from the night's catalogue. Loaded before app.js.
 "use strict";
 
