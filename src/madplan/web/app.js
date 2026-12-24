@@ -1164,6 +1164,9 @@ function newPlanSheet(start = null, maxDays = null) {
     <div class="stepper"><span>Dage med rugbrød<small class="muted" style="display:block;font-size:13px">${ordinary() ? "Rugbrød" : "Glutenfrit rugbrød"} med pålæg i stedet for varm mad. Helst pålæg på tilbud.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-rye" data-d="-1" aria-label="Færre">−</button><b id="np-rye">${Math.min(state.npMax, r.plan_days || 7, r.rye_dinners || 0)}</b>
       <button data-action="np-step" data-target="np-rye" data-d="1" aria-label="Flere">+</button></div></div>
+    <div class="stepper"><span>Dage med færdigret<small class="muted" style="display:block;font-size:13px">Skal kun varmes. Fra ${esc(storeName(state.profile?.home_store || state.profile?.stores?.[0]))}, helst på tilbud.</small></span>
+      <div class="ctl"><button data-action="np-step" data-target="np-ready" data-d="-1" aria-label="Færre">−</button><b id="np-ready">${Math.min(state.npMax, r.plan_days || 7, r.ready_dinners || 0)}</b>
+      <button data-action="np-step" data-target="np-ready" data-d="1" aria-label="Flere">+</button></div></div>
     <div class="spacer"></div>
     <button class="btn primary" data-action="make-plan">Lav ny madplan</button>`);
 }
@@ -1176,21 +1179,23 @@ async function makePlan() {
   const days = Number($("#np-days").textContent) || 7;
   const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
   const rye = Math.min(days, Number($("#np-rye").textContent) || 0);
+  const ready = Math.min(days, Number($("#np-ready").textContent) || 0);
   const start = state.npStart;
   const old = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id) : [];
   closeSheet();
   await busy("Laver planen ud fra ugens tilbud…", async () => {
     const r = state.profile?.rules;
-    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners || (r.rye_dinners || 0) !== rye)) {
+    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners || (r.rye_dinners || 0) !== rye || (r.ready_dinners || 0) !== ready)) {
       r.offers_only = offersOnly;
       r.seasonal = seasonal;
       r.plan_days = days;
       r.leftover_dinners = leftoverDinners;
       r.rye_dinners = rye;
+      r.ready_dinners = ready;
     }
     if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
-    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, easy };
+    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, ready_dinners: ready, easy };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
     // Null: this phone shows none. Then a plan somebody else just made is not replaced unseen.
@@ -1433,6 +1438,8 @@ function putRecipe(html) {
 const eatsLeftovers = (d) => !!d?.leftover && (!d.skipped || !!d.had);
 /** Rye bread with pålæg. The server makes the dish from what is in its id (rye.py). */
 const isRye = (d) => !!d?.recipe_id?.startsWith("rygbroed.");
+/** A ready meal from the store (ready.py). */
+const isReady = (d) => !!d?.recipe_id?.startsWith("faerdig.");
 
 /** Leave a day out, or take it in again. The server puts leftovers right and says what changed. */
 async function skipDay(day) {
@@ -1494,14 +1501,15 @@ async function openDinner(day) {
     ${recipe ? `<div id="recipe-body"></div>${doubled ? reheat : ""}` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${canChange ? `<h3>Skift retten</h3>
     <div class="sheet-actions">
-      ${isRye(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
+      ${isRye(d) || isReady(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
       <button class="btn" data-action="swap" data-day="${day}">🔀 ${isRye(d) ? "Andet pålæg" : "Byt"}</button>
       <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
     </div>
     <div class="sheet-actions">
       <button class="btn" data-action="swap" data-day="${day}" data-rye="${isRye(d) ? "0" : "1"}">${isRye(d) ? "🍲 Varm mad i stedet" : "🍞 Rugbrød i stedet"}</button>
+      <button class="btn" data-action="ready" data-day="${day}">${isReady(d) ? "🍕 Anden færdigret" : "🍕 Færdigret i stedet"}</button>
     </div>` : ""}
-    ${next && !next.skipped && !d.had && !state.offline && !isRye(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen${!doubled && !recipeKeeps(recipe) ? "<small>Retten er bedst frisk</small>" : ""}</span>
+    ${next && !next.skipped && !d.had && !state.offline && !isRye(d) && !isReady(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen${!doubled && !recipeKeeps(recipe) ? "<small>Retten er bedst frisk</small>" : ""}</span>
       <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}`);
   if (!recipe) return;
   putRecipe(() => {
@@ -1589,19 +1597,20 @@ async function toggleFavourite(day) {
   if (state.tab === "uge") renderWeek();
 }
 
-/** ``rye``: "1" for rye bread with pålæg that day, "0" for hot food again. */
-async function swapDinner(day, recipeId, rye) {
+/** ``rye``: "1" for rye bread with pålæg that day, "0" for hot food again. ``ready``: this ready
+ * meal, as {store, id}. */
+async function swapDinner(day, recipeId, rye, ready) {
   const next = state.plan.dinners[day + 1];
   closeSheet();
   await busy(rye === "1" ? "Finder pålæg…" : "Finder en anden ret…", async () => {
     state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/swap`, {
-      method: "POST", body: { was: state.plan.dinners[day].recipe_id, ...(recipeId ? { recipe_id: recipeId } : rye ? { rye: rye === "1" } : {}) },
+      method: "POST", body: { was: state.plan.dinners[day].recipe_id, ...(ready ? { ready } : recipeId ? { recipe_id: recipeId } : rye ? { rye: rye === "1" } : {}) },
     });
     await planChanged(state.plan);
   });
   const after = state.plan.dinners[day + 1];
   // Bread leaves nothing for tomorrow, so the server found a dish for that day too.
-  const also = rye === "1" && next?.leftover && !after.leftover ? `. ${after.weekday}: ${after.name}` : "";
+  const also = (ready || rye === "1") && next?.leftover && !after.leftover ? `. ${after.weekday}: ${after.name}` : "";
   toast(`${state.plan.dinners[day].weekday}: ${state.plan.dinners[day].name}${also}`);
   render();
 }
@@ -3136,12 +3145,13 @@ const settingsPart = {
 
   stores() {
     const p = state.profile;
+    const all = Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]);
     return `<div class="card">
-      ${Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
+      ${choices("home_store", "Foretrukken butik", all.map((s) => [s, STORE_NAMES[s]]), p.home_store, { attrs: `data-root="home_store"` })}
+      <p class="muted small">Varer og færdigretter vises herfra. Butikkerne herunder får I priser fra.</p>
+      ${all.map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
         <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
         <div data-login-row="${s}"></div>`).join("")}
-      ${p.stores.length > 1 ? choices("home_store", "Foretrukken butik",
-        p.stores.map((s) => [s, STORE_NAMES[s]]), p.home_store, { attrs: `data-root="home_store"` }) : ""}
     </div>`;
   },
 
@@ -3434,8 +3444,14 @@ function bindSettingsInputs() {
   sourcePicker();
   main.querySelectorAll("[data-root]").forEach((el) => {
     el.addEventListener("change", () => { state.profile[el.dataset.root] = el.value;
-      if (el.dataset.root === "home_store") pickStore(el.value);
       saveSoon();
+      if (el.dataset.root !== "home_store") return;
+      pickStore(el.value);
+      if (state.profile.stores.includes(el.value)) return;
+      state.profile.stores = Object.keys(STORE_NAMES).filter((s) => s === el.value || state.profile.stores.includes(s));
+      forgetOffers(); // the one they prefer is also one they get prices from
+      resetShop();
+      renderSettings();
     });
   });
   main.querySelectorAll("[data-store-toggle]").forEach((el) => {
@@ -3522,6 +3538,7 @@ document.addEventListener("click", async (e) => {
       case "make-plan": return await makePlan();
       case "skip-day": closeSheet(); return await skipDay(Number(el.dataset.day));
       case "open-dinner": return await openDinner(Number(el.dataset.day));
+      case "ready": return readySheet(Number(el.dataset.day));
       case "swap": return await swapDinner(Number(el.dataset.day), el.dataset.recipe, el.dataset.rye);
       case "find-dish": return await findDish();
       case "find-filter": state.find.filter = el.dataset.kind; return findSheet();
@@ -3585,7 +3602,7 @@ document.addEventListener("click", async (e) => {
       case "fav": return await toggleFavourite(Number(el.dataset.day));
       case "np-step": {
         const b = $("#" + el.dataset.target);
-        const max = b.id === "np-rye" ? Number($("#np-days").textContent) : Number(el.dataset.max);
+        const max = ["np-rye", "np-ready"].includes(b.id) ? Number($("#np-days").textContent) : Number(el.dataset.max);
         b.textContent = Math.min(max, Math.max(0, Number(b.textContent) + Number(el.dataset.d)));
         return;
       }
@@ -3593,7 +3610,7 @@ document.addEventListener("click", async (e) => {
       case "np-days": {
         const b = $("#np-days");
         b.textContent = Math.min(state.npMax || 14, Math.max(1, Number(b.textContent) + Number(el.dataset.d)));
-        $("#np-rye").textContent = Math.min(Number(b.textContent), Number($("#np-rye").textContent));
+        for (const id of ["#np-rye", "#np-ready"]) $(id).textContent = Math.min(Number(b.textContent), Number($(id).textContent));
         return;
       }
       case "hide-share": localStorage.setItem("madplan.hideShare", "1"); return render();

@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from . import allergy, favourites, fields
+from . import allergy, favourites, fields, ready
 from .catalogue import Catalogue, on_offer, section_of
 from .gluten import GlutenStatus, product_key
 from .groceries import Found, Grocery, as_found, beer_with_gluten, choose, rate
@@ -28,7 +28,7 @@ from .offers_tab import short_size
 from .omit import found_in
 from .ordinary import term
 from .profile import Profile
-from .recipes import all_recipes
+from .recipes import ReadyMeal, all_recipes
 
 PAGE = 24
 MOST = 60  # beers with gluten
@@ -186,6 +186,51 @@ def show(
             _shown(store, p, profile, rate(store, p, profile)) for p in gluten[:MOST]
         ]
     return answer
+
+
+# Ready meals as dinners ----------------------------------------------------------------------
+
+
+def as_meal(store: str, p: dict[str, Any], profile: Profile) -> ReadyMeal:
+    found = as_found(store, p, profile, None)
+    return ready.meal_of(p, found.title, found.brand, on_offer(p))
+
+
+def meals(catalogue: Catalogue, profile: Profile, store: str) -> list[ReadyMeal]:
+    """The ready meals the app may put in a plan itself: only those that are sure to be fine for
+    them. Favourites first, then offers."""
+    blocked, omit = set(profile.blocked_products), profile.omitted()
+    unwanted = [*omit, *profile.all_dislikes()]
+    liked, avoids = _favourite(store, profile), profile.avoids()
+    found: list[tuple[tuple, ReadyMeal]] = []
+    for p in catalogue.in_fields(store, [f.key for f in fields.MENUS[fields.READY]]):
+        if (
+            Decimal(p["price"]) <= 0
+            or not p["available"]
+            or not ready.is_meal(p)
+            or product_key(store, p["id"]) in blocked
+            or found_in(f"{p['name']} {p.get('declaration') or ''}", unwanted)
+            or (avoids and allergy.check(p, avoids).has)
+        ):
+            continue
+        verdict = rate(store, p, profile)
+        if verdict and verdict.status != GlutenStatus.SAFE:
+            continue
+        order = (not liked(p), not on_offer(p), -_saving(p), Decimal(p["price"]), p["id"])
+        found.append((order, as_meal(store, p, profile)))
+    return [m for _, m in sorted(found, key=lambda f: f[0])]
+
+
+def one_meal(catalogue: Catalogue, profile: Profile, store: str, pid: str) -> ReadyMeal | None:
+    """One they chose themselves. The label may be unsure, and then the list says so."""
+    found = catalogue.in_fields(store, [f.key for f in fields.MENUS[fields.READY]])
+    p = next((p for p in found if p["id"] == pid), None)
+    if p is None or Decimal(p["price"]) <= 0 or product_key(store, pid) in profile.blocked_products:
+        return None
+    verdict = rate(store, p, profile)
+    if verdict and verdict.status == GlutenStatus.CONTAINS:
+        return None
+    return as_meal(store, p, profile)
 
 
 # What the recipes expect them to have -------------------------------------------------------

@@ -63,6 +63,7 @@ from . import (
     planner,
     prices,
     push,
+    ready,
     rye,
     shelves,
     shopping,
@@ -80,7 +81,7 @@ from .demo import DemoGateway
 from .gluten import GlutenVerdict, classify
 from .ordinary import dish, find_dish
 from .profile import ApprovedProduct, Favourite, Need, Pin, Profile, StoreName, merge_profile
-from .recipes import OwnDraft, Recipe, all_recipes, find
+from .recipes import OwnDraft, ReadyMeal, Recipe, all_recipes, find
 from .storage import (
     PlanInfo,
     Storage,
@@ -342,6 +343,12 @@ class PlanRequest(BaseModel):
         None, ge=0, le=MAX_DAYS,
         description="Så mange aftener med rugbrød og pålæg. Standard: profilens.",
     )  # fmt: skip
+    ready_dinners: int | None = Field(
+        None,
+        ge=0,
+        le=MAX_DAYS,
+        description="Så mange aftener med en færdigret. Standard: profilens.",
+    )
     easy: bool = Field(
         False, description="Nem mad: køb mere færdigt, hvor retten har en nem udgave."
     )
@@ -426,11 +433,17 @@ class SkipAnswer(BaseModel):
     notes: list[str] = Field(description="Det andet, der ændrede sig, fx rester dagen efter.")
 
 
+class ReadyChoice(BaseModel):
+    store: StoreName
+    id: str = Field(min_length=1, max_length=80)
+
+
 class SwapRequest(BaseModel):
     recipe_id: str | None = Field(None, description="Ønsket ret. Tom: vi vælger en lignende.")
     rye: bool | None = Field(
         None, description="True: rugbrød med pålæg den dag. False: varm mad igen. Tom: som før."
     )
+    ready: ReadyChoice | None = Field(None, description="Denne færdigret fra butikken i stedet.")
     was: str | None = Field(None, description=WAS)
 
 
@@ -1885,6 +1898,12 @@ def create_app(
         ]  # fmt: skip
         bread = profile.rules.rye_dinners if req.rye_dinners is None else req.rye_dinners
         bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
+        heat = profile.rules.ready_dinners if req.ready_dinners is None else req.ready_dinners
+        heat = max(0, heat - sum(ready.is_ready(d.recipe_id) for d in had))
+        home_store = profile.home_store or next(iter(profile.stores), None)
+        meals = []
+        if heat and goods and home_store:
+            meals = await asyncio.to_thread(menus.meals, goods, profile, home_store)
         cold, failed = await topping_offers(home, products) if bread else (None, [])
         if bread and old:  # changed while the stores answered? Then what they added is kept
             refuse_unseen(home, req, req.week_start or planner.next_monday())
@@ -1905,8 +1924,9 @@ def create_app(
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=eaten_before, eaten=eaten,
                 rye_dinners=bread, rye_offers=cold, usual=usual_toppings(home) if bread else None,
-                served=served, away=off,
+                served=served, away=off, ready_dinners=heat, meals=meals,
             )  # fmt: skip
+            recipes += [ready.recipe_of(m) for m in [*meals, *(old.ready.values() if old else [])]]
             plan = plan.model_copy(update={"easy": req.easy})
             if passed:
                 plan = planner.join_passed(old, plan, carried, profile, products, recipes)
@@ -2136,7 +2156,7 @@ def create_app(
         plan = plan_to_change(home, plan_id, day, req.was)
         refuse_skipped(plan.dinners[day])
         bread = rye.is_rye(plan.dinners[day].recipe_id) if req.rye is None else req.rye
-        bread = bread and not req.recipe_id
+        bread = bread and not req.recipe_id and not req.ready
         cold = None
         if bread:
             was = plan.dinners[day].recipe_id
@@ -2146,6 +2166,10 @@ def create_app(
             refuse_skipped(plan.dinners[day])
         profile = home.load_profile()
         recipes = home.recipes(plan)
+        wanted = req.recipe_id
+        if req.ready:
+            meal = ready.recipe_of(ready_meal(profile, req.ready))
+            recipes, wanted = [meal, *recipes], meal.id
         try:
             plan = planner.swap_dinner(
                 plan,
@@ -2155,7 +2179,7 @@ def create_app(
                 usual=usual_toppings(home) if bread else None,
                 to_rye=req.rye,
                 extra_recipes=recipes,
-                recipe_id=req.recipe_id,
+                recipe_id=wanted,
                 eaten_before=planner.last_dinners(
                     latest_before(home, plan.week_start), plan.week_start
                 ),
@@ -2166,6 +2190,16 @@ def create_app(
         plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
+
+    def ready_meal(profile: Profile, wanted: ReadyChoice) -> ReadyMeal:
+        """The ready meal they chose under Færdigretter, from the night's goods and nowhere else.
+        One with gluten or their allergens is refused here too."""
+        if wanted.store not in profile.stores:
+            raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        meal = goods and menus.one_meal(goods, profile, wanted.store, wanted.id)
+        if not meal:
+            raise HTTPException(422, "Den færdigret kan ikke vælges. Vælg en anden.")
+        return meal
 
     @app.post("/plans/{plan_id}/extras")
     async def add_extra(home: InHome, plan_id: str, req: ExtraRequest) -> planner.WeekPlan:

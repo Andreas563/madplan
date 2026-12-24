@@ -605,6 +605,7 @@ async function onGood(el) {
   switch (action) {
     case "add": return addSheet();
     case "menu-store": case "menu-field": case "menu-kind": case "menu-more": case "menu-heart": case "menu-info": case "menu-tap": case "staple":
+    case "ready-field": case "ready-more": case "ready-pick":
       return await onMenu(action, el.dataset);
     case "open": return goodSheet(id);
     case "more":

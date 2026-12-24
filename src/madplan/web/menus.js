@@ -112,17 +112,18 @@ function itemOffer(p) {
   return `${p.offer ? `<span class="chip green">${saved || "tilbud"}</span>` : ""}${many ? `<span class="chip">${esc(many)}</span>` : ""}`;
 }
 
+const itemFacts = (p) => `${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}<b class="item-name">${esc(calm(p.title))}</b>
+      <small>${esc([p.brand, p.size?.split(" / ")[0]].filter(Boolean).join(" · "))}</small><span class="price">${shelfPrice(p)}</span>`;
+
 /** One tap adds it, and the next adds one more. The bin takes all of them off. */
 function itemTile(m, p, gluten = false) {
   const g = menuItem(p);
   const title = calm(p.title);
-  const facts = `<b class="item-name">${esc(title)}</b><small>${esc([p.brand, p.size?.split(" / ")[0]].filter(Boolean).join(" · "))}</small>
-      <span class="price">${shelfPrice(p)}</span>`;
   const add = p.available || g;
   return `<div class="item ${g ? "on" : ""}">
     <button class="item-tap" ${add ? `data-good="menu-tap" data-key="${m.key}" data-store="${esc(p.store)}" data-id="${esc(p.id)}"` : "disabled"}
       aria-label="${g ? `Én mere ${esc(title)}, ${g.quantity} valgt` : `Tilføj ${esc(title)}, ${kr(p.price)}`}">
-      ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}${facts}</button>
+      ${itemFacts(p)}</button>
     ${gluten ? "" : heartButton(m.key, p)}
     <span class="tags">${gluten ? withGlutenChip : ""}${itemOffer(p)}${p.available ? "" : `<span class="chip red">udsolgt</span>`}
       ${!gluten && p.gluten?.status === "uncertain" ? `<button class="chip yellow" data-good="menu-info" data-key="${m.key}" data-store="${esc(p.store)}" data-id="${esc(p.id)}">Tjek etiketten ›</button>` : ""}</span>
@@ -139,6 +140,47 @@ function stapleTile(s, store) {
       ${p ? productPic(store, p, goodsIcon(s.name)) : `<span class="pic">${goodsIcon(s.name)}</span>`}<b class="item-name">${esc(s.name)}</b>
       <small>${p ? esc([p.brand, p.size?.split(" / ")[0]].filter(Boolean).join(" · ")) : "Vælges i kurven"}</small>${p ? `<span class="price">${shelfPrice(p)}</span>` : ""}</button>
     ${g ? itemTools(g) : ""}</div>`;
+}
+
+// A ready meal for one day of the plan -----------------------------------------------------------
+
+/** The same field and products as under Færdigretter. One tap puts the meal on the day. */
+const readyDay = { day: 0, on: "", next: null, products: [], updated: true, error: "", asked: 0 };
+
+function readySheet(day) {
+  Object.assign(readyDay, { day, on: "", plan: state.plan.id });
+  openSheet(`<h2>Færdigret</h2><p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(state.plan.dinners[day].weekday)}</span> · fra ${esc(storeName(menuStore()))}</p><div id="ready-day"></div>`);
+  return loadReady();
+}
+
+async function loadReady(more = false) {
+  const asked = ++readyDay.asked;
+  if (!more) Object.assign(readyDay, { products: null, next: null, error: "" });
+  drawReady();
+  try {
+    menu.fields ||= await api("/menus");
+    const ask = new URLSearchParams({ store: menuStore(), on: readyDay.on || menu.fields.faerdigretter.map((f) => f.key).join(","), offset: more ? readyDay.next : 0 });
+    const found = await api(`/menus/faerdigretter?${ask}`);
+    if (asked !== readyDay.asked) return; // another field meanwhile
+    Object.assign(readyDay, { products: [...(more ? readyDay.products : []), ...found.products.filter((p) => p.available)], next: found.next, updated: found.updated });
+  } catch (err) {
+    if (err.status === 401 || asked !== readyDay.asked) return;
+    readyDay.error = err.message;
+  }
+  drawReady();
+}
+
+function drawReady() {
+  const el = $("#ready-day");
+  if (!el) return;
+  const { products, on, next, error, updated } = readyDay;
+  redrawIn(el, `<div class="fields" role="group" aria-label="Vis">${menuFields({ key: "faerdigretter" }).map((f) => `<button data-good="ready-field" data-key="${esc(f.key)}" aria-pressed="${on === f.key}" class="${on === f.key ? "on" : ""}">${goodsIcon(f.icon, "", "s", null)}${esc(f.name)}</button>`).join("")}</div>
+    <div aria-live="polite">${error ? `<div class="note">${esc(error)}</div>` : !products ? `<div class="center"><div class="spinner"></div></div>`
+      : products.length ? `<div class="items">${products.map((p) => `<div class="item">
+        <button class="item-tap" data-good="ready-pick" data-store="${esc(p.store)}" data-id="${esc(p.id)}" aria-label="Vælg ${esc(calm(p.title))}, ${kr(p.price)}">${itemFacts(p)}</button>
+        <span class="tags">${itemOffer(p)}${p.gluten?.status === "uncertain" ? `<span class="chip yellow">Tjek etiketten</span>` : ""}</span></div>`).join("")}</div>`
+      : `<p class="muted">${updated ? "Ingen færdigretter her lige nu." : "Varerne er ikke hentet endnu. Det sker om natten."}</p>`}</div>
+    ${next && products ? `<button class="btn" data-good="ready-more">Vis flere</button>` : ""}`);
 }
 
 const menuProduct = ({ key, store, id }) => {
@@ -160,6 +202,9 @@ async function onMenu(action, data) {
       else menuFields(m).find((f) => f.key === key)?.kinds.forEach((k) => m.on.delete(k.key));
       return redrawGoods();
     }
+    case "ready-field": readyDay.on = readyDay.on === data.key ? "" : data.key; return await loadReady();
+    case "ready-more": return await loadReady(true);
+    case "ready-pick": return await swapDinner(readyDay.day, null, null, { store: data.store, id: data.id });
     case "menu-more": loadMenu(m, true); return redrawGoods();
     case "menu-info": return openProduct(menuProduct(data).p);
     case "menu-heart": return await toggleHeart(menuProduct(data).p);
