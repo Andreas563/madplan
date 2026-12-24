@@ -100,7 +100,7 @@ _CLEANED = re.compile(
 # Foods that normally hold gluten, when the list does not say what they are made of.
 _VAGUE = re.compile(
     r"(?<![a-zæøå])(?:mel|flour|korn|cereal\w*|kornprodukt\w*|fuldkorn|klid|gryn|müsli|musli|"
-    r"granola|øl|beer|rasp|panko|kiks|nudler|noodles|brød\w*|surdej|dej|tortilla\w*|pasta|makaroni|"
+    r"granola|øl|beer|rasp|panko|kiks|nudler|noodles|brød\w*|surdej|dej|tortilla\w*|(?<!sesam )(?<!tomat )pasta|makaroni|"
     r"spaghetti|soja\s?sauce|sojasovs|soy sauce|shoyu|teriyaki\w*|hoisin\w*|østers(?:sauce|sovs)|"
     r"panering|batter|tempura|vaffel\w*|cornflakes|krymmel|miso)(?![a-zæøå])"
 )
@@ -287,7 +287,7 @@ def says_too_little(raw: object, name: str) -> bool:
     # "Kværn m. havsalt": what the list names is not left out of it.
     for word in re.findall(r"[^\W\d_]{4,}", text):
         name = name.replace(word, "")
-    return bool(_MORE_IN_IT.search(name)) and not re.search(r"kaffe|\bte\b", text)
+    return bool(_MORE_IN_IT.search(name)) and not re.search(r"kaffe(?!ekstrakt)|\bte\b", text)
 
 
 # Breaded, minced with crumbs, stuffed or thickened: never made of one or two things, so "Kylling"
@@ -305,5 +305,5 @@ _MADE_WITH_MORE = re.compile(
 _MORE_IN_IT = re.compile(
     r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med\b)(?=\s*\w)(?!\s*(?:skind|ben\b|rygben|top\b|stilk|sten\b|blade|fedt|skal\b|skank\b|ryg\b|bimørbrad|groft|\d|[,/]))|"
     r"marin|krydret|krydder(?!urt|i\b|ier\b)|paner|sauce|sovs|dressing|fyld|indbagt|smag\b|gratin|suppe|færdig|"
-    r"glasur|sprød|\bmix\b|blanding|coat|crisp|crunch|snack|\bbar\b|bouillon|\bfond\b|pulver til"
+    r"glasur|sprød|\bmix\b|blanding|coat|crisp|crunch|snack|latte|macchiato|cappuccino|\bbar\b|bouillon|\bfond\b|pulver til"
 )

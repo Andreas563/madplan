@@ -26,6 +26,9 @@ def status(name, declaration, category="Kolonial", **more):
         ("Tørgær", "Tørret bagegær, emulgator (E491)."),
         ("Risnudler", "rismel 90%, vand"),
         ("Kværn m. havsalt", "Havsalt"),
+        ("Kammuslinger", "Kammusling (Placopecten magellanicus)."),
+        ("Natron", "Natriumbikarbonat, salt"),
+        ("Kikærtedip", "Kikærter, SESAM pasta, vand, olie, salt"),
         ("Lammekølle m. skank", "100% Lam"),
         ("Citronsyre", "Citronsyre (E330)."),
         ("Blandede nødder", "VALNØDDER, HASSELNØDDER"),
@@ -64,6 +67,10 @@ def test_a_short_list_that_we_understand_is_believed(name, declaration):
         # starch without a source is not believed in a list with a broken bracket
         ("Dressing", "Vand, olie, stivelse, salt), sukker."),
         ("Farin", ""),
+        ("Red vodka", "Vodka"),
+        ("Tennessee Whisky", "Bourbon"),
+        ("Latte Macchiato kaffekapsler", "Kaffeekstrakt"),
+        ("Tomatret", "Tomat, pasta, salt"),
         # the start of the list only, whatever stands after it
         (
             "Hønsesalat",
@@ -105,6 +112,9 @@ def test_a_grain_is_never_cleared(grain):
 def test_wine_only_has_to_name_its_allergens():
     assert status("GUSTUS 15%", "Indeholder Svovldioxid og sulfitter", "Drikkevarer") == "safe"
     assert status("Chianti", "SULFITTER", "Drikkevarer > Vin > Rødvin") == "safe"
+    assert status("Casa Nogal Tinto", "SULFITTER", "Vin og spiritus") == "safe"
+    for name in ("Rosa Spritz", "Shake-It Mixer mango", "Hyldeblomstlikør", "Riesling alkoholfri"):
+        assert status(name, "SULFITTER", "Vin og spiritus") == "uncertain", name
     assert status("ARALDICA 7%", "Indeholder sulfitter", "Drikkevarer") == "uncertain"
     assert status("Cocktail", "SULFITTER", "Drikkevarer > Cider & ready to drink") == "uncertain"
     assert status("Rosé Spritz", "SULFITTER", "Drikkevarer > Vin > Rosé") == "uncertain"
@@ -116,6 +126,7 @@ def test_wine_only_has_to_name_its_allergens():
 
 def test_a_dummy_is_not_food_but_baby_food_is():
     assert not_food("Philips Avent", "Baby & børn > Babypleje > Sutter > Sutter")
+    assert not_food("Flaskesutter str. 2", "Baby, børn og legetøj")
     assert not not_food("Sutter mix", "Slik og snacks")
     assert not_food("SUT 6+ MDR. BLÅ", "Baby & småbørn")
     assert not not_food("Grød m. banan", "Baby & børn > Baby- & børnemad > Babygrød & vælling")

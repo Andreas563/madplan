@@ -45,7 +45,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 13
+CHECK = 14
 MAX_LINES = 50  # handle-mcp's limit for one call
 PARTS = 3  # price a list in this many parts at once: as many as we have connections
 MIN_PART = 5
