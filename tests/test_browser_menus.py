@@ -161,3 +161,47 @@ def test_the_store_they_prefer_is_also_one_they_get_prices_from(page):
     expect(page.locator("[name=home_store][value=rema1000]")).to_be_checked()
     page.click("[data-tab=indkob]")
     expect(page.locator(".menu-stores .on")).to_have_text("REMA 1000")
+
+
+def test_a_shopping_is_only_from_one_store(page):
+    """All products, the search and the offers follow the store of the shopping, or move all of it."""
+    asked = []
+    page.on("request", lambda r: asked.append(r.url))
+    picked = lambda: page.evaluate("[shopStore(), state.plan.store]")
+    page.click("[data-shelf=page]")
+    expect(page.locator("[data-shelf=store].on")).to_have_text("nemlig.com")
+    expect(page.locator("[data-shelf=store][data-value='']")).to_have_count(0)
+    page.fill("#shelf-q", "fanta")
+    page.click("[data-shelf=store][data-value=bilkatogo]")
+    page.locator(".shelf-row", has_text="Fanta").locator("[data-shelf=add]").click()
+    expect(page.locator(".shelf-row [data-good=more]")).to_have_count(1)
+    assert picked() == ["bilkatogo", "bilkatogo"]
+    assert not [u for u in asked if "/products?" in u and "store=" not in u]
+
+    page.evaluate("addSheet()")
+    page.fill("#goods-q", "fanta")
+    page.press("#goods-q", "Enter")
+    page.wait_for_selector("[data-good=take]")
+    assert page.evaluate("goods.found.products.every((p) => p.store === 'bilkatogo')")
+    page.evaluate("closeSheet()")
+
+    page.click("[data-tab=tilbud]")
+    page.click("[data-action=offer-store][data-store=alle]")
+    page.locator("[data-action=open-offer][data-store=nemlig]").first.click()
+    expect(page.locator("#sheet-body")).to_contain_text("flytter hele indkøbet til nemlig.com")
+    page.click("[data-good=offer]")
+    page.wait_for_function("shopStore() === 'nemlig'")
+    assert picked() == ["nemlig", "nemlig"]
+    page.locator("[data-good=double-no]").click()  # the plan buys it already
+    page.click("[data-tab=indkob]")
+    expect(page.locator(".menu-stores .on")).to_have_text("nemlig.com")
+
+
+def test_the_list_without_a_store_login_is_for_one_store(page):
+    page.evaluate("state.me = { ...state.me, main: false }")
+    page.click("[data-tab=uge]")
+    page.click("[data-tab=indkob]")
+    expect(page.locator("[data-leave]")).to_have_count(1)
+    expect(page.locator("[data-leave]")).to_have_text("Åbn nemlig.com")
+    page.click(".menu-stores [data-store=bilkatogo]")
+    expect(page.locator("[data-leave]")).to_have_attribute("data-leave", "bilkatogo")

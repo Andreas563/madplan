@@ -424,7 +424,7 @@ def _choose_any(line: dict[str, Any], store: str, profile: Profile) -> LineChoic
                 item=item, status="ikke_glutenfri", gluten=(gluten or rated)[0][1],
                 withdrawn=stopped,
                 note=f"Butikken har den kun med {with_what((gluten or rated)[0][1])}. "
-                "Prøv en anden butik.",
+                "Byt retten, eller vælg en anden vare.",
             )  # fmt: skip
         return LineChoice(
             item=item, status="mangler", alternatives=[_product(store, c, None, profile) for c in others[:3]],

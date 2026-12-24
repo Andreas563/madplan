@@ -11,11 +11,25 @@ const MENUS = [
 const menu = { fields: null, asking: false, store: null };
 const menuOf = (section) => MENUS.find((m) => `menu-${m.key}` === section);
 
-/** The store they chose for this shopping, else the one they prefer. */
-function menuStore() {
+/** The one store this shopping is from: the one its prices are shown for, else the one they prefer.
+    What is added after a purchase is for the next shopping.
+    Everything that finds or adds a product asks here, so a shopping is never split. */
+function shopStore() {
   const stores = state.profile?.stores || [];
-  return [state.plan ? chosenStore() : menu.store, state.profile?.home_store].find((s) => stores.includes(s)) || stores[0];
+  return [state.plan && !state.plan.purchase ? selectedStore() : menu.store, state.profile?.home_store].find((s) => stores.includes(s)) || stores[0];
 }
+
+/** Move the whole shopping to another store. */
+function moveShopping(store) {
+  menu.store = store;
+  if (!state.plan?.purchase) pickStore(store);
+}
+
+const storeTabs = (attrs) => {
+  const { stores } = state.profile;
+  return stores.length > 1 ? `<div class="filters menu-stores" role="group" aria-label="Butik">${stores.map((s) =>
+    `<button ${attrs(esc(s))} aria-pressed="${s === shopStore()}" class="${s === shopStore() ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : "";
+};
 
 const menuFields = (m) => menu.fields?.[m.key] || [];
 
@@ -39,10 +53,10 @@ async function loadMenu(m, more = false) {
     return redrawGoods();
   }
   const on = menuAsk(m);
-  const key = `${menuStore()}|${on}|${offersProfile()}`;
+  const key = `${shopStore()}|${on}|${offersProfile()}`;
   if (more ? m.more || m.asked !== key : m.asked === key) return;
   Object.assign(m, more ? { more: true } : { asked: key, answer: null, error: "", more: false });
-  const asked = new URLSearchParams({ store: menuStore(), on: on.join(","), offset: more ? m.answer.next : 0 });
+  const asked = new URLSearchParams({ store: shopStore(), on: on.join(","), offset: more ? m.answer.next : 0 });
   let answer = null, error = "";
   try {
     answer = await api(`/menus/${m.key}?${asked}`);
@@ -58,10 +72,7 @@ async function loadMenu(m, more = false) {
 
 function menusHtml() {
   if (state.offline || !state.profile || state.plan?.purchase && goodsHere()) return "";
-  const { stores } = state.profile;
-  const now = menuStore();
-  return `${stores.length > 1 ? `<div class="filters menu-stores" role="group" aria-label="Butik">${stores.map((s) =>
-    `<button data-good="menu-store" data-store="${esc(s)}" aria-pressed="${s === now}" class="${s === now ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
+  return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`)}
     ${MENUS.map((m) => menuHtml(m)).join("")}`;
 }
 
@@ -149,7 +160,7 @@ const readyDay = { day: 0, on: "", next: null, products: [], updated: true, erro
 
 function readySheet(day) {
   Object.assign(readyDay, { day, on: "", plan: state.plan.id });
-  openSheet(`<h2>Færdigret</h2><p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(state.plan.dinners[day].weekday)}</span> · fra ${esc(storeName(menuStore()))}</p><div id="ready-day"></div>`);
+  openSheet(`<h2>Færdigret</h2><p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(state.plan.dinners[day].weekday)}</span> · fra ${esc(storeName(shopStore()))}</p><div id="ready-day"></div>`);
   return loadReady();
 }
 
@@ -159,7 +170,7 @@ async function loadReady(more = false) {
   drawReady();
   try {
     menu.fields ||= await api("/menus");
-    const ask = new URLSearchParams({ store: menuStore(), on: readyDay.on || menu.fields.faerdigretter.map((f) => f.key).join(","), offset: more ? readyDay.next : 0 });
+    const ask = new URLSearchParams({ store: shopStore(), on: readyDay.on || menu.fields.faerdigretter.map((f) => f.key).join(","), offset: more ? readyDay.next : 0 });
     const found = await api(`/menus/faerdigretter?${ask}`);
     if (asked !== readyDay.asked) return; // another field meanwhile
     Object.assign(readyDay, { products: [...(more ? readyDay.products : []), ...found.products.filter((p) => p.available)], next: found.next, updated: found.updated });
@@ -193,8 +204,7 @@ async function onMenu(action, data) {
   const m = MENUS.find((x) => x.key === data.id);
   switch (action) {
     case "menu-store":
-      menu.store = data.store;
-      pickStore(data.store);
+      moveShopping(data.store);
       return state.tab === "indkob" && state.plan ? renderShop() : redrawGoods();
     case "menu-field": case "menu-kind": {
       const { key } = data;
@@ -219,7 +229,7 @@ async function onMenu(action, data) {
       if (!p) return; // another field meanwhile
       const g = menuItem(p);
       if (g) return await oneMore(g);
-      pickStore(p.store); // the shopping is where they chose it
+      moveShopping(p.store); // the shopping is where they chose it
       return await addGood(p.good, 1, { ...chosenGood(p), category: p.category }, { query: p.query, withGluten: gluten, drink: p.drink, apart: true });
     }
   }
