@@ -56,7 +56,7 @@ class NightPrices(BaseModel):
     stores: list[NightQuote] = Field(default_factory=list)
 
 
-def _candidates(goods: Catalogue, store: str, name: str, profile: Profile) -> list[dict[str, Any]]:
+def candidates(goods: Catalogue, store: str, name: str, profile: Profile) -> list[dict[str, Any]]:
     wish = favourites.wish_for(name, profile)
     # By the name alone, unless what they have chosen or the wine for the pot is called otherwise.
     ids = goods.same_food(store, name)
@@ -81,7 +81,7 @@ def _quote(goods: Catalogue, store: str, lines: list[str], profile: Profile) -> 
     asked = []
     unread: set[str] = set()
     for item in lines:
-        products = _candidates(goods, store, item_name(item), profile)
+        products = candidates(goods, store, item_name(item), profile)
         unread |= {p["id"] for p in products if "checked" not in p}
         asked.append({"item": item, "candidates": products})
     quote = analyse({"stores": {store: {"lines": asked}}}, profile).stores[0]

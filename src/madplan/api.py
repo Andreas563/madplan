@@ -53,6 +53,7 @@ from . import (
     everyday,
     favourites,
     groceries,
+    menus,
     night,
     night_prices,
     offers_tab,
@@ -485,6 +486,9 @@ class GroceryRequest(BaseModel):
     product: ChosenGood | None = Field(None, description="Den præcise vare i én butik.")
     with_gluten: bool = Field(False, description="Vi ved, at øllen har gluten, og vil have den.")
     drink: drink_words.Look | None = Field(None, description="Slags drikkevare. Kun til ikonet.")
+    apart: bool = Field(
+        False, description="Netop den vare: to varer med samme navn er to linjer på listen."
+    )
 
 
 class GroceryChange(BaseModel):
@@ -517,6 +521,7 @@ class FavouriteRequest(BaseModel):
     brand: str | None = Field(None, max_length=40, description="Uden vare: mærket.")
     needs: list[Need] = Field(default_factory=list, max_length=6, description="Uden vare: kravene.")
     only: bool = Field(False, description="Altid: køb hellere intet end noget andet.")
+    heart: bool = Field(False, description="Kun netop den vare: øverst på listerne.")
 
 
 class ProductPage(groceries.Found):
@@ -1442,6 +1447,18 @@ def create_app(
     async def add_favourite(home: InHome, req: FavouriteRequest) -> Profile:
         """From now on this is what they mean by the good. Changes nothing else in the profile."""
         profile = home.load_profile()
+        if req.product and req.heart:
+            refuse_gluten(home, req.product)
+            product = req.product.model_dump()
+            new = favourites.heart(req.good, req.product.store, product)
+            refuse_against_rule(profile, new.good, req.product.store, product)
+            liked = [
+                f for f in profile.favourite_products
+                if not (f.heart and f.pins.get(req.product.store) == new.pins[req.product.store])
+            ]  # fmt: skip
+            profile.favourite_products = not_too_many([*liked, new])
+            home.storage.save_profile(profile)
+            return profile
         if req.product:
             refuse_gluten(home, req.product)
             product = req.product.model_dump()
@@ -1473,7 +1490,8 @@ def create_app(
             )
 
     def not_too_many(kept: list[Favourite]) -> list[Favourite]:
-        if len(kept) > favourites.MOST:
+        hearts = sum(f.heart for f in kept)
+        if hearts > favourites.MOST_HEARTS or len(kept) - hearts > favourites.MOST:
             raise HTTPException(422, "I har for mange favoritter. Fjern en først.")
         return kept
 
@@ -2500,6 +2518,8 @@ def create_app(
         if req.product:
             refuse_gluten(home, req.product)
             pins = {req.product.store: groceries.Pin(id=req.product.id, name=req.product.name)}
+            if req.apart:
+                name = book.free_name(week_of(plan), name, req.product.store, req.product.id)
         known = book.regular(name[:60])
         if known:
             pins = {**known.pins, **pins}
@@ -2675,6 +2695,33 @@ def create_app(
             "Cache-Control": "private, max-age=2592000, immutable",
             "Content-Security-Policy": "default-src 'none'",
         })  # fmt: skip
+
+    @app.get("/menus")
+    async def menu_fields(home: InHome) -> dict[str, list[menus.MenuField]]:
+        """The fields of the menus Drikkevarer, Dagligvarer and Færdigretter."""
+        return menus.menus()
+
+    @app.get("/menus/{menu}")
+    async def menu_products(
+        home: InHome,
+        menu: Literal["drikkevarer", "dagligvarer", "faerdigretter"],
+        store: StoreName,
+        on: Annotated[str, Query(max_length=400)] = "",
+        offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+    ) -> menus.Menu:
+        """What one store has in the fields that are on (``on``: their keys, with commas between).
+        Offers first. Asks no store."""
+        profile = home.load_profile()
+        if store not in profile.stores:
+            raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        if goods is None:
+            return menus.Menu(store=store)
+        found = await asyncio.to_thread(
+            menus.show, goods, profile, menu, store, on.split(","), offset
+        )
+        staples = [s.product for s in found.staples if s.product]
+        await asyncio.to_thread(with_pictures, [*found.products, *found.with_gluten, *staples])
+        return found
 
     @app.get("/groceries/everyday")
     async def everyday_goods(home: InHome) -> list[everyday.Group]:

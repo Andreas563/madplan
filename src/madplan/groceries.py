@@ -159,6 +159,15 @@ class GroceryBook(BaseModel):
     def regular(self, name: str) -> Regular | None:
         return next((r for r in self.regulars if r.name.casefold() == name.casefold()), None)
 
+    def free_name(self, week: str | None, name: str, store: str, product_id: str) -> str:
+        """The name, or "name 2" when the list has it for another product in the store."""
+        taken = {
+            g.name.casefold() for g in self.items(week)
+            if (pin := g.pins.get(store)) is None or pin.id != product_id
+        }  # fmt: skip
+        free = (name[:60] if n == 1 else f"{name[:56]} {n}" for n in itertools.count(1))
+        return next(n for n in free if n.casefold() not in taken)
+
     def add(self, week: str | None, new: Grocery) -> Grocery:
         """Put it on the week's list. The same good again only raises the quantity."""
         item = _put(self.items(week), new)
