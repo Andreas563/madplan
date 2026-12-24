@@ -1,8 +1,10 @@
 """Names the stores use for food on our list, found in their whole range (December 2026)."""
 
+from datetime import date, timedelta
+
 import pytest
 
-from madplan.basket import compare, usable_products
+from madplan.basket import compare, short_dated, usable_products
 from madplan.gluten import classify
 from madplan.matching import asks_for_fat, right_aisle, same_fat, same_food, same_grocery
 from madplan.profile import Profile
@@ -94,7 +96,9 @@ def test_without_an_offer_the_recipe_decides_the_fat():
 
 def test_minced_meat_on_offer_goes_first_whatever_its_fat():
     assert minced(("8-12%", 39.95, {}), ("15-18%", 35, OFFER))[0] == "15-18%"
-    assert minced(("8-12%", 39.95, {}), ("4-7%", 42, OFFER))[0] == "4-7%"
+    assert minced(("8-12%", 39.95, {}), ("4-7%", 39, OFFER))[0] == "4-7%"
+    # But never to pay more than for what the recipe asks for.
+    assert minced(("8-12%", 39.95, {}), ("4-7%", 42, OFFER))[0] == "8-12%"
     # The cheapest of two offers.
     assert minced(("8-12%", 39, OFFER), ("15-18%", 35, OFFER))[0] == "15-18%"
 
@@ -132,6 +136,7 @@ def test_minced_pork_may_be_veal(product):
         ("hakket svinekød 8-12%", "Hakket grise- og oksekød"),
         ("hakket svinekød 8-12%", "Hakket kalv i sauce"),
         ("hakket svinekød 8-12%", "Hakket kalvelever"),
+        ("hakket svinekød 8-12%", "Hakket grisespæk"),
         ("hakket svinekød 8-12%", "Hakkebøf af kalv"),
         ("hakket svinekød 8-12%", "Kalveschnitzel"),
         ("hakket oksekød 8-12%", "Hakket kalv & flæsk"),
@@ -172,3 +177,26 @@ async def test_an_offer_the_store_did_not_show_at_first_is_found():
     shopping = ShoppingList(plan_id="p", items=[item])
     found = await compare(Store(), shopping, Profile(stores=["rema1000"]))
     assert found.stores[0].lines[0].product.id == "2"
+
+
+@pytest.mark.parametrize(
+    ("size", "today", "short"),
+    [
+        ("500 g / Bedst før 26-12", date(2026, 12, 24), True),
+        ("500 g / Bedst før 02-01", date(2026, 12, 30), True),
+        ("500 g / Bedst før 30-12", date(2027, 1, 2), True),
+        ("500 g / Bedst før 15-02", date(2026, 12, 24), False),
+        ("500 g / Bedst før 20-07", date(2026, 12, 24), False),
+        ("500 g / Bedst før 31-02", date(2026, 12, 24), True),
+        ("500 g", date(2026, 12, 24), False),
+    ],
+)
+def test_food_near_its_date(size, today, short):
+    assert short_dated({"name": "Hakket oksekød", "size": size}, today) is short
+
+
+def test_food_near_its_date_is_only_chosen_when_there_is_no_other():
+    soon = date.today() + timedelta(days=2)
+    old = {**OFFER, "size": f"400 g / Bedst før {soon:%d-%m}"}
+    assert minced(("8-12%", 39.95, {}), ("15-18%", 20, old))[0] == "8-12%"
+    assert minced(("15-18%", 20, old)) == ["15-18%"]

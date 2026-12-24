@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import re
 import statistics
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
@@ -331,6 +332,27 @@ def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
 _LACTOSE_FREE = re.compile(r"la[ck]tose?\s*-?fr(?:i|ee)|lactofree", re.IGNORECASE)
 
 
+_BEST_BEFORE = re.compile(r"bedst før\D{0,6}(\d{1,2})[-/.](\d{1,2})", re.IGNORECASE)
+KEEPS = 7  # days a product must last to be chosen for a week's plan
+
+
+def short_dated(c: dict[str, Any], today: date | None = None) -> bool:
+    """nemlig sells food near its date at a reduced price, with "Bedst før 27-12" in the size.
+    It may be too old on the day of the dinner, so another one is chosen when there is one."""
+    found = _BEST_BEFORE.search(f"{c.get('name') or ''} {c.get('size') or ''}")
+    if not found:
+        return False
+    today = today or date.today()
+    # No year is given: it is the next such date, or one that passed within the last two months.
+    days = []
+    for year in (today.year - 1, today.year, today.year + 1):
+        try:
+            days.append((date(year, int(found[2]), int(found[1])) - today).days)
+        except ValueError:
+            continue
+    return min((d for d in days if d > -60), default=0) < KEEPS
+
+
 def _reduced(store: str, c: dict[str, Any], packs: int | None) -> bool:
     """Whether it costs less than usual when we buy ``packs`` of it. "2 for 80" does not for one."""
     price, before = _dec(c.get("price")), _dec(c.get("before_price"))
@@ -390,6 +412,7 @@ def _fitting(
             allergy.second_best(name, c, v, profile),  # never a doubt when there is a safe one
             bool(avoids and allergy.check(c, avoids).has),
             ordinary and bool(_LACTOSE_FREE.search(label)),
+            short_dated(c),
             v.declared,  # the pack's own mark is better proof than the text on a website
             fat(c),
             not is_fresh(c.get("category")),  # fresh before cans and frozen
@@ -406,8 +429,9 @@ def _fitting(
         and (profile.ordinary or name not in _ready() or v.status == GlutenStatus.SAFE)
     ]
     by_fat = asks_for_fat(name)
-    # An offer on a giant pack is no saving for one dinner.
-    dear = min((total(c) for c, _ in usable), default=Decimal(0)) * Decimal("1.5")
+    # An offer that costs more than what the recipe asks for is no saving.
+    totals = [(not same_fat(name, c.get("name") or ""), total(c)) for c, _ in usable]
+    dear = min(totals, default=(False, Decimal(0)))[1]
     return fitting, sorted(usable, key=rank)
 
 

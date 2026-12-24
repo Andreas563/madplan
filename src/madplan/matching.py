@@ -73,7 +73,7 @@ _ALSO_NAMED = {
 # minced, and not the other way round.
 _PORK_OR_VEAL = re.compile(
     r"^(?=.*\bhakket\b)(?=.*\b(?:gris|svin|kalv|flæsk))"
-    r"(?!.*(?:okse|lam|kylling|kalkun|vildt|hjort|lever|grønt|paner|krydr|marine|bøf|bolle|"
+    r"(?!.*(?:okse|lam|kylling|kalkun|vildt|hjort|lever|spæk|svær|hjerter|nyre|salsiccia|grønt|paner|krydr|marine|bøf|bolle|"
     r"frikadel|deller|pølse|suppe|sauce|ret\b|\bi\s|\bm(?:ed\b|\.|/)))"
 )
 _MINCED_PORK = {"hakket svinekød", "hakket grisekød"}
