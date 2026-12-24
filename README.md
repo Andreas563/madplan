@@ -28,7 +28,8 @@ Den store grønne knap på Madplan hedder **Bekræft madplan** og fører til **I
 butik. Priser og lager hentes i baggrunden, så kun knappen **Læg i kurv** venter, mens resten af siden kan
 bruges. Først når I trykker på den, bliver varerne lagt i kurven, og butikkens side åbner, så
 I kan vælge levering og betale. Kom noget ikke med, viser appen det først. Når I kommer tilbage, og
-appen ikke selv kan se kurven eller ordren, spørger den, om I har købt. **Tøm kurven** ligger under
+appen ikke selv kan se ordren, spørger den, om I har købt. Spørgsmålet deles af hele husstanden, og svarer
+I "Ikke endnu", ligger **Bekræft køb** klar i Indkøb og bliver stillet igen næste dag. **Tøm kurven** ligger under
 hver butik.
 
 | Fane | Hvad |

@@ -172,6 +172,14 @@ class Purchase(BaseModel):
     delivery: date | None = Field(None, description="Leveringsdagen, når butikken oplyser den.")
 
 
+class Sent(BaseModel):
+    """They went to the store to pay. Until the app sees the order, it asks whether they bought."""
+
+    store: StoreName
+    at: datetime
+    later: datetime | None = Field(None, description="Da de svarede: ikke endnu.")
+
+
 class WeekPlan(BaseModel):
     id: str
     created: datetime
@@ -198,6 +206,7 @@ class WeekPlan(BaseModel):
         default_factory=list, description="Rester fra perioden før, som planen bruger."
     )
     purchase: Purchase | None = Field(None, description="Når varerne er købt.")
+    sent: Sent | None = Field(None, description="Sendt videre til butikken for at betale.")
     ordinary: bool = Field(
         False, description="Lavet eller købt med almindelige varer, så maden kan have gluten."
     )

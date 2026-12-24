@@ -47,7 +47,7 @@ async function takeChanges() {
       if (other) await planChanged(mine);
       else { state.plan = mine; replacePlan(mine); }
       if (other || bought) toast(bought ? `Indkøbet er ${mine.purchase ? "markeret som købt" : "ikke længere købt"} på en anden telefon` : emptied ? `Kurven er ${mine.emptied ? "tømt" : "fyldt igen"} på en anden telefon` : "Madplanen er ændret på en anden telefon");
-      redraw = other || bought || mine.store !== old.store;
+      redraw = other || bought || mine.store !== old.store || !sameJson(mine.sent, old.sent);
     } else if (!old && isNew) {
       state.plan = planForWeek(state.viewWeek || mondayOf(todayIso()));
       redraw = !!state.plan;
