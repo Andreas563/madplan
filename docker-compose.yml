@@ -52,6 +52,7 @@ services:
     <<: *locked
     read_only: true # it only writes in /data
     tmpfs: [/tmp]
+    stop_grace_period: 30s # a plan that is being made can be finished before an update
     build:
       context: .
       target: app

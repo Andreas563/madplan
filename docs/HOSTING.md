@@ -144,7 +144,8 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
 
 - **Tests**: `docker compose run --rm --build test`.
 
-- **Opdatering**: `git pull && docker compose up -d --build`. handle-mcp henter selv nyeste
+- **Opdatering**: `git pull && docker compose up -d --build`. Gør det, når ingen har brugt appen i 5 minutter: den er
+  væk i cirka 20 sekunder. Er den åben imens, venter den og prøver selv igen, undtagen når noget skal i kurven. handle-mcp henter selv nyeste
   version (`@latest`) ved hver genstart, så butiks-rettelser kommer af sig selv. Den skal dog have været
   ude i 3 dage (`UV_EXCLUDE_NEWER` i `deploy/handle-mcp.Dockerfile`), så en hacket udgave når at blive
   opdaget, før den ser jeres login.

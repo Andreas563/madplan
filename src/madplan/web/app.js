@@ -91,8 +91,32 @@ class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-/** `timeout` (ms): give up then, for the calls where a store may never answer. */
-async function api(path, { method = "GET", body, unlocked = false, timeout } = {}) {
+const RESTART_WAIT = 60e3; // an update of the app takes about 20 seconds
+/** The proxy answers for us while the app is being updated. Our own errors are always JSON. */
+const beingUpdated = (res) => [502, 503].includes(res.status) && !(res.headers.get("Content-Type") || "").includes("json");
+
+/** Wait for the app to be back after an update. False when it takes too long. */
+async function backAgain() {
+  const text = "Appen opdateres. Et øjeblik…";
+  const before = $("#busy-text").textContent;
+  if ($("#busy").hidden) toast(text);
+  else $("#busy-text").textContent = text;
+  for (const end = Date.now() + RESTART_WAIT; Date.now() < end;) {
+    await new Promise((done) => setTimeout(done, 1500));
+    try {
+      const res = await fetch("/health", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        $("#busy-text").textContent = before;
+        return true;
+      }
+    } catch { /* not yet */ }
+  }
+  return false;
+}
+
+/** `timeout` (ms): give up then, for the calls where a store may never answer. `again`: safe to send
+ *  twice, so it is, when the app was being updated. Never for a cart: it could be filled twice. */
+async function api(path, { method = "GET", body, unlocked = false, timeout, again = ["GET", "PUT"].includes(method) } = {}) {
   const headers = {};
   if (unlocked && Vault.current()) headers["X-Store-Key"] = Vault.current();
   const token = localStorage.getItem(TOKEN_KEY);
@@ -105,6 +129,11 @@ async function api(path, { method = "GET", body, unlocked = false, timeout } = {
   } catch (err) {
     if (err.name === "TimeoutError") throw new ApiError(0, "Butikkerne svarer ikke lige nu. Prøv igen om lidt.");
     throw new ApiError(0, "Ingen forbindelse til serveren. Tjek internettet.");
+  }
+  if (beingUpdated(res)) {
+    if (again && await backAgain()) return api(path, { method, body, unlocked, timeout, again: false });
+    throw new ApiError(res.status, again ? "Appen svarer ikke lige nu. Prøv igen om lidt."
+      : "Appen blev opdateret imens. Se, om det kom med, og prøv ellers igen om lidt.");
   }
   if (res.status === 401) {
     // Without a code this is just the first visit (or a logged-out tab), not a wrong code.
@@ -1139,7 +1168,7 @@ async function makePlan() {
     const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
-    state.plan = await api("/plans", { method: "POST", body });
+    state.plan = await api("/plans", { method: "POST", body, again: true });
     await loadPlans();
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
     resetShop();

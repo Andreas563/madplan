@@ -1097,3 +1097,46 @@ def test_the_nights_prices_are_shown_while_the_stores_answer(browser, tmp_path):
         expect(button).to_have_attribute("data-action", "order")
         assert not broken_by(page)
         context.close()
+
+
+def updating(page, calls):
+    """The proxy's own answer, as while the app restarts: the first call to ``/plans`` and one
+    look at whether the app is back."""
+
+    def answer(route):
+        calls.append(f"{route.request.method} {route.request.url.split('/', 3)[3]}")
+        if calls.count(calls[-1]) == 1:
+            route.fulfill(status=502, content_type="text/html", body="<h1>502 Bad Gateway</h1>")
+        else:
+            route.continue_()
+
+    return answer
+
+
+def test_a_plan_made_during_an_update_waits_for_the_app(tmp_path, page):
+    settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="t")
+    with serving(create_app(settings, DemoGateway())) as base:
+        fill(base)
+        page.goto(base)
+        page.wait_for_selector("#tabs:not([hidden])")
+        calls = []
+        page.route("**/plans", updating(page, calls))
+        page.route("**/health", updating(page, calls))
+        page.click("[data-action=new-plan]:has-text('Lav planen om')")
+        page.click("[data-action=make-plan]")
+        page.wait_for_selector("#busy-text:has-text('Appen opdateres')")
+        page.wait_for_selector("#toast:has-text('Ny madplan klar')")
+        assert calls.count("POST plans") == 2
+        assert calls.count("GET health") == 2
+
+
+def test_what_is_not_safe_to_send_twice_is_sent_once(site, page):
+    page.goto(site)
+    page.wait_for_selector("#tabs:not([hidden])")
+    calls = []
+    page.route("**/groceries", updating(page, calls))
+    said = page.evaluate(
+        "api('/groceries', {method: 'POST', body: {name: 'x'}}).catch((e) => e.message)"
+    )
+    assert "blev opdateret imens" in said
+    assert calls == ["POST groceries"]
