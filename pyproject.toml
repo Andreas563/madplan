@@ -15,6 +15,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "anthropic>=1,<2",
     "tzdata>=2026.6",
+    "pillow>=12",
 ]
 
 [project.scripts]
@@ -32,6 +33,7 @@ packages = ["src/madplan"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 120  # a test that hangs shows where
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

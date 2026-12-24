@@ -33,6 +33,7 @@ from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -50,13 +51,16 @@ from . import (
     everyday,
     favourites,
     groceries,
+    night,
     offers_tab,
     omit,
     own_recipes,
+    pictures,
     planner,
     prices,
     push,
     rye,
+    shelves,
     shopping,
 )
 from . import offers as offers_mod
@@ -64,6 +68,7 @@ from . import stores as st
 from .admin import delete_everything, make_router
 from .auth import MAIN, AuthError, InviteInfo, PasskeyAuth, PasskeyInfo, same
 from .catalog import Catalog, catalog
+from .catalogue import FRESH, Catalogue
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
 from .demo import DemoGateway
@@ -452,6 +457,13 @@ class FavouriteRequest(BaseModel):
     only: bool = Field(False, description="Altid: køb hellere intet end noget andet.")
 
 
+class ProductPage(groceries.Found):
+    declaration: str | None = Field(None, description="Butikkens varedeklaration.")
+
+
+ProductId = Annotated[str, PathParam(pattern=r"^\d{1,12}$")]
+
+
 class PickRequest(BaseModel):
     """Another product for one line of the shopping, in one store."""
 
@@ -645,6 +657,8 @@ def create_app(
     declarations: DeclarationSource | None = None,
     asker: ai.Asker | None = None,
     sender: push.Sender | None = None,
+    goods: Catalogue | None = None,
+    picture_transport: Any = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     Storage(settings.data_dir)  # makes the folders, also for auth.json
@@ -660,13 +674,19 @@ def create_app(
     def note_in(history: prices.PriceHistory) -> offers_mod.OnNew:
         return lambda store, found: history.note(store, found, offers_mod.today_here())
 
+    # Every product, fetched at night. Public facts, so all households share it. Not in demo mode.
+    if goods is None and settings.store_mode != "demo":
+        goods = Catalogue(settings.data_dir / "catalogue.sqlite")
     main_offers = offers_mod.OfferCache(
-        offers_gw, offers_dir and offers_dir / "offers.json.gz", note_in(main_prices)
+        offers_gw, offers_dir and offers_dir / "offers.json.gz", note_in(main_prices), goods
     )
     guest_gw = guest_gateway or make_guest_gateway(settings)
     guest_offers = (
         offers_mod.OfferCache(
-            guest_gw, offers_dir and offers_dir / "offers-guests.json.gz", note_in(guest_prices)
+            guest_gw,
+            offers_dir and offers_dir / "offers-guests.json.gz",
+            note_in(guest_prices),
+            goods,
         )
         if guest_gw
         else None
@@ -691,11 +711,43 @@ def create_app(
 
     # Demo products have no ingredient lists, and the tests must not ask the stores.
     own_declarations = (
-        Declarations(settings.data_dir / "declarations.json", settings.store_proxy)
+        Declarations(settings.data_dir / "declarations.json", settings.store_proxy, night=goods)
         if declarations is None and settings.store_mode != "demo"
         else None
     )
     declarations = declarations or own_declarations
+    photos = (
+        pictures.Pictures(
+            settings.data_dir / "pictures", goods, settings.store_proxy, picture_transport
+        )
+        if goods
+        else None
+    )
+
+    def read_first() -> dict[str, list[str]]:
+        """The products whose ingredient lists matter most: those the households have chosen, and
+        then those the app has been about to choose."""
+        found: dict[str, list[str]] = {}
+        for folder in household_dirs(settings.data_dir):
+            home = Storage(folder)
+            profile, book = home.load_profile(), home.load_groceries()
+            chosen = [*profile.favourite_products, *book.regulars, *book.waiting]
+            chosen += [g for week in book.weeks.values() for g in week]
+            keys = [*profile.approved_keys()]
+            keys += [f"{store}:{pin.id}" for c in chosen for store, pin in c.pins.items()]
+            for key in keys:
+                store, _, pid = key.partition(":")
+                found.setdefault(store, []).append(pid)
+        for key in night.first_to_read(settings.data_dir / "declarations.json"):
+            store, _, pid = key.partition(":")
+            found.setdefault(store, []).append(pid)
+        return {s: list(dict.fromkeys(ids)) for s, ids in found.items()}
+
+    night_fetch = (
+        night.NightFetch(goods, settings.store_proxy, read_first)
+        if goods and settings.store_mode != "demo" and gateway is None  # not from the tests
+        else None
+    )
     guest_stores = GuestStores(settings.guest_store_url) if settings.guest_store_url else None
     store_login = (
         StoreLogin(settings.store_login_url, settings.handle_mcp_token, settings.handle_mcp_url)
@@ -734,6 +786,8 @@ def create_app(
             jobs.append(asyncio.create_task(push.remind_forever(sender, phones_of)))
         if settings.store_mode != "demo":
             jobs.append(asyncio.create_task(offers_mod.fetch_every_morning(offers_to_fetch)))
+        if night_fetch and goods and photos:
+            jobs.append(asyncio.create_task(night.every_night(night_fetch, goods, photos.tidy)))
         yield
         for job in jobs:
             job.cancel()
@@ -748,6 +802,10 @@ def create_app(
             await guest_gw.aclose()
         if own_declarations:
             await own_declarations.aclose()
+        if night_fetch:
+            await night_fetch.aclose()
+        if photos:
+            await photos.aclose()
         if asker:
             await asker.aclose()
         if sender:
@@ -2189,11 +2247,12 @@ def create_app(
         )  # fmt: skip
 
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
-        """On what the app says of it. The store's own answer is checked again before the cart."""
-        verdict = groceries.rate(
-            product.store, product.model_dump(include={"id", "name", "size", "brand", "category"}),
-            home.load_profile(),
-        )  # fmt: skip
+        """On what the app says of it, and the night's ingredient list. The store's own answer is
+        checked again before the cart."""
+        said = product.model_dump(include={"id", "name", "size", "brand", "category"})
+        if goods:
+            [said] = goods.with_lists(product.store, [said])
+        verdict = groceries.rate(product.store, said, home.load_profile())
         if verdict and verdict.status == "contains":
             raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en glutenfri vare.")
 
@@ -2254,11 +2313,117 @@ def create_app(
         store: StoreName | None = None,
         key: StoreKey = None,
     ) -> groceries.SearchAnswer:
-        """Products to choose from in our stores. Those with gluten are left out."""
+        """Products to choose from in our stores. Those with gluten are left out. The night's
+        products answer at once; a store that is not among them is asked itself."""
         profile = home.load_profile()
         stores = [s for s in profile.stores if store is None or s == store]
-        async with stores_for(home, key) as gw:
-            return await groceries.search(gw, " ".join(q.split()), stores, profile, declarations)
+        q = " ".join(q.split())
+        ready, answer = await from_the_night(profile, q, stores)
+        if left := [s for s in stores if s not in ready]:
+            async with stores_for(home, key) as gw:
+                live = await groceries.search(gw, q, left, profile, declarations)
+            answer.products += live.products
+            answer.hidden += live.hidden
+            answer.failed = live.failed
+            groceries.sort_found(answer.products, q)
+        return answer
+
+    async def from_the_night(
+        profile: Profile, q: str, stores: list[str]
+    ) -> tuple[list[str], groceries.SearchAnswer]:
+        """The stores we have products from last night, and what they have for the words."""
+        answer = groceries.SearchAnswer()
+        if goods is None:
+            return [], answer
+        now = time.time()
+        fetched = await asyncio.to_thread(goods.fetched)
+        ready = [s for s in stores if now - fetched.get(s, 0) < FRESH]
+        for one in ready:
+            found = await asyncio.to_thread(shelves.browse, goods, profile, q, one)
+            answer.products += await asyncio.to_thread(with_pictures, found.products)
+            answer.hidden += found.hidden
+        groceries.sort_found(answer.products, q)
+        return ready, answer
+
+    # Every product in the stores (see night.py) ---------------------------------------------
+
+    def with_pictures(products: list[groceries.Found]) -> list[groceries.Found]:
+        if goods and photos:
+            for store in {p.store for p in products}:
+                here = [p for p in products if p.store == store]
+                links = goods.links(store, [p.id for p in here])
+                for p in here:
+                    p.picture = photos.address(store, p.id, links.get(p.id))
+        return products
+
+    @app.get("/products")
+    async def all_products(
+        home: InHome,
+        q: Annotated[str, Query(max_length=60)] = "",
+        store: StoreName | None = None,
+        section: Annotated[str | None, Query(max_length=40)] = None,
+        offers: bool = False,
+        sure: bool = False,
+        offset: Annotated[int, Query(ge=0, le=shelves.MOST_WALKED)] = 0,
+    ) -> shelves.Shelf:
+        """Search every product in our stores, or walk along an aisle. Asks no store."""
+        if goods is None:
+            return shelves.Shelf()
+        found = await asyncio.to_thread(
+            shelves.browse, goods, home.load_profile(), " ".join(q.split()), store, section,
+            offers, sure, offset,
+        )  # fmt: skip
+        await asyncio.to_thread(with_pictures, found.products)
+        return found
+
+    @app.get("/products/{store}/{product_id}")
+    async def one_product(home: InHome, store: StoreName, product_id: ProductId) -> ProductPage:
+        """One product with its ingredient list. The store is only asked when the night has not
+        read the list, or it is too old."""
+        profile = home.load_profile()
+        if store not in profile.stores:
+            raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        p = goods and (await asyncio.to_thread(goods.get, store, [product_id])).get(product_id)
+        if not p:
+            raise HTTPException(404, "Varen er ikke i butikkens udvalg mere.")
+        if groceries.rate(store, p, profile) is not None and not p.get("checked"):
+            p.pop("declaration", None)
+            await add_to(declarations, store, [p])
+            again = await asyncio.to_thread(goods.get, store, [product_id])
+            p["checked"] = again.get(product_id, {}).get("checked")
+        found = groceries.as_found(store, p, profile, groceries.rate(store, p, profile))
+        with_pictures([found])
+        return ProductPage(**found.model_dump(), declaration=p.get("declaration") or None)
+
+    @app.get("/product-pictures")
+    async def product_pictures(
+        home: InHome, keys: Annotated[str, Query(max_length=4000)]
+    ) -> dict[str, str]:
+        """{"store:id": where its picture is}, for those that have one."""
+        if goods is None or photos is None:
+            return {}
+        asked: dict[str, list[str]] = {}
+        for key in keys.split(",")[:120]:
+            store, _, pid = key.partition(":")
+            asked.setdefault(store, []).append(pid)
+        return {
+            f"{store}:{pid}": address
+            for store, ids in asked.items()
+            for pid, link in (await asyncio.to_thread(goods.links, store, ids)).items()
+            if (address := photos.address(store, pid, link))
+        }
+
+    @app.get("/pictures/{store}/{product_id}/{signature}.webp", include_in_schema=False)
+    async def picture(store: StoreName, product_id: ProductId, signature: str) -> Response:
+        """No login here, as a browser sends none for a picture. The signature is the proof that a
+        logged-in household was given the address."""
+        data = await photos.get(store, product_id, signature) if photos else None
+        if data is None:
+            raise HTTPException(404, "Billedet findes ikke.")
+        return Response(data, media_type="image/webp", headers={
+            "Cache-Control": "private, max-age=2592000, immutable",
+            "Content-Security-Policy": "default-src 'none'",
+        })  # fmt: skip
 
     @app.get("/groceries/everyday")
     async def everyday_goods(home: InHome) -> list[everyday.Group]:

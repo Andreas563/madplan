@@ -175,10 +175,13 @@ function goodChips(g, line) {
 function goodRow(g) {
   const line = goodsHere() ? goodLine(selectedQuote(), g.id) : null;
   const p = ["ok", "tjek"].includes(line?.status) ? line.product : null;
+  // Before the prices are there: the product they chose themselves, in the store they look at or another.
+  const store = p ? selectedQuote().store : [selectedStore(), ...Object.keys(g.pins)].find((s) => g.pins[s]);
+  const chosen = p || g.pins[store];
   const made = p ? [p.brand, calm(p.name), p.size].filter(Boolean).join(" · ") : "";
   const price = p ? kr(p.line_total) : goodsHere() && goods.pricing ? "…" : "";
   return `<div class="good">
-    ${goodsIcon(g.name)}
+    ${chosen ? productPic(store, chosen, goodsIcon(g.name)) : goodsIcon(g.name)}
     <button class="good-name" data-good="open" data-id="${esc(g.id)}"><b>${esc(capital(g.name))}</b>
       ${made ? `<small>${esc(made)}</small>` : line?.status === "mangler" && line.note ? `<small>${esc(line.note)}</small>` : ""}${goodChips(g, line)}</button>
     ${price ? `<b class="good-price">${price}</b>` : "<span></span>"}
@@ -211,7 +214,8 @@ function goodsHtml() {
       ${later ? `<p class="muted small">${state.plan ? "Denne uge er købt eller slut. " : ""}Varer her kommer med i ${esc(when)}.</p>` : ""}
       ${items.map(goodRow).join("") || `<p class="muted small">Mælk, kaffe, toiletpapir og andet, I mangler ved siden af madplanen.</p>`}
       ${chips ? `<div class="add-chips" aria-label="Køb igen">${chips}</div>` : ""}
-      <button class="btn" data-good="add">＋ Tilføj daglivarer</button>
+      <div class="stack"><button class="btn" data-good="add">＋ Tilføj daglivarer</button>
+        <button class="btn" data-shelf="page">🔍 Søg i alle varer</button></div>
       ${goodsOffersHtml()}
     </details>
     ${drinksHtml()}`;
@@ -505,7 +509,7 @@ function swapNow(pick) {
   const item = pick.id && goodsItems().find((g) => g.id === pick.id);
   const own = line?.picked || !!item?.pins[pick.store];
   if (!p && !own) return "";
-  return `<div class="line"><div>${p ? `<b>${esc(calm(p.name))}</b> ${own ? pickedChip : choiceChip(line)}
+  return `<div class="line"><div>${p ? `${productPic(pick.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.name))}</b> ${own ? pickedChip : choiceChip(line)}
       <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
     ${own || line?.favourite ? `<button class="btn small" data-good="swap-back">${own ? "Lad appen vælge" : "Glem favorit"}</button>` : ""}</div>`;
 }
@@ -514,7 +518,7 @@ function swapNow(pick) {
 function askRemember(p) {
   const { query, store } = goods.pick;
   $("#swap-now").hidden = $("#goods-form").hidden = true;
-  $("#goods-found").innerHTML = `<div class="line"><div>${goodsIcon(p.name, p.category, "s", p.drink)}<b>${esc(calm(p.title))}</b>
+  $("#goods-found").innerHTML = `<div class="line"><div>${productPic(store, p, goodsIcon(p.name, p.category, "", p.drink), "s")}<b>${esc(calm(p.title))}</b>
       <div class="p">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div></div><div class="price">${kr(p.price)}</div></div>
     ${p.gluten?.status === "uncertain" ? `<div class="note">Den skal godkendes på etiketten, før den kommer i kurven.</div>` : ""}
     <h3>Skal appen huske det?</h3>
@@ -636,7 +640,7 @@ function foundHtml() {
     ${products.length && !goods.pick ? `<h3>Eller vælg en bestemt vare</h3>` : ""}
     ${stores.length > 1 ? `<div class="filters">${stores.map((s) => `<button data-good="store" data-store="${esc(s)}" class="${s === goods.store ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
     ${rows.map(({ p, i }) => `<div class="found-row"><button class="offer found" data-good="take" data-i="${i}">
-      ${goodsIcon(p.name, p.category, "", p.drink)}
+      ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.favourite ? favouriteChip : ""}${p.layers ? `<span class="chip">${p.layers}-lags</span>` : ""}${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
         ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
@@ -657,7 +661,7 @@ function goodSheet(id) {
     const p = ["ok", "tjek"].includes(line?.status) ? line.product : null;
     const text = p ? [p.brand, calm(p.name), p.size, kr(p.line_total)].filter(Boolean).join(" · ")
       : line?.note || (g.pins[s] ? calm(g.pins[s].name) : g.with_gluten ? "Ikke valgt her" : "Appen vælger, når priserne hentes");
-    return `<div class="line"><div><b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
+    return `<div class="line"><div>${p ? productPic(s, p, goodsIcon(g.name), "s") : ""}<b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
       ${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
       ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>

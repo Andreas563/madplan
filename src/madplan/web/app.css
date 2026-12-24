@@ -455,6 +455,32 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
   display: block; width: 40px; height: 40px; border-radius: 11px; box-sizing: border-box; border: 4px solid var(--bg);
   background: var(--bg) url("/app/icons/goods.webp") 0 0 / 1200% 1700% no-repeat padding-box;
 }
+/* The store's own picture of a product, on white, over our icon until it is there. */
+.pic { position: relative; display: block; flex: none; width: 56px; height: 56px; border-radius: 12px; overflow: hidden; }
+.pic .goods-pic { width: 100%; height: 100%; margin: 0; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 3px; object-fit: contain; background: #fff; }
+.pic.s { display: inline-block; width: 44px; height: 44px; margin-right: 10px; vertical-align: middle; border-radius: 10px; }
+.pic.l { width: 128px; height: 128px; border-radius: 16px; }
+.offer.found { grid-template-columns: 56px 1fr auto; }
+.good:has(> .pic) { grid-template-columns: 56px 1fr auto; }
+.line.bought { grid-template-columns: 56px 1fr auto; }
+.shelf-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.shelf-row:last-child { border-bottom: 0; }
+.shelf-row > * { min-width: 0; }
+.shelf-open { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.shelf-open > * { min-width: 0; }
+.shelf-row .what b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.shelf-row small { display: block; font-size: 13px; color: var(--muted); }
+.shelf-row .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.shelf-row .tags .chip { font-size: 12px; }
+.shelf-row .price { text-align: right; white-space: nowrap; font-size: 15px; }
+.shelf-row .good-qty { gap: 2px; }
+.shelf-row .good-qty button { width: 40px; }
+.shelf-top { display: flex; gap: 14px; align-items: center; padding-right: 36px; }
+.shelf-top h2 { margin: 0; }
+.shelf-top .price { font-size: 20px; }
+.before { text-decoration: line-through; }
+#shelf-form { margin-bottom: 10px; }
 .goods-pic.s { display: inline-block; width: 28px; height: 28px; border-width: 2px; border-radius: 8px; margin-right: 8px; vertical-align: middle; }
 .offer .pct .goods-pic { margin-bottom: 2px; }
 .sheet h2 > .goods-pic { display: inline-block; vertical-align: middle; margin-right: 10px; }

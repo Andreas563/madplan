@@ -155,6 +155,9 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
   ikke blev købt og sluttede for over 30 dage siden. Madplaner, ønsker og køb slettes aldrig af sig selv.
   Det, der vokser, er Dockers byggefiler efter hver opdatering. De deles med serverens andre projekter,
   så ryd kun op i hånden: `docker builder prune --filter until=168h` (næste bygning tager lidt længere).
+- **Alle varer** gemmes i `catalogue.sqlite` (ca. 30-50 MB) og hentes hver nat fra kl. 1.30. Første gang sker det, når
+  serveren starter. nemlig's varedeklarationer læses én ad gangen og tager op til 3 timer. **Billeder** ligger i
+  `pictures/`, højst 200 MB, og dem, ingen har set i 90 dage, slettes. Begge dele kan slettes og hentes igen.
 - **Tilbud** gemmes i `offers.json.gz` (jeres butikker) og `offers-guests.json.gz` (de andre familiers) i
   volumen `madplan-data` og hentes hver morgen, dansk tid. De kan slettes uden tab: så hentes de igen.
 - **Logs**: `docker compose logs -f madplan handle-mcp`.

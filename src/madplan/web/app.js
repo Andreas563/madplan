@@ -501,7 +501,7 @@ async function start() {
   }
   if (guideAtStart()) return;
   const tab = location.hash.replace("#", "");
-  show(["uge", "tilbud", "indkob", "retter", "os", state.me?.admin && !state.offline && "admin"].includes(tab) ? tab : "uge", true);
+  show(["uge", "tilbud", "indkob", "retter", "os", !state.offline && "varer", state.me?.admin && !state.offline && "admin"].includes(tab) ? tab : "uge", true);
   backFromStore();
 }
 
@@ -512,7 +512,7 @@ function show(tab, fresh = false) {
   $("#tabs").hidden = false;
   state.tab = tab;
   if (!fresh && ["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === (tab === "admin" ? "os" : tab)));
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === ({ admin: "os", varer: "indkob" }[tab] || tab)));
   if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
   window.scrollTo(0, 0);
   render();
@@ -522,8 +522,8 @@ function show(tab, fresh = false) {
 
 function render() {
   if (guide.kind) return renderGuide();
-  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings, admin: renderAdmin };
-  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger", admin: "Administrator" };
+  const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings, admin: renderAdmin, varer: renderProducts };
+  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger", admin: "Administrator", varer: "Alle varer" };
   $("#title").textContent = titles[state.tab];
   $("#top-action").innerHTML = state.tab === "uge" && state.plan
     ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
@@ -2438,7 +2438,7 @@ async function renderShop() {
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
       <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}</span></summary>
-        ${ok.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+        ${ok.map((l) => `<div class="line bought">${productPic(sel.store, l.product, goodsIcon(lineName(l.item)))}<div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(l.product)}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
@@ -2543,7 +2543,7 @@ function checkLine(store, l) {
   const approved = isApproved(store, l.product);
   const p = l.product;
   return `<div class="check">
-    <div>${goodsIcon(lineName(l.item), "", "s")}<b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
+    <div>${productPic(store, p, goodsIcon(lineName(l.item)), "s")}<b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
     ${p?.brand || p?.size ? `<div class="muted small">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div>` : ""}
     ${l.withdrawn?.id === p?.id && !approved
       ? `<div class="note red" style="margin:8px 0">⚠️ ${esc(l.gluten?.reason || l.note || "")}</div>${inFilledCart(store, p.id)}`

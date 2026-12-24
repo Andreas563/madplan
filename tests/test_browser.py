@@ -2,6 +2,7 @@
 so it is skipped where there is none: ``uv run --with playwright pytest tests/test_browser.py``."""
 
 import asyncio
+import io
 import os
 import re
 import socket
@@ -14,8 +15,10 @@ from pathlib import Path
 import httpx
 import pytest
 import uvicorn
+from PIL import Image
 
 from madplan.api import WEB_DIR, create_app
+from madplan.catalogue import Catalogue, Product
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.storage import Storage
@@ -834,6 +837,60 @@ def swap_and_back(base, page):
     page.wait_for_selector("#sheet", state="hidden")
     playwright.expect(mine).not_to_contain_text("favorit")
     assert not broken_by(page)
+
+
+def test_every_product_can_be_searched_and_added(tmp_path, browser):
+    """Search, open a product, put it on the list. The picture is the store's own, or our icon."""
+    goods = Catalogue(tmp_path / "catalogue.sqlite")
+    link = "https://product-images.nemlig.io/{}.webp"
+    goods.replace("nemlig", [
+        Product("nemlig", "1", "Bagekartofler", "18.00", size="1 kg", category="Frugt og grønt", image=link.format(1)),
+        Product("nemlig", "2", "Perlekartofler", "20.00", size="1 kg", category="Frugt og grønt", image=link.format(2)),
+        Product("nemlig", "3", "Rugbrød", "20.00", category="Brød, kiks og kager"),
+    ])  # fmt: skip
+    drawn = io.BytesIO()
+    Image.new("RGB", (400, 400), "red").save(drawn, "PNG")
+
+    def pictures(request):
+        ok = request.url.path == "/1.webp"
+        return httpx.Response(200 if ok else 404, content=drawn.getvalue() if ok else b"")
+
+    app = create_app(
+        Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway(), goods=goods,
+        picture_transport=httpx.MockTransport(pictures),
+    )  # fmt: skip
+    expect = playwright.expect
+    with serving(app) as base:
+        fill(base)
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 360, "height": 740}
+        )
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"{base}/#indkob")
+        page.click("[data-shelf=page]")
+        expect(page.locator("#title")).to_have_text("Alle varer")
+        page.fill("#shelf-q", "kartofler")
+        rows = page.locator(".shelf-row")
+        expect(rows).to_have_count(2)
+        shown = rows.filter(has_text="Bagekartofler").locator(".pic img")
+        expect(shown).to_have_js_property("naturalWidth", 240)
+        expect(rows.filter(has_text="Perlekartofler").locator(".pic img")).to_have_count(0)
+        rows.filter(has_text="Bagekartofler").locator("[data-shelf=open]").click()
+        page.click("#shelf-sheet [data-shelf=add]")
+        expect(rows.locator("[data-good=more]")).to_have_count(1)
+        if page.locator(".sheet-x").is_visible():
+            page.click(".sheet-x")
+        page.fill("#shelf-q", "rugbrød")
+        expect(page.locator("#shelf-list")).to_contain_text("1 vare med gluten")
+        assert page.evaluate("document.documentElement.scrollWidth") <= 360
+        page.click("[data-shelf=close]")
+        good = page.locator("#goods .good", has_text="Bagekartofler")
+        expect(good.locator(".pic img")).to_have_js_property("naturalWidth", 240)
+        assert errors == []
+        context.close()
 
 
 WAKE_LOCK = """

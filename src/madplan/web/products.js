@@ -1,0 +1,210 @@
+// Every product in the stores, on a page of its own under the everyday goods, and the small
+// pictures of the products that are bought. Loaded before app.js, like groceries.js.
+"use strict";
+
+// Pictures -----------------------------------------------------------------------------------
+
+const pictures = new Map(); // "store:id" -> its address, or null when it has none
+const pictureKey = (store, id) => `${store}:${id}`;
+const pictureImg = (src) => `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`;
+
+/** The store's own picture of a product. Our icon stands there until it comes, and when there is none. */
+function productPic(store, p, icon, size = "") {
+  const key = pictureKey(store, p?.id);
+  if (p?.picture) pictures.set(key, p.picture);
+  const known = pictures.get(key);
+  return `<span class="pic ${size}" ${p?.id && known === undefined ? `data-pic="${esc(key)}"` : ""}>${icon}${known ? pictureImg(known) : ""}</span>`;
+}
+
+let picturesAsked = false;
+async function fillPictures() {
+  picturesAsked = false;
+  const spots = [...document.querySelectorAll("[data-pic]")];
+  const missing = [...new Set(spots.map((el) => el.dataset.pic))].filter((k) => !pictures.has(k)).slice(0, 100);
+  if (missing.length) {
+    for (const k of missing) pictures.set(k, null); // not asked for twice
+    try {
+      const found = await api(`/product-pictures?keys=${encodeURIComponent(missing.join(","))}`);
+      for (const [k, src] of Object.entries(found)) pictures.set(k, src);
+    } catch {
+      for (const k of missing) pictures.delete(k); // the icons do until the next time
+      return;
+    }
+  }
+  for (const el of document.querySelectorAll("[data-pic]")) {
+    const src = pictures.get(el.dataset.pic);
+    if (src === undefined) continue;
+    el.removeAttribute("data-pic");
+    if (src) el.insertAdjacentHTML("beforeend", pictureImg(src));
+  }
+}
+document.addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
+  if (picturesAsked || state.offline || !document.querySelector("[data-pic]")) return;
+  picturesAsked = true;
+  setTimeout(fillPictures, 30);
+}).observe(document.body, { childList: true, subtree: true }));
+document.addEventListener("error", (e) => { // a picture that cannot be fetched: the icon is under it
+  if (e.target.matches?.(".pic img")) e.target.remove();
+}, true);
+
+// The page -----------------------------------------------------------------------------------
+
+const AISLES = {
+  "Frugt & grønt": "Æbler", "Kød & fisk": "Hakket oksekød", "Mejeri & æg": "Mælk", "Pålæg & ost": "Skiveost",
+  "Brød & kager": "Brød", "Kolonial": "Pasta", "Frost": "Vaniljeis", "Færdigretter": "Pizza", "Drikkevarer": "Sodavand",
+  "Slik & snacks": "Chips", "Husholdning": "Opvaskemiddel", "Pleje": "Shampoo", "Baby": "Bleer", "Dyr": "Hundefoder",
+};
+const shelf = { q: "", store: "", section: "", offers: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
+let shelfNo = 0;
+const shelfStart = () => !shelf.q && !shelf.section && !shelf.offers;
+
+function renderProducts() {
+  $("#main").innerHTML = `
+    <button class="btn small" data-shelf="close" style="margin:6px 0 10px">‹ Indkøb</button>
+    <form id="shelf-form" class="addrow" role="search"><input type="search" id="shelf-q" maxlength="60" enterkeyhint="search" autocomplete="off"
+      aria-label="Søg i alle varer" placeholder="Søg i alle varer, fx kartofler" value="${esc(shelf.q)}"></form>
+    <div id="shelf-filters"></div>
+    <div id="shelf-list" aria-live="polite"></div>`;
+  $("#shelf-q").addEventListener("input", (e) => {
+    shelf.q = e.target.value.trim();
+    clearTimeout(shelf.timer);
+    shelf.timer = setTimeout(loadShelf, 250); // when they stop typing
+  });
+  loadShelf();
+}
+
+function shelfFilters() {
+  const on = (yes) => `class="${yes ? "on" : ""}" aria-pressed="${!!yes}"`;
+  const { stores } = state.profile;
+  return `${stores.length > 1 ? `<div class="filters" role="group" aria-label="Butik"><button data-shelf="store" data-value="" ${on(!shelf.store)}>Alle butikker</button>
+      ${stores.map((s) => `<button data-shelf="store" data-value="${esc(s)}" ${on(shelf.store === s)}>${esc(storeName(s))}</button>`).join("")}</div>` : ""}
+    <div class="filters" role="group" aria-label="Vis kun">
+      ${shelf.section ? `<button data-shelf="section" data-value="" class="on" aria-label="Fjern ${esc(shelf.section)}">${esc(shelf.section)} ✕</button>` : ""}
+      <button data-shelf="offers" ${on(shelf.offers)}>På tilbud</button>
+      ${ordinary() ? "" : `<button data-shelf="sure" ${on(shelf.sure)}>Skjul "tjek gluten"</button>`}</div>`;
+}
+
+async function loadShelf(more = false) {
+  const no = ++shelfNo;
+  if (!$("#shelf-list")) return;
+  $("#shelf-filters").innerHTML = shelfFilters();
+  if (shelfStart() || shelf.q.length === 1) return drawShelf();
+  if (!more) Object.assign(shelf, { products: [], hidden: 0, next: 0, more: false, error: "", loading: true });
+  const slow = setTimeout(() => no === shelfNo && !more && drawShelf(), 200);
+  const asked = new URLSearchParams({ q: shelf.q, offers: shelf.offers, sure: shelf.sure, offset: shelf.next });
+  if (shelf.store) asked.set("store", shelf.store);
+  if (shelf.section) asked.set("section", shelf.section);
+  let error = "";
+  try {
+    const found = await api(`/products?${asked}`);
+    if (no !== shelfNo) return;
+    shelf.products = [...shelf.products, ...found.products];
+    shelf.hidden += found.hidden;
+    Object.assign(shelf, { more: found.more, next: found.next, updated: found.updated });
+  } catch (err) {
+    if (err.status === 401 || no !== shelfNo) return;
+    error = err.message;
+  } finally { clearTimeout(slow); }
+  Object.assign(shelf, { error, loading: false });
+  drawShelf();
+}
+
+function drawShelf() {
+  const el = $("#shelf-list");
+  if (!el || state.tab !== "varer") return;
+  if (shelfStart()) {
+    el.innerHTML = `<h3>Eller vælg en afdeling</h3><div class="good-tiles">${Object.entries(AISLES).map(([name, icon]) => `<div class="good-tile">
+      <button class="good-tap" data-shelf="section" data-value="${esc(name)}">${goodsIcon(icon)}<span>${esc(name)}</span></button></div>`).join("")}</div>`;
+    return;
+  }
+  if (shelf.q.length === 1) return void (el.innerHTML = `<p class="center muted">Skriv mindst to bogstaver.</p>`);
+  if (shelf.loading) return void (el.innerHTML = `<div class="center"><div class="spinner"></div></div>`);
+  if (shelf.error) return void (el.innerHTML = `<div class="note">${esc(shelf.error)}</div>`);
+  const gluten = ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`;
+  el.innerHTML = `
+    ${shelf.products.length ? `<div class="card offers">${shelf.products.map(shelfRow).join("")}</div>`
+      : `<p class="center muted">${shelf.updated ? "Ingen varer fundet. Prøv et kortere ord." : "Varerne er ikke hentet endnu. Det sker om natten."}</p>`}
+    ${shelf.more ? `<button class="btn" data-shelf="more">Vis flere</button>` : ""}
+    ${shelf.hidden ? `<p class="muted small">${plural(shelf.hidden)} med ${gluten} er skjult.</p>` : ""}
+    ${shelf.updated ? `<p class="muted small">Priser og varedeklarationer er hentet ${when(shelf.updated)}. Lageret tjekkes, når I lægger i kurven.</p>` : ""}`;
+}
+
+const shelfItem = (p) => goodsItems().find((g) => g.pins?.[p.store]?.id === p.id);
+const checkChip = (g) => (g?.status === "uncertain" ? `<span class="chip yellow">${g.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : "");
+const shelfPrice = (p) => `<b>${kr(p.price)}</b>${p.before_price ? `<small class="before">${kr(p.before_price)}</small>` : ""}`;
+
+/** A long offer text would push the name away, and a "before" price already stands under the price. */
+function shelfChips(p) {
+  const offer = p.offer_text && !(p.before_price && /^Tilbud, før/.test(p.offer_text)) ? p.offer_text : "";
+  return `${p.favourite ? favouriteChip : ""}${offer ? `<span class="chip">${esc(offer)}</span>` : ""}${p.available ? "" : `<span class="chip red">udsolgt</span>`}
+    ${p.gluten?.status === "safe" && !ordinary() ? `<span class="chip green">✓ ${p.gluten.declared ? "uden gluten" : "glutenfri"}</span>` : ""}${checkChip(p.gluten)}${traceChip(p.gluten)}
+    ${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}`;
+}
+
+function shelfRow(p, i) {
+  const item = shelfItem(p);
+  return `<div class="shelf-row"><button class="shelf-open" data-shelf="open" data-i="${i}">
+      ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}
+      <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([shelf.store ? "" : storeName(p.store), p.brand, p.size].filter(Boolean).join(" · "))}</small>
+        <span class="tags">${shelfChips(p)}</span></span>
+      <span class="price">${shelfPrice(p)}</span></button>
+    ${item ? goodStepper(item) : `<span class="good-qty"><button data-shelf="add" data-i="${i}" aria-label="Læg ${esc(calm(p.title))} på listen">+</button></span>`}</div>`;
+}
+
+const shelfSheetHtml = (p, i) => `<div id="shelf-sheet"><div class="shelf-top">${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink), "l")}
+    <div><h2>${esc(calm(p.title))}</h2><p class="muted small">${esc([storeName(p.store), p.brand, p.size].filter(Boolean).join(" · "))}</p>
+      <div class="price">${shelfPrice(p)}</div></div></div>
+  <div class="tags">${shelfChips(p)}</div>
+  ${p.gluten && !ordinary() ? `<p class="small">${esc(p.gluten.reason)}</p>` : ""}
+  ${p.waiting ? `<p class="muted small">Henter varedeklarationen…</p>` : p.declaration
+    ? `<h3>Varedeklaration</h3><p class="small">${esc(p.declaration)}</p><p class="muted small">Læst hos butikken ${p.checked ? when(p.checked) : "tidligere"}. Pakken gælder, hvis den siger noget andet.</p>`
+    : p.gluten ? `<p class="muted small">Butikken viser ingen varedeklaration. Se på pakken.</p>` : ""}
+  <div class="spacer"></div>
+  ${shelfItem(p) ? `<div class="note">✓ På jeres indkøbsliste</div>`
+    : p.gluten?.status === "contains" ? "" : `<button class="btn primary" data-shelf="add" data-i="${i}">＋ Læg på indkøbslisten</button>`}</div>`;
+
+async function openProduct(i) {
+  const p = shelf.products[i];
+  openSheet(shelfSheetHtml({ ...p, waiting: true }, i));
+  try {
+    Object.assign(p, await api(`/products/${encodeURIComponent(p.store)}/${encodeURIComponent(p.id)}`));
+  } catch (err) {
+    if (err.status === 401) return;
+  }
+  if ($("#shelf-sheet")) $("#sheet-body").innerHTML = shelfSheetHtml(p, i);
+  drawShelf(); // the ingredient list may have changed the answer
+}
+
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-shelf]");
+  if (!el || el.disabled) return;
+  const { shelf: action, value } = el.dataset;
+  const i = Number(el.dataset.i);
+  switch (action) {
+    case "page": return show("varer");
+    case "close": return show("indkob");
+    case "store": shelf.store = value; return loadShelf();
+    case "section": shelf.section = value; window.scrollTo(0, 0); return loadShelf();
+    case "offers": case "sure": shelf[action] = !shelf[action]; return loadShelf();
+    case "more": el.disabled = true; return loadShelf(true);
+    case "open": return openProduct(i);
+    case "add": {
+      const p = shelf.products[i];
+      el.disabled = true; // two quick taps are one
+      closeSheet();
+      try {
+        await addGood(calm(p.title).slice(0, 60), 1, { ...chosenGood(p), category: p.category }, { drink: p.drink });
+      } catch (err) {
+        if (err.status !== 401) toast(err.message, true);
+      }
+      return drawShelf();
+    }
+  }
+});
+document.addEventListener("submit", (e) => {
+  if (e.target.id !== "shelf-form") return;
+  e.preventDefault();
+  $("#shelf-q").blur(); // the keyboard hides the answers
+  clearTimeout(shelf.timer);
+  loadShelf();
+});

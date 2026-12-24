@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from . import allergy
 from . import stores as st
+from .catalogue import Catalogue
 from .gluten import GlutenVerdict, classify, product_key
 from .matching import same_food
 from .profile import Profile
@@ -70,8 +71,11 @@ class OfferProduct(BaseModel):
                 **({"declaration": page} if page else {})}  # fmt: skip
 
 
-def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProduct], list[str]]:
-    """Products and per-store errors from a list_offers answer ({store: [product] | {error}})."""
+def parse_offers(
+    raw: dict[str, Any], profile: Profile, night: Catalogue | None = None
+) -> tuple[list[OfferProduct], list[str]]:
+    """Products and per-store errors from a list_offers answer ({store: [product] | {error}}).
+    ``night``: the ingredient lists read at night, for the gluten check."""
     blocked = set(profile.blocked_products)
     products: list[OfferProduct] = []
     errors: list[str] = []
@@ -79,7 +83,8 @@ def parse_offers(raw: dict[str, Any], profile: Profile) -> tuple[list[OfferProdu
         if isinstance(value, dict) and "error" in value:
             errors.append(str(value["error"]))
             continue
-        for p in value if isinstance(value, list) else []:
+        found = value if isinstance(value, list) else []
+        for p in night.with_lists(store, found) if night else found:
             key = product_key(store, str(p.get("id")))
             if key in blocked:
                 continue
@@ -136,14 +141,14 @@ async def fetch_raw_offers(
 
 
 def parse_answers(
-    answers: list[dict[str, Any]], profile: Profile
+    answers: list[dict[str, Any]], profile: Profile, night: Catalogue | None = None
 ) -> tuple[list[OfferProduct], list[str]]:
     """The offers in handle-mcp's answers, each once, with our gluten verdicts."""
     seen: set[tuple[str, str]] = set()
     products: list[OfferProduct] = []
     errors: list[str] = []
     for raw in answers:
-        found, errs = parse_offers(raw, profile)
+        found, errs = parse_offers(raw, profile, night)
         errors.extend(errs)
         for p in found:
             if (p.store, p.id) not in seen:
@@ -213,8 +218,10 @@ class OfferCache:
     RETRY_ASKED = 30  # ... and this long when someone presses "fetch again"
 
     def __init__(
-        self, gw: st.StoreGateway, file: Path | None = None, on_new: OnNew | None = None
-    ) -> None:
+        self, gw: st.StoreGateway, file: Path | None = None, on_new: OnNew | None = None,
+        night: Catalogue | None = None,
+    ) -> None:  # fmt: skip
+        self._night = night
         self._gw = gw
         self._on_new = on_new
         self._file = file
@@ -277,7 +284,7 @@ class OfferCache:
         self, answers: list[dict[str, Any]], profile: Profile
     ) -> tuple[list[OfferProduct], list[str]]:
         # In a thread: thousands of gluten verdicts must not make the other phones wait.
-        products, errors = await asyncio.to_thread(parse_answers, answers, profile)
+        products, errors = await asyncio.to_thread(parse_answers, answers, profile, self._night)
         today = today_here().isoformat()  # an old answer can hold ended offers
         return [p for p in products if not p.offer_until or p.offer_until[:10] >= today], errors
 
