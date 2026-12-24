@@ -262,7 +262,7 @@ class NightFetch:
             await asyncio.to_thread(self._catalogue.put_lists, store, found)
         return read, finished and failed < FAILS
 
-    async def all(self) -> None:
+    async def all(self, lists: bool = True) -> None:
         """One store that fails does not cost the others theirs, or what we had from it."""
 
         async def one(store: str) -> None:
@@ -277,7 +277,8 @@ class NightFetch:
             await asyncio.to_thread(self._catalogue.ended, store, "products", ok)
 
         await asyncio.gather(*map(one, STORES))
-        await self.lists()
+        if lists:
+            await self.lists()
 
 
 _NO_FOOD = {"Husholdning", "Pleje", "Dyr"}
@@ -352,6 +353,13 @@ async def every_night(
     had = await asyncio.to_thread(catalogue.fetched)
     await asyncio.to_thread(catalogue.prepare)
     now = len(had) < 3 or time.time() - min(had.values()) > OLD
+    if not now and await asyncio.to_thread(catalogue.without_places):
+        # Once, after an update: only the products. The ingredient lists from the night still hold.
+        try:
+            await fetch.all(lists=False)
+            await asyncio.to_thread(catalogue.prepare)
+        except Exception:
+            log.warning("the shelves could not be fetched", exc_info=True)
     while True:
         if not now:
             wait = next_night(datetime.now(UTC)) - datetime.now(UTC)

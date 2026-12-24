@@ -29,6 +29,7 @@ from .matching import is_variant, same_food, same_grocery, special
 from .profile import Favourite, Need, Pin, Profile, StoreName
 
 MOST = 40
+MOST_HEARTS = 200
 READ = 10  # product pages to read in one store, to find the number of layers
 
 _NEEDS: dict[str, re.Pattern[str]] = {
@@ -103,6 +104,8 @@ def _is_line(favourite: Favourite, name: str) -> bool:
 
 def stands_for(favourite: Favourite, name: str, details: str = "") -> bool:
     """Whether what they ask for is the kind of good that the favourite stands for."""
+    if favourite.heart:
+        return favourite.good == " ".join(name.lower().split())[:60]
     if favourite.exact:
         return _is_line(favourite, name)
     if special(f"{favourite.name} {' '.join(favourite.needs)}", name, details):
@@ -141,6 +144,8 @@ def fits(favourite: Favourite, store: str, product: dict[str, Any]) -> bool | No
     pin = favourite.pins.get(store)
     if pin and str(product.get("id")) == pin.id:
         return True
+    if favourite.heart:
+        return False
     if not _is_the_good(favourite, product):
         return False
     text = _text(product)
@@ -326,6 +331,12 @@ def make(good: str, store: str, product: dict[str, Any], exact: bool = False) ->
         new.good = kind_of_good(shown, brand)
     new.pins = {store: Pin(id=str(product["id"]), name=product["name"][:200])}
     return new
+
+
+def heart(good: str, store: str, product: dict[str, Any]) -> Favourite:
+    """Exactly this product and size. It says nothing about what else they buy."""
+    new = make(good, store, product, exact=True)
+    return new.model_copy(update={"good": " ".join(good.lower().split())[:60], "heart": True})
 
 
 def put(favourites: list[Favourite], new: Favourite) -> list[Favourite]:

@@ -162,10 +162,10 @@ const shelfSheetHtml = (p, i) => `<div id="shelf-sheet"><div class="shelf-top">$
     : p.gluten ? `<p class="muted small">Butikken viser ingen varedeklaration. Se på pakken.</p>` : ""}
   <div class="spacer"></div>
   ${shelfItem(p) ? `<div class="note">✓ På jeres indkøbsliste</div>`
-    : p.gluten?.status === "contains" ? "" : `<button class="btn primary" data-shelf="add" data-i="${i}">＋ Læg på indkøbslisten</button>`}</div>`;
+    : i === null || p.gluten?.status === "contains" ? "" : `<button class="btn primary" data-shelf="add" data-i="${i}">＋ Læg på indkøbslisten</button>`}</div>`;
 
-async function openProduct(i) {
-  const p = shelf.products[i];
+/** ``i``: its place on this page, for the button that adds it. */
+async function openProduct(p, i = null) {
   openSheet(shelfSheetHtml({ ...p, waiting: true }, i));
   try {
     Object.assign(p, await api(`/products/${encodeURIComponent(p.store)}/${encodeURIComponent(p.id)}`));
@@ -196,7 +196,7 @@ document.addEventListener("click", async (e) => {
       return loadShelf();
     }
     case "more": el.disabled = true; return loadShelf(true);
-    case "open": return openProduct(i);
+    case "open": return openProduct(shelf.products[i], i);
     case "add": {
       const p = shelf.products[i];
       el.disabled = true; // two quick taps are one
