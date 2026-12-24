@@ -324,6 +324,51 @@ def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
     assert gw.carts["nemlig"] == {"egen-vare": 1}
 
 
+def test_a_cart_that_is_not_filled_says_so_and_stays_in_the_app(site, page, gw):
+    def broken(**_):
+        raise StoreError("Butikken svarer ikke.")
+
+    def takes_nothing(store, items):
+        results = [
+            {"product_id": p, "requested": q, "applied": 0, "ok": False} for p, q in items.items()
+        ]
+        return {"results": results, "cart": gw._cart(store)}
+
+    try:
+        for answer, title in (
+            (broken, "Kurven hos nemlig.com blev ikke klar"),
+            (takes_nothing, "Der kom ingen varer i kurven hos nemlig.com"),
+        ):
+            gw.carts["nemlig"] = {}
+            gw._set_cart_quantities = answer
+            open_shop(site, page)
+            page.evaluate("fillCart()")
+            alert = page.locator("#sheet [role=alert]")
+            playwright.expect(alert).to_contain_text(title, timeout=30000)
+            page.wait_for_timeout(7000 if answer is broken else 500)  # longer than a toast
+            assert alert.is_visible() and page.url.startswith(site)
+            assert page.locator("#sheet [data-leave]").count() == 0
+    finally:
+        del gw._set_cart_quantities
+    page.click("[data-action=fill-again]")
+    page.click("#order-sheet [data-action=fill]")
+    page.wait_for_selector("text=Se dette, før I går videre")
+    assert len(gw.carts["nemlig"]) > 10
+
+
+def test_the_account_that_holds_the_cart_is_named_and_hidden(site, page, gw):
+    login = {"logged_in": True, "email": "anna.hansen@example.dk"}
+    page.route("**/store-logins", lambda route: route.fulfill(json={"nemlig": login}))
+    gw.carts["nemlig"] = {}
+    open_shop(site, page)
+    wait_true(page, "() => state.storeLogins?.nemlig")
+    page.evaluate("fillCart()")
+    note = page.locator("#sheet [data-account]")
+    playwright.expect(note).to_contain_text("a•••@example.dk", timeout=30000)
+    assert "anna.hansen" not in page.content()
+    assert page.evaluate("[knowsAccount('nemlig'), knowsAccount('bilkatogo')]") == [True, False]
+
+
 def test_a_day_is_left_out_with_one_tap_and_taken_in_again(browser, tmp_path):
     app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
     with serving(app) as base:

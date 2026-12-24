@@ -349,3 +349,37 @@ def test_nothing_is_put_in_a_cart_that_cannot_be_read(world):
     world.gw._get_cart = lambda store=None: {}
     assert refill(world, plan).status_code == 502
     assert world.gw.carts["nemlig"] == cart
+
+
+def test_what_came_in_before_the_store_failed_is_remembered_and_never_bought_twice(world):
+    plan = world.post("/plans", json={"seed": 1}).json()["id"]
+    world.post(f"/plans/{plan}/compare")
+    body = {"store": "nemlig", "confirm": True}
+    works = world.gw._set_cart_quantities
+
+    def stops_halfway(store, items):
+        works(store, dict(list(items.items())[:5]))
+        raise StoreError("nemlig svarer ikke")
+
+    world.gw._set_cart_quantities = stops_halfway
+    first = world.post(f"/plans/{plan}/checkout", json=body).json()
+    assert len(world.gw.carts["nemlig"]) == 5
+    assert {p: n for p, n in first["added"].items() if n} == world.gw.carts["nemlig"]
+    assert len(first["failed"]) == len(first["added"]) - 5
+
+    world.gw._set_cart_quantities = works
+    again = world.post(f"/plans/{plan}/checkout", json=body).json()
+    assert world.gw.carts["nemlig"] == again["added"] and not again["failed"]
+
+
+def test_a_store_that_takes_nothing_is_an_error(world):
+    plan = world.post("/plans", json={"seed": 1}).json()["id"]
+    world.post(f"/plans/{plan}/compare")
+
+    def broken(**_):
+        raise StoreError("nemlig svarer ikke")
+
+    world.gw._set_cart_quantities = broken
+    res = world.post(f"/plans/{plan}/checkout", json={"store": "nemlig", "confirm": True})
+    assert res.status_code == 502 and "svarer ikke" in res.json()["detail"]
+    assert world.gw.carts["nemlig"] == {}
