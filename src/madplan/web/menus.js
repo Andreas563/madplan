@@ -25,10 +25,12 @@ function moveShopping(store) {
   if (!state.plan?.purchase) pickStore(store);
 }
 
-const storeTabs = (attrs) => {
+/** ``links``: with the way to each store's own cart. */
+const storeTabs = (attrs, links = false) => {
   const { stores } = state.profile;
-  return stores.length > 1 ? `<div class="filters menu-stores" role="group" aria-label="Butik">${stores.map((s) =>
-    `<button ${attrs(esc(s))} aria-pressed="${s === shopStore()}" class="${s === shopStore() ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : "";
+  if (stores.length < 2) return links && stores.length ? `<div class="filters menu-stores"><span class="store-tab"><button class="on" disabled>${esc(storeName(stores[0]))}</button>${cartLink(stores[0])}</span></div>` : "";
+  return `<div class="filters menu-stores ${links ? "linked" : ""}" role="group" aria-label="Butik">${stores.map((s) =>
+    `${links ? `<span class="store-tab">` : ""}<button ${attrs(esc(s))} aria-pressed="${s === shopStore()}" class="${s === shopStore() ? "on" : ""}">${esc(storeName(s))}</button>${links ? `${cartLink(s)}</span>` : ""}`).join("")}</div>`;
 };
 
 const menuFields = (m) => menu.fields?.[m.key] || [];
@@ -72,7 +74,9 @@ async function loadMenu(m, more = false) {
 
 function menusHtml() {
   if (state.offline || !state.profile || state.plan?.purchase && goodsHere()) return "";
-  return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`)}
+  // With prices, the cards above have the way to each cart. Once is enough.
+  const storeCards = state.plan && state.comparison && hasStoreLogin() && !(state.plan.emptied && !goodsItems().length);
+  return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
     ${MENUS.map((m) => menuHtml(m)).join("")}`;
 }
 

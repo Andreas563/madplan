@@ -1061,6 +1061,11 @@ function storeUrl(store, url) {
   } catch { /* no link, or a strange one */ }
   return home;
 }
+/** The stores' own cart pages. REMA 1000 has none, only the cart on its front page. */
+const CART_URLS = { nemlig: "https://www.nemlig.com/kurv", bilkatogo: "https://www.bilkatogo.dk/kurv", rema1000: STORE_URLS.rema1000 };
+/** Only to look: it chooses no store, puts nothing in the cart, and we do not ask if they bought (no data-leave). */
+const cartLink = (store) => `<a class="cart-link" data-cart-link="${esc(store)}" href="${CART_URLS[store]}" target="_blank" rel="noopener noreferrer"
+  aria-label="Åbn ${store === "rema1000" ? "REMA 1000" : `kurven hos ${esc(storeName(store))}`} i et nyt vindue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>`;
 const storeLink = (store, url, text) => `<a class="btn primary" data-leave="${esc(store)}" href="${esc(storeUrl(store, url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 
 let lookedBack = 0;
@@ -2755,7 +2760,7 @@ async function renderShop() {
   const storeCards = quotes.map((q) => {
     if (!q.ok) {
       return `<div class="card store bad"><div class="radio"></div><div><b>${esc(storeName(q.store))}</b>
-        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div><div></div>${storeCart(q.store)}</div>`;
+        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div>${cartLink(q.store)}${storeCart(q.store)}</div>`;
     }
     const fees = Object.entries(q.fees || {}).map(([k, v]) => `${k} ${kr(v)}`).join(", ");
     return `<div class="card store ${q.store === sel?.store ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
@@ -2766,7 +2771,7 @@ async function renderShop() {
           ${q.missing.length ? `<span style="color:var(--red)">${q.missing.length} udsolgt</span>` : `<span>alt på lager</span>`}
           ${q.needs_check.length ? `<span style="color:var(--yellow)">${q.needs_check.length} tjek</span>` : ""}
           ${q.minimum_met === false ? `<span style="color:var(--red)">under minimum ${kr(q.minimum_order)}</span>` : ""}</div></div>
-      <div class="total">${kr(q.total)}</div>
+      <div class="total">${kr(q.total)}${cartLink(q.store)}</div>
       ${storeCart(q.store)}
     </div>`;
   });
@@ -3637,6 +3642,7 @@ function installHint(always = false) {
 // Events ------------------------------------------------------------------------------------
 
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-cart-link]")) return; // the link opens by itself, and the card under it is not chosen
   const leaving = e.target.closest("[data-leave]");
   if (leaving && state.plan) return void rememberSent(leaving.dataset.leave); // the link opens by itself
   const tabBtn = e.target.closest("[data-tab]");
