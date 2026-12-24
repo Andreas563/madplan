@@ -36,7 +36,9 @@ function showTicks() {
   const waits = Object.keys(savedTicks(state.plan.id).waiting).length > 0;
   for (const el of document.querySelectorAll("[data-ticks]")) {
     const lines = new Set(boxes.map((b) => b.dataset.buy));
-    const text = `${[...lines].filter((l) => done.has(l)).length} af ${lines.size} i kurven${waits && ticks.failed ? " · sendes, når der er internet" : ""}`;
+    const count = [...lines].filter((l) => done.has(l)).length;
+    el.hidden = !count && !waits;
+    const text = `${count} af ${lines.size} taget${waits && ticks.failed ? " · sendes, når der er internet" : ""}`;
     if (el.textContent !== text) el.textContent = text;
   }
 }
@@ -99,15 +101,4 @@ async function fetchList(plan) {
     if (err.status !== 0 || saved?.plan_id !== plan.id) throw err;
     return saved;
   }
-}
-
-/** For the one who walks around in the shop, whether or not the app can fill a cart. */
-async function shopListSheet() {
-  const plan = state.plan;
-  await busy("Henter indkøbslisten…", () => ensureList(plan));
-  openSheet(`
-    <h2>Indkøbsliste</h2>
-    <p class="muted" style="margin-top:0">Alle i husstanden ser de samme krydser på deres egen telefon.</p>
-    ${listHtml(plan, [])}`);
-  syncTicks();
 }

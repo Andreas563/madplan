@@ -206,6 +206,7 @@ class WeekPlan(BaseModel):
         default_factory=dict,
         description="Varer, de selv har valgt kun til denne plan: {varen på listen: {butik: vare}}.",
     )
+    store: StoreName | None = Field(None, description="Butikken, husstanden har valgt til planen.")
 
     def skipped_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.skipped}
@@ -962,7 +963,7 @@ def make_plan(
     )
     return WeekPlan(
         id=uuid.uuid4().hex[:12],
-        created=datetime.now().replace(microsecond=0),
+        created=datetime.now(),
         week_start=start,
         portions=round(portions, 2),
         ordinary=profile.ordinary,
