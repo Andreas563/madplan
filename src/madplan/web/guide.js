@@ -22,7 +22,7 @@ const GUIDE_STEPS = {
       html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}` },
     { title: "Noget, I aldrig vil købe?", text: "Til smag, ikke til allergi.",
       html: () => settingsPart.neverBuy() },
-    { title: "Jeres uge", text: "Tallene følger kostrådene. Ret det, der ikke passer til jer.",
+    { title: "Jeres uge", text: "Fisk, kød og grønt følger kostrådene, til I ændrer det.",
       html: () => settingsPart.week() },
     { title: "Hvis opskrifter?", text: "Vælg, hvis I helst vil lave mad efter.",
       html: () => settingsPart.recipeSource() },
