@@ -3240,9 +3240,11 @@ const settingsPart = {
         <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("ready_dinners", "🍕 Dage med færdigret")}
-      ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
-      ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
-      ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
+      <details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
+        ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
+        ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
+        ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
+      </details>
       <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
         <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
       <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>

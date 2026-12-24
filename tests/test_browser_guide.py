@@ -250,6 +250,13 @@ def test_the_phones_back_button_never_goes_past_the_allergies(site, phone):
     page.locator("label:has([data-rule=easy])").click()
     page.click("[data-key=ready_dinners][data-d='1']")
     assert page.is_checked("[data-rule=easy]")
+    assert page.is_hidden("[data-key=fish_dinners][data-d='1']")
+    page.click("[data-row=advice] summary")
+    page.click("[data-key=fish_dinners][data-d='1']")  # drawn again, and still open
+    page.click("[data-key=fish_dinners][data-d='1']")
+    assert "🐟 4" in page.inner_text("[data-row=advice] summary")
+    assert page.is_visible("[data-key=max_red_meat_dinners][data-d='1']")
+    page.click("[data-row=advice] summary")
     go(page)
     go(page)
     heading(page, "Hvor handler I?")
@@ -277,7 +284,12 @@ def test_the_phones_back_button_never_goes_past_the_allergies(site, phone):
     page.go_back()
     page.wait_for_selector("#tabs:not([hidden])")
     saved = Storage(data).load_profile()
-    assert saved.guide_step is None and saved.rules.easy is True and saved.gluten_free
+    assert (
+        saved.guide_step is None
+        and saved.rules.easy is True
+        and saved.rules.fish_dinners == 4
+        and saved.gluten_free
+    )
     assert page.errors == []
 
 
