@@ -597,6 +597,23 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
 _BY_THE_BAG = {_stem(w) for w in ["gulerødder", "kartofler", "løg", "rødløg", "æbler"]}
 
 
+_FAT = re.compile(r"(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%")
+
+
+def _fat(name: str) -> tuple[float, float] | None:
+    found = _FAT.search(name)
+    if found is None:
+        return None
+    low, high = (float((n or found[1]).replace(",", ".")) for n in found.groups())
+    return low, high
+
+
+def too_fat(wanted: str, product: str) -> bool:
+    """Whether the name says more fat than was asked for: "15-18%" for "8-12%"."""
+    asked, sold = _fat(wanted), _fat(product)
+    return asked is not None and sold is not None and sold[0] > asked[1]
+
+
 def not_a_bag(wanted: str, size: str | None, category: str | None) -> int:
     """For what they buy a bag of. 0: a bag of it. 1: a single loose piece. 2: from another aisle,
     so perhaps "HYBEN ÆBLE" on a jar."""
