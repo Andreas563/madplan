@@ -194,11 +194,13 @@ function openSheet(html) {
   $("#sheet").hidden = false;
   $(".sheet-box").scrollTop = 0;
   keepScreenOn();
+  syncBack();
 }
 function closeSheet() {
   $("#sheet").hidden = true;
   $("#sheet-body").innerHTML = "";
   keepScreenOn();
+  syncBack();
 }
 
 function setStatus() {
@@ -478,7 +480,7 @@ async function start() {
   // A link like https://madplan.example.dk/#kode=... saves the code, so nobody has to type it.
   const inv = location.hash.match(/(tilmeld|ny)=([^&]+)/);
   if (inv) {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
     const [code, key] = inv[2].split("~").map(decodeURIComponent);
     return showInvite(code, inv[1] === "ny", key);
   }
@@ -489,7 +491,7 @@ async function start() {
       state.offerPasskey = true;
       localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1]));
     }
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
   }
   try {
     state.me = await api("/me");
@@ -542,7 +544,7 @@ function show(tab, fresh = false) {
   state.tab = tab;
   if (!fresh && ["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === ({ admin: "os", varer: "indkob" }[tab] || tab)));
-  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  syncBack();
   window.scrollTo(0, 0);
   render();
   if (tab === "os") refreshProfile();
@@ -1129,6 +1131,8 @@ function newPlanSheet(start = null, maxDays = null) {
       <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
+    <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret, hvor retten har en nem udgave.</small></span>
+      <input type="checkbox" id="np-easy" ${state.plan?.easy ? "checked" : ""}></label>
     <label class="toggle"><span>Retter efter årstiden<small>F.eks. gryderetter om vinteren og salater om sommeren.</small></span>
       <input type="checkbox" id="np-season" ${r.seasonal !== false ? "checked" : ""}></label>
     <div class="stepper"><span>Antal dage<small class="muted" style="display:block;font-size:13px">Flere dage: mere af pakkerne bliver brugt.</small></span>
@@ -1148,6 +1152,7 @@ async function makePlan() {
   const madpakke = $("#np-madpakke").checked;
   const offersOnly = $("#np-offers").checked;
   const seasonal = $("#np-season").checked;
+  const easy = $("#np-easy").checked;
   const days = Number($("#np-days").textContent) || 7;
   const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
   const rye = Math.min(days, Number($("#np-rye").textContent) || 0);
@@ -1165,7 +1170,7 @@ async function makePlan() {
       r.rye_dinners = rye;
     }
     if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
-    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye };
+    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, easy };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
     state.plan = await api("/plans", { method: "POST", body, again: true });
@@ -1247,6 +1252,32 @@ function touched() {
 document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? touched() : keepScreenOn()));
 for (const event of ["pointerdown", "keydown"]) document.addEventListener(event, touched, { passive: true });
 
+// Grams in one teaspoon, for what a kitchen measures with a spoon. The basket still counts grams.
+const TSP = {
+  "ingefær": 3, "tomatpuré": 6, "dijonsennep": 6, "kapers": 3, "honning": 7, "sukker": 4,
+  "brun farin": 4, "ahornsirup": 6, "flormelis": 3, "kakaopulver": 2.5, "glutenfri bagepulver": 4,
+  "natron": 5, "peberrod": 5, "ketchup": 5, "sambal oelek": 5, "tamarindpasta": 5,
+  "glutenfri rød karrypasta": 5, "glutenfri grøn karrypasta": 5, "kanel": 2.5, "spidskommen": 2,
+  "paprika": 2, "røget paprika": 2, "karry": 2, "garam masala": 2, "gurkemeje": 3, "oregano": 1,
+  "tørret timian": 1, "kardemomme": 2, "muskatnød": 2, "kommen": 2, "chilipulver": 2.5,
+  "stødt koriander": 2, "fennikelfrø": 2, "allehånde": 2, "sumak": 3, "majsstivelse": 3,
+  "kartoffelmel": 3.5,
+};
+const SPOON_ML = ["olie", "olivenolie", "sesamolie", "tamari", "tamari glutenfri", "fiskesauce",
+  "riseddike", "balsamico", "eddike", "sriracha"];
+
+/** "½ tsk", "1½ spsk": null when grams or ml say it better. */
+function spoons(name, amount, unit) {
+  const per = unit === "g" ? TSP[name] : unit === "ml" && SPOON_ML.includes(name) ? 5 : 0;
+  if (!per) return null;
+  const tsp = amount / per;
+  if (tsp > 18) return null; // more than 6 spsk: weigh it
+  const big = tsp >= 3;
+  const n = Math.max(big ? 1 : 0.25, big ? Math.round((tsp / 3) * 2) / 2 : Math.round(tsp * (tsp < 1 ? 4 : 2)) / (tsp < 1 ? 4 : 2));
+  const part = { 0.25: "¼", 0.5: "½", 0.75: "¾" }[n % 1] || "";
+  return `${Math.floor(n) || ""}${part} ${big ? "spsk" : "tsk"}`;
+}
+
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products. */
 function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
   const scale = portions / recipe.servings;
@@ -1256,6 +1287,8 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
     if (i.to_taste || (i.group === "smag" && !recipe.own && !recipe.country && !recipe.source && recipe.kind === "aftensmad")) return "efter smag";
     const n = i.amount * scale;
     if (i.unit === "stk") return `${Math.max(0.5, Math.round(n * 2) / 2).toLocaleString("da-DK")} stk`;
+    const spoon = spoons(i.name, n, i.unit);
+    if (spoon) return spoon;
     const v = n < 20 ? Math.round(n) || 1 : Math.round(n / 5) * 5;
     return `${v.toLocaleString("da-DK")} ${i.unit}`;
   };
@@ -3011,7 +3044,7 @@ function renderSettings() {
       ${settingsPart.taste()}
       ${settingsPart.neverBuy()}
       <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
-      ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
+      ${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}
       ${aiButton()}`)}
     ${settingsRow("week", "📅 Ugen og opskrifter", settingsNow.week(), `
       ${settingsPart.week()}

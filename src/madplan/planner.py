@@ -24,8 +24,12 @@ The rules, in order:
 6. Chosen dishes (``favourite_recipes``) come before the offers, on the days where they fit rule
    4 and 5. Excluded dishes (``excluded_recipes``) never come. The big collection
    (``world``) is only used for chosen dishes and wishes.
-7. Wishes: "tacos fredag" puts a taco dish on Friday, and "noget med laks" puts a salmon dish on
-   the day it fits best. Likes score higher.
+7. Wishes last until they are removed: each is in the plan at least every ``WISH_DAYS`` days,
+   also when the dish was eaten less than ``repeat_after_days`` ago. "tacos fredag" puts a taco
+   dish on Friday, and "noget med laks" puts a salmon dish on the day it fits best. A wish had so
+   lately that it can wait for the next plan waits. With more wishes than days, those that have
+   waited longest come first. Rule 1 and 2, also what they would rather avoid, go before a wish.
+   Likes score higher.
    The time of year (``rules.seasonal``, on by default, see ``season.py``) only decides between
    dishes that are else about as good: it counts less than a like.
 8. Rye bread with pålæg on as many days as they ask for (``rules.rye_dinners``, see ``rye.py``),
@@ -43,6 +47,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
+from typing import NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -177,6 +182,7 @@ class WeekPlan(BaseModel):
     kostraad: KostraadReport
     warnings: list[str] = Field(default_factory=list)
     offers_only: bool
+    easy: bool = Field(False, description="Nem mad: nye retter får også den nemme udgave.")
     offers_checked: int = 0
     days: int = 7
     leftovers: list[str] = Field(
@@ -279,6 +285,29 @@ def eaten_dishes(plans: list[WeekPlan], start: date) -> dict[str, date]:
             old = out.get(d.recipe_id)
             if old is None or abs((d.date - start).days) < abs((old - start).days):
                 out[d.recipe_id] = d.date
+    return out
+
+
+class Served(NamedTuple):
+    """A dinner in an earlier plan, for ``WISH_DAYS``."""
+
+    date: date
+    recipe_id: str
+    had: bool  # else only planned: it says who has waited longest, but fulfils no wish
+
+
+def served_dinners(plans: Iterable[WeekPlan], before: date, now: date) -> list[Served]:
+    """The dinners before that day. One from a plan nobody marked as bought counts until its day
+    has passed, so two weeks can be planned ahead. A skipped day does not count."""
+    out = []
+    for plan in plans:
+        had = {d.date for d in plan.dinners if d.had}
+        off = plan.skipped_dates() - had
+        cooked = [d for d in plan.dinners if not d.leftover]
+        for d in [*cooked, *(e for e in plan.extras if e.kind == "aftensmad")]:
+            if d.date < before:
+                counts = plan.purchase is not None or d.date in had or d.date >= now
+                out.append(Served(d.date, d.recipe_id, counts and d.date not in off))
     return out
 
 
@@ -402,6 +431,16 @@ def _wish(wish: str) -> tuple[int | None, list[str]]:
     ]  # fmt: skip
 
 
+class _Due(NamedTuple):
+    """A wish that must be in this plan."""
+
+    wish: str
+    weekday: int | None
+    dishes: list[Recipe]
+    latest: int | None  # the last day of the plan that is soon enough. None: they never had it
+    planned: date  # when it was last in a plan, eaten or not
+
+
 def _wish_match(recipe: Recipe, words: list[str]) -> int:
     """How well a dish fits a wish: 0 not at all. The name and tags count more than what is in it."""
     hay = " ".join(
@@ -441,6 +480,7 @@ def _slots(fish: int, veg: int, days: int = 7) -> list[str]:
 SEASON = 2.0
 # A swap has little else to go by, and must not go back and forth between two dishes.
 SEASON_SWAP = 1.0
+WISH_DAYS = 14  # a wish is in the plan at least this often
 IN_SEASON = 0.35  # from here the plan says so
 
 
@@ -463,6 +503,8 @@ def make_plan(
     rye_dinners: int | None = None,
     rye_offers: list[OfferProduct] | None = None,
     usual: set[str] | None = None,
+    served: list[Served] | None = None,
+    away: set[date] | None = None,
 ) -> WeekPlan:
     """``eaten_before``: {-1: recipe id of the dinner the day before the plan, -2: ...}.
     ``eaten``: {recipe id: when it was last eaten} for ``rules.repeat_after_days``.
@@ -470,7 +512,8 @@ def make_plan(
     if nothing else fits (e.g. the dishes of the plan they did not like).
     ``leftover_dinners``: cook double this many times, so the next day's dinner is leftovers.
     ``rye_dinners``: so many days of bread. ``rye_offers``: the offers its pålæg is chosen from
-    (else ``offers``). ``usual``: the pålæg they usually buy, see ``rye.usual``."""
+    (else ``offers``). ``usual``: the pålæg they usually buy, see ``rye.usual``.
+    ``served``: the dinners of the plans before, for the wishes. ``away``: skipped days."""
     rules = profile.rules
     days = max(1, min(14, days or rules.plan_days))
     per_week = days / 7  # the kostråd targets are per week
@@ -612,39 +655,71 @@ def make_plan(
         )
         return slot_ok and allowed_time(r, day)
 
-    # Wishes for a weekday first, so the others go on the days that are left.
-    for wish, (wd, words) in sorted(
-        ((w, _wish(w)) for w in profile.wishes), key=lambda x: x[1][0] is None
-    ):
+    wanted_rye = min(days, rules.rye_dinners if rye_dinners is None else rye_dinners)
+    home_days = [d for d in range(days) if start + timedelta(days=d) not in (away or set())]
+    due: list[_Due] = []
+    wishable = _without(everything, profile)
+    for wish in profile.wishes:
+        wd, words = _wish(wish)
         if not words:
             warnings.append(f"Ønsket \"{wish}\" kunne ikke bruges. Skriv en ret eller en råvare, "
                             "eller brug \"Kan ikke lide\".")  # fmt: skip
             continue
-        match = {r.id: _wish_match(r, words) for r in everything}
-        best = max(match.values())
+        match = {r.id: _wish_match(r, words) for r in wishable}
+        best = max(match.values(), default=0)
         if not best:
             warnings.append(f'Ingen af appens retter passer til ønsket "{wish}".')
             continue
         # The dishes they already have go before the rest of the collection.
-        candidates = [r for r in pool if match[r.id] == best]
+        candidates = [r for r in pool if match.get(r.id) == best]
         if not candidates:  # "sushi" is the dish called sushi before one that is a bit like it
-            candidates = [r for r in everything if match[r.id] == best]
+            candidates = [r for r in wishable if match[r.id] == best]
             named = [
                 r
                 for r in candidates
                 if any(w in r.name.lower() or foodwords.names(w, r.name) for w in words)
             ]
             candidates = named or candidates
-        candidates = _without(candidates, profile) or candidates
-        look_up(candidates)
-        if any(r in candidates for r in chosen.values()) and wd is None:
+        ours = {r.id for r in candidates}
+        fits = [
+            s for s in served or []
+            if s.recipe_id in ours
+            or ((r := library.get(s.recipe_id)) and _wish_match(r, words) >= best)
+        ]  # fmt: skip
+        last = max((s.date for s in fits if s.had), default=None)
+        latest = None if last is None else (last - start).days + WISH_DAYS
+        if latest is not None and latest >= days:
+            continue  # had lately: the next plan is soon enough
+        planned = max((s.date for s in fits), default=date.min)
+        due.append(_Due(wish, wd, candidates, latest, planned))
+
+    # Rye bread keeps its days, as long as every wish still can come once in ``WISH_DAYS`` days.
+    room = max(len(home_days) - wanted_rye, math.ceil(len(profile.wishes) * days / WISH_DAYS))
+    due.sort(key=lambda w: w.planned)  # those that have waited longest
+    late: list[str] = []
+    placed = 0
+    # Wishes for a weekday first, then those with the least time left, so the others go on the
+    # days that are left.
+    first = sorted(due[:room], key=lambda w: (w.weekday is None, days if w.latest is None or
+                                              w.latest < 0 else w.latest))  # fmt: skip
+    for wish, wd, candidates, latest, _ in [*first, *due[room:]]:
+        if any(chosen[d] in candidates for d in home_days if d in chosen) and wd is None:
             continue  # already in the plan
-        free = [d for d in range(days) if d not in chosen and (wd is None or weekday(d) == wd)]
+        look_up(candidates)
+        right_days = [d for d in home_days if wd is None or weekday(d) == wd]
+        if wd is not None:
+            if any(chosen.get(d) in candidates for d in right_days):
+                continue
+            if not right_days:
+                continue  # that weekday is not in this plan
+        free = [d for d in right_days if d not in chosen]
         if wd is not None:
             free = free[:1]  # in a 14-day plan: once
+        free = [d for d in free if latest is not None and d <= latest] or free
         taken = {r.id for r in chosen.values()}
         options = [(r, d) for r in candidates for d in free if r.id not in taken]
-        if not options:
+        if not options or placed >= room:
+            late.append(wish)
             continue
 
         def wish_score(rd: tuple[Recipe, int]) -> float:
@@ -656,8 +731,10 @@ def make_plan(
 
         pick, day = max(options, key=wish_score)
         chosen[day] = pinned[day] = pick
+        placed += 1
+    if late:
+        warnings.append(f"Ikke plads til: {', '.join(late)}. De kommer først i næste plan.")
     rye_days: dict[int, str] = {}  # and why that pålæg
-    wanted_rye = min(days, rules.rye_dinners if rye_dinners is None else rye_dinners)
     if wanted_rye > 0:
         spread: Counter[str] = Counter()
         have = [d for d, r in chosen.items() if rye.is_rye(r.id)]

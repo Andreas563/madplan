@@ -49,6 +49,7 @@ from . import (
     choices,
     drink_words,
     drinks,
+    easy,
     everyday,
     favourites,
     groceries,
@@ -128,6 +129,7 @@ class Home:
     gw: st.StoreGateway
     offers: offers_mod.OfferCache
     drinks: drinks.DrinkCache
+    goods: Catalogue | None = None
 
     @property
     def is_main(self) -> bool:
@@ -146,10 +148,15 @@ class Home:
     def load_profile(self) -> Profile:
         return self.allowed(self.storage.load_profile())
 
-    def recipes(self, plan: planner.WeekPlan | None = None) -> list[Recipe]:
+    def recipes(
+        self, plan: planner.WeekPlan | None = None, easy_food: bool = False
+    ) -> list[Recipe]:
         """The household's own recipes, and the ones it gets for the app's dishes. For something
         about a plan: with that plan, so it keeps the recipes it was made with."""
-        return choices.for_household(self.load_profile(), self.storage.load_recipes(), plan)
+        profile = self.load_profile()
+        wants = plan.easy if plan else easy_food
+        ready = easy.available(self.goods, profile) if wants else None
+        return choices.for_household(profile, self.storage.load_recipes(), plan, ready)
 
     def offer_profile(self) -> Profile:
         """Offers are shared and fetched without a login, so only from the stores that allow it."""
@@ -334,6 +341,9 @@ class PlanRequest(BaseModel):
         None, ge=0, le=MAX_DAYS,
         description="Så mange aftener med rugbrød og pålæg. Standard: profilens.",
     )  # fmt: skip
+    easy: bool = Field(
+        False, description="Nem mad: køb mere færdigt, hvor retten har en nem udgave."
+    )
 
 
 class PurchaseRequest(BaseModel):
@@ -861,12 +871,12 @@ def create_app(
     def open_home(authorization: str | None) -> Home:
         household = household_of(authorization)
         if household == MAIN:
-            return Home(MAIN, Storage(settings.data_dir), main_gw, main_offers, main_drinks)
+            return Home(MAIN, Storage(settings.data_dir), main_gw, main_offers, main_drinks, goods)
         if guest_gw is None or guest_offers is None or guest_drinks is None:
             raise HTTPException(503, "Andre husstande er ikke slået til på serveren lige nu.")
         home = Home(
             household, Storage(household_dir(settings.data_dir, household)),
-            guest_gw, guest_offers, guest_drinks,
+            guest_gw, guest_offers, guest_drinks, goods,
         )  # fmt: skip
         if not passkeys.exists(household):  # deleted just now, so the folder must not come back
             remove_household(settings.data_dir, household)
@@ -1798,7 +1808,7 @@ def create_app(
                     "regnet med."
                 ),
             ]
-        recipes = home.recipes()
+        recipes = home.recipes(easy_food=req.easy)
         eaten = eaten_near(home, profile, start) | {d.recipe_id: d.date for d in had}
         eaten_before = planner.last_dinners(previous, begin)
         eaten_before |= {(d.date - begin).days: d.recipe_id for d in had}
@@ -1810,6 +1820,13 @@ def create_app(
         bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
         cold, failed = await topping_offers(home, products) if bread else (None, [])
         errors = list(dict.fromkeys([*errors, *failed]))
+        off = old.skipped_dates() if old else set()  # they are still out that evening
+        served = []
+        if profile.wishes:  # so many plans that short ones also reach two weeks back
+            served = planner.served_dinners(
+                home.storage.periods(10, before=start), begin, planner.today()
+            )
+            served += [planner.Served(d.date, d.recipe_id, True) for d in had if not d.leftover]
         try:
             plan = planner.make_plan(
                 profile, products, week_start=begin, madpakke=req.madpakke, carried=left,
@@ -1818,7 +1835,9 @@ def create_app(
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=eaten_before, eaten=eaten,
                 rye_dinners=bread, rye_offers=cold, usual=usual_toppings(home) if bread else None,
+                served=served, away=off,
             )  # fmt: skip
+            plan = plan.model_copy(update={"easy": req.easy})
             if passed:
                 plan = planner.join_passed(old, plan, carried, profile, products, recipes)
             # Made again: what they added themselves stays.
@@ -1833,7 +1852,6 @@ def create_app(
                     )
             if kept:
                 plan = planner.set_extras(plan, kept, profile, recipes)
-            off = old.skipped_dates() if old else set()  # they are still out that evening
             for n, d in enumerate(plan.dinners):
                 if d.date in off:
                     plan, _ = planner.set_skipped(plan, n, True, profile, recipes)

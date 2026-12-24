@@ -86,4 +86,4 @@ Familien handler kun ét sted. `home_store` er standard (nemlig.com, levering ca
 5. Spørg: "Skal jeg fylde kurven hos <butik>?" Fyld den først efter et ja (`set_cart_quantities`).
 6. Giv linket til kurven, så de kan vælge leveringstid og betale.
 
-Tag hensyn til `likes`, `dislikes` (også pr. person), `favourite_recipes`, `wishes` og `rules.max_cook_minutes` på hverdage.
+Tag hensyn til `likes`, `dislikes` (også pr. person), `favourite_recipes`, `wishes` og `rules.max_cook_minutes` på hverdage. Hvert ønske i `wishes` skal på madplanen mindst hver 14. dag, men aldrig på bekostning af gluten, allergier eller undgå.
