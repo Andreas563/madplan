@@ -254,7 +254,10 @@ def says_too_little(raw: object, name: str) -> bool:
     text = "\n".join(lines)
     if only_allergens(text) and not any(w[:4] in name for w in re.findall(r"[^\W\d_]{2,}", text)):
         return not (re.search(r"nød|peanut", name) and re.search(r"nød|mandel|mandler", text))
-    if len(_items(text.replace("\n", ", ").replace(" og ", ", "))) > 1:
+    items = len(_items(text.replace("\n", ", ").replace(" og ", ", ")))
+    if items < 3 and _MADE_WITH_MORE.search(name):
+        return True
+    if items > 1:
         return False
     # "Kværn m. havsalt": what the list names is not left out of it.
     for word in re.findall(r"[^\W\d_]{4,}", text):
@@ -262,6 +265,17 @@ def says_too_little(raw: object, name: str) -> bool:
     return bool(_MORE_IN_IT.search(name)) and not re.search(r"kaffe|\bte\b", text)
 
 
+# Breaded, minced with crumbs, stuffed or thickened: never made of one or two things, so "Kylling"
+# on nuggets is not the list.
+_MADE_WITH_MORE = re.compile(
+    r"nugget|schnitzel|snitzel|fiskepind|karbonade|krebinet|frikadelle|fish ?stick|sticks?\b|popcorn(?! ?majs)|"
+    r"hot ?wing|dumpling|gyoza|falafel|burger|bøffer af grønt|grøn\w*bøf|postej|bearnaise|hollandaise|"
+    r"pølse|medister|kroket|krokett|løgringe|onion ring|calamar|cheese ?top|ostehaps|\bbites?\b|"
+    r"(?<!te m. )lakrids(?!rod|pulver)|flødekartof|sprød|(?<!wildly )crisp|crunchy (?!peanut)|paner|indbagt|tempura|cordon|kiev|"
+    r"fars\b|farsbrød|kødboller|\w*boller\b|deller\b|kebab|gyros|gratin|lasagne|tærte|\bpie\b|rulle\b|ruller\b|"
+    r"sauce|sovs|suppe|bouillon|dressing|remoulade|pesto|hummus|salat m|færdigret|\bret\b|budding|"
+    r"dessert|\bis\b|flødeis|konfekt|bolsje|vingummi|chokolade(?!smag|overtræk)|\bbar\b|vegetar|vegansk|plantebaser"
+)
 # Signs in a name that there is more in the product than one thing.
 _MORE_IN_IT = re.compile(
     r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med\b)(?=\s*\w)(?!\s*(?:skind|ben\b|rygben|top\b|stilk|sten\b|blade|fedt|skal\b|ryg\b|bimørbrad|groft|\d|[,/]))|"

@@ -95,3 +95,18 @@ def test_a_dummy_is_not_food_but_baby_food_is():
     assert not_food("Philips Avent", "Baby & børn > Babypleje > Sutter > Sutter")
     assert not_food("SUT 6+ MDR. BLÅ", "Baby & småbørn")
     assert not not_food("Grød m. banan", "Baby & børn > Baby- & børnemad > Babygrød & vælling")
+
+
+@pytest.mark.parametrize(
+    "name",
+    """Nuggets|Schnitzel|Fiskepinde|Karbonader|Krebinetter|Frikadeller|Fiskefrikadeller|Fishsticks|
+    Popcorn chicken|Hotwings|Dumplings|Falafel|Vegetarburger|Leverpostej|Bearnaise|Blodpølse|Medister|
+    Kroketter|Løgringe|Calamares|Mozzarella sticks|Chili cheese tops|Ostehaps|Lakrids|Flødekartofler|
+    Torskefilet sprød|Kødboller|Kylling Kiev|Kyllingefars|Brun sauce""".replace("\n", "").split(
+        "|"
+    ),
+)
+def test_breaded_and_mixed_food_needs_a_whole_list(name):
+    for text in ("Kylling", "Svinekød", "Kartofler, salt", "Kartofler og salt.", "Oksekød 99 %"):
+        for category in ("Kolonial", "Frost", "Kød & fisk", ""):
+            assert status(name.strip(), text, category) != "safe", (text, category)
