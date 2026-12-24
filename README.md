@@ -130,6 +130,8 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Prishistorik**: appen gemmer tilbudspriserne i godt et år og siger, om et tilbud er det laveste, den har
   set, eller om varen har været billigere. Den siger intet, før den har fulgt varen i fire uger.
 - **Ønsker, kan lide / kan ikke lide**: "laks", "ikke rosenkål", "tacos fredag".
+  Et ønske kommer på madplanen mindst hver 14. dag, til I fjerner det, også selv om retten er spist
+  inden for den måned, hvor retter ellers ikke gentages. Gluten, allergier og "undgå" går altid forud.
   Ental, flertal og sammensatte ord tæller med: "jordskok" rammer også "jordskokker" og "jordskokkesuppe",
   men "is" rammer ikke "ris". Under Indstillinger kan I se, hvor mange retter hvert ord finder. Det er smag,
   ikke allergi: gluten og allergener har deres egne, strengere tjek.

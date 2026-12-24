@@ -1802,6 +1802,13 @@ def create_app(
         bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
         cold, failed = await topping_offers(home, products) if bread else (None, [])
         errors = list(dict.fromkeys([*errors, *failed]))
+        off = old.skipped_dates() if old else set()  # they are still out that evening
+        served = []
+        if profile.wishes:  # so many plans that short ones also reach two weeks back
+            served = planner.served_dinners(
+                home.storage.periods(10, before=start), begin, planner.today()
+            )
+            served += [planner.Served(d.date, d.recipe_id, True) for d in had if not d.leftover]
         try:
             plan = planner.make_plan(
                 profile, products, week_start=begin, madpakke=req.madpakke, carried=left,
@@ -1810,6 +1817,7 @@ def create_app(
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=eaten_before, eaten=eaten,
                 rye_dinners=bread, rye_offers=cold, usual=usual_toppings(home) if bread else None,
+                served=served, away=off,
             )  # fmt: skip
             plan = plan.model_copy(update={"easy": req.easy})
             if passed:
@@ -1826,7 +1834,6 @@ def create_app(
                     )
             if kept:
                 plan = planner.set_extras(plan, kept, profile, recipes)
-            off = old.skipped_dates() if old else set()  # they are still out that evening
             for n, d in enumerate(plan.dinners):
                 if d.date in off:
                     plan, _ = planner.set_skipped(plan, n, True, profile, recipes)
