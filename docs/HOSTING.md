@@ -160,7 +160,8 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
   `pictures/`, højst 200 MB, og dem, ingen har set i 90 dage, slettes. Begge dele kan slettes og hentes igen.
 - **Tilbud** gemmes i `offers.json.gz` (jeres butikker) og `offers-guests.json.gz` (de andre familiers) i
   volumen `madplan-data` og hentes hver morgen, dansk tid. De kan slettes uden tab: så hentes de igen.
-- **Logs**: `docker compose logs -f madplan handle-mcp`.
+- **Logs**: `docker compose logs -f madplan handle-mcp`. Hver nat skriver appen antal varer og læste
+  varedeklarationer pr. butik, og aldrig noget om husstandene. Administratorsiden viser det samme.
 - **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
   hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`
   (`docker run --rm -v madplan_madplan-data:/d -v $PWD:/b alpine tar czf /b/backup.tgz -C /d .`).

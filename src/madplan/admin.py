@@ -6,6 +6,7 @@ time. Someone else in the same household is refused, and so are the token from .
 with the recovery code. Deleting also needs the passkey again, for that one thing.
 """
 
+import asyncio
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from .auth import MAIN, MOST_USERS, AuthError, HouseholdInfo, OpenInvite, Passkey, PasskeyAuth
+from .night import StoreNight
 from .storage import household_dir, remove_household
 from .vault import Vault
 
@@ -23,6 +25,7 @@ class Overview(BaseModel):
     can_invite: bool = Field(description="Serveren kan have andre husstande.")
     households: list[HouseholdInfo]
     invites: list[OpenInvite]
+    stores: list[StoreNight] = Field(description="Hvordan nattens hentning gik.")
 
 
 class NewHousehold(BaseModel):
@@ -60,6 +63,7 @@ def make_router(
     signed_in: Callable[[str | None], Any],
     public_url: Callable[[Request], str],
     can_invite: bool,
+    stores: Callable[[], list[StoreNight]] = list,
 ) -> APIRouter:
     """``signed_in`` raises 401 for whoever is not logged in at all."""
 
@@ -107,7 +111,12 @@ def make_router(
     @router.get("/overview")
     async def overview(admin: Admin) -> Overview:
         homes, invites = passkeys.overview(admin.id)
-        return Overview(can_invite=can_invite, households=homes, invites=invites)
+        return Overview(
+            can_invite=can_invite,
+            households=homes,
+            invites=invites,
+            stores=await asyncio.to_thread(stores),
+        )
 
     @router.post("/households")
     async def start_household(req: NewHousehold, request: Request) -> FirstLink:

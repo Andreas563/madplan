@@ -25,6 +25,7 @@ async function renderAdmin() {
       Du ser kun navne og adgang, aldrig hvad andre har skrevet i deres madplan.</p>
     ${data.can_invite ? `<button class="btn primary" data-action="admin-new">🏠 Opret husstand, og invitér</button>`
       : `<div class="note">Serveren er ikke sat op til andre husstande.</div>`}
+    ${adminNight(data.stores)}
     <h3>Åbne invitationer</h3>
     <div class="card" id="admin-invites">${data.invites.length ? data.invites.map((i) => `<div class="line"><div>🔗 ${esc(adminHome(i.household)?.name)}
         <div class="p">${i.first ? "Ny husstand" : "En person mere til husstanden"} · virker til ${esc(adminUntil(i.expires))}</div></div>
@@ -33,6 +34,27 @@ async function renderAdmin() {
     <h3>Husstande</h3>
     ${data.households.map(adminCard).join("")}
     ${others.length ? "" : `<p class="muted small">Der er ingen andre husstande endnu.</p>`}`;
+}
+
+const NIGHT_CHIPS = { ok: ["green", "✓ I orden"], running: ["", "Henter nu"], warn: ["yellow", "Ikke i orden"] };
+const adminNumber = (n) => n.toLocaleString("da-DK");
+
+/** Did last night's work succeed? The gluten answers build on it. */
+function adminNight(stores) {
+  if (!stores.length) return "";
+  return `<h3>Nattens hentning</h3>
+    <div class="card" id="admin-night">${stores.map((s) => {
+      const [colour, word] = NIGHT_CHIPS[s.state];
+      const goods = s.products_at ? `${adminNumber(s.products)} varer, hentet ${adminUntil(s.products_at)}` : "Varerne er ikke hentet endnu";
+      const lists = s.missing ? `Gluten: ${adminNumber(s.missing)} madvarer mangler at blive læst`
+        : `Gluten: alle madvarer er læst${s.lists_at ? `, færdig ${adminUntil(s.lists_at)}` : ""}`;
+      return `<div class="line"><div>${esc(storeName(s.store))}
+        <div class="p">${esc(goods)}${s.products_ok || !s.products_at ? "" : ". Seneste forsøg mislykkedes"}</div>
+        ${s.products ? `<div class="p">${esc(lists)}${s.lists_ok || s.state === "running" ? "" : ". Læsningen blev ikke færdig"}</div>` : ""}
+        ${s.empty ? `<div class="p">${adminNumber(s.empty)} madvarer har ingen varedeklaration hos butikken</div>` : ""}</div>
+        <span class="chip ${colour}">${word}</span></div>`;
+    }).join("")}
+    ${stores.some((s) => s.state === "warn") ? `<p class="muted small" style="margin:10px 0 0">Appen prøver igen i nat fra kl. 1.30. Imens bruger den det, den har. Er den i tvivl om gluten, beder den jer tjekke etiketten.</p>` : ""}</div>`;
 }
 
 function adminCard(h) {

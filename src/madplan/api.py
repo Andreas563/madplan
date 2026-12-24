@@ -1269,7 +1269,14 @@ def create_app(
         return {"ok": True}
 
     app.include_router(
-        make_router(passkeys, settings.data_dir, household_of, public_url, guest_gw is not None)
+        make_router(
+            passkeys,
+            settings.data_dir,
+            household_of,
+            public_url,
+            guest_gw is not None,
+            lambda: night.report(goods) if goods else [],
+        )
     )
 
     # Profile ---------------------------------------------------------------------------------
