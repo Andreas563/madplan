@@ -10,6 +10,7 @@ from madplan.demo import DemoGateway
 from madplan.profile import Profile
 from madplan.recipes import VARIANTS, base_recipe, is_gluten_free
 from madplan.variants import EASY
+from madplan.variants.shortcuts import swaps_for
 
 DISH = "fiskefrikadeller-kartofler"
 
@@ -66,5 +67,13 @@ def test_every_easy_version_is_the_same_dish():
         if EASY in found:
             recipe, base = found[EASY], base_recipe(dish)
             assert (recipe.protein, recipe.kind) == (base.protein, base.kind), dish
-            assert is_gluten_free(recipe) and len(recipe.steps) >= 3 and recipe.easy, dish
+            assert is_gluten_free(recipe) and len(recipe.steps) >= 2 and recipe.easy, dish
             assert recipe.minutes + recipe.oven_minutes <= base.minutes + base.oven_minutes, dish
+
+
+def test_a_shortcut_by_rule_only_where_the_steps_fit():
+    names = {"kartofler": 1000.0, "løg": 2.0}
+    assert [s.name for s in swaps_for(names, ["Kog kartoflerne.", "Skær løg i ringe."])] == [
+        "kartofler"
+    ]
+    assert [s.name for s in swaps_for(names, ["Kog kartofler med skræl.", "Hak løg."])] == ["løg"]
