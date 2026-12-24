@@ -2363,6 +2363,7 @@ def create_app(
         store: StoreName | None = None,
         section: Annotated[str | None, Query(max_length=40)] = None,
         offers: bool = False,
+        bulk: bool = False,
         sure: bool = False,
         offset: Annotated[int, Query(ge=0, le=shelves.MOST_WALKED)] = 0,
     ) -> shelves.Shelf:
@@ -2371,7 +2372,7 @@ def create_app(
             return shelves.Shelf()
         found = await asyncio.to_thread(
             shelves.browse, goods, home.load_profile(), " ".join(q.split()), store, section,
-            offers, sure, offset,
+            offers, sure, offset, bulk,
         )  # fmt: skip
         await asyncio.to_thread(with_pictures, found.products)
         return found

@@ -54,9 +54,9 @@ const AISLES = {
   "Brød & kager": "Brød", "Kolonial": "Pasta", "Frost": "Vaniljeis", "Færdigretter": "Pizza", "Drikkevarer": "Sodavand",
   "Slik & snacks": "Chips", "Husholdning": "Opvaskemiddel", "Pleje": "Shampoo", "Baby": "Bleer", "Dyr": "Hundefoder",
 };
-const shelf = { q: "", store: "", section: "", offers: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
+const shelf = { q: "", store: "", section: "", offers: false, bulk: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
 let shelfNo = 0;
-const shelfStart = () => !shelf.q && !shelf.section && !shelf.offers;
+const shelfStart = () => !shelf.q && !shelf.section && !shelf.offers && !shelf.bulk;
 
 function renderProducts() {
   $("#main").innerHTML = `
@@ -81,6 +81,7 @@ function shelfFilters() {
     <div class="filters" role="group" aria-label="Vis kun">
       ${shelf.section ? `<button data-shelf="section" data-value="" class="on" aria-label="Fjern ${esc(shelf.section)}">${esc(shelf.section)} ✕</button>` : ""}
       <button data-shelf="offers" ${on(shelf.offers)}>På tilbud</button>
+      ${stores.includes("nemlig") && ["", "nemlig"].includes(shelf.store) ? `<button data-shelf="bulk" ${on(shelf.bulk)}>Mængderabat</button>` : ""}
       ${ordinary() ? "" : `<button data-shelf="sure" ${on(shelf.sure)}>Skjul "tjek gluten"</button>`}</div>`;
 }
 
@@ -91,7 +92,7 @@ async function loadShelf(more = false) {
   if (shelfStart() || shelf.q.length === 1) return drawShelf();
   if (!more) Object.assign(shelf, { products: [], hidden: 0, next: 0, more: false, error: "", loading: true });
   const slow = setTimeout(() => no === shelfNo && !more && drawShelf(), 200);
-  const asked = new URLSearchParams({ q: shelf.q, offers: shelf.offers, sure: shelf.sure, offset: shelf.next });
+  const asked = new URLSearchParams({ q: shelf.q, offers: shelf.offers, bulk: shelf.bulk, sure: shelf.sure, offset: shelf.next });
   if (shelf.store) asked.set("store", shelf.store);
   if (shelf.section) asked.set("section", shelf.section);
   let error = "";
@@ -183,9 +184,17 @@ document.addEventListener("click", async (e) => {
   switch (action) {
     case "page": return show("varer");
     case "close": return show("indkob");
-    case "store": shelf.store = value; return loadShelf();
+    case "store":
+      shelf.store = value;
+      if (value && value !== "nemlig") shelf.bulk = false; // only nemlig has them
+      return loadShelf();
     case "section": shelf.section = value; window.scrollTo(0, 0); return loadShelf();
-    case "offers": case "sure": shelf[action] = !shelf[action]; return loadShelf();
+    case "sure": shelf.sure = !shelf.sure; return loadShelf();
+    case "offers": case "bulk": {
+      const on = !shelf[action];
+      Object.assign(shelf, { offers: false, bulk: false, [action]: on });
+      return loadShelf();
+    }
     case "more": el.disabled = true; return loadShelf(true);
     case "open": return openProduct(i);
     case "add": {

@@ -176,6 +176,27 @@ def test_an_offer_that_ended_shows_the_normal_price(goods):
     assert goods.find(["rema1000"], offers=True) == []
 
 
+def test_a_price_for_buying_more_is_not_an_offer(goods):
+    """Most of nemlig has one: as offers they filled the filter, and every night's reading."""
+    goods.replace("nemlig", [
+        product("1", "Smør", "nemlig", offer_text="2 stk. 57,-"),
+        product("2", "Ost", "nemlig", before_price="20.00", offer_text="Tilbud, før 20 kr"),
+        product("3", "Mælk", "nemlig"),
+        product("4", "Fløde", "nemlig", before_price="20.00", offer_text="2 stk. 15,-"),
+    ])  # fmt: skip
+    goods.replace("rema1000", [product("5", "Skyr", offer_text="2 stk. 30,-")])
+    both = ["nemlig", "rema1000"]
+    assert {p["id"] for p in goods.find(both, offers=True)} == {"2", "4", "5"}
+    assert [p["id"] for p in goods.find(both, bulk=True)] == ["1"]
+    assert names(shelves.browse(goods, ALL, bulk=True)) == ["Smør"]
+
+    goods.put_lists("nemlig", {i: ("Mælk", False) for i in "124"})
+    with goods._open() as db:
+        db.execute("UPDATE lists SET read = CASE id WHEN '1' THEN 200 ELSE 300 END")
+    order = [p["id"] for p in goods.to_read("nemlig", ["4"], time.time())]
+    assert order == ["4", "2", "3", "1"]  # what they buy, the offer, the unread, the oldest
+
+
 # Searching ----------------------------------------------------------------------------------
 
 

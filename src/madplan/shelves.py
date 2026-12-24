@@ -50,15 +50,18 @@ def browse(
     offers: bool = False,
     sure: bool = False,
     offset: int = 0,
+    bulk: bool = False,
 ) -> Shelf:
-    """``offers``: only what is on offer. ``sure``: without what they must check themselves."""
+    """``offers``: only what is on offer. ``bulk``: only what is cheaper when you buy more.
+    ``sure``: without what they must check themselves."""
     stores = [s for s in profile.stores if store in (None, s)]
     known = {s: at for s, at in catalogue.fetched().items() if s in stores}
     answer = Shelf(updated=datetime.fromtimestamp(min(known.values()), UTC) if known else None)
     words = re.findall(r"[^\W_]+", query)[:6]
     found = catalogue.find(
-        stores, [forms(w) for w in words], section, offers, MOST_FOUND if words else MOST_WALKED
-    )
+        stores, [forms(w) for w in words], section, offers,
+        MOST_FOUND if words else MOST_WALKED, bulk,
+    )  # fmt: skip
     blocked, omit = set(profile.blocked_products), profile.omitted()
 
     def fits(p: dict) -> tuple:
