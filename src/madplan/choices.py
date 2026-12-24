@@ -12,11 +12,12 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from .allergens import conflicts
+from .easy import READY
 from .omit import left_out, spoils
 from .planner import WeekPlan, is_disliked
 from .profile import Profile
 from .recipes import VARIANTS, Recipe, base_recipe, is_gluten_free
-from .variants import OURS, SOURCES, source_of
+from .variants import ALREADY_EASY, EASY, OURS, SOURCES, source_of
 
 
 class Option(BaseModel):
@@ -32,6 +33,7 @@ class Option(BaseModel):
 
 
 class RecipeView(Recipe):
+    origin: str = Field("", description="Hvad opskriften er: fra en kilde, tilpasset eller vores.")
     left_out: list[str] = Field(
         default_factory=list, description="Ingredienser, husstanden aldrig køber: laves uden."
     )
@@ -52,8 +54,9 @@ def sources() -> list[Source]:
         key: sum(any(source_of(k) == key for k in found) for found in VARIANTS.values())
         for key in SOURCES
     }
+    ours = sum(any(k != EASY for k in found) for found in VARIANTS.values())
     listed = [Source(key=k, name=SOURCES[k][0], dishes=n) for k, n in count.items() if n]
-    return [*listed, Source(key=OURS, name="Appens egne", dishes=len(VARIANTS))]
+    return [*listed, Source(key=OURS, name="Appens egne", dishes=ours)]
 
 
 def recipes_of(dish: str) -> dict[str, Recipe]:
@@ -65,18 +68,28 @@ def recipes_of(dish: str) -> dict[str, Recipe]:
     return {**found, OURS: ours} if ours and is_gluten_free(ours) else dict(found)
 
 
-def pick(profile: Profile, dish: str) -> str:
-    """The key of the recipe this household gets for a dish."""
+def pick(profile: Profile, dish: str, ready: frozenset[str] | None = None) -> str:
+    """The key of the recipe this household gets for a dish. ``ready``: they want easy food, and
+    these ready things can be bought."""
     recipes = recipes_of(dish)
     if not recipes:
         return OURS
     allergies, avoids = profile.allergies(), profile.avoids()
     safe = [k for k, r in recipes.items() if not conflicts(r, allergies)]
+    easy = recipes.get(EASY)
+    if ready is not None and easy and EASY in safe:
+        bought = {i.shop_name for i in easy.ingredients} & READY
+        unwanted = conflicts(easy, avoids) or spoils(easy, profile.omitted())
+        if bought <= ready and not unwanted and not is_disliked(easy, profile.all_dislikes()):
+            return EASY
     own_choice = profile.recipe_choices.get(dish)
     if own_choice in safe:
         return own_choice
     # Python keeps the order of equals, so the sources stay in their own order after the first.
-    order = sorted(safe or recipes, key=lambda k: source_of(k) != profile.recipe_source)
+    usual = [k for k in safe or recipes if k != EASY]  # the easy one only when asked for
+    if not usual:
+        return OURS
+    order = sorted(usual, key=lambda k: source_of(k) != profile.recipe_source)
     dislikes, limit = profile.all_dislikes(), profile.rules.max_cook_minutes
 
     def suits(recipe: Recipe) -> bool:
@@ -95,12 +108,15 @@ def _dishes(plan: WeekPlan) -> set[str]:
 
 
 def for_household(
-    profile: Profile, own: list[Recipe], plan: WeekPlan | None = None
+    profile: Profile,
+    own: list[Recipe],
+    plan: WeekPlan | None = None,
+    ready: frozenset[str] | None = None,
 ) -> list[Recipe]:
     """The household's own recipes and the chosen variants, to give to the planner and the
     shopping list. With ``plan``: its dishes keep the recipes it was made with."""
     kept = {d: plan.variants.get(d, OURS) for d in _dishes(plan)} if plan else {}
-    chosen = ((dish, kept.get(dish) or pick(profile, dish)) for dish in VARIANTS)
+    chosen = ((dish, kept.get(dish) or pick(profile, dish, ready)) for dish in VARIANTS)
     return [*own, *(r for dish, key in chosen if (r := VARIANTS[dish].get(key)))]
 
 
@@ -114,11 +130,29 @@ def view(recipe: Recipe, profile: Profile) -> RecipeView:
     now = recipe.variant or OURS
     options = [
         Option(
-            key=key, name=r.source.name if r.source else "Appens egen",
+            key=key, name="Nem udgave" if key == EASY else r.source.name if r.source else "Appens egen",
             url=r.source.url if r.source else None, minutes=r.minutes, chosen=key == now,
             allergens=conflicts(r, profile.allergies()), avoided=conflicts(r, profile.avoids()),
         )
         for key, r in recipes_of(recipe.id).items()
     ]  # fmt: skip
     without = left_out(recipe, profile.omitted())
-    return RecipeView(**dict(recipe), options=options, left_out=without)
+    return RecipeView(**dict(recipe), options=options, left_out=without, origin=origin(recipe))
+
+
+def origin(recipe: Recipe) -> str:
+    """What the recipe is, said honestly: from a source, changed by us, or our own."""
+    if recipe.own:
+        return "Jeres egen opskrift."
+    if recipe.variant == EASY:
+        return f"Nem udgave, appens egen og ikke prøvekogt. {recipe.easy}"
+    easy = " Retten er allerede nem." if recipe.id in ALREADY_EASY else ""
+    if not recipe.source:
+        swapped = " Laves normalt med gluten." if recipe.normally_gluten else ""
+        return f"Appens egen opskrift, ikke prøvekogt.{swapped}{easy}"
+    free = [i.name for i in recipe.ingredients if "glutenfri" in i.name or i.name == "tamari"]
+    changes = recipe.source.changes.lower()
+    if free or "byttet" in changes or "i stedet" in changes:
+        what = f": glutenfri udgave af {', '.join(free).replace('glutenfri ', '')}" if free else ""
+        return f"Tilpasset fra {recipe.source.name}{what}.{easy}"
+    return f"Fra {recipe.source.name}, uden erstatninger for gluten.{easy}"

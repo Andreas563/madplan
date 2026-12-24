@@ -322,13 +322,14 @@ function retBody(r) {
 /** Where the recipe is from, and the others for the same dish. Links only go to https pages. */
 function optionsHtml(recipe) {
   const { options = [], source } = recipe;
+  const origin = recipe.origin ? `<p class="small muted">ℹ️ ${esc(recipe.origin)}</p>` : "";
   const link = source?.url?.startsWith("https://") ? `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.name)} ↗</a>` : "";
-  if (options.length < 2) return link ? `<p class="small muted">Efter ${link}</p>` : "";
+  if (options.length < 2) return origin + (link ? `<p class="small muted">Efter ${link}</p>` : "");
   const count = {};
   const label = (o) => { count[o.name] = (count[o.name] || 0) + 1; return count[o.name] > 1 ? `${o.name}, nr. ${count[o.name]}` : o.name; };
   const locked = state.offline;
-  return `<div class="options">
-    <div class="options-now"><span>${link ? `Efter ${link}` : "Appens egen opskrift"}</span>
+  return `${origin}<div class="options">
+    <div class="options-now"><span>${link ? `Efter ${link}` : recipe.easy ? "Nem udgave" : "Appens egen opskrift"}</span>
       <button class="btn small" data-action="ret-options" aria-expanded="false">🔄 Skift opskrift (${options.length})</button></div>
     ${source?.changes ? `<p class="small muted">🌾 ${esc(source.changes)}</p>` : ""}
     <div class="options-list" role="group" aria-label="Vælg opskrift" hidden>${options.map((o) => {

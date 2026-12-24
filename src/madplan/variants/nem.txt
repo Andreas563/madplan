@@ -1,0 +1,201 @@
+# Easy versions of the app's dishes: less to peel, cut and shape. Our own, not tested in a kitchen.
+# See __init__.py. Amounts are for 4. "! id id" lists dishes that are already easy.
+! pasta-laks-spinat rejer-tomat-feta shakshuka halloumi-quinoasalat laks-ingefaer-ris
+
+@ovnlaks-kartofler-broccoli
+30 f
+500 laksefilet, 1000 skrællede kartofler, 600 broccolibuketter, 1 citron, 1 dild, 30 olivenolie
+Vend kartoflerne i olie og salt, og bag dem ved 220 °C i 10 min. / Læg laks og broccoli ved, og bag 15 min mere. / Server med citron og dild.
+Købt færdigt eller skåret: kartofler og broccoli.
+
+@torsk-tomat-oliven-ris
+30 f
+600 torskefilet, 300 ris, 800 hakkede tomater, 200 hakkede løg, 2 hvidløg, 100 sorte oliven, 150 spinat, 30 olivenolie
+Sæt risene over. / Svits løg og hvidløg i olie, og tilsæt tomater og oliven. / Læg torsken i sovsen, og lad den simre under låg i 10 min. / Vend spinaten i, og server med ris.
+Købt færdigt eller skåret: løg.
+
+@rejewok-risnudler
+15 f
+400 rejer, 250 risnudler, 700 wokblanding, 60 tamari, 30 ingefær, 1 lime
+Læg nudlerne i blød efter pakken. / Steg wokblandingen og ingefæren ved høj varme i 5 min. / Vend rejer, nudler og tamari i, og varm igennem. Smag til med lime.
+Købt færdigt eller skåret: grøntsager.
+
+@fisketacos-majstortilla
+20 f
+500 sejfilet, 12 majstortillas, 400 snittet hvidkål, 200 guacamole, 2 lime, 200 creme fraiche, 5 røget paprika, 30 olivenolie
+Vend fisken i paprika og salt, og steg den 3 min på hver side. / Varm tortillaerne. / Fyld dem med fisk, kål, guacamole og creme fraiche, og pres lime over.
+Købt færdigt eller skåret: kål og guacamole.
+
+@chili-sin-carne
+25 b
+480 kidneybønner, 480 sorte bønner, 800 hakkede tomater, 200 hakkede løg, 2 peberfrugt, 300 majs, 300 ris, 5 spidskommen, 1 chili, 200 yoghurt, 15 olivenolie
+Sæt risene over. / Svits løg, peberfrugt, chili og spidskommen i olie. / Tilsæt tomater, bønner og majs, og lad det simre 15 min. / Server med ris og yoghurt.
+Købt færdigt eller skåret: løg.
+
+@dal-roede-linser
+25 b
+300 røde linser, 400 kokosmælk, 400 hakkede tomater, 100 hakkede løg, 300 revne gulerødder, 150 spinat, 30 ingefær, 300 ris, 5 gurkemeje, 5 spidskommen, 15 olie
+Sæt risene over. / Svits løg, ingefær og krydderier i olie. / Tilsæt linser, gulerødder, tomater, kokosmælk og 4 dl vand, og kog 15 min. / Vend spinaten i, og server med ris.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@kikaertecurry-spinat
+25 b
+480 kikærter, 400 kokosmælk, 200 spinat, 600 broccolibuketter, 100 hakkede løg, 300 ris, 5 garam masala, 15 olie
+Sæt risene over. / Svits løg og garam masala i olie. / Tilsæt kokosmælk, kikærter og broccoli, og lad det simre 10 min. / Vend spinaten i, og server med ris.
+Købt færdigt eller skåret: løg og broccoli.
+
+@tortilla-espanola
+30 m
+8 æg, 700 skrællede kartofler, 100 hakkede løg, 1 peberfrugt, 200 salatblanding, 1 agurk, 4 tomater, 40 olivenolie
+Skær kartoflerne i tynde skiver, og steg dem med løg og peberfrugt i olie i 12 min. / Hæld piskede æg over, og lad tortillaen sætte sig under låg ved svag varme. / Vend den, og steg den færdig. / Server med salat, agurk og tomater.
+Købt færdigt eller skåret: kartofler, løg og salat.
+
+@groentsagslasagne-linser
+50 b
+250 glutenfri lasagneplader, 200 røde linser, 800 hakkede tomater, 300 revne gulerødder, 100 hakkede løg, 400 hytteost, 150 mozzarella, 5 oregano
+Kog linser, gulerødder, løg, tomater og oregano i 10 min. / Læg sovs, plader og hytteost i lag, og slut med mozzarella. / Bag ved 200 °C i 30 min.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@kyllingelaar-soede-kartofler
+45 p
+800 kyllingeoverlår, 800 søde kartofler, 2 rødløg, 200 salatblanding, 1 agurk, 2 æbler, 5 paprika, 30 olivenolie
+Skær kartofler og løg i både, og vend dem med olie, paprika og salt. / Læg kyllingen ovenpå, og bag ved 200 °C i 35 min til den er gennemstegt. / Server med salat, agurk og æble.
+Købt færdigt eller skåret: salat.
+
+@kyllingewok-ris
+20 p
+500 kyllingebryst, 300 ris, 700 wokblanding, 75 cashewnødder, 60 tamari, 30 ingefær, 15 olie
+Sæt risene over. / Steg kyllingen i strimler i olie, til den er gennemstegt. / Tilsæt wokblanding og ingefær, og steg 5 min. / Vend tamari og nødder i, og server med ris.
+Købt færdigt eller skåret: grøntsager.
+
+@kyllingesuppe-ris
+30 p
+400 kyllingebryst, 150 ris, 400 revne gulerødder, 1 porrer, 1 bouillon, 1 persille
+Kog kyllingen mør i 1,2 liter bouillon i 15 min, og tag den op. / Kog ris, porrer og gulerødder i suppen i 10 min. / Skær kyllingen ud, kom den i igen, og drys med persille.
+Købt færdigt eller skåret: gulerødder.
+
+@pasta-koedsovs
+25 r
+400 hakket oksekød, 400 glutenfri pasta, 800 hakkede tomater, 300 revne gulerødder, 100 hakkede løg, 100 røde linser, 50 parmesan, 15 olie
+Brun kødet med løgene i olie. / Tilsæt tomater, gulerødder, linser og 2 dl vand, og lad det simre 15 min. / Kog pastaen efter pakken. / Server med parmesan.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@hakkeboef-bloede-loeg
+30 r
+500 hakket oksekød, 1000 skrællede kartofler, 300 hakkede løg, 400 ærter, 300 revne gulerødder, 25 smør
+Kog kartoflerne møre. / Steg løgene bløde og gyldne i halvdelen af smørret. / Form og steg bøfferne i resten, til de er gennemstegte. / Server med kartofler, ærter og gulerødder.
+Købt færdigt eller skåret: kartofler, løg og gulerødder.
+
+@tacos-okse-boenner
+20 r
+300 hakket oksekød, 480 sorte bønner, 12 majstortillas, 4 tomater, 200 salatblanding, 300 majs, 200 guacamole, 150 revet ost, 5 spidskommen, 5 paprika
+Brun kødet med krydderierne, og varm bønnerne med. / Varm tortillaerne. / Sæt tomater, salat, majs, guacamole og ost på bordet, og fyld selv.
+Købt færdigt eller skåret: salat og guacamole.
+
+@moerbrad-ovngroent
+40 r
+600 svinemørbrad, 1000 skrællede kartofler, 2 rødløg, 2 peberfrugt, 500 broccolibuketter, 1 rosmarin, 30 olivenolie
+Vend kartofler, løg og peberfrugt i olie, og bag dem ved 220 °C i 10 min. / Brun mørbraden, og læg den i fadet med broccolien. / Bag 20 min, til kødet er 65 °C i midten. Lad det hvile 5 min.
+Købt færdigt eller skåret: kartofler og broccoli.
+
+@risotto-svampe-aerter
+30 m
+300 risottoris, 400 champignon, 300 ærter, 100 hakkede løg, 80 parmesan, 1 bouillon, 240 hvide bønner, 25 smør
+Svits løg og champignon i smørret, og rør risene i. / Tilsæt varm bouillon lidt ad gangen i 18 min, mens du rører. / Vend ærter, bønner og parmesan i.
+Købt færdigt eller skåret: løg.
+
+@bagt-kartoffel-hytteost
+60 b
+1200 bagekartofler, 400 hytteost, 480 kidneybønner, 400 revne gulerødder, 400 snittet hvidkål, 2 æbler, 1 purløg
+Bag kartoflerne ved 200 °C i ca. 55 min. / Vend kål, gulerødder og æble sammen. / Server kartoflerne med hytteost, bønner, purløg og råkost.
+Købt færdigt eller skåret: kål og gulerødder.
+
+@frikadeller-kartoffelmel
+25 r
+600 færdige frikadeller, 1000 skrællede kartofler, 1 rødkål, 2 appelsiner
+Kog kartoflerne møre. / Snit rødkålen fint, og vend den med appelsin i stykker. / Varm frikadellerne efter pakken, og server.
+Købt færdigt eller skåret: frikadeller og kartofler.
+
+@fiskefrikadeller-kartofler
+25 f
+600 færdige fiskefrikadeller, 1000 skrællede kartofler, 400 revne gulerødder, 300 snittet hvidkål, 1 citron, 1 dild, 30 olivenolie
+Kog kartoflerne møre. / Vend gulerødder og kål med olie og citron. / Varm fiskefrikadellerne efter pakken, og server med dild.
+Købt færdigt eller skåret: fiskefrikadeller, kartofler og råkost.
+
+@torsk-karry-kokos
+25 f
+600 torskefilet, 300 ris, 400 kokosmælk, 200 hakkede løg, 2 peberfrugt, 200 spinat, 2 hvidløg, 30 ingefær, 10 karry, 30 olivenolie, 1 lime
+Sæt risene over. / Svits løg, peberfrugt, hvidløg, ingefær og karry i olie. / Tilsæt kokosmælk, og læg torsken i. Lad den simre under låg i 8 min. / Vend spinaten i, og server med ris og lime.
+Købt færdigt eller skåret: løg.
+
+@nicoise-tun
+25 f
+370 tun i vand, 800 skrællede kartofler, 4 æg, 400 grønne bønner, 250 cherrytomater, 200 salatblanding, 100 sorte oliven, 1 rødløg, 1 citron, 30 olivenolie
+Kog kartofler og æg, og kom bønnerne ved de sidste 4 min. / Anret salat, tomater, løg og oliven på et fad. / Læg det kogte og tunen på, og dryp med olie og citron.
+Købt færdigt eller skåret: kartofler og salat.
+
+@bagte-boenner-feta
+35 b
+480 hvide bønner, 800 skrællede kartofler, 800 hakkede tomater, 200 hakkede løg, 300 revne gulerødder, 2 hvidløg, 150 feta, 1 persille, 30 olivenolie
+Vend alt undtagen feta og persille i et fad, med kartoflerne i små tern. / Bag ved 220 °C i 25 min. / Smuldr feta over, og drys med persille.
+Købt færdigt eller skåret: kartofler, løg og gulerødder.
+
+@quesadillas-boenner
+15 b
+12 majstortillas, 480 sorte bønner, 300 majs, 150 revet ost, 4 tomater, 200 guacamole, 200 salatblanding, 1 lime, 5 spidskommen
+Mos bønnerne let med spidskommen. / Læg bønner, majs og ost mellem to tortillaer, og steg dem sprøde på panden. / Server med tomater, guacamole, salat og lime.
+Købt færdigt eller skåret: guacamole og salat.
+
+@stegte-ris-aeg
+20 m
+300 ris, 6 æg, 300 ærter, 300 revne gulerødder, 200 snittet hvidkål, 1 forårsløg, 60 tamari, 30 ingefær, 2 hvidløg, 30 olivenolie
+Kog risene, gerne dagen før. / Steg æggene som røræg, og tag dem af. / Steg grøntsager, ingefær og hvidløg i olie. / Vend ris, æg og tamari i.
+Købt færdigt eller skåret: gulerødder og kål.
+
+@linsesuppe-gulerod
+25 b
+300 røde linser, 600 revne gulerødder, 200 hakkede løg, 400 kokosmælk, 2 hvidløg, 30 ingefær, 1 bouillon, 1 citron, 5 spidskommen, 200 yoghurt, 30 olivenolie
+Svits løg, hvidløg, ingefær og spidskommen i olie. / Tilsæt linser, gulerødder, kokosmælk og 1 liter bouillon, og kog 15 min. / Blend, smag til med citron, og server med yoghurt.
+Købt færdigt eller skåret: gulerødder og løg.
+
+@burritobowl-kylling
+30 p
+500 kyllingebryst, 300 ris, 240 sorte bønner, 300 majs, 4 tomater, 200 guacamole, 200 salatblanding, 1 lime, 5 spidskommen, 5 paprika, 30 olivenolie
+Sæt risene over. / Steg kyllingen med krydderierne i olie, til den er gennemstegt. / Varm bønner og majs. / Fordel det hele i skåle, og pres lime over.
+Købt færdigt eller skåret: guacamole og salat.
+
+@graesk-kylling-tzatziki
+45 p
+800 kyllingeoverlår, 1000 skrællede kartofler, 2 citron, 300 tzatziki, 4 tomater, 1 rødløg, 5 oregano, 30 olivenolie
+Vend kartofler i både med olie, citron og oregano. / Læg kyllingen på, og bag ved 200 °C i 40 min, til den er gennemstegt. / Server med tzatziki, tomater og løg.
+Købt færdigt eller skåret: tzatziki og kartofler.
+
+@thai-kylling-kokos
+20 p
+500 kyllingebryst, 300 ris, 400 kokosmælk, 700 wokblanding, 1 chili, 30 ingefær, 2 hvidløg, 2 lime, 60 tamari, 30 olivenolie
+Sæt risene over. / Steg kyllingen med chili, ingefær og hvidløg i olie. / Tilsæt kokosmælk og wokblanding, og lad det simre 8 min. / Smag til med tamari og lime.
+Købt færdigt eller skåret: grøntsager.
+
+@kyllingefrikasse
+30 p
+600 kyllingebryst, 1000 skrællede kartofler, 400 revne gulerødder, 300 ærter, 1 porrer, 1 bouillon, 200 letmælk, 25 majsstivelse, 1 persille
+Kog kartoflerne. / Kog kylling i tern og porrer i 3 dl bouillon i 10 min. / Tilsæt mælk, gulerødder og ærter, og jævn med majsstivelse rørt ud i koldt vand. / Drys med persille.
+Købt færdigt eller skåret: kartofler og gulerødder.
+
+@oksekoed-broccoli-wok
+20 r
+400 oksekød i strimler, 300 ris, 800 wokblanding, 60 tamari, 30 ingefær, 2 hvidløg, 10 majsstivelse, 30 olivenolie
+Sæt risene over. / Brun kødet hurtigt i olie, og tag det af. / Steg wokblandingen med ingefær og hvidløg. / Kom kødet i igen med tamari og majsstivelse rørt i lidt vand.
+Købt færdigt eller skåret: grøntsager.
+
+@graeske-koedboller
+30 r
+600 færdige frikadeller, 1000 skrællede kartofler, 2 rødløg, 4 tomater, 1 agurk, 100 feta, 300 tzatziki, 5 oregano, 30 olivenolie
+Skær kartoflerne i tern, vend dem i olie og oregano, og bag ved 220 °C i 25 min. / Varm frikadellerne efter pakken. / Lav salat af tomat, agurk, løg og feta. / Server med tzatziki.
+Købt færdigt eller skåret: frikadeller, kartofler og tzatziki.
+
+@gullasch-kartofler
+90 r
+500 oksekød i tern, 800 skrællede kartofler, 200 hakkede løg, 3 peberfrugt, 300 revne gulerødder, 400 hakkede tomater, 1 bouillon, 2 hvidløg, 10 paprika, 30 olivenolie
+Brun kødet i olie, og svits løg, hvidløg og paprika med. / Tilsæt tomater og 3 dl bouillon, og lad det simre under låg i 1 time. / Kom kartofler, peberfrugt og gulerødder ved, og kog 25 min mere.
+Købt færdigt eller skåret: løg, gulerødder og kartofler.
