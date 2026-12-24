@@ -1187,10 +1187,14 @@ function hasWord(text, word) {
 
 let wakeLock = null;
 let askingWakeLock = false;
-/** The screen stays on while a dish is open. The browser drops the lock when the app is hidden, so
+const SCREEN_ON_MS = 2 * 60 * 60 * 1000;
+let lastTouch = Date.now();
+let screenTimer;
+/** The screen stays on while a dish is open, until nobody has touched it for two hours: a forgotten
+ *  phone must not lie there lit and unlocked. The browser drops the lock when the app is hidden, so
  *  it is taken again when they come back. */
 async function keepScreenOn() {
-  const cooking = () => !$("#sheet").hidden && !!$("#sheet-body").querySelector("ol.steps, .guide.plain");
+  const cooking = () => Date.now() - lastTouch < SCREEN_ON_MS && !$("#sheet").hidden && !!$("#sheet-body").querySelector("ol.steps, .guide.plain");
   if (askingWakeLock || !("wakeLock" in navigator)) return;
   askingWakeLock = true; // one at a time, else a lock could be lost and never let go
   try {
@@ -1203,7 +1207,15 @@ async function keepScreenOn() {
   } catch { /* not allowed, e.g. when the phone saves power: fine */ }
   askingWakeLock = false;
 }
-document.addEventListener("visibilitychange", keepScreenOn);
+/** Someone is here: the two hours start again. */
+function touched() {
+  lastTouch = Date.now();
+  clearTimeout(screenTimer);
+  screenTimer = setTimeout(keepScreenOn, SCREEN_ON_MS + 1000); // a little late, never early
+  keepScreenOn();
+}
+document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? touched() : keepScreenOn()));
+for (const event of ["pointerdown", "keydown"]) document.addEventListener(event, touched, { passive: true });
 
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products. */
 function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
