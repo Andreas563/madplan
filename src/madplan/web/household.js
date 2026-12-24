@@ -9,7 +9,7 @@ const LOOK_IDLE = 10 * 60 * 1000; // an open window nobody uses stops asking
 const household = { seen: null, look: null, writes: 0, writeNo: 0 };
 
 /** The dishes as they are shown, to tell another phone's change from this one's own. */
-const dishesOf = (p) => JSON.stringify([p.id, p.dinners.map((d) => [d.recipe_id, !!d.skipped, !!d.leftover]), (p.extras || []).map((e) => e.id), p.variants || {}]);
+const dishesOf = (p) => JSON.stringify([p.id, p.dinners.map((d) => [d.recipe_id, !!d.skipped, !!d.leftover, d.portions]), (p.extras || []).map((e) => [e.id, e.portions]), p.variants || {}]);
 
 const mayLook = () => document.visibilityState === "visible" && !!localStorage.getItem(TOKEN_KEY) && !!state.me && !!state.profile
   && !state.offline && !guide.kind && !$("#tabs").hidden && !household.writes && Date.now() - lastTouch < LOOK_IDLE;

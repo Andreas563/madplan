@@ -59,8 +59,7 @@ GUIDES: dict[str, list[str]] = {
     "fisketacos-majstortilla": [
         (
             "🔪 Dup fisken tør med køkkenrulle, så den får en flot stegeskorpe. Steg den i lidt olie ved middelhøj varme 2-3 min på hver side, og vend den kun én gang.\n"
-            "👀 Fisken er færdig, når den er hvid hele vejen igennem og skiller i flager.\n"
-            "🌾 Røget paprika har I selv: den skal være ren paprika uden tilsætning."
+            "👀 Fisken er færdig, når den er hvid hele vejen igennem og skiller i flager."
         ),
         (
             "🔪 Snit kålen så fint som muligt, og vend den med limesaft og et nip salt 10 min før servering, så den bliver blød. Mos avocadoen med lidt lime og salt.\n"
@@ -116,8 +115,7 @@ GUIDES: dict[str, list[str]] = {
     "kikaertecurry-spinat": [
         (
             "🔪 Skær blomkålen i små buketter, og skyl kikærterne. Svits løget 5 min, og rør garam masala i det sidste minut.\n"
-            "👀 Curryen er klar, når blomkålen er mør, men stadig har lidt bid.\n"
-            "🌾 Garam masala har I selv: tjek etiketten for hvede."
+            "👀 Curryen er klar, når blomkålen er mør, men stadig har lidt bid."
         ),
         (
             "🔪 Brune ris tager 25-30 min, så sæt dem over først. Spinaten skal kun lige falde sammen.\n"
@@ -191,10 +189,7 @@ GUIDES: dict[str, list[str]] = {
             "👀 Kyllingen er færdig, når den er hvid hele vejen igennem (75 °C).\n"
             "🌾 Skal sovsen være tykkere, så brug lidt maizena rørt op i koldt vand, aldrig hvedemel."
         ),
-        (
-            "🔪 Kog ærterne 2-3 min.\n"
-            "🌾 Karry har I selv: nogle blandinger har hvedemel som fyldstof, så den skal være mærket glutenfri eller kun have krydderier på listen."
-        ),
+        ("🔪 Kog ærterne 2-3 min.\n👀 De er færdige, når de er helt varme og stadig klart grønne."),
     ],
     "kyllingewok-ris": [
         (
@@ -248,8 +243,7 @@ GUIDES: dict[str, list[str]] = {
             "👀 Kartoflerne er klar, når en kniv glider let igennem."
         ),
         (
-            "🔪 Kog panden af med 2-3 dl vand, og skrab stegeresterne løs. Pisk 1-2 spsk maizena rørt op i koldt vand i, og kog 1 min.\n"
-            "🌾 Maizena har I selv: den skal være mærket glutenfri."
+            "🔪 Kog panden af med 2-3 dl vand, og skrab stegeresterne løs. Pisk 1-2 spsk maizena rørt op i koldt vand i, og kog 1 min."
         ),
     ],
     "tacos-okse-boenner": [
