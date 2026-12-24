@@ -247,7 +247,7 @@ class Profile(BaseModel):
     )  # fmt: skip
     wishes: Words = Field(
         default_factory=list,
-        description='Frie ønsker til ugen, fx "tacos fredag". Vises i appen og kan læses af en AI.',
+        description='Ønsker, fx "tacos fredag". Kommer på madplanen mindst hver 14. dag, til de fjernes.',
     )
     rules: PlanRules = Field(default_factory=PlanRules)
     stores: list[StoreName] = Field(

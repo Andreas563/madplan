@@ -19,7 +19,7 @@ const GUIDE_STEPS = {
     { title: "Allergier", text: "Det vigtigste trin. Cøliaki ligger under gluten. Maden undgår det for hele husstanden, fordi køkken og gryder deles.", must: true,
       html: () => `${settingsPart.people({ about: false })}<div id="allergy-box">${allergyNote()}</div>${settingsPart.glutenFree()}` },
     { title: "Hvad kan I lide?", text: "Skriv flere på én gang med komma imellem.",
-      html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}` },
+      html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}` },
     { title: "Noget, I aldrig vil købe?", text: "Til smag, ikke til allergi.",
       html: () => settingsPart.neverBuy() },
     { title: "Jeres uge", text: "Hvor lang tid må det tage, og hvad skal der være af fisk, kød og grønt? Tallene følger kostrådene, indtil I ændrer dem.",

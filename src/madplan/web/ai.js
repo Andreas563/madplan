@@ -65,7 +65,7 @@ async function openAi(kind, i) {
     ${fresh ? `<div class="note">AI kan tage fejl, og ingen har prøvet retten. Læs den igennem, før I gemmer.</div>` : ""}
     <div class="stack">
       ${state.plan && !weekOver(state.plan) ? `<button class="btn primary" data-action="ai-use" data-how="plan" ${data}>📅 ${fresh ? "Gem, og læg" : "Læg"} i madplanen</button>` : ""}
-      ${r.kind === "aftensmad" ? `<button class="btn ${state.plan && !weekOver(state.plan) ? "" : "primary"}" data-action="ai-use" data-how="wish" ${data}>💡 ${fresh ? "Gem, og ønsk" : "Ønsk"} den i næste madplan</button>` : ""}
+      ${r.kind === "aftensmad" ? `<button class="btn ${state.plan && !weekOver(state.plan) ? "" : "primary"}" data-action="ai-use" data-how="wish" ${data}>💡 ${fresh ? "Gem, og føj" : "Føj"} til Ønsker</button>` : ""}
       ${fresh ? `<button class="btn" data-action="ai-use" data-how="save" ${data}>✓ Gem kun opskriften</button>` : ""}
     </div>
     ${fresh ? `<h3>Glutentjek med appens faste regler</h3>${checkedHtml(aiHelp.found.new[i].checked)}` : ""}
@@ -98,7 +98,7 @@ async function useAi(kind, i, how) {
   if (how === "wish") {
     const wishes = state.profile.wishes;
     if (!wishes.includes(r.name)) wishes.push(r.name);
-    if (!(await saveProfile("💡 Ønsket til næste madplan"))) return;
+    if (!(await saveProfile("💡 Føjet til Ønsker"))) return;
   } else toast("Opskriften er gemt");
   aiSheet();
   if (state.tab === "os") renderSettings();
