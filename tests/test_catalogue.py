@@ -2,9 +2,11 @@
 what was read, and the pictures. The answers are cut down from real ones (December 2026)."""
 
 import io
+import itertools
 import json
 import time
 from datetime import date
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -346,7 +348,7 @@ async def test_the_administrator_can_see_how_the_night_went(goods, caplog):
     await fetcher(goods, Stores()).all()
     assert set(states(goods).values()) == {"ok"}
     assert "nemlig: 3 products" in caplog.text
-    assert "nemlig: 3 ingredient lists, all" in caplog.text
+    assert "nemlig: 3 ingredient lists, finished" in caplog.text
     [nemlig] = [s for s in night.report(goods) if s.store == "nemlig"]
     assert (nemlig.products, nemlig.missing) == (3, 0) and nemlig.lists_at
 
@@ -376,6 +378,16 @@ async def test_a_night_cut_short_or_long_ago_is_not_in_order(goods):
     with goods._open() as db:
         db.execute("UPDATE stores SET fetched = fetched - ?", (night.LATE,))
     assert set(states(goods).values()) == {"warn"}
+
+
+async def test_a_few_left_when_the_time_is_out_is_no_alarm(goods, monkeypatch):
+    goods.replace("nemlig", [product(str(n), f"Sauce {n}", "nemlig") for n in range(100)])
+    for seconds, ok in ((98, True), (90, False)):  # one list is read each second
+        clock = SimpleNamespace(monotonic=itertools.count().__next__, time=time.time)
+        monkeypatch.setattr(night, "time", clock)
+        assert await fetcher(goods, Stores()).lists(until=seconds) == seconds
+        assert goods.nights()["nemlig", "lists"].ok is ok
+        age_lists(goods, night.REREAD + 60)
 
 
 def test_the_night_starts_after_midnight_in_denmark():

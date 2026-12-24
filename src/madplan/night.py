@@ -45,6 +45,7 @@ START = dtime(1, 30)  # Danish time: the day's prices are out, and the offers ar
 SPREAD = 20 * 60
 LASTS = 3 * 3600.0  # the longest the ingredient lists may take
 OLD = 26 * 3600  # when the server starts with older products than this, it fetches at once
+FEW = 50  # one in this many may be left unread, and the night still went well
 LATE = 30 * 3600  # a night's work that last succeeded longer ago than this did not go well
 REREAD = 18 * 3600  # a list read this recently is not read again tonight
 MAX_BYTES = 30_000_000  # one answer, unpacked
@@ -222,7 +223,9 @@ class NightFetch:
         except Exception:
             log.warning("%s: the ingredient lists failed", store, exc_info=True)
         await asyncio.to_thread(self._catalogue.ended, store, "lists", finished)
-        log.info("%s: %d ingredient lists, %s", store, read, "all" if finished else "not all")
+        log.info(
+            "%s: %d ingredient lists, %s", store, read, "finished" if finished else "not finished"
+        )
         return read
 
     async def _read_lists(self, store: str, until: float | None) -> tuple[int, bool]:
@@ -232,13 +235,13 @@ class NightFetch:
         waiting = await asyncio.to_thread(
             self._catalogue.to_read, store, first, time.time() - REREAD
         )
+        waiting = [p for p in waiting if is_food(p["name"], p["category"])]
         read, failed, found, finished = 0, 0, {}, True
-        for p in waiting:
+        for n, p in enumerate(waiting):
             if time.monotonic() >= until or failed >= FAILS:
-                finished = False
+                # Out of time with a few left: they are the first to be read tomorrow.
+                finished = failed < FAILS and (len(waiting) - n) * FEW <= len(waiting)
                 break
-            if not is_food(p["name"], p["category"]):
-                continue
             await self._pause(self._list_pause)
             try:
                 found[p["id"]] = tuple(
@@ -325,7 +328,7 @@ def report(catalogue: cat.Catalogue) -> list[StoreNight]:
         products_ok = went_well(goods, last)
         # A few pages that fail do not matter. Before the first night there is only the count.
         ended = products_ok if store != "nemlig" else lists is None or went_well(lists, lists.done)
-        lists_ok = bool(count) and ended and missing * 50 <= count
+        lists_ok = bool(count) and ended and missing * FEW <= count
         busy = running(goods) or running(lists)
         answer.append(StoreNight(
             store=store, products=count, products_at=at(last), products_ok=products_ok,
