@@ -54,7 +54,7 @@ const AISLES = {
   "Brød & kager": "Brød", "Kolonial": "Pasta", "Frost": "Vaniljeis", "Færdigretter": "Pizza", "Drikkevarer": "Sodavand",
   "Slik & snacks": "Chips", "Husholdning": "Opvaskemiddel", "Pleje": "Shampoo", "Baby": "Bleer", "Dyr": "Hundefoder",
 };
-const shelf = { q: "", store: "", section: "", offers: false, bulk: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
+const shelf = { q: "", section: "", offers: false, bulk: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
 let shelfNo = 0;
 const shelfStart = () => !shelf.q && !shelf.section && !shelf.offers && !shelf.bulk;
 
@@ -75,25 +75,23 @@ function renderProducts() {
 
 function shelfFilters() {
   const on = (yes) => `class="${yes ? "on" : ""}" aria-pressed="${!!yes}"`;
-  const { stores } = state.profile;
-  return `${stores.length > 1 ? `<div class="filters" role="group" aria-label="Butik"><button data-shelf="store" data-value="" ${on(!shelf.store)}>Alle butikker</button>
-      ${stores.map((s) => `<button data-shelf="store" data-value="${esc(s)}" ${on(shelf.store === s)}>${esc(storeName(s))}</button>`).join("")}</div>` : ""}
+  return `${storeTabs((s) => `data-shelf="store" data-value="${s}"`)}
     <div class="filters" role="group" aria-label="Vis kun">
       ${shelf.section ? `<button data-shelf="section" data-value="" class="on" aria-label="Fjern ${esc(shelf.section)}">${esc(shelf.section)} ✕</button>` : ""}
       <button data-shelf="offers" ${on(shelf.offers)}>På tilbud</button>
-      ${stores.includes("nemlig") && ["", "nemlig"].includes(shelf.store) ? `<button data-shelf="bulk" ${on(shelf.bulk)}>Mængderabat</button>` : ""}
-      ${ordinary() ? "" : `<button data-shelf="sure" ${on(shelf.sure)}>Skjul "tjek gluten"</button>`}</div>`;
+      ${shopStore() === "nemlig" ? `<button data-shelf="bulk" ${on(shelf.bulk)}>Mængderabat</button>` : ""}
+      ${ordinary() ? "" : `<button data-shelf="sure" ${on(shelf.sure)}>Skjul "${checkWords()}"</button>`}</div>`;
 }
 
 async function loadShelf(more = false) {
   const no = ++shelfNo;
   if (!$("#shelf-list")) return;
+  if (shopStore() !== "nemlig") shelf.bulk = false; // only nemlig has them
   $("#shelf-filters").innerHTML = shelfFilters();
   if (shelfStart() || shelf.q.length === 1) return drawShelf();
   if (!more) Object.assign(shelf, { products: [], hidden: 0, next: 0, more: false, error: "", loading: true });
   const slow = setTimeout(() => no === shelfNo && !more && drawShelf(), 200);
-  const asked = new URLSearchParams({ q: shelf.q, offers: shelf.offers, bulk: shelf.bulk, sure: shelf.sure, offset: shelf.next });
-  if (shelf.store) asked.set("store", shelf.store);
+  const asked = new URLSearchParams({ store: shopStore(), q: shelf.q, offers: shelf.offers, bulk: shelf.bulk, sure: shelf.sure, offset: shelf.next });
   if (shelf.section) asked.set("section", shelf.section);
   let error = "";
   try {
@@ -163,7 +161,7 @@ function shelfRow(p, i) {
   const item = shelfItem(p);
   return `<div class="shelf-row"><button class="shelf-open" data-shelf="open" data-i="${i}">
       ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}
-      <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([shelf.store ? "" : storeName(p.store), p.brand, p.size].filter(Boolean).join(" · "))}</small>
+      <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${shelfChips(p)}</span></span>
       <span class="price">${shelfPrice(p)}</span></button>
     ${item ? goodStepper(item) : `<span class="good-qty"><button data-shelf="add" data-i="${i}" aria-label="Læg ${esc(calm(p.title))} på listen">+</button></span>`}</div>`;
@@ -205,8 +203,7 @@ document.addEventListener("click", async (e) => {
       return $("#shelf-q")?.focus(); // ready to type
     case "close": return show("indkob");
     case "store":
-      shelf.store = value;
-      if (value && value !== "nemlig") shelf.bulk = false; // only nemlig has them
+      moveShopping(value);
       return loadShelf();
     case "section": shelf.section = value; window.scrollTo(0, 0); return loadShelf();
     case "sure": shelf.sure = !shelf.sure; return loadShelf();
@@ -221,6 +218,7 @@ document.addEventListener("click", async (e) => {
       const p = shelf.products[i];
       el.disabled = true; // two quick taps are one
       closeSheet();
+      moveShopping(p.store); // the shopping is where they look
       try {
         await addGood(calm(p.title).slice(0, 60), 1, { ...chosenGood(p), category: p.category }, { drink: p.drink });
       } catch (err) {

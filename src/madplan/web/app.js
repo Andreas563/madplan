@@ -30,7 +30,7 @@ const state = {
   comparisonLoaded: false,
   offers: null,
   offersError: null,
-  offerStore: "alle",
+  offerStore: null, // null: the store they shop in
   offerSearch: "",
   offersKey: "", // the plan the offers were sorted for
   offersOpen: new Set(), // sections shown in full
@@ -671,7 +671,7 @@ function renderWeek() {
         <div class="meta">${off ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${timeText(d)}</span>`}
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
-          ${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
+          ${d.offers?.some((o) => o.store === shopStore()) ? `<span class="chip green">Tilbud</span>` : ""}
           ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbruger</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}`}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}
@@ -1031,6 +1031,11 @@ function storeUrl(store, url) {
   } catch { /* no link, or a strange one */ }
   return home;
 }
+/** The stores' own cart pages. REMA 1000 has none, only the cart on its front page. */
+const CART_URLS = { nemlig: "https://www.nemlig.com/kurv", bilkatogo: "https://www.bilkatogo.dk/kurv", rema1000: STORE_URLS.rema1000 };
+/** Only to look: it chooses no store, puts nothing in the cart, and we do not ask if they bought (no data-leave). */
+const cartLink = (store) => `<a class="cart-link" data-cart-link="${esc(store)}" href="${CART_URLS[store]}" target="_blank" rel="noopener noreferrer"
+  aria-label="Åbn ${store === "rema1000" ? "REMA 1000" : `kurven hos ${esc(storeName(store))}`} i et nyt vindue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>`;
 const storeLink = (store, url, text) => `<a class="btn primary" data-leave="${esc(store)}" href="${esc(storeUrl(store, url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 
 let lookedBack = 0;
@@ -1164,7 +1169,7 @@ function newPlanSheet(start = null, maxDays = null) {
     <div class="stepper"><span>Dage med rugbrød<small class="muted" style="display:block;font-size:13px">${ordinary() ? "Rugbrød" : "Glutenfrit rugbrød"} med pålæg i stedet for varm mad. Helst pålæg på tilbud.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-rye" data-d="-1" aria-label="Færre">−</button><b id="np-rye">${Math.min(state.npMax, r.plan_days || 7, r.rye_dinners || 0)}</b>
       <button data-action="np-step" data-target="np-rye" data-d="1" aria-label="Flere">+</button></div></div>
-    <div class="stepper"><span>Dage med færdigret<small class="muted" style="display:block;font-size:13px">Skal kun varmes. Fra ${esc(storeName(state.profile?.home_store || state.profile?.stores?.[0]))}, helst på tilbud.</small></span>
+    <div class="stepper"><span>Dage med færdigret<small class="muted" style="display:block;font-size:13px">Skal kun varmes. Helst på tilbud.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-ready" data-d="-1" aria-label="Færre">−</button><b id="np-ready">${Math.min(state.npMax, r.plan_days || 7, r.ready_dinners || 0)}</b>
       <button data-action="np-step" data-target="np-ready" data-d="1" aria-label="Flere">+</button></div></div>
     <div class="spacer"></div>
@@ -2023,12 +2028,18 @@ function offersStatusHtml() {
     ${[...(state.offersError ? [state.offersError] : []), ...failed].map((e) => `<div class="note">${esc(e)}</div>`).join("")}`;
 }
 
+/** The store whose offers are shown. All of them are only for comparing. */
+function offerStore() {
+  const now = state.offerStore || shopStore();
+  return now !== "alle" && [...state.offers, ...(state.homeOffers || [])].some((o) => o.store === now) ? now : "alle";
+}
+
 function offerStoresHtml() {
   const stores = [...new Set([...state.offers, ...(state.homeOffers || [])].map((o) => o.store))];
-  if (!stores.includes(state.offerStore)) state.offerStore = "alle";
+  const now = offerStore();
   return stores.length > 1 ? `<div class="filters">
-      <button data-action="offer-store" data-store="alle" class="${state.offerStore === "alle" ? "on" : ""}">Alle</button>
-      ${stores.map((s) => `<button data-action="offer-store" data-store="${esc(s)}" class="${state.offerStore === s ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}
+      <button data-action="offer-store" data-store="alle" class="${now === "alle" ? "on" : ""}">Alle</button>
+      ${stores.map((s) => `<button data-action="offer-store" data-store="${esc(s)}" class="${now === s ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}
     </div>` : "";
 }
 
@@ -2070,7 +2081,8 @@ async function reloadOffers() {
 }
 
 function offerList() {
-  const inStore = (o) => state.offerStore === "alle" || o.store === state.offerStore;
+  const now = offerStore();
+  const inStore = (o) => now === "alle" || o.store === now;
   if (!state.offers.length && !state.homeOffers?.length && offersUpdating()) {
     return `<div class="center"><div class="spinner"></div><p class="muted">Henter ugens tilbud fra butikkerne. Det kan tage et par minutter første gang.</p></div>`;
   }
@@ -2122,7 +2134,7 @@ const perPiece = (o) => Number(o.multi.total) / o.multi.count;
 function offerRow(o) {
   const chips = [
     o.section === "home" && o.allergy ? `<span class="chip green">${esc(o.allergy)}</span>` : "",
-    o.section !== "home" && o.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek gluten</span>` : "",
+    o.section !== "home" && o.gluten?.status === "uncertain" ? checkMark(o.gluten.allergens) : "",
     o.section !== "home" || o.aisle === "kolonial" ? traceChip(o.gluten) : "",
     !o.available ? `<span class="chip red">udsolgt</span>` : "",
     o.price_note ? `<span class="chip ${o.price_good ? "green" : ""}">${o.price_good ? "laveste pris" : "set billigere"}</span>` : "",
@@ -2131,7 +2143,7 @@ function offerRow(o) {
   return `<button class="offer" data-action="open-offer" data-store="${esc(o.store)}" data-id="${esc(o.id)}">
     <span class="pct">${goodsIcon(o.name, o.aisle, "", o.drink)}${o.percent ? `-${o.percent}%` : offerSaving(o)}</span>
     <span class="what"><b>${esc(o.title)}</b>
-      <small>${[o.short_size, o.brand === storeName(o.store) && state.offerStore === "alle" ? "" : o.brand, state.offerStore === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
+      <small>${[o.short_size, o.brand === storeName(o.store) && offerStore() === "alle" ? "" : o.brand, offerStore() === "alle" ? storeName(o.store) : ""].filter(Boolean).map(esc).join(" · ")}</small>
       ${o.dishes.length ? `<small class="dish">${esc(o.dishes.join(", "))}</small>` : ""}
       ${chips ? `<span class="tags">${chips}</span>` : ""}</span>
     <span class="price"><b>${o.multi ? `${o.multi.count} for ${kr(o.multi.total)}` : kr(o.price)}</b>
@@ -2465,7 +2477,7 @@ async function fillCart() {
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
     ${res.withdrawn?.length ? `<div class="note red">⚠️ I har godkendt ${esc(res.withdrawn.map(calm).join(", "))}, men butikkens varedeklaration nævner nu noget, I undgår. Appen har ikke lagt det i kurven. Se det under Indkøb.</div>` : ""}
     ${res.kept?.length ? `<div class="note red">⚠️ Ligger der stadig fra sidst og kunne ikke fjernes: <b>${esc(res.kept.map(calm).join(", "))}</b>. Fjern det selv hos ${name}, før I betaler.</div>` : ""}
-    ${res.failed?.length ? `<div class="note red"><b>Butikken tog ikke imod:</b> ${esc(res.failed.map(calm).join(", "))}. Læg det selv i, eller køb det et andet sted.</div>` : ""}
+    ${res.failed?.length ? `<div class="note red"><b>Butikken tog ikke imod:</b> ${esc(res.failed.map(calm).join(", "))}. Læg det selv i, eller vælg en anden vare.</div>` : ""}
     ${res.skipped?.length ? `<div class="note"><b>Ikke lagt i kurven:</b> ${esc(res.skipped.map(lineName).join(", "))}. Årsagen står under Indkøb.</div>` : ""}
     ${stop ? "" : `<p class="muted center">Åbner ${name}…</p>`}
     <div class="stack">${storeLink(res.store, res.url, `${stop ? "Fortsæt til" : "Åbn"} ${name}`)}
@@ -2601,14 +2613,13 @@ async function renderShoppingList(plan) {
     }
     if (state.tab !== "indkob") return;
   }
-  const stores = state.profile.stores.filter((s) => GUEST_STORES[s]);
   $("#main").innerHTML = `
     ${purchaseNote(plan)}
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div id="goods">${goodsHtml()}</div>
     ${state.offline ? "" : searchAllButton}
     ${emptiedCard() || emptyAllButton()}
-    ${listHtml(plan, stores)}`;
+    ${listHtml(plan, shopStore())}`;
   syncTicks();
 }
 
@@ -2617,24 +2628,23 @@ const listLines = (ticked, lineFor = () => null, unsure = (i) => i.gluten?.statu
       ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` ${lineFor(i) ? lineCheck(lineFor(i)) : checkMark(i.gluten?.allergens, glutenReason(i.gluten))}` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}${link(lineFor(i))}</span>
       <span class="muted small">${esc(shownAmount(i.line))}</span></label>`).join("");
 
-function listHtml(plan, stores) {
+function listHtml(plan, store) {
   const ticked = tickedItems(plan.id);
-  // With one store and its prices fetched, the list can say which product we would buy there.
-  const quote = stores.length === 1 && state.plan?.id === plan.id
-    ? state.comparison?.stores.find((q) => q.store === stores[0] && q.ok) : null;
+  // With its prices fetched, the list can say which product we would buy there.
+  const quote = state.plan?.id === plan.id ? state.comparison?.stores.find((q) => q.store === store && q.ok) : null;
   const lineFor = (i) => quote?.lines.find((l) => l.item === i.line);
   const unsure = (i) => {
     const l = lineFor(i);
     return l?.product ? l.status === "tjek" && !isApproved(quote.store, l.product) : i.gluten?.status === "uncertain";
   };
   return `
-    <div class="stack" style="margin-bottom:12px">${stores.map((s) => `<a class="btn" data-leave="${esc(s)}" href="${STORE_URLS[s]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(s))}</a>`).join("")}
+    <div class="stack" style="margin-bottom:12px"><a class="btn" data-leave="${esc(store)}" href="${STORE_URLS[store]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(store))}</a>
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
     <h3>Til madplanen</h3>
     <p class="muted small" data-ticks role="status"></p>
     <div class="card">${listLines(ticked, lineFor, unsure, (l) => remaLink(quote, l)) || `<p class="muted">Intet at købe.</p>`}</div>
-    <div id="goods-list">${goodsTicks(plan, stores)}</div>
+    <div id="goods-list">${goodsTicks(plan, store)}</div>
     <p class="muted small">${ordinary() ? "" : "Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri."}${allergies().length ? ` Læs alle etiketter for ${esc(listed(allergies()))}.` : ""}</p>`;
 }
 
@@ -2653,7 +2663,7 @@ async function storeListSheet(store) {
     <h2>Indkøbsliste til ${esc(storeName(store))}</h2>
     <p class="muted" style="margin-top:0">${store === "rema1000" ? "REMA 1000 spærrer for login fra andre apps, så appen kan ikke fylde kurven." : `Appen er ikke logget ind på ${esc(storeName(store))}. Log ind under <b>Indstillinger → Butikker</b>, hvis appen skal fylde kurven.`}
       ${store === "rema1000" && state.comparison?.stores.some((q) => q.store === store && q.ok) ? "Tryk på <b>Åbn varen</b> ved hver vare, og læg den i kurven dér." : "Åbn butikken, og læg varerne i kurven dér."} Appen kan ikke se, om der ligger varer i kurven i forvejen.</p>
-    ${listHtml(plan, [store])}
+    ${listHtml(plan, store)}
     ${plan.purchase ? "" : `<button class="btn" data-action="bought" data-store="${esc(store)}">✓ Jeg har købt hos ${esc(storeName(store))}</button>`}`);
   syncTicks();
 }
@@ -2691,7 +2701,7 @@ function plainCart(plan) {
   return `<h3>Kurven</h3>${emptiedCard()}
     <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(count)} <span class="chip" data-ticks></span></span></summary>
       ${emptyAllButton()}
-      ${listLines(ticked)}${goodsHere() ? goodsLines(ticked, state.profile.stores) : ""}</details>
+      ${listLines(ticked)}${goodsHere() ? goodsLines(ticked, shopStore()) : ""}</details>
     ${searchAllButton}`;
 }
 
@@ -2741,7 +2751,7 @@ async function renderShop() {
   const storeCards = quotes.map((q) => {
     if (!q.ok) {
       return `<div class="card store bad"><div class="radio"></div><div><b>${esc(storeName(q.store))}</b>
-        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div><div></div>${storeCart(q.store)}</div>`;
+        <div class="facts">${esc(friendlyStoreError(q.error))}</div></div>${cartLink(q.store)}${storeCart(q.store)}</div>`;
     }
     const fees = Object.entries(q.fees || {}).map(([k, v]) => `${k} ${kr(v)}`).join(", ");
     return `<div class="card store ${q.store === sel?.store ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
@@ -2752,7 +2762,7 @@ async function renderShop() {
           ${q.missing.length ? `<span style="color:var(--red)">${q.missing.length} udsolgt</span>` : `<span>alt på lager</span>`}
           ${q.needs_check.length ? `<span style="color:var(--yellow)">${q.needs_check.length} tjek</span>` : ""}
           ${q.minimum_met === false ? `<span style="color:var(--red)">under minimum ${kr(q.minimum_order)}</span>` : ""}</div></div>
-      <div class="total">${kr(q.total)}</div>
+      <div class="total">${kr(q.total)}${cartLink(q.store)}</div>
       ${storeCart(q.store)}
     </div>`;
   });
@@ -2773,7 +2783,7 @@ async function renderShop() {
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
         <div class="card">${missing.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc([shownAmount(l.item), l.note || "Ikke på lager lige nu"].filter(Boolean).join(" · "))}</div></div>${swapButton(sel.store, l, "Vælg selv")}</div>${insteadHtml(sel.store, l)}`).join("")}
-          <p class="muted small">Køb det et andet sted, eller byt retten ud.</p></div>` : ""}
+          <p class="muted small">Vælg en anden vare, eller byt retten ud.</p></div>` : ""}
       ${notGf.length ? `<h3>${allergies().length ? "Passer ikke til jer" : "Ikke glutenfri"}</h3>
         <div class="card">${notGf.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
@@ -2869,7 +2879,7 @@ function withdrawnHtml(q) {
       <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w)}
       ${oldCart}
       <div class="small">${other ? `Til ${esc(lineName(l.item))} har appen valgt <b>${esc(other)}</b> i stedet.${l.status === "tjek" ? " Tjek dens etiket." : ""}`
-        : `${oldCart ? "" : "Den kommer ikke i kurven. "}${l.grocery ? "Vælg en anden vare." : "Appen fandt ingen anden her, så prøv en anden butik."}`}</div>
+        : `${oldCart ? "" : "Den kommer ikke i kurven. "}${l.grocery ? "Vælg en anden vare." : "Appen fandt ingen anden her. Vælg selv en vare, eller byt retten ud."}`}</div>
       <div class="btns">${l.grocery ? `<button class="btn small primary" data-good="pick" data-id="${esc(l.grocery)}" data-store="${esc(q.store)}">Vælg en anden</button>` : ""}
         ${oldCart ? "" : `<button class="btn small" data-action="unapprove" data-store="${esc(q.store)}" data-id="${esc(w.id)}">Fjern godkendelsen</button>`}</div></div>`;
   }).join("")}</div>`;
@@ -3622,6 +3632,7 @@ function installHint(always = false) {
 // Events ------------------------------------------------------------------------------------
 
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-cart-link]")) return; // the link opens by itself, and the card under it is not chosen
   const leaving = e.target.closest("[data-leave]");
   if (leaving && state.plan) return rememberSent({ plan: state.plan.id, store: leaving.dataset.leave }); // the link opens by itself
   const tabBtn = e.target.closest("[data-tab]");
