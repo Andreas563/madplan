@@ -75,6 +75,10 @@ def show(goods, menu, *on, profile=None):
     return menus.show(goods, profile or Profile(), menu, "nemlig", on)
 
 
+def names_of(products):
+    return [p["name"] for p in products]
+
+
 def names(products):
     return [p.name for p in products]
 
@@ -238,8 +242,8 @@ def test_a_hidden_menu_is_neither_shown_nor_suggested(client):
     assert before["hide_treats"] is False
     ok(client.patch("/profile", json={"before": before, "after": {**before, "hide_treats": True}}))
     assert client.get(asked).status_code == 404
-    groups = [g["name"] for g in ok(client.get("/groceries/everyday"))]
-    assert groups and "Sødt og salt" not in groups
+    found = ok(client.get("/products?q=vingummi&store=nemlig"))["products"]
+    assert names_of(found) == ["Vingummi"]  # they can still search
     assert len(ok(client.get("/groceries"))["items"]) == 3  # what is on the list stays there
 
 
@@ -260,6 +264,19 @@ def test_what_counts_as_sweets_among_offers_and_goods(goods):
 
     bought = [good("Chips"), good("Kaffe"), good("Min favorit", "30"), good("Slikolie", "20")]
     assert menus.treat_goods(goods, bought) == {bought[0].id, bought[2].id}
+
+
+def test_a_search_from_a_menu_has_its_own_products_first(client):
+    asked = "/products?q=glutenfri&store=nemlig"
+    for menu, expected in (
+        ("faerdigretter", "Glutenfri lasagne"),
+        ("drikkevarer", "American Ale glutenfri IPA"),
+    ):
+        found = ok(client.get(f"{asked}&menu={menu}"))
+        assert found["first"] == 1 and len(found["products"]) == 2
+        assert found["products"][0]["name"] == expected
+    assert ok(client.get(asked))["first"] == 0
+    assert client.get(f"{asked}&menu=andet").status_code == 422
 
 
 # Sorting ------------------------------------------------------------------------------------

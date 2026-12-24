@@ -494,7 +494,6 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .goods-pic.s { display: inline-block; width: 28px; height: 28px; border-width: 2px; border-radius: 8px; margin-right: 8px; vertical-align: middle; }
 .offer .pct .goods-pic { margin-bottom: 2px; }
 .sheet h2 > .goods-pic { display: inline-block; vertical-align: middle; margin-right: 10px; }
-.add-chip .goods-pic.s { margin: -4px 6px -4px -6px; border-color: transparent; background-color: transparent; }
 
 .good-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
 .good-tile { display: flex; flex-direction: column; min-width: 0; border: 2px solid transparent; border-radius: 14px; background: var(--bg); }
@@ -503,16 +502,16 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
   padding: 10px 4px 8px; border: 0; border-radius: 12px; background: none; color: var(--text); cursor: pointer;
   font-size: 13px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; hyphens: auto;
 }
-.good-tile.on { border-color: var(--green); background: var(--green-soft); }
-.good-tile .good-qty { justify-content: space-between; gap: 0; }
-.good-tile .good-qty button { background: none; }
 .good-tools { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .good-bin { min-height: 44px; padding: 0 12px; border: 0; border-radius: 99px; background: none; color: var(--red); font-size: 14px; font-weight: 550; cursor: pointer; }
 .goods h3.inner { margin: 18px 0 4px; }
-.good-jump { position: sticky; top: -26px; z-index: 1; margin: 12px -20px 0; padding: 10px 20px; background: var(--card); }
-.good-jump button { background: var(--bg); box-shadow: none; }
-.sheet h3[id^="good-group-"] { scroll-margin-top: 44px; }
 .good-price { white-space: nowrap; }
+
+/* The magnifier on the cart and the menus: beside the arrow */
+.searchable { position: relative; }
+.searchable > details > summary::after { margin-left: 44px; }
+.search-btn { position: absolute; top: 12px; right: 36px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 99px; background: none; color: var(--green); cursor: pointer; }
+.search-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* The menus: Drikkevarer, Dagligvarer, Færdigretter (web/menus.js) */
 .menu-stores { margin-top: 14px; }
@@ -563,15 +562,12 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .good-qty { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .good-qty b { min-width: 20px; text-align: center; }
 .good-qty button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--bg); font-size: 18px; font-weight: 700; color: var(--green); cursor: pointer; }
-.good.due .good-name { cursor: default; }
 .good-qty .btn.small { width: auto; height: 44px; border-radius: 99px; padding: 0 14px; font-size: 14px; }
 .found-row { display: grid; grid-template-columns: 1fr 44px; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); }
 .found-row .offer { border-bottom: 0; }
 .heart { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 24px; cursor: pointer; }
 .heart.on { color: var(--red); }
 .goods > .btn { margin-top: 12px; }
-.add-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.add-chip { border: 0; min-height: 42px; padding: 8px 14px; border-radius: 99px; background: var(--green-soft); color: var(--green); font-size: 14px; font-weight: 600; cursor: pointer; }
 .by-name { margin-top: 12px; }
 .by-name small { display: block; font-weight: 500; font-size: 13px; opacity: .85; }
 .offer.found { grid-template-columns: 40px 1fr auto; }

@@ -163,7 +163,7 @@ def test_beer_with_gluten_is_marked_and_never_remembered(world):
     answer = take_beer(world)
     [item] = answer["items"]
     assert item["with_gluten"] and item["name"].endswith("(med gluten)")
-    assert answer["regulars"] == [] and answer["due"] == []
+    assert answer["regulars"] == []
     assert not (ok(world.get("/profile")).get("approved_products"))
     ok(world.delete(f"/groceries/{item['id']}"))
     [back] = ok(world.post(f"/groceries/{item['id']}/restore"))["items"]

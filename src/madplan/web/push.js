@@ -3,7 +3,7 @@
 
 const PUSH_KINDS = [
   ["thaw", "Tag op af fryseren", "Dagen før I skal bruge det."],
-  ["shop", "Bestil varerne", "To dage før madplanen begynder, hvis de ikke er købt."],
+  ["shop", "Bestil varerne", "To dage før madplanen begynder, hvis de ikke er købt. Nævner også det, I snart mangler."],
   ["plan", "Lav en ny madplan", "To dage før den, I har, slutter."],
 ];
 const PUSH_HOURS = [[8, "Kl. 8"], [12, "Kl. 12"], [16, "Kl. 16"], [18, "Kl. 18"], [20, "Kl. 20"]];

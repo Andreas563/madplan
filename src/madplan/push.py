@@ -27,7 +27,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
-from . import choices
+from . import choices, groceries, menus
+from .catalogue import Catalogue
 from .files import write_whole
 from .offers import DENMARK
 from .planner import WEEKDAYS, WeekPlan, note_freeze
@@ -39,6 +40,11 @@ Kind = Literal["thaw", "shop", "plan"]
 KINDS: tuple[Kind, ...] = ("thaw", "shop", "plan")
 MAX_PHONES = 12  # per household
 AHEAD = 2  # days before, so there is still time to order
+MOST_NAMED = 4  # goods in one text
+_PRIVATE = re.compile(
+    r"bind|tampon|kondom|inkontinens|trusse|gravid|pille|panodil|ipren|medicin|plaster|creme|øl\b|vin\b|"
+    r"spiritus|snus|cigaret", re.IGNORECASE,
+)  # fmt: skip
 LOOK_EVERY = 300  # seconds
 TTL = 4 * 3600  # a phone that is off this long does not get it: it would be too late
 # The only servers we ever send to. Anything else could make our server call a machine of theirs.
@@ -156,9 +162,20 @@ def _as_now(storage: Storage, plan: WeekPlan) -> WeekPlan:
     return note_freeze(plan, profile, choices.for_household(profile, storage.load_recipes(), plan))
 
 
-def texts(plans: list[WeekPlan], today: date) -> dict[Kind, str]:
+def running_out(storage: Storage, catalogue: Catalogue | None, today: date) -> list[str]:
+    """What they buy again and again, and may need now. It can be read on a locked phone."""
+    book = storage.load_groceries()
+    left = groceries.reminders(book, book.items(None), [], today)
+    if left and storage.load_profile().hide_treats:
+        treats = menus.treat_goods(catalogue, book.regulars)
+        left = [d for d in left if d.id not in treats]
+    names = [_quiet(d.name) for d in left if not _PRIVATE.search(d.name)]
+    return [n[:1].lower() + n[1:] for n in names if n][:MOST_NAMED]
+
+
+def texts(plans: list[WeekPlan], today: date, out_of: list[str] | None = None) -> dict[Kind, str]:
     """What there is to be reminded of today. ``plans``: the one that counts for each period, the
-    latest first."""
+    latest first. ``out_of``: what is about to run out."""
     out: dict[Kind, str] = {}
     tomorrow = today + timedelta(days=1)
     dinners = [
@@ -170,6 +187,8 @@ def texts(plans: list[WeekPlan], today: date) -> dict[Kind, str]:
     day = WEEKDAYS[then.weekday()]
     if any(p.week_start == then and p.purchase is None for p in plans):
         out["shop"] = f"Madplanen begynder {day}. Husk at bestille varerne."
+        if out_of:
+            out["shop"] += f" Er I ved at løbe tør for {_listed(out_of)}?"
     last = max((p.week_start + timedelta(days=p.days - 1) for p in plans), default=None)
     if last == then:
         out["plan"] = f"Madplanen slutter {day}. Lav en til de næste dage."
@@ -255,7 +274,9 @@ class Sender:
 Households = Callable[[], list[tuple[Storage, set[str], bool]]]
 
 
-async def remind(sender: Sender, households: Households, now: datetime) -> None:
+async def remind(
+    sender: Sender, households: Households, now: datetime, catalogue: Catalogue | None = None
+) -> None:
     """Send what is due this hour. ``households``: each one's files, its passkeys, and whether the
     server's own code may also be used there. A phone whose passkey is gone gets nothing more."""
     here = now.astimezone(DENMARK)
@@ -270,7 +291,10 @@ async def remind(sender: Sender, households: Households, now: datetime) -> None:
             if phone.hour != here.hour or phone.done == today:
                 continue
             if said is None:
-                said = texts([_as_now(storage, p) for p in storage.periods(3)], today)
+                said = texts(
+                    [_as_now(storage, p) for p in storage.periods(3)], today,
+                    running_out(storage, catalogue, today),
+                )  # fmt: skip
             text = " ".join(said[k] for k in KINDS if k in phone.kinds and k in said)
             try:
                 if text and not await sender.send(phone, text):
@@ -283,11 +307,14 @@ async def remind(sender: Sender, households: Households, now: datetime) -> None:
 
 
 async def remind_forever(
-    sender: Sender, households: Households, sleep: Callable[[float], Awaitable] = asyncio.sleep
+    sender: Sender,
+    households: Households,
+    catalogue: Catalogue | None = None,
+    sleep: Callable[[float], Awaitable] = asyncio.sleep,
 ) -> None:
     while True:
         try:
-            await remind(sender, households, datetime.now(DENMARK))
+            await remind(sender, households, datetime.now(DENMARK), catalogue)
         except Exception:
             log.warning("the reminders failed", exc_info=True)
         await sleep(LOOK_EVERY)

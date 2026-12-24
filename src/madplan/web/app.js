@@ -560,6 +560,7 @@ async function start() {
 function show(tab, fresh = false) {
   guide.kind = null;
   if (tab !== state.tab) openRows.clear();
+  if (tab === "indkob" && state.tab === "varer") setTimeout(backFromSearch);
   cartOrder = null;
   $("#tabs").hidden = false;
   state.tab = tab;
@@ -575,7 +576,7 @@ function show(tab, fresh = false) {
 function render() {
   if (guide.kind) return renderGuide();
   const views = { uge: renderWeek, tilbud: renderOffers, indkob: renderShop, retter: renderRecipes, os: renderSettings, admin: renderAdmin, varer: renderProducts };
-  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger", admin: "Administrator", varer: "Alle varer" };
+  const titles = { uge: "Madplan", tilbud: "Ugens tilbud", indkob: "Indkøb", retter: "Opskrifter", os: "Indstillinger", admin: "Administrator", varer: "Søg" };
   $("#title").textContent = titles[state.tab];
   $("#top-action").innerHTML = state.tab === "uge" && state.plan
     ? `<button class="icon-btn" data-action="weeks">📅 Uger</button>` : "";
@@ -2627,7 +2628,6 @@ async function renderShoppingList(plan) {
     ${purchaseNote(plan)}
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div id="goods">${goodsHtml()}</div>
-    ${state.offline ? "" : searchAllButton}
     ${emptiedCard() || emptyAllButton()}
     ${listHtml(plan, shopStore())}`;
   syncTicks();
@@ -2679,8 +2679,6 @@ async function storeListSheet(store) {
 
 document.addEventListener("focusin", (e) => { if (e.target.id === "invite-url") e.target.select(); });
 
-const searchAllButton = `<button class="btn" data-shelf="page">🔍 Søg i kurven og alle varer</button>`;
-
 const lineKey = (l) => l.grocery || l.item;
 const byPrice = (lines) => [...lines].sort((a, b) => Number(b.product?.line_total || 0) - Number(a.product?.line_total || 0));
 let cartOrder = null; // {of: plan and store, keys}: where each line stands while the cart is open
@@ -2702,16 +2700,15 @@ function plainCart(plan) {
   if (state.offline) return "";
   if (state.list?.plan_id !== plan.id || state.listFor !== plan) {
     ensureList(plan).then(() => state.tab === "indkob" && state.plan === plan && redrawPrices()).catch(() => {});
-    return `<h3>Kurven</h3>${searchAllButton}`;
+    return `<h3>Kurven</h3>`;
   }
   const ticked = tickedItems(plan.id);
-  if (plan.emptied && !(goodsHere() && goodsItems().length)) return `<h3>Kurven</h3>${emptiedCard()}${searchAllButton}`;
+  if (plan.emptied && !(goodsHere() && goodsItems().length)) return `<h3>Kurven</h3>${emptiedCard()}`;
   const count = state.list.items.length + (goodsHere() ? goodsItems().length : 0);
   return `<h3>Kurven</h3>${emptiedCard()}
-    <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(count)} <span class="chip" data-ticks></span></span></summary>
+    ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(count)} <span class="chip" data-ticks></span></span></summary>
       ${emptyAllButton()}
-      ${listLines(ticked)}${goodsHere() ? goodsLines(ticked, shopStore()) : ""}</details>
-    ${searchAllButton}`;
+      ${listLines(ticked)}${goodsHere() ? goodsLines(ticked, shopStore()) : ""}</details>`, "i kurven")}`;
 }
 
 async function renderShop() {
@@ -2722,7 +2719,6 @@ async function renderShop() {
       <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
       <div id="goods">${goodsHtml()}</div>
-      ${state.offline ? "" : searchAllButton}
       ${plainStores(true)}`;
     return;
   }
@@ -2798,15 +2794,14 @@ async function renderShop() {
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
       ${emptiedCard()}
-      ${searchAllButton}
-      <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}<span class="chip" data-ticks></span></span></summary>
+      ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}<span class="chip" data-ticks></span></span></summary>
         ${emptyAllButton()}
         ${ok.map((l) => `<div class="line bought">${tickBox(l.grocery ? `daglig:${l.grocery}` : l.item, calm(l.product?.name) || lineName(l.item), ticked)}${productPic(sel.store, l.product, goodsIcon(lineName(l.item)))}<div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(l.product)}
           ${traceChip(l.gluten)}
           <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
           <div class="line-side"><span class="price">${kr(l.product?.line_total)}</span>${swapButton(sel.store, l)}</div></div>`).join("")}
-      </details>`;
+      </details>`, "i kurven")}`;
   }
 
   setTimeout(() => { showTicks(); findInstead(sel); });

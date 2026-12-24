@@ -1,20 +1,5 @@
-"""The long list of everyday goods to pick from.
+"""Ordinary goods that most households buy: many names to test icons and the gluten check on."""
 
-The list is ours: ordinary goods most households buy, in the order one walks through a store. What
-is sold with gluten is only here as gluten-free, and what holds an allergen in the household is
-left out of its list. What is on offer is in the menus (``menus.py``).
-"""
-
-from __future__ import annotations
-
-from pydantic import BaseModel
-
-from . import allergy
-from .omit import found_in
-from .ordinary import term
-from .profile import Profile
-
-TREATS = "Sødt og salt"  # left out when the household has hidden that menu
 GROUPS: dict[str, tuple[str, ...]] = {
     "Mejeri og æg": (
         "Letmælk", "Skummetmælk", "Minimælk", "Sødmælk", "Kærnemælk", "Laktosefri mælk", "Plantedrik",
@@ -70,35 +55,8 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "Baby og dyr": (
         "Bleer", "Vådservietter", "Modermælkserstatning", "Hundefoder", "Kattemad", "Kattegrus",
     ),
-    TREATS: (
+    "Sødt og salt": (
         "Chips", "Popcorn", "Mørk chokolade", "Mælkechokolade", "Vingummi", "Glutenfri lakrids",
         "Nødder", "Glutenfri kiks", "Tyggegummi", "Vaniljeis",
     ),
 }  # fmt: skip
-
-
-class Group(BaseModel):
-    name: str
-    goods: list[str]
-
-
-def _goods(goods: tuple[str, ...], ordinary: bool) -> list[str]:
-    return [term(g) for g in goods] if ordinary else list(goods)
-
-
-def groups(profile: Profile) -> list[Group]:
-    """The list for this household."""
-    asked, omit = profile.allergies(), profile.omitted()
-    shown = [
-        Group(
-            name=name,
-            goods=[
-                g
-                for g in _goods(goods, profile.ordinary)
-                if not allergy.check({"name": g}, asked).has and not found_in(g, omit)
-            ],
-        )
-        for name, goods in GROUPS.items()
-        if not (profile.hide_treats and name == TREATS)
-    ]
-    return [g for g in shown if g.goods]

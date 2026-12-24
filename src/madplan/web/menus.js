@@ -79,7 +79,7 @@ function menusHtml() {
   // With prices, the cards above have the way to each cart. Once is enough.
   const storeCards = state.plan && state.comparison && hasStoreLogin() && !(state.plan.emptied && !goodsItems().length);
   return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
-    ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => menuHtml(m)).join("")}`;
+    ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => withSearch(menuHtml(m), `i ${m.name}`, m.key)).join("")}`;
 }
 
 function menuHtml(m) {

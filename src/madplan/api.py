@@ -49,7 +49,6 @@ from . import (
     choices,
     drink_words,
     easy,
-    everyday,
     favourites,
     fields,
     groceries,
@@ -570,15 +569,14 @@ class GroceryView(groceries.Grocery):
     in_plan: PlanLine | None = Field(None, description="Madplanen køber den også.")
 
 
+MenuKey = Literal["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"]
+
+
 class GroceriesAnswer(BaseModel):
     plan_id: str | None = Field(None, description="Planen, varerne hører til. Tom: den næste.")
     week_start: date | None = None
     items: list[GroceryView]
     regulars: list[groceries.Regular]
-    due: list[groceries.Due] = Field(default_factory=list, description="Tid til at købe igen.")
-    quiet: list[str] = Field(
-        default_factory=list, description="Sødt og salt er skjult: købt før, men foreslås ikke."
-    )
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
 
 
@@ -862,7 +860,7 @@ def create_app(
         tidying = asyncio.create_task(keep_tidy(settings.data_dir))
         jobs = [tidying]
         if sender:
-            jobs.append(asyncio.create_task(push.remind_forever(sender, phones_of)))
+            jobs.append(asyncio.create_task(push.remind_forever(sender, phones_of, goods)))
         if settings.store_mode != "demo":
             jobs.append(asyncio.create_task(offers_mod.fetch_every_morning(offers_to_fetch)))
         if night_fetch and goods and photos:
@@ -2531,14 +2529,10 @@ def create_app(
                 outdated = order.groceries != groceries.signature(
                     items, order.store, home.load_profile()
                 )
-        quiet = (
-            menus.treat_goods(goods, book.regulars) if home.load_profile().hide_treats else set()
-        )
-        due = groceries.reminders(book, items, plan_items, planner.today())
         return GroceriesAnswer(
             plan_id=plan.id if plan else None, week_start=plan.week_start if plan else None,
             items=shown, regulars=book.regulars,
-            due=[d for d in due if d.id not in quiet], quiet=sorted(quiet), cart_outdated=outdated,
+            cart_outdated=outdated,
         )  # fmt: skip
 
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
@@ -2702,13 +2696,15 @@ def create_app(
         bulk: bool = False,
         sure: bool = False,
         offset: Annotated[int, Query(ge=0, le=shelves.MOST_WALKED)] = 0,
+        menu: MenuKey | None = None,
     ) -> shelves.Shelf:
-        """Search every product in our stores, or walk along an aisle. Asks no store."""
+        """Search every product in our stores, or walk along an aisle. ``menu``: its own products
+        first. Asks no store."""
         if goods is None:
             return shelves.Shelf()
         found = await asyncio.to_thread(
             shelves.browse, goods, home.load_profile(), " ".join(q.split()), store, section,
-            offers, sure, offset, bulk,
+            offers, sure, offset, bulk, menu,
         )  # fmt: skip
         await asyncio.to_thread(with_pictures, found.products)
         return found
@@ -2770,7 +2766,7 @@ def create_app(
     @app.get("/menus/{menu}")
     async def menu_products(
         home: InHome,
-        menu: Literal["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"],
+        menu: MenuKey,
         store: StoreName,
         on: Annotated[str, Query(max_length=400)] = "",
         offset: Annotated[int, Query(ge=0, le=5000)] = 0,
@@ -2790,11 +2786,6 @@ def create_app(
         staples = [s.product for s in found.staples if s.product]
         await asyncio.to_thread(with_pictures, [*found.products, *found.with_gluten, *staples])
         return found
-
-    @app.get("/groceries/everyday")
-    async def everyday_goods(home: InHome) -> list[everyday.Group]:
-        """The long list of ordinary goods to pick from, without what the household cannot eat."""
-        return everyday.groups(home.load_profile())
 
     @app.post("/groceries/prices")
     async def grocery_prices(

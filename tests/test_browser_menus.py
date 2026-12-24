@@ -190,13 +190,6 @@ def test_a_shopping_is_only_from_one_store(page):
     assert picked() == ["bilkatogo", "bilkatogo"]
     assert not [u for u in asked if "/products?" in u and "store=" not in u]
 
-    page.evaluate("addSheet()")
-    page.fill("#goods-q", "fanta")
-    page.press("#goods-q", "Enter")
-    page.wait_for_selector("[data-good=take]")
-    assert page.evaluate("goods.found.products.every((p) => p.store === 'bilkatogo')")
-    page.evaluate("closeSheet()")
-
     page.click("[data-tab=tilbud]")
     page.click("[data-action=offer-store][data-store=alle]")
     page.locator("[data-action=open-offer][data-store=nemlig]").first.click()
@@ -254,3 +247,28 @@ def test_sweets_are_last_and_can_be_hidden(page):
     expect(page.locator(".toast", has_text="Gemt")).to_be_visible()
     page.click("[data-tab=indkob]")
     expect(menus).to_have_count(3)
+
+
+def test_the_cart_and_every_menu_have_a_search(page):
+    icons = page.locator("[data-shelf=page]")
+    expect(icons).to_have_count(5)
+    assert {i.get_attribute("aria-label") for i in icons.all()} == {
+        "Søg i kurven", "Søg i Drikkevarer", "Søg i Dagligvarer", "Søg i Færdigretter",
+        "Søg i Sødt og salt",
+    }  # fmt: skip
+    for icon in icons.all():
+        box = icon.bounding_box()
+        assert box["width"] >= 44 and box["height"] >= 44
+    page.click("[data-shelf=page][data-menu=drikkevarer]")
+    expect(page.locator("#shelf-q")).to_be_focused()
+    page.keyboard.type("glutenfri")
+    expect(page.locator("#shelf-list h3")).to_have_text(["Drikkevarer", "Andre varer"])
+    expect(page.locator(".shelf-row").first).to_contain_text("American Ale")
+    page.fill("#shelf-q", "hjemmelavet saft")
+    page.click("[data-shelf=name]")
+    expect(page.locator(".toast, #toast").first).to_contain_text("Hjemmelavet saft")
+    page.click("[data-shelf=close]")
+    ours = page.locator("[data-section=daily]")
+    expect(ours).to_contain_text("Hjemmelavet saft")
+    expect(ours.locator(".add-chip, [data-good=add]")).to_have_count(0)
+    expect(page.locator("[data-section=menu-drikkevarer]")).not_to_have_attribute("open", "")

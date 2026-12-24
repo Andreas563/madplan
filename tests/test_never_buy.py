@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from madplan import allergens, basket, everyday, groceries, omit, planner, shopping
+from madplan import allergens, basket, groceries, omit, planner, shopping
 from madplan.profile import Member, PlanRules, Profile
 from madplan.recipes import DINNERS, WORLD, find, is_gluten_free
 
@@ -93,8 +93,6 @@ async def test_the_cart_is_the_last_stop():
 def test_everyday_goods_follow_it_too(client):  # noqa: F811
     item = groceries.Grocery(name="Koriander", query="koriander")
     assert groceries.choose(item, "nemlig", [], home("koriander")).status == "mangler"
-    shown = [g for group in everyday.groups(home("smør")) for g in group.goods]
-    assert "Smør" not in shown
     profile = client.get("/profile").json()
     after = {**profile, "never_buy": ["koriander", "xyz"]}
     client.patch("/profile", json={"before": profile, "after": after})

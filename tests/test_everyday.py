@@ -1,4 +1,4 @@
-"""The long list, the everyday goods on offer and the icons. Always against the demo store."""
+"""The gluten check and the icons on many ordinary goods. Always against the demo store."""
 
 import json
 import re
@@ -7,18 +7,16 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from madplan import everyday
-from madplan.api import create_app
-from madplan.config import Settings
-from madplan.demo import DemoGateway
+import madplan
 from madplan.groceries import not_food, rate_name
 from madplan.offers import parse_offers
 from madplan.profile import Member, Profile
 
-WEB = Path(everyday.__file__).parent / "web"
-ALL = [g for goods in everyday.GROUPS.values() for g in goods]
+from .goods_list import GROUPS
+
+WEB = Path(madplan.__file__).parent / "web"
+ALL = [g for goods in GROUPS.values() for g in goods]
 
 
 def offers(*products, profile=None, store="nemlig"):
@@ -47,26 +45,12 @@ def test_the_list_is_long_and_has_each_good_once():
 
 def test_goods_for_the_home_are_not_checked_as_food():
     for name in ("Husholdning", "Personlig pleje"):
-        assert [g for g in everyday.GROUPS[name] if not not_food(g)] == []
+        assert [g for g in GROUPS[name] if not not_food(g)] == []
     for name in ("Mejeri og æg", "Brød og morgenmad", "Kolonial", "Drikke", "Sødt og salt"):
-        assert [g for g in everyday.GROUPS[name] if not_food(g)] == []
-
-
-def test_the_list_leaves_out_an_allergen():
-    names = {g for group in everyday.groups(with_choices(allergies=["mælk"])) for g in group.goods}
-    assert not names & {"Letmælk", "Smør", "Skiveost"}
-    assert "Æg" in names
+        assert [g for g in GROUPS[name] if not_food(g)] == []
 
 
 # The app ------------------------------------------------------------------------------------
-
-
-def test_the_app_can_fetch_them(tmp_path):
-    settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="t")
-    with TestClient(create_app(settings, DemoGateway())) as c:
-        assert c.get("/groceries/everyday").status_code == 401
-        c.headers["Authorization"] = "Bearer t"
-        assert len(c.get("/groceries/everyday").json()) == len(everyday.GROUPS)
 
 
 def test_the_icons_are_part_of_the_app():

@@ -514,24 +514,24 @@ def wait_list(page, name, quantity):
     )
 
 
-def test_a_tap_turns_a_good_on_and_off_and_undo_brings_it_back(site, page):
+def test_a_good_no_store_has_is_added_by_name_and_undo_brings_it_back(site, page):
     asked = []
     page.on("dialog", lambda m: (asked.append(m.message), m.accept()))
     page.goto(f"{site}/")
     shopping(page)
-    page.click("[data-good=add]")
-    tile = '.good-tap[data-name="Skummetmælk"]'
-    page.click(tile)
+    page.click("[data-shelf=page] >> nth=0")
+    page.keyboard.type("Skummetmælk")
+    page.click("[data-shelf=name]")
     wait_list(page, "Skummetmælk", 1)
-    more = f".good-tile:has({tile}) [data-good=more]"
+    page.click("[data-shelf=close]")
+    more = ".good:has([aria-label='Fjern Skummetmælk']) [data-good=more]"
     page.click(more)
     page.click(more)  # quick taps all count
     wait_list(page, "Skummetmælk", 3)
-    page.click(tile)
+    page.click('.good-bin[aria-label="Fjern Skummetmælk"]')
     wait_list(page, "Skummetmælk", 0)
     page.click("#toast button")
     wait_list(page, "Skummetmælk", 3)
-    page.click("#sheet .sheet-x")
     page.click('.good-bin[aria-label="Fjern Skummetmælk"]')
     wait_list(page, "Skummetmælk", 0)
     assert asked == [] and not broken_by(page)
@@ -705,7 +705,7 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
         cart = page.locator("[data-section=cart]").inner_text()
         assert " 1 stk" not in cart
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
-        page.click("[data-shelf=page]")
+        page.click("[data-shelf=page][data-menu='']")
         page.keyboard.type("spinat")  # the field is ready
         found = page.locator("#cart-found")
         playwright.expect(found).to_contain_text(f"til {gateway.gone}")
@@ -915,8 +915,8 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"{base}/#indkob")
-        page.click("[data-shelf=page]")
-        expect(page.locator("#title")).to_have_text("Alle varer")
+        page.click("[data-shelf=page][data-menu='']")
+        expect(page.locator("#title")).to_have_text("Søg")
         page.fill("#shelf-q", "kartofler")
         rows = page.locator(".shelf-row")
         expect(rows).to_have_count(2)
@@ -975,7 +975,7 @@ def test_the_back_button_closes_a_dish_and_stays_in_the_app(site, page):
     # From a page under a tab: first the tab, then the plan. Also after a reload.
     press(page, "indkob")
     page.evaluate("show('varer')")
-    title.to_have_text("Alle varer")
+    title.to_have_text("Søg")
     page.go_back()
     title.to_have_text("Indkøb")
     page.reload()
@@ -1193,10 +1193,10 @@ def test_the_shop_can_be_used_while_the_stores_answer(phone):
     shot(page, "lager-hentes")
 
     # Everything else still answers: a good is put on the list, and another tab is opened.
-    page.click("[data-good=add]")
-    page.click("[data-good=tile] >> nth=0")
-    page.wait_for_selector(".good-tile.on")
-    page.click(".sheet-x")
+    page.click("[data-shelf=page] >> nth=0")
+    page.fill("#shelf-q", "kaffefiltre")
+    page.click("[data-shelf=name]")
+    wait_list(page, "kaffefiltre", 1)
     press(page, "tilbud")
     press(page, "indkob")
     expect(button).to_be_disabled()
