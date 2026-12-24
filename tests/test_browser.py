@@ -913,6 +913,7 @@ Object.defineProperty(navigator, "wakeLock", { value: { request: async () => {
 
 def test_the_screen_stays_on_while_a_dish_is_open(site, browser):
     page = browser.new_page()
+    page.clock.install()
     page.add_init_script(WAKE_LOCK)
     page.add_init_script("localStorage.setItem('madplan.kode', 't')")
     page.goto(site)
@@ -927,6 +928,15 @@ def test_the_screen_stays_on_while_a_dish_is_open(site, browser):
     page.evaluate("() => { locks.at(-1).released = true; }")
     page.evaluate("() => { document.dispatchEvent(new Event('visibilitychange')); }")
     page.wait_for_function(f"({held})() === 1 && locks.length === 2")
+    # Two hours without a touch: it may go dark. A touch starts the time again.
+    page.clock.fast_forward("01:59:00")
+    page.locator("#sheet-body h2").click()
+    page.clock.fast_forward("01:59:00")
+    assert page.evaluate(held) == 1
+    page.clock.fast_forward("00:02:00")
+    page.wait_for_function(f"({held})() === 0")
+    page.locator("#sheet-body h2").click()
+    page.wait_for_function(f"({held})() === 1")
     page.evaluate("() => { closeSheet(); }")
     page.wait_for_function(f"({held})() === 0")
     page.close()
