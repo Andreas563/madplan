@@ -91,7 +91,8 @@ class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-async function api(path, { method = "GET", body, unlocked = false } = {}) {
+/** `timeout` (ms): give up then, for the calls where a store may never answer. */
+async function api(path, { method = "GET", body, unlocked = false, timeout } = {}) {
   const headers = {};
   if (unlocked && Vault.current()) headers["X-Store-Key"] = Vault.current();
   const token = localStorage.getItem(TOKEN_KEY);
@@ -99,8 +100,10 @@ async function api(path, { method = "GET", body, unlocked = false } = {}) {
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let res;
   try {
-    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined });
+  } catch (err) {
+    if (err.name === "TimeoutError") throw new ApiError(0, "Butikkerne svarer ikke lige nu. Prøv igen om lidt.");
     throw new ApiError(0, "Ingen forbindelse til serveren. Tjek internettet.");
   }
   if (res.status === 401) {
@@ -2028,6 +2031,7 @@ function renderCta() {
   const showIt = state.plan && !state.offline && ["uge", "indkob"].includes(state.tab) && !weekOver(state.plan)
     && !state.plan.purchase; // bought: nothing more to order
   el.hidden = !showIt;
+  el.classList.toggle("end", state.tab === "uge"); // on a phone it lies after the dishes, not over them
   if (!showIt) return;
   const done = savedCheckout();
   if (state.tab === "uge") {
@@ -2043,8 +2047,16 @@ function renderCta() {
   }
   const store = selectedStore();
   const c = seenCart();
+  const waiting = findingPrices() || !!goods.pricing;
   // Only other goods in the cart: then it is as if we have not filled it.
-  if (done && done.store === store && !(c?.status === "empty" && c.count)) {
+  const filled = done && done.store === store && !(c?.status === "empty" && c.count);
+  const toPay = filled && !done.outdated && !goodsOutdated() && c?.status !== "empty";
+  if (waiting && !toPay && !(store && !canFill(store))) { // only this button waits, not the page
+    el.innerHTML = `<button class="btn primary" disabled aria-busy="true">
+      <span class="wait"><i class="spinner"></i>Læg i kurv</span><small>Tjekker priser og lager. Brug bare siden imens</small></button>`;
+    return;
+  }
+  if (filled) {
     if (done.outdated) {
       el.innerHTML = `<button class="btn primary" data-action="refill">
         🛒 Fyld kurven igen<small>Planen er ændret, siden kurven blev fyldt</small></button>`;
@@ -2121,6 +2133,7 @@ async function payCheck() {
 
 async function order(again = false) {
   if (!state.plan) return newPlanSheet();
+  if (findingPrices()) return toast("Appen tjekker stadig priser og lager. Vent, til knappen er klar.");
   if (!(await unlockStores())) return;
   if (!again) {
     await loadOrder(); // the other phone may have filled it already
@@ -2140,10 +2153,10 @@ async function order(again = false) {
   }
   if (!state.comparisonLoaded) await busy("Henter priser…", loadComparison);
   if (!state.comparison) {
-    await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
-      state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST", unlocked: true });
-      state.comparisonLoaded = true;
-    });
+    closeSheet();
+    if (state.tab !== "indkob") show("indkob");
+    toast("Finder priser og lager først. Tryk igen, når knappen er klar.");
+    return void compare(); // not awaited: they press again with the prices in sight
   }
   const q = selectedQuote();
   if (!q) return toast("Ingen butik kunne prise listen lige nu. Prøv igen senere.", true);
@@ -2186,6 +2199,7 @@ function orderSheet() {
 }
 
 async function fillCart() {
+  if (findingPrices()) return toast("Appen tjekker stadig priser og lager. Vent, til knappen er klar.");
   if (!(await unlockStores())) return;
   closeSheet();
   const { store } = selectedQuote();
@@ -2361,10 +2375,11 @@ async function renderShop() {
     renderCta();
   }
   const c = state.comparison;
+  const looking = findingPrices();
   if (!c) {
-    $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>Find den billigste butik</h2>
-      <p class="sub">Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt.</p></div>
-      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare">Find priser</button>` : ""}
+    $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
+      <p class="sub">${looking ? "Det kan tage et minut. I kan bruge siden og ændre listen imens." : "Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt."}</p></div>
+      ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Finder priser…" : "Find priser"}</button>` : ""}
       ${shopListButton}
       <div id="goods">${goodsHtml()}</div>
       ${plainStores()}`;
@@ -2437,7 +2452,7 @@ async function renderShop() {
     ${storeCards.join("")}
     <div id="goods">${goodsHtml()}</div>
     ${detail}
-    <button class="btn ghost" data-action="compare">↻ Opdater priser og lager</button>`;
+    <button class="btn ghost" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Opdaterer priser og lager…" : "↻ Opdater priser og lager"}</button>`;
 }
 
 // "bilkatogo: ... Kør: handle-mcp login bilkatogo" is for a terminal. Here the login is in the app.
@@ -2535,11 +2550,52 @@ function checkLine(store, l) {
 
 async function compare() {
   if (!(await unlockStores())) return;
-  await busy("Sammenligner priser og lager i butikkerne. Det kan tage et minut…", async () => {
-    state.comparison = await api(`/plans/${state.plan.id}/compare`, { method: "POST", unlocked: true });
-    state.comparisonLoaded = true;
-  });
+  if (!state.plan) return;
+  if (findingPrices()) return priceLook.promise;
+  const { id } = state.plan;
+  const look = { id };
+  priceLook = look;
+  const current = () => priceLook === look && state.plan?.id === id;
+  look.promise = (async () => {
+    let error = null;
+    try {
+      const fresh = await freshPrices(id, current);
+      if (current()) Object.assign(state, { comparison: fresh, comparisonLoaded: true });
+    } catch (err) { error = err; }
+    const shown = current();
+    if (priceLook === look) priceLook = null;
+    if (!shown || error?.status === 401) return; // another week, or the login is shown
+    toast(error ? error.message || String(error) : "Priser og lager er opdateret", !!error);
+    if (!error && !goodsPriced()) priceGoods(); // changed while the stores were asked
+    redrawPrices();
+  })();
+  redrawPrices();
+  return look.promise;
+}
+
+const PRICE_WAIT = 180e3; // most answer within a minute. Then the button is free again
+let priceLook = null; // the look at prices and stock that is running: {id: the plan, promise}
+const findingPrices = () => !!priceLook && priceLook.id === state.plan?.id;
+
+/** The server says 409 when they changed something the prices depend on meanwhile: ask again, so
+    an old answer never replaces their change. */
+async function freshPrices(id, current) {
+  for (let left = 2; ; left--) {
+    try {
+      return await api(`/plans/${id}/compare`, { method: "POST", unlocked: true, timeout: PRICE_WAIT });
+    } catch (err) {
+      if (err.status !== 409 || !left || !current()) throw err;
+    }
+  }
+}
+
+/** Draw again under their hands: the goods they may be changing stay at the same place. */
+function redrawPrices() {
+  if ($("#tabs").hidden || guide.kind || !["uge", "indkob"].includes(state.tab)) return;
+  const top = () => $("#goods")?.getBoundingClientRect().top;
+  const before = window.scrollY > 0 ? top() : undefined;
   render();
+  if (before !== undefined && top() !== undefined) window.scrollBy(0, top() - before);
 }
 
 function findLine(store, item, id) {
@@ -3249,7 +3305,8 @@ document.addEventListener("click", async (e) => {
       case "fill": return await fillCart();
       case "refill":
         e.preventDefault();
-        if (!confirm("Fylde kurven igen? Varerne fra appen erstattes, så intet kommer med to gange.")) return;
+        // Without prices nothing is filled yet: they are found first, and then they press again.
+        if (!(state.comparisonLoaded && !state.comparison) && !confirm("Fylde kurven igen? Varerne fra appen erstattes, så intet kommer med to gange.")) return;
         if (el.dataset.store) pickStore(el.dataset.store);
         return await order(true);
       case "fav": return await toggleFavourite(Number(el.dataset.day));

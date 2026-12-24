@@ -6,6 +6,7 @@
     const z = phone && innerWidth > screen.width * 1.2 ? innerWidth / screen.width : 1;
     document.documentElement.style.zoom = z === 1 ? "" : z;
     document.documentElement.style.setProperty("--z", z);
+    document.documentElement.classList.toggle("phone", phone || innerWidth <= 700);
   };
   fit();
   addEventListener("resize", fit);

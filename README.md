@@ -25,7 +25,8 @@ Så åbner den som en almindelig app. Fem faner:
 | **Opskrifter** | Over 400 retter fra 77 lande, delt i Europa, Mellemøsten, Afrika, Asien, Amerika og Oceanien. Landene står alfabetisk med Danmark først, og de mest kendte retter øverst i hvert land (vores egen vurdering). Et helt område kan til- eller fravælges på én gang og fortrydes. Retter, I selv har valgt til eller fra, ændres ikke af det. ❤️ tilvælg: retten kommer først i næste madplan, også uden tilbud. 🚫 fravælg: den kommer aldrig. Tryk på navnet for ingredienser, opskrift og allergener. Retter med gluten, vi ikke kan bytte, kan kun ses. Nye retter tilføjes som tekst i `src/madplan/world/`. |
 
 Den store grønne knap på Madplan hedder **Bekræft madplan** og fører til **Indkøb**, hvor I vælger
-butik. Først når I trykker **Læg i kurv**, bliver varerne lagt i kurven, og butikkens side åbner, så
+butik. Priser og lager hentes i baggrunden, så kun knappen **Læg i kurv** venter, mens resten af siden kan
+bruges. Først når I trykker på den, bliver varerne lagt i kurven, og butikkens side åbner, så
 I kan vælge levering og betale. Kom noget ikke med, viser appen det først. Når I kommer tilbage, og
 appen ikke selv kan se kurven eller ordren, spørger den, om I har købt. **Tøm kurven** ligger under
 hver butik.

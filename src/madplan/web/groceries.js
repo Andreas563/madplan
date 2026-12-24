@@ -90,7 +90,7 @@ function priceGoods() {
       do {
         look.again = false;
         const { id } = state.plan;
-        const fresh = await api(`/groceries/prices?plan_id=${encodeURIComponent(id)}`, { method: "POST", unlocked: true });
+        const fresh = await api(`/groceries/prices?plan_id=${encodeURIComponent(id)}`, { method: "POST", unlocked: true, timeout: PRICE_WAIT });
         if (state.plan?.id !== id) return;
         if (fresh) state.comparison = fresh;
       } while (look.again);
@@ -103,6 +103,7 @@ function priceGoods() {
     }
   })();
   redrawGoods();
+  renderCta(); // "Læg i kurv" waits for them
   return look.promise;
 }
 
