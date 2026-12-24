@@ -54,7 +54,7 @@ async def test_offers_only_prefers_offers():
     profile = Profile()
     offers = await demo_offers(profile)
     plan = planner.make_plan(profile, offers, week_start=MONDAY, seed=3)
-    on_offer = [d for d in plan.dinners if d.reason == "Hovedingrediensen er på tilbud."]
+    on_offer = [d for d in plan.dinners if d.offers]
     assert len(on_offer) >= 4
     # Bread on offer has gluten and is never used.
     assert all("hvede" not in h.product.lower() for d in plan.dinners for h in d.offers)
@@ -395,3 +395,28 @@ def test_swap_does_not_suggest_what_was_eaten_lately():
         assert planner.swap_dinner(plan, day, Profile(), eaten=eaten).dinners[day].recipe_id == keep
     chosen = planner.swap_dinner(plan, day, Profile(), recipe_id="shakshuka", eaten=eaten)
     assert chosen.dinners[day].recipe_id == "shakshuka"  # their own choice is always fine
+
+
+def test_portions_are_whole_and_the_shopping_follows():
+    """A plan from before with parts of portions is rounded up, and one evening can be changed."""
+    profile = Profile()
+    old = planner.make_plan(profile, [], week_start=MONDAY, seed=1).model_dump()
+    old["portions"] = 2.25
+    for d in old["dinners"]:
+        d["portions"], d["cook_portions"] = 2.25, d["cook_portions"] and d["cook_portions"] - 0.75
+    plan = planner.WeekPlan.model_validate(old)
+    assert plan.portions == 3
+    assert all(d.portions == 3 and d.cook_portions == int(d.cook_portions) for d in plan.dinners)
+
+    day = next(n for n, d in enumerate(plan.dinners) if not d.leftover)
+    before = plan.dinners[day]
+    more = planner.set_portions(plan, day, 6, profile)
+    assert more.dinners[day].portions == 6
+    assert more.dinners[day].cook_portions == before.cook_portions + 3
+    assert more.portions == 3
+    had, now = (
+        {i.line for i in shopping.build(p, profile).items if before.name in i.used_in}
+        for p in (plan, more)
+    )
+    assert had != now
+    assert planner.set_portions(more, day, 3, profile).dinners == plan.dinners

@@ -69,7 +69,7 @@ async function openAi(kind, i) {
       ${fresh ? `<button class="btn" data-action="ai-use" data-how="save" ${data}>✓ Gem kun opskriften</button>` : ""}
     </div>
     ${fresh ? `<h3>Glutentjek med appens faste regler</h3>${checkedHtml(aiHelp.found.new[i].checked)}` : ""}
-    ${recipeHtml(r, r.servings, new Set(), false)}
+    ${recipeHtml(r, r.servings, { bought: false })}
     ${fresh && state.plan ? `<div class="spacer"></div><button class="btn" data-action="ai-edit" data-i="${i}">✏️ Ret opskriften først</button>` : ""}`);
 }
 

@@ -389,6 +389,12 @@ ol.steps .g-label { font-size: 13px; }
 ol.steps li { font-size: 19px; line-height: 1.45; }
 ul.ing { padding-left: 0; list-style: none; margin: 0; }
 ul.ing li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
+.ing-side { display: flex; flex: none; align-items: center; gap: 8px; }
+.ing-note { margin: 4px 0; }
+.basis-add { width: 44px; height: 44px; margin: -8px -6px -8px 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--green); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
+.basis-add.on { background: var(--green-soft); }
+.stepper.portions { border-bottom: 0; }
+.stepper.portions h3 { margin: 0; }
 .made { display: block; font-size: 13px; color: var(--muted); }
 .line.buy .made { padding-left: 38px; }
 ul.ing li.done { color: var(--muted); text-decoration: line-through; }

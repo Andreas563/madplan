@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import secrets
 from datetime import date
 from decimal import Decimal
@@ -329,8 +330,8 @@ class Profile(BaseModel):
         }
 
     def portions(self) -> float:
-        """How many adult portions the household eats at dinner."""
-        return sum(PORTIONS[m.age_group] for m in self.members) or 1.0
+        """How many adult portions the household eats at dinner. Always whole ones, rounded up."""
+        return float(math.ceil(round(sum(PORTIONS[m.age_group] for m in self.members), 2)) or 1)
 
     def all_dislikes(self) -> list[str]:
         words = [*self.dislikes, *(d for m in self.members for d in m.dislikes)]

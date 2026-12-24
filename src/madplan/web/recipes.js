@@ -314,7 +314,7 @@ function retBody(r) {
     ${r.gluten === "swapped" ? `<div class="note">🌾 Retten laves normalt med gluten. Opskriften her er byttet til glutenfri varer.</div>` : ""}
     <p class="small" style="margin:4px 0"><b>Allergener:</b> ${has.length ? names(has) : "ingen af de 14 ud fra ingredienserne"}.
       ${often.length ? `<br><b>Tit i den slags varer:</b> ${names(often)}. Læs etiketten.` : ""}</p>
-    ${recipeHtml(full, full.servings, new Set(), false)}
+    ${recipeHtml(full, full.servings, { bought: false })}
     ${can && r.kind !== "aftensmad" ? `<p class="muted small">${KIND_NAMES[r.kind]} kommer ikke af sig selv i en madplan. Læg retten i planen herunder.</p>` : ""}
     ${plan ? `<button class="btn" data-action="ret-plan" data-id="${esc(r.id)}">📅 Læg i den nuværende madplan</button>` : ""}`;
 }

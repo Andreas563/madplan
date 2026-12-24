@@ -16,7 +16,8 @@ def test_default_household_is_two_adults_and_a_baby():
 
 def test_a_baby_always_eats_a_small_portion():
     p = Profile(members=[Member(name="A"), Member(name="Baby", age_group="baby")])
-    assert p.portions() == 1.25
+    assert p.portions() == 2  # only whole portions, so nobody gets too little
+    assert Profile(members=[Member(name="A"), Member(name="B")]).portions() == 2
 
 
 def old_member(days: int, **more) -> dict:

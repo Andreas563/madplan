@@ -44,7 +44,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from . import foodwords, rye, season
 from .allergens import conflicts
@@ -202,11 +202,47 @@ class WeekPlan(BaseModel):
         description="Varer, de selv har valgt kun til denne plan: {varen på listen: {butik: vare}}.",
     )
 
+    @model_validator(mode="after")
+    def _whole_portions(self) -> WeekPlan:
+        """Plans from before counted a child as part of a portion. Now all are whole, rounded up."""
+        parts = [self.portions, *(d.portions for d in self.dinners)]
+        if all(p == int(p) for p in [*parts, *(e.portions for e in self.extras)]):
+            return self
+        self.portions = _whole(self.portions)
+        self.extras = [e.model_copy(update={"portions": _whole(e.portions)}) for e in self.extras]
+        dinners = [d.model_copy(update={"portions": _whole(d.portions)}) for d in self.dinners]
+        self.dinners = _count_portions(dinners, self.madpakker)
+        return self
+
     def skipped_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.skipped}
 
     def passed_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.passed}
+
+
+def _whole(portions: float) -> float:
+    return float(math.ceil(round(portions, 2)))
+
+
+def _count_portions(
+    dinners: list[PlannedDinner], madpakker: list[PlannedMadpakke]
+) -> list[PlannedDinner]:
+    """How much is cooked each day: the dinner, the leftovers for the day after and madpakker."""
+    out = []
+    for n, d in enumerate(dinners):
+        after = dinners[n + 1] if n + 1 < len(dinners) else None
+        cook = 0.0
+        if not d.leftover:
+            cook = d.portions
+            if after and after.leftover and not after.skipped:
+                cook += after.portions
+            cook += sum(
+                len(m.members) for m in madpakker
+                if m.leftovers_from == d.recipe_id and m.date == d.date + timedelta(days=1)
+            )  # fmt: skip
+        out.append(d if cook == d.cook_portions else d.model_copy(update={"cook_portions": cook}))
+    return out
 
 
 def follows(previous: WeekPlan, start: date) -> bool:
@@ -867,7 +903,7 @@ def make_plan(
         elif found := conflicts(r, avoids):
             reason = f"Har {listed(found)}. Der var ikke nok andre retter, der passede."
         elif r.id in on_offer:
-            reason = "Hovedingrediensen er på tilbud."
+            reason = None  # the offers are shown at the ingredients
         elif in_season(r, day) >= IN_SEASON:
             reason = "Passer til årstiden."
         dinners.append(PlannedDinner(
@@ -1118,6 +1154,21 @@ def set_leftovers(
     )  # fmt: skip
 
 
+def set_portions(
+    plan: WeekPlan,
+    day: int,
+    portions: int,
+    profile: Profile,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """How many eat that evening. What is cooked for the day after and madpakker comes on top."""
+    if plan.dinners[day].leftover:
+        raise ValueError("Den dag er rester. Skift antallet dagen før.")
+    dinners = list(plan.dinners)
+    dinners[day] = dinners[day].model_copy(update={"portions": float(portions)})
+    return _refresh(plan.model_copy(update={"dinners": dinners}), profile, extra_recipes, None)
+
+
 def set_skipped(
     plan: WeekPlan,
     day: int,
@@ -1279,19 +1330,7 @@ def _settle(plan: WeekPlan, profile: Profile) -> WeekPlan:
             })  # fmt: skip
         madpakker.append(m)
 
-    for n, d in enumerate(dinners):
-        after = dinners[n + 1] if n + 1 < len(dinners) else None
-        cook = 0.0
-        if not d.leftover:
-            cook = d.portions
-            if after and after.leftover and not after.skipped:
-                cook += after.portions
-            cook += sum(
-                len(m.members) for m in madpakker
-                if m.leftovers_from == d.recipe_id and m.date == d.date + timedelta(days=1)
-            )  # fmt: skip
-        if abs(cook - d.cook_portions) > 0.05:  # else only rounding, and the list must not change
-            dinners[n] = d.model_copy(update={"cook_portions": round(cook, 2)})
+    dinners = _count_portions(dinners, madpakker)
     return plan.model_copy(update={"dinners": dinners, "madpakker": madpakker})
 
 
@@ -1430,7 +1469,7 @@ def _replay(
         recipe = find_dish(d.recipe_id, extra_recipes, profile)
         if recipe is None:
             continue
-        reused, _ = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
+        reused, _ = stock.take(recipe, n, (d.portions or 1) / recipe.servings)
         if until is None and not d.leftover:
             d.uses_leftovers = reused
         for e in plan.extras:

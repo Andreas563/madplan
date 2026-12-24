@@ -28,8 +28,8 @@ const GUIDE_STEPS = {
       html: () => settingsPart.recipeSource() },
     { title: "Hvor handler I?", text: "Appen sammenligner priserne. Login er kun nødvendigt, hvis appen skal fylde kurven, og det kan vente.",
       html: () => settingsPart.stores() },
-    { title: "Det, I har hjemme", text: "Basisvarer bliver ikke købt. Favoritter bliver valgt først.",
-      html: () => `${settingsPart.pantry()}${favouritesHtml()}` },
+    { title: "Faste favoritter", text: "Basisvarer som salt, olie og krydderier køber appen kun, når I trykker + ved dem.",
+      html: () => favouritesHtml() },
     { title: "I er klar 🎉", done: true, html: guideSummary },
   ],
   own: [
