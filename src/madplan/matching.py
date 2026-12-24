@@ -149,7 +149,9 @@ _NOT_WITH = {
         "barbecuesauce": r"honey|chipotle",
         "dadler": r"bacon|lakrids",
         "granatæble": r"lakrids|pastil",
-        "honning": r"melon",
+        "honning": r"melon|chili",
+        "oksekød": r"\bgrønt\b",  # "HK. OKSEKØD, 35% GRØNT"
+        "svinekød": r"\bgrønt\b",
         "linser": r"pariser|havre",
         "jordnødder": r"chili|jalape|wasabi|honning|chokolade",
         "kalkunbryst": r"stegt|røget",
@@ -514,7 +516,9 @@ _NOT_THE_SAME = {
     r"motor|krop|hår|citron|basilikum|\bspray",
     "ost": r"fløde|hytte|smøre|\bkage",
     "linser": r"pariser|havre",  # sweets, and food for babies
-    "honning": r"melon",
+    "honning": r"melon|chili",
+    "æble": r"\d ?[mc]l\b|juice|most|saft|smoothie|\blime\b|mynte|grød|chips|tørre",
+    "æbler": r"\d ?[mc]l\b|juice|most|saft|smoothie|\blime\b|mynte|grød|chips|tørre",
     "ærter": r"aubergine",
 }
 # The same good under another name. nemlig sells "Maskinopvask (tabs)", and has what the coffee is
