@@ -2,9 +2,11 @@
 
 import pytest
 
-from madplan.basket import usable_products
-from madplan.matching import right_aisle, same_food, same_grocery, too_fat
+from madplan.basket import compare, usable_products
+from madplan.gluten import classify
+from madplan.matching import asks_for_fat, right_aisle, same_fat, same_food, same_grocery
 from madplan.profile import Profile
+from madplan.shopping import ShoppingItem, ShoppingList
 
 
 @pytest.mark.parametrize(
@@ -59,25 +61,114 @@ def test_goods_that_only_share_the_word():
     assert right_aisle("babyspinat", "SPINAT", "Frugt & grønt")
 
 
+def test_the_fat_in_the_name():
+    assert same_fat("hakket oksekød 8-12%", "HK. OKSEKØD 8-12%")
+    assert not same_fat("hakket oksekød 8-12%", "HK. OKSEKØD 15-18%")
+    assert not same_fat("hakket oksekød 8-12%", "Hakket oksekød")
+    assert asks_for_fat("hakket svinekød 8-12%")
+    assert not asks_for_fat("hakket oksekød") and not asks_for_fat("madlavningsfløde 9%")
+
+
+def minced(*goods, store="rema1000"):
+    """The order in which we choose among minced beef: (fat, price, more about it)."""
+    found = usable_products(
+        "hakket oksekød 8-12%",
+        [
+            {"id": fat, "name": f"HK. OKSEKØD {fat}", "price": price, "size": "400 g",
+             "category": "Kød, fisk & fjerkræ", **more}
+            for fat, price, more in goods
+        ],
+        Profile(), store,
+    )  # fmt: skip
+    return [p["id"] for p in found]
+
+
+OFFER = {"offer_text": "Tilbud", "before_price": 50}
+
+
+def test_without_an_offer_the_recipe_decides_the_fat():
+    assert minced(("15-18%", 37.95, {}), ("8-12%", 39.95, {})) == ["8-12%", "15-18%"]
+    assert minced(("4-7%", 37.95, {}), ("8-12%", 39.95, {})) == ["8-12%", "4-7%"]
+    assert minced(("15-18%", 37.95, {})) == ["15-18%"]
+
+
+def test_minced_meat_on_offer_goes_first_whatever_its_fat():
+    assert minced(("8-12%", 39.95, {}), ("15-18%", 35, OFFER))[0] == "15-18%"
+    assert minced(("8-12%", 39.95, {}), ("4-7%", 42, OFFER))[0] == "4-7%"
+    # The cheapest of two offers.
+    assert minced(("8-12%", 39, OFFER), ("15-18%", 35, OFFER))[0] == "15-18%"
+
+
+def test_what_is_no_offer_for_one_pack():
+    two = {"offer_text": "2 for 60"}
+    assert minced(("8-12%", 39.95, {}), ("15-18%", 37.95, two))[0] == "8-12%"
+    more = {"offer_text": "Køb flere"}
+    assert minced(("8-12%", 39.95, {}), ("15-18%", 37.95, more), store="nemlig")[0] == "8-12%"
+    giant = {"offer_text": "Tilbud", "before_price": 160, "size": "2 kg"}
+    assert minced(("8-12%", 39.95, {}), ("15-18%", 120, giant))[0] == "8-12%"
+
+
+def test_an_offer_never_goes_before_gluten_or_the_kind_of_meat():
+    wheat = {**OFFER, "declaration": "Oksekød, HVEDEMEL, salt"}
+    assert minced(("8-12%", 39.95, {}), ("15-18%", 30, wheat)) == ["8-12%"]
+    assert minced(
+        ("8-12%", 39.95, {}), ("15-18%", 30, {**OFFER, "name": "HK. GRISEKØD 15-18%"})
+    ) == ["8-12%"]
+
+
 @pytest.mark.parametrize(
-    ("wanted", "product", "fatter"),
+    "product",
+    ["HK. GRISEKØD 8-12%", "Hakket gris 8-12%", "Hakket kalv & flæsk 8-12%", "HK. KALVEKØD 8-12%",
+     "Hakket grise- og kalvekød", "Hakket kalv og gris", "Hakket svinekød"],
+)  # fmt: skip
+def test_minced_pork_may_be_veal(product):
+    assert same_food("hakket svinekød 8-12%", product)
+    assert same_food("hakket grisekød", product)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "product"),
     [
-        ("hakket oksekød 8-12%", "HK. OKSEKØD 15-18%", True),
-        ("hakket oksekød 8-12%", "HK. OKSEKØD 8-12%", False),
-        ("hakket oksekød 8-12%", "Hakket oksekød 4-7 %", False),
-        ("hakket oksekød 8-12%", "Hakket oksekød", False),
-        ("hakket oksekød", "HK. OKSEKØD 15-18%", False),
+        ("hakket svinekød 8-12%", "Hakket grise- og oksekød"),
+        ("hakket svinekød 8-12%", "Hakket kalv i sauce"),
+        ("hakket svinekød 8-12%", "Hakket kalvelever"),
+        ("hakket svinekød 8-12%", "Hakkebøf af kalv"),
+        ("hakket svinekød 8-12%", "Kalveschnitzel"),
+        ("hakket oksekød 8-12%", "Hakket kalv & flæsk"),
+        ("hakket oksekød 8-12%", "Hakket kalvekød"),
+        ("hakket kalvekød", "Hakket kalvekød og flæsk"),
+        ("hakket kalvekød", "Hakket grisekød"),
+        ("svinemørbrad", "Kalvemørbrad"),
     ],
 )
-def test_minced_meat_with_more_fat_than_asked_for(wanted, product, fatter):
-    assert too_fat(wanted, product) is fatter
+def test_but_not_the_other_way_round_nor_another_cut(wanted, product):
+    assert not same_food(wanted, product)
 
 
-def test_the_right_fat_goes_before_a_lower_price():
-    goods = [
-        {"id": n, "name": f"HK. OKSEKØD {fat}", "price": price, "size": "400 g",
-         "category": "Kød, fisk & fjerkræ"}
-        for n, fat, price in [("1", "15-18%", 37.95), ("2", "8-12%", 39.95)]
-    ]  # fmt: skip
-    found = usable_products("hakket oksekød 8-12%", goods, Profile(), "rema1000")
-    assert [p["id"] for p in found] == ["2", "1"]
+@pytest.mark.parametrize("word", ["kalv", "kalvekød"])
+def test_veal_is_not_chosen_when_they_never_buy_it(word):
+    goods = [{"id": "1", "name": "Hakket kalv & flæsk 8-12%", "price": 30, "size": "400 g"}]
+    for never, found in ([], 1), ([word], 0):
+        profile = Profile(never_buy=never)
+        assert len(usable_products("hakket svinekød 8-12%", goods, profile, "rema1000")) == found
+
+
+async def test_an_offer_the_store_did_not_show_at_first_is_found():
+    beef = {"size": "400 g", "category": "Kød, fisk & fjerkræ", "available": True}
+    usual = {**beef, "id": "1", "name": "Hakket oksekød 8-12%", "price": 39.95}
+    offer = {**beef, **OFFER, "id": "2", "name": "Hakket oksekød 15-18%", "price": 30}
+
+    class Store:
+        async def call(self, tool, arguments):
+            if tool == "search_products":
+                return {"rema1000": [usual, offer]}
+            line = {"item": arguments["items"][0], "candidates": [usual]}
+            return {"stores": {"rema1000": {"lines": [line]}}}
+
+    name = "hakket oksekød 8-12%"
+    item = ShoppingItem(
+        name=name, amount=400, unit="g", line=f"{name} 400 g", used_in=[], gluten=classify(name)
+    )
+    shopping = ShoppingList(plan_id="p", items=[item])
+    found = await compare(Store(), shopping, Profile(stores=["rema1000"]))
+    assert found.stores[0].lines[0].product.id == "2"

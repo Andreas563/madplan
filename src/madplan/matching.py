@@ -69,6 +69,14 @@ _ALSO_NAMED = {
     "babyspinat": re.compile(r"^(?:øko\.? )?spinat\b"),
     "knoldselleri": re.compile(r"^(?:øko\.? |danske? )*selleri\b"),
 }
+# Asked for in December 2026: pork may also be veal, or the two together ("Hakket kalv & flæsk"). Only
+# minced, and not the other way round.
+_PORK_OR_VEAL = re.compile(
+    r"^(?=.*\bhakket\b)(?=.*\b(?:gris|svin|kalv|flæsk))"
+    r"(?!.*(?:okse|lam|kylling|kalkun|vildt|hjort|lever|grønt|paner|krydr|marine|bøf|bolle|"
+    r"frikadel|deller|pølse|suppe|sauce|ret\b|\bi\s|\bm(?:ed\b|\.|/)))"
+)
+_MINCED_PORK = {"hakket svinekød", "hakket grisekød"}
 # The ordinary kind, for a list without "glutenfri" (see ``ordinary.py``). A gluten-free list asks
 # for less here, as few of these are sold gluten-free.
 _ORDINARY = {
@@ -214,6 +222,7 @@ class _Asked(NamedTuple):
     mix: bool
     also: re.Pattern[str] | None
     plain: re.Pattern[str] | None
+    minced_pork: bool
     forms: frozenset[str]
 
 
@@ -231,6 +240,7 @@ def _asked(wanted: str) -> _Asked:
         mix=bool(re.search(r" og |&", low)),
         also=_ALSO_NAMED.get(name),
         plain=None if "glutenfri" in low else _ORDINARY.get(name),
+        minced_pork=name in _MINCED_PORK,
         forms=frozenset(forms | {_SAME_ANIMAL[a] for a in forms if a in _SAME_ANIMAL}),
     )
 
@@ -268,6 +278,8 @@ def same_food(wanted: str, product: str) -> bool:
     """Whether ``product`` (a store's name) is the food ``wanted`` (a name on our list)."""
     asked = _asked(wanted)
     sold = _sold(product, asked.lies_in)
+    if asked.minced_pork and _PORK_OR_VEAL.search(sold.name):
+        return True
     if not asked.words or (sold.mix and not asked.mix):  # such as "Ærter og gulerødder"
         return False
     named = (asked.also and asked.also.search(sold.head)) or (
@@ -309,7 +321,7 @@ class NameIndex:
         if not asked.words:
             return []
         maybe: Iterable[int] = range(len(self._names))
-        if not (asked.also or asked.plain):  # those patterns can fit any name
+        if not (asked.also or asked.plain or asked.minced_pork):  # those patterns can fit any name
             stems, first = self._by_stem(asked.lies_in), asked.stems[0]
             keys = {first, *_ALSO.get(first, ()), asked.joined}
             maybe = sorted({n for key in keys for n in stems.get(key, ())})
@@ -597,6 +609,7 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
 _BY_THE_BAG = {_stem(w) for w in ["gulerødder", "kartofler", "løg", "rødløg", "æbler"]}
 
 
+_MEAT = re.compile(r"kød|hakket")
 _FAT = re.compile(r"(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%")
 
 
@@ -608,10 +621,15 @@ def _fat(name: str) -> tuple[float, float] | None:
     return low, high
 
 
-def too_fat(wanted: str, product: str) -> bool:
-    """Whether the name says more fat than was asked for: "15-18%" for "8-12%"."""
+def asks_for_fat(wanted: str) -> bool:
+    """Whether it is meat with a percentage of fat, such as "hakket oksekød 8-12%"."""
+    return _fat(wanted) is not None and bool(_MEAT.search(wanted.lower()))
+
+
+def same_fat(wanted: str, product: str) -> bool:
+    """Whether the name says the fat that was asked for: "8-12%", not "15-18%" or nothing."""
     asked, sold = _fat(wanted), _fat(product)
-    return asked is not None and sold is not None and sold[0] > asked[1]
+    return asked is not None and sold is not None and sold[0] <= asked[1] and asked[0] <= sold[1]
 
 
 def not_a_bag(wanted: str, size: str | None, category: str | None) -> int:

@@ -48,6 +48,7 @@ _SAME = [
     {"bladselleri", "blegselleri"},
     {"avocado", "avokado"},
     {"yoghurt", "yogurt"},
+    {"kalvekød", "kalv"},  # "Hakket kalv & flæsk"
 ]
 _ONE_WAY = {"champignon", "østershatte", "shiitake", "kantareller", "portobello", "tamari"}
 

@@ -33,8 +33,17 @@ from .gluten import (
     needs_the_list,
     product_key,
 )
-from .matching import is_drink, is_fresh, is_variant, right_aisle, same_food, search_query, too_fat
-from .offers_tab import normal_of
+from .matching import (
+    asks_for_fat,
+    is_drink,
+    is_fresh,
+    is_variant,
+    right_aisle,
+    same_fat,
+    same_food,
+    search_query,
+)
+from .offers_tab import multi_price, normal_of
 from .omit import found_in
 from .profile import Profile
 from .shopping import ShoppingList
@@ -45,7 +54,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 16
+CHECK = 17
 MAX_LINES = 50  # handle-mcp's limit for one call
 PARTS = 3  # price a list in this many parts at once: as many as we have connections
 MIN_PART = 5
@@ -322,6 +331,19 @@ def _rate(line: dict[str, Any], store: str, profile: Profile) -> list[Rated]:
 _LACTOSE_FREE = re.compile(r"la[ck]tose?\s*-?fr(?:i|ee)|lactofree", re.IGNORECASE)
 
 
+def _reduced(store: str, c: dict[str, Any], packs: int | None) -> bool:
+    """Whether it costs less than usual when we buy ``packs`` of it. "2 for 80" does not for one."""
+    price, before = _dec(c.get("price")), _dec(c.get("before_price"))
+    if price is None or not c.get("offer_text"):
+        return False
+    if before is not None:
+        return before > price
+    multi = multi_price(c["offer_text"], price)
+    return (
+        (packs or 1) >= multi.count if multi else store != "nemlig"
+    )  # there: a price for buying more
+
+
 def _fitting(
     item: str, rated: list[Rated], profile: Profile, store: str
 ) -> tuple[list[Rated], list[Rated]]:
@@ -347,6 +369,18 @@ def _fitting(
     # Lactose-free is still milk, but it is what someone who would rather avoid milk may want.
     ordinary = "mælk" not in avoids and not _LACTOSE_FREE.search(name)
 
+    def total(c: dict[str, Any]) -> Decimal:
+        return _product("", c, _packs(item, c, profile.rules.pack_tolerance)).line_total
+
+    def fat(c: dict[str, Any]) -> int:
+        """Meat on offer goes first, whatever its fat. Otherwise the fat the recipe asks for."""
+        if not by_fat:
+            return 0
+        packs = _packs(item, c, profile.rules.pack_tolerance)
+        if _reduced(store, c, packs) and total(c) <= dear:
+            return 0
+        return 1 if same_fat(name, c.get("name") or "") else 2
+
     def rank(cv: Rated) -> tuple:
         c, v = cv
         label = " ".join(str(c.get(k) or "") for k in ("name", "brand", "size"))
@@ -357,9 +391,9 @@ def _fitting(
             bool(avoids and allergy.check(c, avoids).has),
             ordinary and bool(_LACTOSE_FREE.search(label)),
             v.declared,  # the pack's own mark is better proof than the text on a website
-            too_fat(name, c.get("name") or ""),
+            fat(c),
             not is_fresh(c.get("category")),  # fresh before cans and frozen
-            _product("", c, _packs(item, c, profile.rules.pack_tolerance)).line_total,
+            total(c),
             not c.get("offer_text"),
         )
 
@@ -371,6 +405,9 @@ def _fitting(
         # Ready-made food is often made with wheat: only what is checked, never a "tjek".
         and (profile.ordinary or name not in _ready() or v.status == GlutenStatus.SAFE)
     ]
+    by_fat = asks_for_fat(name)
+    # An offer on a giant pack is no saving for one dinner.
+    dear = min((total(c) for c, _ in usable), default=Decimal(0)) * Decimal("1.5")
     return fitting, sorted(usable, key=rank)
 
 
@@ -592,6 +629,8 @@ def usual_queries(name: str) -> list[str]:
     query = search_query(name)
     if query == "madlavningsfløde":  # most of it has wheat, so look for the other kind too
         return [query, "cremefine"]
+    if asks_for_fat(name) and query in ("hakket svinekød", "hakket grisekød"):
+        return [query, "hakket kalv"]  # that will do too, see ``same_food``
     plain = query.removeprefix("glutenfri ")
     if plain == query or classify(plain).status == GlutenStatus.CONTAINS:
         return [query]
@@ -663,11 +702,13 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
     """Search by our own words for each line without a safe product, and add what we find.
 
     compare_basket gives 5 candidates by name only, so it misses e.g. "Fusilli" with
-    "glutenfri" in the size text when we ask for gluten-free pasta.
+    "glutenfri" in the size text when we ask for gluten-free pasta. Minced meat is always searched
+    for, as an offer on another percentage of fat may not be among the 5.
     """
 
     async def one(store: str, line: dict[str, Any]) -> None:
-        if _choose(line, store, profile).status == "ok":
+        meat = asks_for_fat(item_name(line["item"]))
+        if not meat and _choose(line, store, profile).status == "ok":
             return
         queries = usual_queries(item_name(line["item"]))
         # A cream that must be checked has mostly wheat, so there it takes a safe one.
@@ -683,7 +724,7 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
                     *(line.get("candidates") or []),
                     *(p for p in found if str(p.get("id")) not in known),
                 ]
-            if _choose(line, store, profile).status in enough:
+            if not meat and _choose(line, store, profile).status in enough:
                 return
 
     jobs = []
@@ -721,6 +762,12 @@ async def read_lists(
                     unread = [] if plain or "declaration" in best else [best]
                 else:
                     unread = [c for c, _ in usable if "declaration" not in c][:LOOK_UP]
+                if verdict.status == GlutenStatus.SAFE and asks_for_fat(item_name(line["item"])):
+                    # An offer on the same meat may only be behind because its list is not read.
+                    offers = (
+                        c for c, _ in usable if c.get("offer_text") and "declaration" not in c
+                    )
+                    unread += [c for c in offers if c not in unread][:LOOK_UP]
                 ask += unread
             if not ask:
                 return
