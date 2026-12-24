@@ -298,7 +298,8 @@ _HOME_AISLE = re.compile(
     re.IGNORECASE,
 )
 _HOME_WORD = re.compile(
-    r"\bble(?:er)?\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
+    r"\bble(?:er)?\b|zinkcreme|zinksalve|\bhuggies\b|\bdrynites\b|flaskesut|vaskeklud|"
+    r"\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
     r"trusseindlæg|batteri(?:er)?\b|stearinlys|fyrfadslys|lyspære|tændstik|kattegrus|kattemad|"
     r"kattefoder|hundemad|hundefoder|barberskum|barberblad|tandbørste|karklud|kaffefilt|"
     r"tandtråd|mundskyl|bodylotion|håndcreme|solcreme|\bplast(?:er|re)\b",
