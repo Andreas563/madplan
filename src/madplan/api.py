@@ -28,7 +28,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -359,6 +359,11 @@ class PlanRequest(BaseModel):
 
 class StoreChoice(BaseModel):
     store: StoreName
+
+
+class SentRequest(BaseModel):
+    store: StoreName | None = Field(None, description="Butikken, de er på vej til for at betale.")
+    later: bool = Field(False, description="Svaret på, om de har købt: ikke endnu.")
 
 
 class EmptiedAnswer(BaseModel):
@@ -971,6 +976,8 @@ def create_app(
             return plan
         orders = home.storage.load_orders(plan.week_start.isoformat()).values()
         filled = [danish_day(o.filled_at) for o in orders if o.plan_id == plan.id]
+        if plan.sent and plan.sent.later is None:  # a cart the app cannot fill
+            filled.append(danish_day(plan.sent.at.isoformat()))
         return without_passed(home, plan, min(planner.today(), max(filled, default=date.max)))
 
     def without_passed(home: Home, plan: planner.WeekPlan, as_of: date) -> planner.WeekPlan:
@@ -2064,6 +2071,8 @@ def create_app(
                 known = [*(order.known_orders or []), plan.purchase.order_id]
                 home.storage.save_order(order.model_copy(update={"known_orders": known}))
         plan.purchase = None
+        if plan.sent:  # they have just answered, so do not ask at once
+            plan.sent = plan.sent.model_copy(update={"later": datetime.now(UTC)})
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
         book.forget_bought(plan.id)
@@ -2312,6 +2321,21 @@ def create_app(
             home.storage.save_plan(plan.model_copy(update={"store": req.store}))
         return {"ok": True}
 
+    @app.put("/plans/{plan_id}/sent")
+    async def sent_to_store(home: InHome, plan_id: str, req: SentRequest) -> planner.WeekPlan:
+        """They go to the store to pay, or say that they have not bought yet. The whole household
+        shares the question and the answer. It never marks anything as bought."""
+        get_plan(home, plan_id)
+        plan = home.storage.load_plan(plan_id)
+        if plan.purchase is None:
+            now = datetime.now(UTC).replace(microsecond=0)
+            if req.store:
+                plan.sent = planner.Sent(store=req.store, at=now)
+            elif req.later and plan.sent:
+                plan.sent = plan.sent.model_copy(update={"later": now})
+            home.storage.save_plan(plan)
+        return get_plan(home, plan_id)
+
     @app.post("/plans/{plan_id}/cart/empty")
     async def empty_app_cart(home: InHome, plan_id: str) -> EmptiedAnswer:
         """Nothing is bought for the plan any more. The dishes stay, and no store is asked: the app
@@ -2321,7 +2345,7 @@ def create_app(
             if plan.purchase:
                 raise HTTPException(422, "Indkøbet er allerede købt.")
             comparison = current_comparison(home, plan)
-            plan = plan.model_copy(update={"emptied": True})
+            plan = plan.model_copy(update={"emptied": True, "sent": None})
             home.storage.save_plan(plan)
             book = home.storage.load_groceries()
             gone = book.take_all_off(week_of(plan))
@@ -2966,6 +2990,9 @@ def create_app(
                     f"{len(cart.lines)} vare(r) kunne ikke fjernes: {names}. Tøm resten i butikken.",
                 )
             home.storage.forget_orders(store)
+            for plan in home.storage.list_plans(lambda i: i.last_day >= planner.today()):
+                if plan.sent and plan.sent.store == store and plan.purchase is None:
+                    home.storage.save_plan(plan.model_copy(update={"sent": None}))
         return cart
 
     @app.get("/plans/{plan_id}/checkout")

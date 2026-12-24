@@ -351,7 +351,7 @@ def test_a_day_is_left_out_with_one_tap_and_taken_in_again(browser, tmp_path):
         assert box.nth(0).get_attribute("aria-checked") == "false"
         if shots := os.environ.get("SHOTS"):
             page.wait_for_timeout(3000)
-            page.locator(".days-tip").evaluate("e => scrollTo(0, e.offsetTop - 70)")
+            page.locator(".card.days").evaluate("e => scrollTo(0, e.offsetTop - 70)")
             page.screenshot(path=f"{shots}/fravalgt.png")
         rows.nth(0).locator(".name").click()
         page.click("#sheet [data-action=skip-day]")
@@ -580,7 +580,7 @@ def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monke
         rows.nth(0).click()
         assert page.is_hidden("#sheet")
         if shots := os.environ.get("SHOTS"):
-            page.locator(".gone-note").evaluate("e => scrollTo(0, e.offsetTop - 70)")
+            page.locator(".card.days").evaluate("e => scrollTo(0, e.offsetTop - 70)")
             page.screenshot(path=f"{shots}/gaaet.png")
         page.click("[data-action=new-plan]:has-text('Lav planen om')")
         assert page.locator("#sheet input[type=checkbox]").count() == 4  # none for the dishes
@@ -589,10 +589,15 @@ def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monke
             page.wait_for_timeout(500)
             page.screenshot(path=f"{shots}/lav-om.png")
         page.reload()
-        page.click(".gone-note [data-action=bought]")
+        text = page.locator(".dayrow").first.locator("xpath=../..").inner_text()
+        for gone in ("Fjern fluebenet", "er taget ud", "i har købt", "Rester og holdbarhed"):
+            assert gone not in text
+        page.evaluate(
+            "api(`/plans/${state.plan.id}/purchase`, { method: 'PUT', body: { all_days: true } })"
+        )
+        page.reload()
         playwright.expect(rows.nth(0)).to_contain_text(plan["dinners"][0]["name"])
         playwright.expect(rows.nth(2)).to_contain_text("Rester:")
-        assert page.locator(".gone-note").count() == 0
         assert errors == []
         page.close()
 
@@ -1029,6 +1034,71 @@ def test_a_dish_shows_one_list_with_portions_and_basics(phone):
     assert not page.evaluate("(n) => !!onList(n)", name)
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     assert broken_by(page) == []
+
+
+def test_the_app_asks_whether_they_bought_only_after_the_store(browser, tmp_path):
+    """REMA's orders cannot be seen, so the household is asked when it is back, and only once."""
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    expect = playwright.expect
+    with serving(app) as base:
+        auth = {"Authorization": "Bearer t"}
+        with httpx.Client(base_url=base, headers=auth, timeout=60) as c:
+            body = {"seed": 1, "week_start": date.today().isoformat()}
+            plan = c.post("/plans", json=body).json()["id"]
+
+            def phone():
+                context = browser.new_context(
+                    service_workers="block", viewport={"width": 390, "height": 844}
+                )
+                context.add_init_script("localStorage.setItem('madplan.kode', 't')")
+                page = context.new_page()
+                page.errors = []
+                page.on("pageerror", lambda e: page.errors.append(str(e)))
+                page.goto(base)
+                page.wait_for_selector(".dayrow")
+                return page
+
+            mine, partner = phone(), phone()
+            question = "Har I købt hos REMA 1000?"
+            expect(mine.locator("#main")).not_to_contain_text("købt")
+            press(mine, "indkob")
+            expect(mine.locator("#main [data-action=bought]")).to_have_count(0)
+
+            # Leaving: nothing is asked before they are back. The other phone is not asked at once.
+            mine.evaluate("rememberSent('rema1000')")
+            wait_true(mine, "() => sentTo().saved")
+            assert mine.evaluate("askState()") == ""
+            mine.goto(base + "/#indkob")
+            mine.reload()
+            expect(mine.locator("#main")).to_contain_text(question)
+            shot(mine, "bekraeft-koeb")
+            partner.reload()
+            partner.wait_for_selector(".dayrow")
+            expect(partner.locator("#main")).not_to_contain_text(question)
+
+            # Not yet: only a small button in Indkøb, also after a reload. It asks again tomorrow.
+            mine.click("[data-action=sent-no]")
+            expect(mine.locator("#main")).not_to_contain_text(question)
+            expect(mine.locator("#main [data-action=bought]")).to_have_count(1)
+            press(mine, "uge")
+            expect(mine.locator("#main [data-action=bought]")).to_have_count(0)
+            mine.evaluate("""() => { state.plan.sent.later = new Date(Date.now() - 864e5).toISOString();
+                render(); }""")
+            expect(mine.locator("#main")).to_contain_text(question)
+
+            # One answers, and the question is gone on both phones.
+            partner.evaluate(
+                "() => { state.plan.sent.at = '2020-01-01T00:00:00Z'; "
+                "state.plan.sent.later = null; render(); }"
+            )
+            expect(partner.locator("#main")).to_contain_text(question)
+            mine.click("[data-action=bought]")
+            expect(mine.locator("#main")).to_contain_text("✓ Købt")
+            partner.evaluate("lookAtHousehold()")
+            expect(partner.locator("#main")).to_contain_text("✓ Købt")
+            expect(partner.locator("#main")).not_to_contain_text(question)
+            assert c.get(f"/plans/{plan}").json()["purchase"]["store"] == "rema1000"
+            assert mine.errors == partner.errors == []
 
 
 WAKE_LOCK = """
