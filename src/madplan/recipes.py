@@ -18,6 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from . import oven
 from .desserts import DESSERTS_DATA
 from .gluten import GlutenStatus, classify
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
@@ -90,6 +91,7 @@ class Recipe(BaseModel):
     id: str
     name: str
     minutes: int
+    oven_minutes: int = Field(0, description="Tid i ovnen, oven i arbejdstiden. 0: står ikke.")
     servings: int = 4
     protein: Protein
     tags: list[str] = Field(default_factory=list)
@@ -818,6 +820,11 @@ VARIANTS: dict[str, dict[str, Recipe]] = {
 }
 for _dish_id, _data in EASY_DATA.items():
     VARIANTS.setdefault(_dish_id, {})[EASY] = _from_variant(_dish_id, EASY, _data)
+
+
+# From here on "minutes" is the work: the time in the oven is told for itself.
+for _r in [*_BUILT_IN.values(), *(r for found in VARIANTS.values() for r in found.values())]:
+    _r.minutes, _r.oven_minutes = oven.split(_r.minutes + _r.oven_minutes, _r.steps)
 
 
 def with_variants(recipes: list[Recipe], extra: list[Recipe] | None) -> list[Recipe]:
