@@ -89,6 +89,15 @@ def test_what_the_reminders_say(plan):
     assert push.texts([], end) == {}
 
 
+def test_an_old_plan_is_not_told_to_thaw_what_was_never_frozen(tmp_path, plan):
+    """The advice saved with the plan may be from before the app knew how long meat keeps."""
+    for d in plan.dinners:
+        d.freeze = ["det hele"]
+    now = push._as_now(Storage(tmp_path), plan)
+    assert now.dinners[0].freeze == []
+    assert not any("det hele" in d.freeze for d in now.dinners)
+
+
 class Server:
     """Apple, Google and Mozilla."""
 

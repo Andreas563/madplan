@@ -158,15 +158,15 @@ async function busy(text, fn) {
 }
 
 function openSheet(html) {
-  $("#sheet-body").classList.remove("cooking");
   $("#sheet-body").innerHTML = html;
   $("#sheet").hidden = false;
   $(".sheet-box").scrollTop = 0;
+  keepScreenOn();
 }
 function closeSheet() {
-  keepScreenOn(false);
   $("#sheet").hidden = true;
   $("#sheet-body").innerHTML = "";
+  keepScreenOn();
 }
 
 function setStatus() {
@@ -1053,7 +1053,7 @@ function leftoverCard(plan) {
     ${carried.length ? `<p><b>Fra sidste uge</b>: ${esc(carried.join(", "))}. Det købes ikke igen.</p>` : ""}
     <p class="muted small" style="margin-top:0">Alt kommer i én levering. Planen bruger resten af en pakke i en senere ret,
       og retter med frisk grønt kommer først i perioden.</p>
-    ${freeze.length ? `<p><b>❄️ Frys ved levering</b>, og tø op i køleskabet dagen før. Skal en pakke bruges til flere retter, så del den, før du fryser:</p>
+    ${freeze.length ? `<p><b>❄️ Frys ved levering</b>, og tø op i køleskabet dagen før. Skal en pakke bruges til flere retter, så del den, før du fryser. Datoen på pakken gælder:</p>
       ${freeze.map((d) => `<div class="line"><div>${esc(d.freeze.join(", "))}<div class="p">til ${esc(d.weekday)} ${esc(fmtDate(d.date))}</div></div></div>`).join("")}` : ""}
     ${(plan.leftovers || []).length ? `<p><b>Til overs bagefter</b> (ca.)</p>
       <p class="muted small" style="margin-top:0">${esc(plan.leftovers.join(", "))}</p>` : ""}
@@ -1183,12 +1183,24 @@ function hasWord(text, word) {
 }
 
 let wakeLock = null;
-async function keepScreenOn(on) {
+let askingWakeLock = false;
+/** The screen stays on while a dish is open. The browser drops the lock when the app is hidden, so
+ *  it is taken again when they come back. */
+async function keepScreenOn() {
+  const cooking = () => !$("#sheet").hidden && !!$("#sheet-body").querySelector("ol.steps, .guide.plain");
+  if (askingWakeLock || !("wakeLock" in navigator)) return;
+  askingWakeLock = true; // one at a time, else a lock could be lost and never let go
   try {
-    if (on && "wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
-    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch { /* not allowed: fine */ }
+    for (;;) { // again when it was opened or closed while we asked
+      const held = !!wakeLock && !wakeLock.released;
+      if (cooking() === held || (!held && document.visibilityState !== "visible")) break;
+      if (held) await wakeLock.release();
+      else wakeLock = await navigator.wakeLock.request("screen");
+    }
+  } catch { /* not allowed, e.g. when the phone saves power: fine */ }
+  askingWakeLock = false;
 }
+document.addEventListener("visibilitychange", keepScreenOn);
 
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products. */
 function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
@@ -1211,7 +1223,9 @@ function recipeHtml(recipe, portions, offerNames = new Set(), bought = true) {
       <span class="muted">${without(i) ? "købes ikke" : esc(amount(i))}</span></li>`).join("")}</ul>
     ${recipe.left_out?.length ? `<div class="note">🌿 I undgår <b>${esc(listed(recipe.left_out))}</b>. Lav retten uden, også når trinnene nævner det.</div>` : ""}
     ${babies().length ? `<div class="note">👶 <b>Til ${esc(listed(babies().map((m) => m.name)))}:</b> ${BABY_FOOD}</div>` : ""}
-    ${recipe.steps?.length ? `<h3>Sådan gør du</h3><ol class="steps">${recipe.steps.map((step, n) => {
+    ${recipe.steps?.length ? `<h3>Sådan gør du</h3>
+      <p class="muted small" style="margin-top:0">${"wakeLock" in navigator ? "Skærmen holdes tændt, mens retten er åben. " : ""}Tryk på et trin, når det er gjort.</p>
+      <ol class="steps">${recipe.steps.map((step, n) => {
       const g = recipe.guides?.[n];
       return `<li data-action="tick">${esc(step)}${g ? `
         <button type="button" class="more" data-action="more" aria-expanded="false">💡 Mere vejledning ▾</button>
@@ -1291,13 +1305,9 @@ async function openDinner(day) {
     ${next && !next.skipped && !d.had && !state.offline && !isRye(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen<small>${doubled ? "I morgen spiser I rester. Indkøbet er tilpasset." : recipeKeeps(recipe) ? "Så er aftensmaden klar i morgen. Den holder sig fint." : "Kan godt, men retten er bedst frisk."}</small></span>
       <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}
     ${d.uses_leftovers?.length ? `<div class="note green">♻️ Bruger resten af: ${esc(d.uses_leftovers.join(", "))}.</div>` : ""}
-    ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før.</div>` : ""}
+    ${d.freeze?.length ? `<div class="note">❄️ ${esc(d.freeze.join(", "))}: frys det til denne ret ved levering, og tø det op i køleskabet dagen før. Holder en uåbnet pakke til dagen ifølge datoen på den, kan I lade være.</div>` : ""}
     ${recipe ? `
       ${recipeHtml(recipe, d.cook_portions, new Set((d.offers || []).map((o) => o.ingredient)))}
-      ${recipe.steps?.length ? `
-        <div class="spacer"></div>
-        <button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>
-        <p class="muted small center" style="padding:6px 0 0">Større tekst, og skærmen holdes tændt. Tryk på et trin, når det er gjort, og på "Mere vejledning" for hjælp.</p>` : ""}
       ${doubled ? reheat : ""}
     ` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${(d.offers || []).length ? `<h3>På tilbud</h3>${d.offers.map((o) => `<div class="line"><div>${goodsIcon(o.product, "", "s")}${esc(calm(o.product))}
@@ -1557,7 +1567,6 @@ async function openExtra(id) {
     <h2>${extraEmoji(e)} ${esc(e.name)}</h2>
     <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d?.weekday || "")}</span> ${esc(fmtDate(e.date))} · ${e.minutes} min · ved siden af aftensmaden</p>
     ${recipe ? recipeHtml(recipe, e.portions) : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
-    ${recipe?.steps?.length ? `<div class="spacer"></div><button class="btn primary" data-action="cook">👩‍🍳 Start madlavning</button>` : ""}
     ${state.offline || weekOver(state.plan) ? "" : `<div class="spacer"></div><button class="btn danger" data-action="extra-remove" data-id="${esc(e.id)}">Fjern fra planen</button>`}`);
 }
 
@@ -3277,15 +3286,6 @@ document.addEventListener("click", async (e) => {
         btn.setAttribute("aria-expanded", String(!guide.hidden));
         return;
       }
-      case "cook":
-        $("#sheet-body").classList.toggle("cooking");
-        if ($("#sheet-body").classList.contains("cooking")) {
-          await keepScreenOn(true);
-          el.textContent = "Færdig med at lave mad";
-          toast("Skærmen holdes tændt");
-          $("#sheet-body ol.steps").scrollIntoView({ behavior: "smooth" });
-        } else { await keepScreenOn(false); closeSheet(); }
-        return;
       case "chip-del": chipList(el.dataset.key).splice(Number(el.dataset.i), 1); chipsChanged(el.dataset.key); return renderSettings();
       case "step": {
         const r = p.rules, k = el.dataset.key;

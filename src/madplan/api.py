@@ -837,7 +837,11 @@ def create_app(
 
     def as_now(home: Home, plan: planner.WeekPlan) -> planner.WeekPlan:
         """The plan as it is today: days that passed before anything was bought are out. With a
-        cart filled for it, only those before that day, as it was probably ordered then."""
+        cart filled for it, only those before that day, as it was probably ordered then. What to
+        freeze follows the day the food arrives."""
+        if plan.week_start + timedelta(days=len(plan.dinners)) <= planner.today():
+            return plan
+        plan = planner.note_freeze(plan, home.load_profile(), home.recipes(plan))
         if not is_open(plan) or plan.week_start >= planner.today():
             return plan
         orders = home.storage.load_orders(plan.week_start.isoformat()).values()
@@ -1829,7 +1833,7 @@ def create_app(
         )
         home.storage.save_plan(plan)
         remember_goods(home, plan)
-        return plan
+        return as_now(home, plan)
 
     def remember_goods(home: Home, plan: planner.WeekPlan) -> None:
         """Paid for: remember when each everyday good was bought, to say when it is time again."""
@@ -1873,7 +1877,7 @@ def create_app(
         for order in home.storage.load_orders(plan.week_start.isoformat()).values():
             if order.plan_id == plan.id and await note_purchase(home, plan, order):
                 break
-        return plan
+        return as_now(home, plan)
 
     async def note_purchase(
         home: Home, plan: planner.WeekPlan, order: basket.CartOrder
@@ -1941,6 +1945,7 @@ def create_app(
                 return planner.Purchase(
                     store=order.store, at=placed or datetime.now().replace(microsecond=0),
                     auto=True, order_id=oid,
+                    delivery=danish_day(str(o["delivery_start"])) if delivery else None,
                     total=str(o.get("total")) if o.get("total") is not None else None,
                 )  # fmt: skip
         return None

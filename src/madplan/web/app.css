@@ -377,9 +377,9 @@ ol.steps .g-num, .guide.plain .g-num { white-space: nowrap; font-weight: 600; }
 ol.steps .g-part p, .guide.plain .g-part p { margin: 0; }
 ol.steps .g-part p + p, .guide.plain .g-part p + p { margin-top: 6px; }
 ol.steps li.done .guide, ol.steps li.done .more { text-decoration: none; }
-.cooking ol.steps .guide { font-size: 17px; }
-.cooking ol.steps .g-label { font-size: 13px; }
-.cooking ol.steps li { font-size: 19px; line-height: 1.45; }
+ol.steps .guide { font-size: 17px; }
+ol.steps .g-label { font-size: 13px; }
+ol.steps li { font-size: 19px; line-height: 1.45; }
 ul.ing { padding-left: 0; list-style: none; margin: 0; }
 ul.ing li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
 .made { display: block; font-size: 13px; color: var(--muted); }
