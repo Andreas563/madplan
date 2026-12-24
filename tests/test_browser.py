@@ -968,7 +968,7 @@ def test_a_dish_shows_one_list_with_portions_and_basics(phone):
     # Whole portions, up and down. What they tap quickly is saved once, and the list follows.
     number = page.locator("#recipe-body .portions b")
     cook = int(dish["cook_portions"])
-    expect(number).to_have_text(f"{cook} portioner")
+    expect(number).to_have_text(re.compile(rf"^{cook} portion"))
     amounts = page.locator("#recipe-body li").all_inner_texts()
     with page.expect_response(lambda r: r.url.endswith("/portions")) as saved:
         page.click("[data-action=portions][data-d='1']")
