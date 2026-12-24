@@ -538,6 +538,16 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
     return bool(found - set(_SPECIAL.findall(wanted.lower())))
 
 
+def other_names(wanted: str) -> list[str]:
+    """The same food under the names in ``_ALSO``, as the beginning of a word."""
+    words = _wanted(wanted)
+    return [
+        " ".join([*words[:n], also, *words[n + 1 :]])
+        for n, word in enumerate(words)
+        for also in _ALSO.get(_stem(word), ())
+    ]
+
+
 def other_searches(wanted: str) -> tuple[str, ...]:
     """What else to search for when the word itself does not find an ordinary product."""
     word = wanted.lower().strip()
