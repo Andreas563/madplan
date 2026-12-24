@@ -51,6 +51,7 @@ from . import (
     easy,
     everyday,
     favourites,
+    fields,
     groceries,
     menus,
     night,
@@ -575,6 +576,9 @@ class GroceriesAnswer(BaseModel):
     items: list[GroceryView]
     regulars: list[groceries.Regular]
     due: list[groceries.Due] = Field(default_factory=list, description="Tid til at købe igen.")
+    quiet: list[str] = Field(
+        default_factory=list, description="Sødt og salt er skjult: købt før, men foreslås ikke."
+    )
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
 
 
@@ -1821,10 +1825,16 @@ def create_app(
             status = offer_status(home)
             products, errors = await home.offers.ready(profile)
         products = [p for p in products if p.gluten.status != "contains"]
+        treats = (
+            await asyncio.to_thread(menus.treats, goods, products) if profile.hide_treats else set()
+        )
         plan = home.storage.load_plan(plan_id) if plan_id else None
         plan = as_now(home, plan) if plan else None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
-        shown = with_history(home, offers_tab.food(products, items, profile))
+        shown = [
+            o for o in with_history(home, offers_tab.food(products, items, profile))
+            if (o.store, o.id) not in treats or o.section == offers_tab.Section.PLAN
+        ]  # fmt: skip
         offers = [p.model_dump(mode="json") for p in shown]
         return {"offers": offers, "errors": errors, **status}
 
@@ -2521,10 +2531,14 @@ def create_app(
                 outdated = order.groceries != groceries.signature(
                     items, order.store, home.load_profile()
                 )
+        quiet = (
+            menus.treat_goods(goods, book.regulars) if home.load_profile().hide_treats else set()
+        )
+        due = groceries.reminders(book, items, plan_items, planner.today())
         return GroceriesAnswer(
             plan_id=plan.id if plan else None, week_start=plan.week_start if plan else None,
             items=shown, regulars=book.regulars,
-            due=groceries.reminders(book, items, plan_items, planner.today()), cart_outdated=outdated,
+            due=[d for d in due if d.id not in quiet], quiet=sorted(quiet), cart_outdated=outdated,
         )  # fmt: skip
 
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
@@ -2750,13 +2764,13 @@ def create_app(
 
     @app.get("/menus")
     async def menu_fields(home: InHome) -> dict[str, list[menus.MenuField]]:
-        """The fields of the menus Drikkevarer, Dagligvarer and Færdigretter."""
+        """The fields of each menu. The app leaves out one that the household has hidden."""
         return menus.menus()
 
     @app.get("/menus/{menu}")
     async def menu_products(
         home: InHome,
-        menu: Literal["drikkevarer", "dagligvarer", "faerdigretter"],
+        menu: Literal["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"],
         store: StoreName,
         on: Annotated[str, Query(max_length=400)] = "",
         offset: Annotated[int, Query(ge=0, le=5000)] = 0,
@@ -2766,6 +2780,8 @@ def create_app(
         profile = home.load_profile()
         if store not in profile.stores:
             raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        if menu == fields.SWEETS and profile.hide_treats:
+            raise HTTPException(404, "Sødt og salt er skjult under Indstillinger.")
         if goods is None:
             return menus.Menu(store=store)
         found = await asyncio.to_thread(

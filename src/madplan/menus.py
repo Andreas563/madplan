@@ -1,4 +1,4 @@
-"""The three menus under Indkøb: Drikkevarer, Dagligvarer and Færdigretter, in one chosen store.
+"""The menus under Indkøb: Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt, in one store.
 
 They read the night's catalogue and ask no store. ``fields.py`` says which field a product stands
 under. With no field turned on, a menu shows what is on offer, and the household's favourites.
@@ -22,8 +22,9 @@ from pydantic import BaseModel, Field
 from . import allergy, favourites, fields, ready
 from .catalogue import Catalogue, on_offer, section_of
 from .gluten import GlutenStatus, product_key
-from .groceries import Found, Grocery, as_found, beer_with_gluten, choose, rate
+from .groceries import Found, Grocery, Regular, as_found, beer_with_gluten, choose, rate
 from .night_prices import candidates
+from .offers import OfferProduct
 from .offers_tab import short_size
 from .omit import found_in
 from .ordinary import term
@@ -186,6 +187,33 @@ def show(
             _shown(store, p, profile, rate(store, p, profile)) for p in gluten[:MOST]
         ]
     return answer
+
+
+# Sweets and snacks, when the household has hidden them ---------------------------------------
+
+
+def treats(catalogue: Catalogue | None, offers: Iterable[OfferProduct]) -> set[tuple[str, str]]:
+    """Which of these offers stand under Sødt og salt, as (store, id)."""
+    offers, found = list(offers), set()
+    for store in {o.store for o in offers}:
+        mine = [o for o in offers if o.store == store]
+        known = catalogue.fields_of(store, [o.id for o in mine]) if catalogue else {}
+        for o in mine:
+            keys = known.get(o.id) or fields.fields_of(o.name, o.size, o.category or o.aisle, None)
+            if fields.is_sweet(keys) or (not known.get(o.id) and fields.sweet_name(o.name)):
+                found.add((store, o.id))
+    return found
+
+
+def treat_goods(catalogue: Catalogue | None, goods: Iterable[Regular]) -> set[str]:
+    """Which of the goods they have bought before stand there, by their id."""
+    found = set()
+    for good in goods:
+        pins = good.pins.items() if catalogue else ()
+        known = [k for store, pin in pins for k in catalogue.fields_of(store, [pin.id]).values()]
+        if any(map(fields.is_sweet, known)) if any(known) else fields.sweet_name(good.name):
+            found.add(good.id)
+    return found
 
 
 # Ready meals as dinners ----------------------------------------------------------------------

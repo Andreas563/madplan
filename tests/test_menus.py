@@ -1,4 +1,4 @@
-"""Drikkevarer, Dagligvarer and Færdigretter from the night's catalogue. Never a real store."""
+"""Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt from the night's catalogue. Never a real store."""
 
 import sqlite3
 
@@ -10,9 +10,13 @@ from madplan.api import create_app
 from madplan.catalogue import Catalogue, Product, from_nemlig
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.gluten import classify
+from madplan.groceries import Regular
+from madplan.offers import OfferProduct
 from madplan.profile import Member, Profile
 
 DRINK = "Drikkevarer"
+SNACKS = "Chips, slik og snacks"
 SHELF = {
     "ipa": f"{DRINK} > Oel > Lyse-ale-ipa", "pils": f"{DRINK} > Oel > Pilsner-og-lager",
     "soda": f"{DRINK} > Sodavand > Cola",
@@ -37,6 +41,11 @@ GOODS = [
     product("21", "Lasagne", size="400 g", category="Færdig mad", place="Færdig mad > Middagsretter"),
     product("22", "Glutenfri lasagne", size="400 g", category="Færdig mad",
             place="Færdig mad > Middagsretter", labels=("Glutenfri",)),
+    product("30", "Vingummi", size="300 g", category=SNACKS, place=f"{SNACKS} > Slik > Vingummi",
+            before_price="30.00", offer_text="Tilbud"),
+    product("31", "Digestive", size="400 g", category="Brød, kiks og kager",
+            place="Brød, kiks og kager > Kiks-muslibarer-og-frugtstaenger > Chokolade-og-soede-kiks"),
+    product("32", "Lakrids", size="100 g", category=SNACKS, place=f"{SNACKS} > Slik > Lakrids"),
 ]  # fmt: skip
 
 
@@ -184,12 +193,73 @@ def test_only_known_menus_stores_and_fields(client):
     odd = ok(client.get("/menus/drikkevarer", params={"store": "nemlig", "on": "x,' OR 1=1"}))
     assert [p["name"] for p in odd["products"]] == ["Coca-Cola Zero"]  # as with none turned on
     shown = ok(client.get("/menus"))
-    assert list(shown) == ["drikkevarer", "dagligvarer", "faerdigretter"]
+    assert list(shown) == ["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"]
     assert [k["name"] for k in shown["drikkevarer"][0]["kinds"]][:3] == [
         "Glutenfri øl",
         "Pilsner",
         "IPA",
     ]
+
+
+# Sødt og salt -------------------------------------------------------------------------------
+
+
+def test_sweets_are_checked_for_gluten_like_the_rest(goods):
+    goods.put_lists("nemlig", {
+        "30": ("Sukker, HVEDESTIVELSE, gelatine", False), "31": ("HVEDEMEL, sukker", False),
+        "32": ("Sukker, majsstivelse, lakrids", False),
+    })  # fmt: skip
+    slik = show(goods, "soedtogsalt", "guf-slik")
+    assert names(slik.products) == ["Lakrids"] and slik.hidden == 1
+    assert slik.products[0].gluten.status == "safe"
+    assert show(goods, "soedtogsalt", "guf-kager").products == []
+
+
+def test_sweets_that_nobody_has_read_are_not_called_fine(goods):
+    assert [p.gluten.status for p in show(goods, "soedtogsalt", "guf-slik").products] == [
+        "uncertain"
+    ] * 2
+
+
+def test_sweets_stand_in_one_menu_only(goods):
+    assert names(show(goods, "soedtogsalt").products) == ["Vingummi"]
+    assert "Vingummi" not in names(show(goods, "dagligvarer").products)
+
+
+def test_a_hidden_menu_is_neither_shown_nor_suggested(client):
+    asked = "/menus/soedtogsalt?store=nemlig"
+    for name, pid in (("Vingummi", "30"), ("Kaffe", None), ("Lakrids", None)):
+        body = {"name": name, "query": name}
+        if pid:
+            body["product"] = {"store": "nemlig", "id": pid, "name": name}
+        ok(client.post("/groceries", json=body))
+    ok(client.get(asked))
+    before = ok(client.get("/profile"))
+    assert before["hide_treats"] is False
+    ok(client.patch("/profile", json={"before": before, "after": {**before, "hide_treats": True}}))
+    assert client.get(asked).status_code == 404
+    groups = [g["name"] for g in ok(client.get("/groceries/everyday"))]
+    assert groups and "Sødt og salt" not in groups
+    assert len(ok(client.get("/groceries"))["items"]) == 3  # what is on the list stays there
+
+
+def test_what_counts_as_sweets_among_offers_and_goods(goods):
+    def offer(pid, name, **more):
+        return OfferProduct(
+            store="nemlig", id=pid, name=name, price=10, gluten=classify(name), **more
+        )
+
+    offers = [offer("30", "Uden navn"), offer("x", "Vaniljeis", aisle="frost"),
+              offer("20", "Rapsolie"), offer("y", "Rosenkål", aisle="frost")]  # fmt: skip
+    assert menus.treats(goods, offers) == {("nemlig", "30"), ("nemlig", "x")}
+    assert menus.treats(None, offers) == {("nemlig", "x")}
+
+    def good(name, pid=None):
+        pins = {"nemlig": {"id": pid, "name": name}} if pid else {}
+        return Regular(name=name, query=name, pins=pins)
+
+    bought = [good("Chips"), good("Kaffe"), good("Min favorit", "30"), good("Slikolie", "20")]
+    assert menus.treat_goods(goods, bought) == {bought[0].id, bought[2].id}
 
 
 # Sorting ------------------------------------------------------------------------------------
@@ -212,6 +282,16 @@ def test_only_known_menus_stores_and_fields(client):
         ("KARKLUDE", "3 STK", "Husholdning", None, {"rengoring"}),
         ("TOILETPAPIR", "8 RL", "Husholdning", None, {"husholdning"}),
         ("HUNDEMAD M/OKSE", "1 KG", "Husholdning", None, {"dyr"}),
+        ("Chips m. salt", "200 g", SNACKS, f"{SNACKS} > Chips-snacks-og-noedder > Chips", {"guf-chips"}),
+        ("Cashewnødder", "200 g", SNACKS, f"{SNACKS} > Chips-snacks-og-noedder > Noedder", {"guf-noedder"}),
+        ("Vaniljeis", "1 l", "Frost", "Frost > Is > Is-i-baeger-og-boette", {"guf-is"}),
+        ("Isterninger", "2 kg", "Frost", "Frost > Is > Isterninger", {"frost"}),
+        ("VANILJE FLØDEIS", "1 LTR", "Frost", None, {"guf-is"}),
+        ("MÆLKECHOKOLADE", "100 GR", "Slik", None, {"guf-chokolade"}),
+        ("LAKRIDS TWIST", "300 GR", "Slik", None, {"guf-slik"}),
+        ("HAVREKIKS", "300 GR", "Kolonial", None, {"guf-kager"}),
+        ("RISALAMANDE", "500 GR", "Mejeri", None, {"guf-dessert"}),
+        ("BUDDINGPULVER", "100 GR", "Kolonial", None, {"kolonial"}),
         ("PRINCE RØD", "20 STK", "Kiosk", None, set()),
         ("Vodka", "70 cl", "Drikkevarer > Spiritus & likør > Vodka", None, set()),
     ],

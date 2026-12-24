@@ -369,6 +369,18 @@ class Catalogue:
         )
         return {p["id"]: p for p in found}
 
+    def fields_of(self, store: str, ids: Iterable[str]) -> dict[str, list[str]]:
+        """The fields that these products stand under. Those it does not know are left out."""
+        ids, found = list(ids), {}
+        with self._open() as db:
+            for n in range(0, len(ids), 500):
+                some = ids[n : n + 500]
+                found |= dict(db.execute(
+                    "SELECT id, fields FROM products WHERE store=? AND id IN "
+                    f"({', '.join('?' * len(some))})", (store, *some),
+                ))  # fmt: skip
+        return {pid: (keys or "").split() for pid, keys in found.items()}
+
     def in_fields(self, store: str, wanted: Iterable[str], most: int = 4000) -> list[dict]:
         """The products of one store that stand under any of these fields, offers first."""
         wanted = list(wanted)

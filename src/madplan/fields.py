@@ -1,4 +1,5 @@
-"""Which fields a product stands under in the three menus: Drikkevarer, Dagligvarer, Færdigretter.
+"""Which fields a product stands under in the menus: Drikkevarer, Dagligvarer,
+Færdigretter, and Sødt og salt.
 
 Only for finding goods. What is said here never reaches the gluten check, so a product in the wrong
 field is a nuisance and not a danger.
@@ -11,13 +12,15 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from typing import NamedTuple
 
 from . import drink_words
 
-VERSION = 1  # raise it when a rule here changes: the products are then sorted again at the start
+VERSION = 2  # raise it when a rule here changes: the products are then sorted again at the start
 
 DRINKS, DAILY, READY = "drikkevarer", "dagligvarer", "faerdigretter"
+SWEETS = "soedtogsalt"
 STAPLES = "basisvarer"  # by name, from the recipes (menus.py): no product carries it
 
 
@@ -57,9 +60,8 @@ MENUS: dict[str, tuple[Field, ...]] = {
         Field("palaeg", "Pålæg og ost", "Skiveost"),
         Field("kod", "Kød og fisk", "Hakket oksekød"),
         Field("kolonial", "Kolonial", "Pasta"),
-        Field("frost", "Frost", "Vaniljeis"),
+        Field("frost", "Frost", "Frosne ærter"),
         Field("kaffe", "Kaffe og te", "Kaffe"),
-        Field("slik", "Slik og snacks", "Chips"),
         Field("husholdning", "Husholdning", "Toiletpapir"),
         Field("vask", "Vask og opvask", "Vaskemiddel"),
         Field("rengoring", "Rengøring", "Universalrengøring"),
@@ -75,6 +77,15 @@ MENUS: dict[str, tuple[Field, ...]] = {
         Field("ret-snack", "Forårsruller og snacks", "Forårsruller"),
         Field("ret-vegetar", "Vegetarisk", "Falafel"),
         Field("ret-kop", "Kop, brev og dåse", "Nudler"),
+    ),
+    SWEETS: (
+        Field("guf-slik", "Slik", "Vingummi"),
+        Field("guf-chokolade", "Chokolade", "Mælkechokolade"),
+        Field("guf-chips", "Chips og popcorn", "Chips"),
+        Field("guf-noedder", "Nødder og barer", "Nødder"),
+        Field("guf-is", "Is", "Vaniljeis"),
+        Field("guf-kager", "Kager og kiks", "Glutenfri kiks"),
+        Field("guf-dessert", "Dessert", "Budding"),
     ),
 }  # fmt: skip
 
@@ -175,10 +186,57 @@ _SHELVES = (  # the first that fits, by the store's outermost shelves
     ("mejeri", _rx(r"^mejeri|^plantebaseret > drikke")),
     ("frugt", _rx(r"^frugt")),
     ("kod", _rx(r"^(?:koed|fisk)")),
-    ("slik", _rx(r"^slik|^chips|slik|chokolade is og dessert")),
     ("brod", _rx(r"^broed")),
     ("kolonial", _rx(r"^kolonial|^ris, pasta|^bagning|^mad fra|^plantebaseret")),
 )  # fmt: skip
+
+
+# Sweets and snacks. The shelves of nemlig and BilkaToGo first, then the names at REMA 1000.
+_NOT_SWEET = _rx(
+    r"isterning|knust is|bunde?\b|tarteletter|blinis|crouton|poelsehorn|madpandekage|paalaegschokolade|"
+    r"tebirkes|froesnapper|croissant|baby|boernemad|til boern|bagemarcipan|raa marcipan|pizza"
+)
+_SWEET_OUTER = _rx(r"^(?:slik|chips)|chokolade is og dessert|^plantebaseret > (?:is|chokolade)\b")
+_SWEET_SHELVES = (  # the first that fits, also outside the shelf for sweets
+    ("guf-dessert", _rx(r"> desserter\b|> (?:kolde )?desserts?\b|risengroed og desserter")),
+    ("guf-is", _rx(r"> is(?: >|$)|> (?:frys selv is|ispinde|is i )")),
+    ("guf-kager", _rx(
+        r"> kager(?! og dej > pizza)|> kiks(?! & knaekbroed)|"
+        r"bagerens kager|wienerbroed og kage"
+    )),
+)  # fmt: skip
+_SWEET_KINDS = (  # on the shelf for sweets
+    ("guf-noedder", _rx(r"noedder|toerret frugt|frugtsnack|m[uü]slibar|proteinbar")),
+    ("guf-chips", _rx(r"chips|popcorn|snack|\bdip|nachos|flaeskesvaer")),
+    ("guf-chokolade", _rx(r"chokolade")),
+)
+_BARS = _rx(
+    r"m(?:ue?|ü)sli ?bar|proteinbar|frugtstaeng|frugtstang|frugttern|nutbar|noeddebar|\bbars\b|risbar"
+)
+_CHOCOLATE = _rx(
+    r"choko|chocol|nougat|marcipan|floedebolle|skildpadde|dronning ?mandler|kongemandler|kitkat|snickers|"
+    r"\btwix|\bmars\b|\bdaim|bounty|toblerone|toffifee|yankie|smarties|after eight|aften mint|kinder|excellence|conditor plade|dukatos|\b\d\d ?%"
+)
+_ICE = _rx(
+    r"\bis\b|floedeis|limonadeis|islagkage|isvaf|isbaade|cookie dough|\w+pind$|passion pind|choco bananas|"
+    r"salted caramel|belgian chocolate|vanilla strawberry|strawberries & cream"
+)
+_CAKES = _rx(
+    r"hindbaersnit|makronsnit|kanelsn|kanelstang|julestang|spandauer|troefler|cremesneg|romkugle|"
+    r"wienerpekan|brownie|muffin|\b(?:droemme|chokolade|marmor|gulerods)kage|smaakage|cookie|\boreo\b|"
+    r"kiks(?!bund)|digestive|vaf(?:fel|ler)(?!mix)|majskager|havrekager|kammerjunker"
+)
+_SNACKS = _rx(
+    r"chips(?! chokolade)|popcorn|majssnack|snack (?:mix|hjerter|rolls)|rugbroedssnack|bacon snack|"
+    r"saltstaenger|dip ?mix|\b(?:dild|bbq) dip"
+)
+_NUTS = _rx(
+    r"noedder salt|noeddemix|pistacie|\bpeanuts?\b(?! butter)|saltmandler|frugtsnack|banan ?chips"
+)
+_DESSERTS = _rx(
+    r"ris ?a ?la ?mande|risalamande|risdessert|fromage|budding(?!pulver)|tiramisu|mousse\b|panna cotta|"
+    r"dessert ?pandekage|cheesecake|(?:jordbaer|abrikos|svedske|sveske|aeble|baer)groed"
+)
 
 
 def says_gluten_free(*texts: str | None) -> bool:
@@ -196,8 +254,8 @@ def fields_of(name: str, details: str, category: str | None, place: str | None) 
         return drink
     if re.search(r"^vin |^kiosk|> spiritus", shelf):
         return []  # spirits, tobacco and magazines: found under "Søg i alle varer"
-    found = _ready(shelf, plain(name), text)
-    return [*found, *([] if found else _daily(shelf, text))]
+    found = _ready(shelf, plain(name), text) or _sweet(shelf, plain(name))
+    return found or _daily(shelf, text)
 
 
 def _drink(
@@ -249,6 +307,72 @@ def _ready(shelf: str, name: str, text: str) -> list[str]:
     where = where.replace("faerdigretter & supper", "")
     first = next(k for k, rx in _READY if rx.search(f"{where} | {name}"))
     return [first, *(["ret-vegetar"] if _VEGETARIAN.search(f"{where} | {text}") else [])]
+
+
+def _sweet(shelf: str, name: str) -> list[str]:
+    """What is eaten as a snack or for dessert, and is not cooked with."""
+    outer = shelf.split(">")[0].strip()
+    if re.search(
+        r"^(?:dyremad|baby|husholdning|person|pleje|helse|drikke|blomst|koed|fisk)", outer
+    ):
+        return []
+    mine = bool(_SWEET_OUTER.search(shelf))
+    if not mine and _NOT_SWEET.search(f"{shelf} | {name}"):
+        return []
+    for key, rx in _SWEET_SHELVES:
+        if rx.search(shelf):
+            if _BARS.search(name):
+                return ["guf-noedder"]
+            return ["guf-is"] if key == "guf-dessert" and _ICE.search(name) else [key]
+    if mine:
+        if _BARS.search(name):
+            return ["guf-noedder"]
+        # The innermost shelf first: "Chips, snacks og nødder > Popcorn". REMA 1000 has only one.
+        inner = [p for p in shelf.split(" > ")[:0:-1] if p != "slik og chokolade"]
+        for part in inner:
+            if key := next((k for k, rx in _SWEET_KINDS if rx.search(part)), None):
+                return [key]
+        if len(inner) < 2:
+            if _CHOCOLATE.search(name):
+                return ["guf-chokolade"]
+            return ["guf-noedder"] if name.endswith(" bar") else ["guf-slik"]
+        return ["guf-slik"]
+    if ">" in shelf:
+        return ["guf-dessert"] if outer.startswith("mejeri") and _DESSERTS.search(name) else []
+    if outer == "frost":
+        rules = (("guf-dessert", _DESSERTS), ("guf-is", _ICE), ("guf-kager", _CAKES))
+    elif outer == "kolonial":
+        if _CEREAL.search(name) or re.search(r"krydderi|aroma|\brasp|creme\b|mix$|majs$", name):
+            return ["guf-noedder"] if _BARS.search(name) or "noeddemix" in name else []
+        rules = (("guf-noedder", _BARS), ("guf-noedder", _NUTS), ("guf-chips", _SNACKS),
+                 ("guf-kager", _CAKES), ("guf-dessert", _DESSERTS))  # fmt: skip
+    elif outer in ("mejeri", "koel"):
+        rules = (("guf-dessert", _DESSERTS),)
+    elif outer.startswith("broed"):
+        rules = (("guf-kager", _CAKES),)
+    else:
+        return []
+    return next(([key] for key, rx in rules if rx.search(name)), [])
+
+
+# Bought before, and known by its name only. Wide on purpose: it only decides what is suggested.
+_BY_NAME = _rx(
+    r"slik|vingummi|lakrids|bols?[cj]h?er|tyggegummi|pastiller|skumfidus|haribo|(?:vanilje|chokolade|jordbaer)is\b|"
+    r"is(?:pinde?|kager?)\b|\bkager?\b|\bnoedder\b"
+)
+
+
+def is_sweet(keys: Iterable[str]) -> bool:
+    return any(k.startswith("guf-") for k in keys)
+
+
+def sweet_name(name: str) -> bool:
+    """Whether the name alone sounds like something from Sødt og salt."""
+    name = plain(name)
+    if _NOT_SWEET.search(name) or re.search(r"bagechoko|fisk|\bhunde|\bkatte", name):
+        return False
+    rules = (_BY_NAME, _CHOCOLATE, _BARS, _ICE, _CAKES, _SNACKS, _NUTS, _DESSERTS)
+    return any(rx.search(name) for rx in rules)
 
 
 def _daily(shelf: str, text: str) -> list[str]:

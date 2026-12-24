@@ -28,7 +28,7 @@ const GUIDE_STEPS = {
       html: () => settingsPart.recipeSource() },
     { title: "Hvor handler I?", text: "Login er kun til at fylde kurven og kan vente. Hos REMA 1000 lægger I selv varerne i kurven.",
       html: () => settingsPart.stores() },
-    { title: "Basisvarer og favoritter", text: "Salt, olie og krydderier købes kun, når I trykker + ved dem. Tryk ♡ ved en vare, I vil have hver gang.",
+    { title: "Basisvarer og favoritter", text: "Salt, olie og krydderier købes kun, når I trykker + ved dem. Tryk ♡ ved en vare, I vil have hver gang. Vil I undgå impulskøb, så slå \"Sødt og salt\" fra.",
       html: () => favouritesHtml(true) },
     { title: "I er klar 🎉", done: true, html: guideSummary },
   ],

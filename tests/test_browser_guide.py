@@ -197,12 +197,16 @@ def test_the_guide_saves_as_it_goes_and_is_only_shown_once(site, phone):
     page.wait_for_selector("[name=recipe-source]")
     assert page.input_value("[name=recipe-source]:checked") == "valdemarsro"
     page.click(".choices label:has([name=recipe-source][value=madplan])")
-    for _ in range(3):
-        go(page)
+    go(page)
+    go(page)
+    assert page.is_checked("#show-treats")  # sweets show, unless they say no
+    page.click("label:has(#show-treats)")
+    go(page)
     page.wait_for_selector("text=I er klar")
     assert "Højst 30 min" in page.inner_text("#main")
     page.click("[data-action=guide-close]")
     profile = Storage(data).load_profile()
+    assert profile.hide_treats
     assert profile.guide_step is None and profile.likes == ["laks", "tacos"]
     assert profile.never_buy == ["koriander", "blåhval"] and profile.rules.max_cook_minutes == 30
     assert [(m.name, m.celiac) for m in profile.members] == [("Anna", True), ("Voksen 2", False)]

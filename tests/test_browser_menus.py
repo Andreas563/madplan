@@ -1,4 +1,4 @@
-"""The three menus in a real browser on a phone. Run by hand like ``test_browser.py``."""
+"""The menus in a real browser on a phone. Run by hand like ``test_browser.py``."""
 
 import pytest
 
@@ -84,7 +84,7 @@ def test_a_heart_stands_first_the_next_time(page):
     expect(menu.locator(".item").first).to_contain_text("Pepsi Max")
 
 
-def test_the_store_above_decides_what_all_three_show(page):
+def test_the_store_above_decides_what_they_all_show(page):
     menu = opened(page, "drikkevarer")
     page.click(".menu-stores [data-store=bilkatogo]")
     expect(menu.locator(".item")).to_have_count(1)
@@ -229,3 +229,16 @@ def test_the_icon_at_a_store_only_opens_its_cart(page):
         assert opened_page.value.url == "https://www.bilkatogo.dk/kurv"
         opened_page.value.close()
         assert page.evaluate("[shopStore(), sentTo()]") == [before, None]
+
+
+def test_sweets_are_last_and_can_be_hidden(page):
+    menus = page.locator("[data-section^=menu-]")
+    expect(menus).to_have_count(4)
+    expect(menus.last.locator("summary")).to_have_text("Sødt og salt")
+    expect(opened(page, "soedtogsalt").locator(".item")).to_have_count(1)  # the offer
+    page.click("[data-tab=os]")
+    page.click("[data-row=goods] > summary")
+    page.locator("label", has=page.locator("#show-treats")).click()
+    expect(page.locator(".toast", has_text="Gemt")).to_be_visible()
+    page.click("[data-tab=indkob]")
+    expect(menus).to_have_count(3)
