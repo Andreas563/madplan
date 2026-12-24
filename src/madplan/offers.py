@@ -9,7 +9,7 @@ import logging
 import random
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
@@ -24,7 +24,7 @@ from . import allergy
 from . import stores as st
 from .catalogue import Catalogue
 from .gluten import GlutenVerdict, classify, product_key
-from .matching import same_food
+from .matching import NameIndex, same_food
 from .profile import Profile
 from .recipes import Ingredient
 from .units import parse_size
@@ -531,6 +531,20 @@ def price_per_unit(offer: OfferProduct) -> Decimal:
     return offer.price / Decimal(str(size[0])) if size and size[0] > 0 else offer.price
 
 
+class IndexedOffers(list[OfferProduct]):
+    """Offers that many ingredients are held up against. Never changed after it is made."""
+
+    def __init__(self, offers: Iterable[OfferProduct] = ()) -> None:
+        super().__init__(offers)
+        self._index = NameIndex(o.name for o in self)
+        self._found: dict[str, list[OfferProduct]] = {}
+
+    def same_food(self, name: str) -> list[OfferProduct]:
+        if name not in self._found:
+            self._found[name] = [self[n] for n in self._index.fitting(name)]
+        return self._found[name]
+
+
 def offers_for(ingredient: Ingredient, offers: list[OfferProduct]) -> list[OfferProduct]:
     """Offers that fit an ingredient (see ``matching_offers``)."""
     return matching_offers(ingredient.shop_name, offers)
@@ -542,11 +556,11 @@ def matching_offers(name: str, offers: list[OfferProduct]) -> list[OfferProduct]
     When the ingredient is a plain food, the offer must be one too: "Butter Chicken m. jasmin
     ris" is not an offer on rice.
     """
-    found = [
-        o
-        for o in offers
-        if o.available and o.gluten.status != "contains" and same_food(name, o.name)
-    ]
+    if isinstance(offers, IndexedOffers):
+        same = offers.same_food(name)
+    else:
+        same = [o for o in offers if same_food(name, o.name)]
+    found = [o for o in same if o.available and o.gluten.status != "contains"]
     if not found or classify(name).status != "safe":
         return found
     return [o for o in found if o.gluten.status == "safe" and not o.gluten.mixed]

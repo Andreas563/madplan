@@ -27,7 +27,7 @@ from .basket import (
     usual_queries,
 )
 from .catalogue import FRESH, Catalogue
-from .matching import other_names
+from .matching import BOTTLES
 from .profile import Profile
 from .shelves import forms
 from .shopping import ShoppingList
@@ -56,15 +56,19 @@ class NightPrices(BaseModel):
     stores: list[NightQuote] = Field(default_factory=list)
 
 
-def _searches(name: str, store: str, profile: Profile) -> list[str]:
-    wish = favourites.wish_for(name, profile)
-    wanted = favourites.searches(wish, store) if wish else []
-    return list(dict.fromkeys([*wanted, name, *usual_queries(name), *other_names(name)]))
-
-
 def _candidates(goods: Catalogue, store: str, name: str, profile: Profile) -> list[dict[str, Any]]:
-    found: dict[str, dict[str, Any]] = {}
-    for query in _searches(name, store, profile):
+    wish = favourites.wish_for(name, profile)
+    # By the name alone, unless what they have chosen or the wine for the pot is called otherwise.
+    ids = goods.same_food(store, name)
+    found = {
+        pid: p
+        for n in range(0, len(ids), 200)
+        for pid, p in goods.get(store, ids[n : n + 200]).items()
+    }
+    searches = favourites.searches(wish, store) if wish else []
+    if name.lower().strip() in BOTTLES:
+        searches += [name, *usual_queries(name)]
+    for query in dict.fromkeys(searches):
         words = [w for w in re.findall(r"[^\W_]+", query) if len(w) > 1][:6]
         if words:
             for p in goods.find([store], [forms(w) for w in words], most=MOST):

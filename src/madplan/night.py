@@ -350,6 +350,7 @@ async def every_night(
     """At once when what we have is old, and then every night. ``after``: tidying up."""
     await asyncio.to_thread(catalogue.interrupted)
     had = await asyncio.to_thread(catalogue.fetched)
+    await asyncio.to_thread(catalogue.prepare)
     now = len(had) < 3 or time.time() - min(had.values()) > OLD
     while True:
         if not now:
@@ -358,6 +359,7 @@ async def every_night(
         now = False
         try:
             await fetch.all()
+            await asyncio.to_thread(catalogue.prepare)
             await asyncio.to_thread(after)
         except Exception:
             log.warning("the night's work failed", exc_info=True)

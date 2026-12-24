@@ -12,6 +12,8 @@ from madplan import night_prices
 from madplan.api import create_app
 from madplan.basket import item_name
 from madplan.config import Settings
+from madplan.gluten import classify_product
+from madplan.matching import NameIndex, same_food
 from madplan.profile import Pin, Profile
 
 STORE = "rema1000"
@@ -95,3 +97,34 @@ def test_nothing_goes_in_a_cart_from_the_first_look(tmp_path, goods):
     assert client.get(f"/plans/{plan}/compare").status_code == 404  # not saved
     res = client.post(f"/plans/{plan}/checkout", json={"store": STORE, "confirm": True})
     assert res.status_code == 409
+
+
+def test_new_products_and_new_lists_are_seen_at_once(goods, monkeypatch):
+    """What is kept in memory to be quick must never outlive the night it came from."""
+    goods.replace(STORE, [product("1", "Kikærter")])
+    goods.put_lists(STORE, {"1": ("Kikærter, vand", False)})
+    assert not look(goods, "kikærter 400 g")[0].lines[0].check
+    goods.put_lists(STORE, {"1": ("Kikærter, HVEDEMEL", False)})
+    assert look(goods, "kikærter 400 g")[0].lines == []
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 3600)
+    goods.replace(STORE, [product("2", "Kikærter øko")])
+    goods.put_lists(STORE, {"2": ("Kikærter, vand", False)})
+    assert look(goods, "kikærter 400 g")[0].lines[0].product.id == "2"
+
+
+def test_a_remembered_gluten_answer_cannot_be_changed_by_who_asked():
+    asked = {"name": "Kikærter", "declaration": "Kikærter, vand"}
+    first = classify_product(asked)
+    first.status = "contains"
+    assert classify_product(asked).status == "safe"
+    assert classify_product({**asked, "declaration": "Kikærter, hvede"}).status == "contains"
+    assert classify_product({**asked, "brand": "M/KRYDDERI", "declaration": None}).status != "safe"
+
+
+def test_the_index_says_the_same_as_one_name_at_a_time():
+    sold = ["Kartofler", "Søde kartofler", "Courgette", "Tun i vand", "Makrel i tomat", "Tomater",
+            "Laksestykker", "Fusilli glutenfri", "Rød peberfrugt", "Majs tortilla", "Kikærter"]  # fmt: skip
+    index = NameIndex(sold)
+    for food in ["kartofler", "squash", "tun i vand", "tomater", "laksefilet", "pasta", "", "ost"]:
+        assert index.fitting(food) == [n for n, s in enumerate(sold) if same_food(food, s)]
