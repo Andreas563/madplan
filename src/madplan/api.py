@@ -65,6 +65,7 @@ from . import (
     rye,
     shelves,
     shopping,
+    substitutes,
 )
 from . import offers as offers_mod
 from . import stores as st
@@ -343,6 +344,27 @@ class PlanRequest(BaseModel):
     easy: bool = Field(
         False, description="Nem mad: køb mere færdigt, hvor retten har en nem udgave."
     )
+    replaces: str | None = Field(
+        None,
+        description="Planen, telefonen viser for perioden, eller null for ingen. Er der kommet en "
+        "anden imens, bliver den ikke overskrevet.",
+    )
+
+
+class StoreChoice(BaseModel):
+    store: StoreName
+
+
+class HouseholdNow(BaseModel):
+    """Small marks that change when somebody in the household changes something."""
+
+    plans: dict[date, str] = Field(
+        description="{periodens første dag: mærke} for planerne, der stadig gælder, og den viste."
+    )
+    goods: str
+    orders: str
+    prices: str
+    profile: str
 
 
 class PurchaseRequest(BaseModel):
@@ -380,12 +402,17 @@ class ExtraRequest(BaseModel):
     portions: float | None = Field(None, gt=0, le=50, description="Standard: som aftensmaden.")
 
 
+WAS = "Retten, telefonen viser den dag. Er den skiftet imens, ændres intet."
+
+
 class LeftoversRequest(BaseModel):
     on: bool = Field(description="true: lav dobbelt, så næste dag er rester. false: ny ret.")
+    was: str | None = Field(None, description=WAS)
 
 
 class SkipRequest(BaseModel):
     skipped: bool = Field(description="true: ingen aftensmad den dag. false: dagen er med igen.")
+    was: str | None = Field(None, description=WAS)
 
 
 class SkipAnswer(BaseModel):
@@ -398,6 +425,7 @@ class SwapRequest(BaseModel):
     rye: bool | None = Field(
         None, description="True: rugbrød med pålæg den dag. False: varm mad igen. Tom: som før."
     )
+    was: str | None = Field(None, description=WAS)
 
 
 class ChoiceRequest(BaseModel):
@@ -444,6 +472,10 @@ class GroceryRequest(BaseModel):
 class GroceryChange(BaseModel):
     plan_id: str | None = None
     quantity: int | None = Field(None, ge=1, le=groceries.MAX_QUANTITY)
+    was: int | None = Field(
+        None, ge=1, le=groceries.MAX_QUANTITY,
+        description="Antallet, telefonen viste. Så tæller begge med, når to trykker plus.",
+    )  # fmt: skip
     product: ChosenGood | None = None
     double_ok: bool | None = Field(None, description="Køb den, selv om madplanen også gør.")
     drink: drink_words.Look | None = Field(None, description="Slags drikkevare. Kun til ikonet.")
@@ -925,6 +957,25 @@ def create_app(
         recipes = home.recipes(plan)
         new = planner.drop_passed(plan, as_of, home.load_profile(), recipes)
         return plan if new is plan else choices.remember(new, recipes)
+
+    def plan_to_change(
+        home: Home, plan_id: str, day: int | None = None, was: str | None = None
+    ) -> planner.WeekPlan:
+        """The plan as it is now, unless another phone has made a new one for the same days or
+        changed the dish that this phone still shows: nobody's change is lost without a word."""
+        plan = get_plan(home, plan_id)
+        newest = newest_from(home, plan.week_start)
+        if newest and newest.id != plan.id:
+            raise HTTPException(409, "Der er lavet en ny madplan på en anden telefon. Prøv igen.")
+        if day is None:
+            return plan
+        if not 0 <= day < len(plan.dinners):
+            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        if was is not None and plan.dinners[day].recipe_id != was:
+            raise HTTPException(
+                409, f"Dagen er lige skiftet til {plan.dinners[day].name} på en anden telefon."
+            )
+        return plan
 
     def refuse_skipped(dinner: planner.PlannedDinner) -> None:
         if dinner.passed:
@@ -1755,6 +1806,16 @@ def create_app(
 
     # Plans -----------------------------------------------------------------------------------
 
+    def refuse_unseen(home: Home, req: PlanRequest, start: date) -> None:
+        """Another phone made a plan for these days, and this one has not shown it yet."""
+        if "replaces" not in req.model_fields_set:
+            return
+        now = newest_from(home, start)
+        if now and now.id != req.replaces:
+            raise HTTPException(
+                409, "Der er lige lavet en madplan for de dage på en anden telefon. Se den først."
+            )
+
     @app.post("/plans")
     async def create_plan(home: InHome, req: PlanRequest) -> planner.WeekPlan:
         profile = home.load_profile()
@@ -1763,6 +1824,7 @@ def create_app(
         if profile.rules.offers_only:
             products, errors = await home.offers.get(home.offer_profile())
         start, days, keep = req.week_start or planner.next_monday(), req.days, req.keep
+        refuse_unseen(home, req, start)
         old = newest_from(home, start)
         # Begun already: only the days that are left are made. A period that is over stays whole.
         gone = max(0, (planner.today() - start).days)
@@ -1801,7 +1863,17 @@ def create_app(
         bread = profile.rules.rye_dinners if req.rye_dinners is None else req.rye_dinners
         bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
         cold, failed = await topping_offers(home, products) if bread else (None, [])
+        if bread and old:  # changed while the stores answered? Then what they added is kept
+            refuse_unseen(home, req, req.week_start or planner.next_monday())
+            old = newest_from(home, old.week_start)
         errors = list(dict.fromkeys([*errors, *failed]))
+        off = old.skipped_dates() if old else set()  # they are still out that evening
+        served = []
+        if profile.wishes:  # so many plans that short ones also reach two weeks back
+            served = planner.served_dinners(
+                home.storage.periods(10, before=start), begin, planner.today()
+            )
+            served += [planner.Served(d.date, d.recipe_id, True) for d in had if not d.leftover]
         try:
             plan = planner.make_plan(
                 profile, products, week_start=begin, madpakke=req.madpakke, carried=left,
@@ -1810,6 +1882,7 @@ def create_app(
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=eaten_before, eaten=eaten,
                 rye_dinners=bread, rye_offers=cold, usual=usual_toppings(home) if bread else None,
+                served=served, away=off,
             )  # fmt: skip
             plan = plan.model_copy(update={"easy": req.easy})
             if passed:
@@ -1826,7 +1899,6 @@ def create_app(
                     )
             if kept:
                 plan = planner.set_extras(plan, kept, profile, recipes)
-            off = old.skipped_dates() if old else set()  # they are still out that evening
             for n, d in enumerate(plan.dinners):
                 if d.date in off:
                     plan, _ = planner.set_skipped(plan, n, True, profile, recipes)
@@ -1835,6 +1907,7 @@ def create_app(
         week = start.isoformat()
         bought = any(i.bought for i in home.storage.plan_infos() if i.week_start == start)
         plan = choices.remember(plan, recipes)
+        plan.store = old.store if old else None
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
         book.begin(week, len(plan.dinners), bought)
@@ -2037,15 +2110,19 @@ def create_app(
     @app.post("/plans/{plan_id}/dinners/{day}/swap")
     async def swap(home: InHome, plan_id: str, day: int, req: SwapRequest) -> planner.WeekPlan:
         """Swap one dinner. ``day`` counts from the plan's first day (0)."""
-        plan = get_plan(home, plan_id)
-        if not 0 <= day < len(plan.dinners):
-            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        plan = plan_to_change(home, plan_id, day, req.was)
         refuse_skipped(plan.dinners[day])
-        profile = home.load_profile()
-        recipes = home.recipes(plan)
         bread = rye.is_rye(plan.dinners[day].recipe_id) if req.rye is None else req.rye
         bread = bread and not req.recipe_id
-        cold = (await topping_offers(home))[0] if bread else None
+        cold = None
+        if bread:
+            was = plan.dinners[day].recipe_id
+            cold = (await topping_offers(home))[0]
+            # The stores took a while, so the change goes into the plan as it is now.
+            plan = plan_to_change(home, plan_id, day, was)
+            refuse_skipped(plan.dinners[day])
+        profile = home.load_profile()
+        recipes = home.recipes(plan)
         try:
             plan = planner.swap_dinner(
                 plan,
@@ -2070,9 +2147,7 @@ def create_app(
     @app.post("/plans/{plan_id}/extras")
     async def add_extra(home: InHome, plan_id: str, req: ExtraRequest) -> planner.WeekPlan:
         """Add a dessert or one more dish on a day, next to the dinner."""
-        plan = get_plan(home, plan_id)
-        if req.day >= len(plan.dinners):
-            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        plan = plan_to_change(home, plan_id, req.day)
         refuse_skipped(plan.dinners[req.day])
         recipes = home.recipes(plan)
         recipe = find_dish(req.recipe_id, recipes, home.load_profile())
@@ -2092,7 +2167,7 @@ def create_app(
 
     @app.delete("/plans/{plan_id}/extras/{extra_id}")
     async def remove_extra(home: InHome, plan_id: str, extra_id: str) -> planner.WeekPlan:
-        plan = get_plan(home, plan_id)
+        plan = plan_to_change(home, plan_id)
         left = [e for e in plan.extras if e.id != extra_id]
         recipes = home.recipes(plan)
         plan = planner.set_extras(plan, left, home.load_profile(), recipes)
@@ -2104,9 +2179,7 @@ def create_app(
     async def skip(home: InHome, plan_id: str, day: int, req: SkipRequest) -> SkipAnswer:
         """Leave a day out of the plan and the shopping, or take it in again. Never touches a cart
         that is filled: the app then says that the plan has changed."""
-        plan = get_plan(home, plan_id)
-        if not 0 <= day < len(plan.dinners):
-            raise HTTPException(422, f"day skal være 0-{len(plan.dinners) - 1}.")
+        plan = plan_to_change(home, plan_id, day, req.was)
         if plan.dinners[day].passed and plan.purchase is None and not req.skipped:
             raise HTTPException(422, "Dagen er gået.")
         recipes = home.recipes(plan)
@@ -2120,7 +2193,7 @@ def create_app(
         home: InHome, plan_id: str, day: int, req: LeftoversRequest
     ) -> planner.WeekPlan:
         """Cook double on ``day`` so the next day is leftovers, or give the next day a new dish."""
-        plan = get_plan(home, plan_id)
+        plan = plan_to_change(home, plan_id, day, req.was)
         recipes = home.recipes(plan)
         try:
             plan = planner.set_leftovers(
@@ -2131,6 +2204,21 @@ def create_app(
         plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
+
+    @app.put("/plans/{plan_id}/store")
+    async def choose_store(home: InHome, plan_id: str, req: StoreChoice) -> dict[str, bool]:
+        """Where they shop for this plan: the same on every phone in the household."""
+        get_plan(home, plan_id)
+        if req.store not in home.load_profile().stores:
+            raise HTTPException(422, "Butikken er ikke en af jeres.")
+        if plan := home.storage.load_plan(plan_id):
+            home.storage.save_plan(plan.model_copy(update={"store": req.store}))
+        return {"ok": True}
+
+    @app.get("/household/now")
+    async def household_now(home: InHome, plan_id: str | None = None) -> HouseholdNow:
+        """The phones ask while the app is open, and fetch only what somebody has changed."""
+        return HouseholdNow(**home.storage.marks(plan_id, planner.today()))
 
     @app.get("/plans/{plan_id}/shopping-list")
     async def shopping_list(home: InHome, plan_id: str) -> dict[str, Any]:
@@ -2362,6 +2450,45 @@ def create_app(
             groceries.sort_found(answer.products, q)
         return answer
 
+    @app.get("/substitutes")
+    async def find_substitutes(
+        home: InHome,
+        store: StoreName,
+        plan_id: str,
+        line: Annotated[str | None, Query(max_length=200)] = None,
+        grocery: Annotated[str | None, Query(max_length=40)] = None,
+        key: StoreKey = None,
+    ) -> list[groceries.Found]:
+        """Near kinds of what the store has sold out, checked for gluten. Changes nothing: what
+        they choose is looked up and checked again in ``/picks``."""
+        profile = home.load_profile()
+        comparison = current_comparison(home, get_plan(home, plan_id))
+        quote = (
+            next((q for q in comparison.stores if q.store == store), None) if comparison else None
+        )
+        sold_out = next(
+            (ln for ln in quote.lines if ln.status == "mangler"
+             and (ln.grocery == grocery if grocery else ln.item == line)), None,
+        ) if quote else None  # fmt: skip
+        if (
+            sold_out is None
+        ):  # only for what is missing, so nobody can use it to ask the stores a lot
+            raise HTTPException(404, "Varen mangler ikke i butikken.")
+        shown: dict[str, groceries.Found] = {}
+        for wanted in substitutes.near(basket.item_name(sold_out.item)):
+            if len(shown) >= substitutes.SHOWN:
+                break
+            if omit.found_in(wanted, [*profile.omitted(), *profile.all_dislikes()]):
+                continue
+            ready, answer = await from_the_night(profile, wanted, [store])
+            if not ready:
+                async with stores_for(home, key) as gw:
+                    answer = await groceries.search(gw, wanted, [store], profile, declarations)
+            for f in substitutes.pick_out(wanted, answer.products):
+                shown.setdefault(f.id, f)
+                break  # one of each kind
+        return list(shown.values())
+
     async def from_the_night(
         profile: Profile, q: str, stores: list[str]
     ) -> tuple[list[str], groceries.SearchAnswer]:
@@ -2551,9 +2678,12 @@ def create_app(
             raise HTTPException(422, "Fjern øllen, og vælg en anden under Drikkevarer.")
         known = None if item.with_gluten else book.regular(item.name)
         if req.quantity is not None:
-            item.quantity = req.quantity
+            quantity = req.quantity
+            if req.was is not None:  # the other phone may have pressed plus too
+                quantity = item.quantity + req.quantity - req.was
+            item.quantity = min(max(quantity, 1), groceries.MAX_QUANTITY)
             if known:
-                known.quantity = req.quantity
+                known.quantity = item.quantity
         if req.double_ok is not None:
             item.double_ok = req.double_ok
         if req.product:
@@ -2641,7 +2771,7 @@ def create_app(
         """
         if not req.confirm:
             raise HTTPException(422, "Sæt confirm=true for at lægge varerne i kurven.")
-        plan = get_plan(home, plan_id)
+        plan = plan_to_change(home, plan_id)
         # Filled on an earlier day and now again: it was not ordered, so those days go.
         if is_open(plan) and (new := without_passed(home, plan, planner.today())) is not plan:
             home.storage.save_plan(plan := new)

@@ -3,7 +3,7 @@
 // The server writes the version here and on the files below, so nobody has to count it up.
 const CACHE = "madplan-__VERSION__";
 const SHELL = [
-  "/", "/app/app.css", "/app/app.js", "/app/icons.js", "/app/groceries.js", "/app/products.js", "/app/ticks.js", "/app/back.js", "/app/push.js", "/app/spending.js", "/app/ai.js", "/app/places.js", "/app/recipes.js", "/app/guide.js", "/app/admin.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
+  "/", "/app/app.css", "/app/app.js", "/app/icons.js", "/app/groceries.js", "/app/products.js", "/app/ticks.js", "/app/household.js", "/app/back.js", "/app/push.js", "/app/spending.js", "/app/ai.js", "/app/places.js", "/app/recipes.js", "/app/guide.js", "/app/admin.js", "/app/fit.js", "/app/vault.js", "/manifest.webmanifest",
   "/app/icons/icon-192.png", "/app/icons/icon-512.png", "/app/icons/apple-touch-icon.png", "/app/icons/flags.webp", "/app/icons/goods.webp",
 ];
 
