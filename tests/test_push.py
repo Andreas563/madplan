@@ -13,6 +13,7 @@ from madplan import push
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.groceries import GroceryBook, Regular
 from madplan.planner import Purchase
 from madplan.storage import Storage
 
@@ -118,6 +119,25 @@ def server():
 def sender(tmp_path, server):
     client = httpx.AsyncClient(transport=httpx.MockTransport(server))
     return push.Sender(tmp_path / "push-key.pem", "https://madplan.example", client)
+
+
+def test_what_runs_out_is_named_but_nothing_private(tmp_path, plan):
+    storage, before = Storage(tmp_path), FRIDAY - timedelta(days=2)
+    bought = [
+        {"plan": str(n), "on": before - timedelta(days=d), "quantity": 1}
+        for n, d in enumerate((56, 28))
+    ]
+    names = ("Kaffe", "Glutenfri havregryn", "Tamponer", "Glutenfri øl", "Vingummi")
+    storage.save_groceries(GroceryBook(
+        regulars=[Regular(name=n, query=n, bought=bought) for n in names]
+    ))  # fmt: skip
+    left = push.running_out(storage, None, before)
+    assert sorted(left) == ["havregryn", "kaffe", "vingummi"]
+    assert push.texts([plan], before, ["kaffe", "havregryn"])["shop"].endswith(
+        "Er I ved at løbe tør for kaffe og havregryn?"
+    )
+    storage.save_profile(storage.load_profile().model_copy(update={"hide_treats": True}))
+    assert "vingummi" not in push.running_out(storage, None, before)
 
 
 async def test_each_phone_gets_one_a_day_at_its_hour(tmp_path, plan, sender, server):
