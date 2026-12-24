@@ -16,6 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from . import oven
 from .gluten import GlutenStatus, classify, gluten_word, without_safe_words
 from .ordinary import term
 from .recipes import FoodGroup, Ingredient, OwnDraft, Protein, Recipe
@@ -318,10 +319,12 @@ def check(draft: OwnDraft, recipe_id: str, ordinary: bool = False) -> Checked:
     if problems:
         return Checked(lines=lines, problems=problems)
     name = " ".join(draft.name.split())
+    steps = [s for t in draft.steps.splitlines() if (s := _step(t))]
+    minutes, in_oven = oven.split(draft.minutes, steps)
     recipe = Recipe(
-        id=recipe_id, name=name, minutes=draft.minutes, servings=draft.servings,
+        id=recipe_id, name=name, minutes=minutes, oven_minutes=in_oven, servings=draft.servings,
         protein=_protein(ingredients), tags=["egen", draft.kind], ingredients=ingredients,
-        steps=[s for t in draft.steps.splitlines() if (s := _step(t))], kind=draft.kind,
+        steps=steps, kind=draft.kind,
         own=draft,
     )  # fmt: skip
     return Checked(lines=lines, problems=[], recipe=recipe)

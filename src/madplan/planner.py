@@ -96,6 +96,7 @@ class PlannedDinner(BaseModel):
     recipe_id: str
     name: str
     minutes: int
+    oven_minutes: int = 0
     protein: str
     portions: float = Field(description="Portioner der spises til aftensmaden.")
     cook_portions: float = Field(description="Portioner der laves, inkl. rester til madpakker.")
@@ -146,6 +147,7 @@ class PlannedExtra(BaseModel):
     recipe_id: str
     name: str
     minutes: int
+    oven_minutes: int = 0
     kind: str
     portions: float
 
@@ -986,7 +988,7 @@ def make_plan(
         dinners.append(PlannedDinner(
             date=start + timedelta(days=day), weekday=WEEKDAYS[weekday(day)], recipe_id=r.id,
             name=r.name,
-            minutes=r.minutes, protein=r.protein, portions=round(portions, 2),
+            minutes=r.minutes, oven_minutes=r.oven_minutes, protein=r.protein, portions=round(portions, 2),
             cook_portions=0 if day in leftover_days else round(portions + extra_portions[day], 2),
             offers=[] if day in leftover_days else hits[r.id], reason=reason,
             uses_leftovers=[] if day in leftover_days else reused.get(day, []),
@@ -1149,7 +1151,7 @@ def swap_dinner(
     hits = _offer_hits(new, offers or [], profile.omitted())
     dinners = list(plan.dinners)
     update: dict = {
-        "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
+        "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "oven_minutes": new.oven_minutes, "protein": new.protein,
         "offers": hits, "reason": reason, "moved": False,
     }  # fmt: skip
     if old.leftover:  # a real dish again: yesterday cooks for one day only
@@ -1164,7 +1166,7 @@ def swap_dinner(
     after = dinners[day + 1] if day + 1 < len(dinners) else None
     if after and (after.leftover or after.moved):  # tomorrow's leftovers follow
         dinners[day + 1] = dinners[day + 1].model_copy(update={
-            "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
+            "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "oven_minutes": new.oven_minutes, "protein": new.protein,
         })  # fmt: skip
     next_day = old.date + timedelta(days=1)
     if bread:
@@ -1420,7 +1422,11 @@ def change_recipe(
 ) -> WeekPlan:
     """The same dish by another of its recipes. ``extra_recipes`` must already hold it."""
     hits = _offer_hits(recipe, offers or [], profile.omitted())
-    facts = {"minutes": recipe.minutes, "protein": recipe.protein}
+    facts = {
+        "minutes": recipe.minutes,
+        "oven_minutes": recipe.oven_minutes,
+        "protein": recipe.protein,
+    }
     dinners = [
         d.model_copy(update=facts if d.leftover else {**facts, "offers": hits})
         if d.recipe_id == recipe.id
@@ -1428,7 +1434,9 @@ def change_recipe(
         for d in plan.dinners
     ]
     extras = [
-        e.model_copy(update={"minutes": recipe.minutes}) if e.recipe_id == recipe.id else e
+        e.model_copy(update={"minutes": recipe.minutes, "oven_minutes": recipe.oven_minutes})
+        if e.recipe_id == recipe.id
+        else e
         for e in plan.extras
     ]
     return _refresh(
@@ -1461,7 +1469,7 @@ def new_extra(recipe: Recipe, on: date, portions: float, profile: Profile) -> Pl
     refuse_allergens(recipe, profile)
     return PlannedExtra(
         id=uuid.uuid4().hex[:8], date=on, recipe_id=recipe.id, name=recipe.name,
-        minutes=recipe.minutes, kind=recipe.kind, portions=portions,
+        minutes=recipe.minutes, oven_minutes=recipe.oven_minutes, kind=recipe.kind, portions=portions,
     )  # fmt: skip
 
 

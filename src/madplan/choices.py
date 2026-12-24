@@ -25,6 +25,7 @@ class Option(BaseModel):
     name: str = Field(description="Kilden, fx Valdemarsro.")
     url: str | None = None
     minutes: int
+    oven_minutes: int = 0
     chosen: bool
     allergens: list[str] = Field(
         description="Husstandens allergener i den. Så kan den ikke vælges."
@@ -131,7 +132,7 @@ def view(recipe: Recipe, profile: Profile) -> RecipeView:
     options = [
         Option(
             key=key, name="Nem udgave" if key == EASY else r.source.name if r.source else "Appens egen",
-            url=r.source.url if r.source else None, minutes=r.minutes, chosen=key == now,
+            url=r.source.url if r.source else None, minutes=r.minutes, oven_minutes=r.oven_minutes, chosen=key == now,
             allergens=conflicts(r, profile.allergies()), avoided=conflicts(r, profile.avoids()),
         )
         for key, r in recipes_of(recipe.id).items()

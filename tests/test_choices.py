@@ -61,7 +61,7 @@ def test_a_variant_is_the_same_dish_and_free_of_gluten(dish, key, recipe):
     assert any(i.group == recipe.protein for i in recipe.ingredients) or recipe.vegetarian
     assert recipe.source.url.startswith(f"https://{SOURCES[source_of(key)][1]}/")
     assert recipe.source.changes and len(recipe.steps) >= 3
-    assert 15 <= recipe.minutes <= 720  # pulled pork is all day in the oven
+    assert 15 <= recipe.minutes + recipe.oven_minutes <= 720  # pulled pork is all day in the oven
     # Enough, and not so much that a unit must be wrong. A vegetable is about 100 g.
     weight = sum(
         i.amount
@@ -220,12 +220,12 @@ def test_a_switch_changes_the_plan_the_list_and_the_time(tmp_path):
     c = client(tmp_path)
     plan = planned(c)
     path = f"/plans/{plan['id']}"
-    assert plan["variants"][LASAGNE] == "valdemarsro" and plan["dinners"][0]["minutes"] == 180
+    assert plan["variants"][LASAGNE] == "valdemarsro" and plan["dinners"][0]["minutes"] == 155
     before = {i["name"] for i in c.get(f"{path}/shopping-list").json()["items"]}
     assert "rødvin" in before
     body = {"key": "arla", "plan_id": plan["id"]}
     answer = c.put(f"/recipes/{LASAGNE}/choice", json=body).json()
-    assert answer["plan"]["dinners"][0]["minutes"] == 60
+    assert answer["plan"]["dinners"][0]["minutes"] == 25
     assert answer["plan"]["dinners"][0]["name"] == "Lasagne"
     assert [d["recipe_id"] for d in answer["plan"]["dinners"]] == [
         d["recipe_id"] for d in plan["dinners"]

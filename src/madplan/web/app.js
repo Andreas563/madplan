@@ -667,7 +667,7 @@ function renderWeek() {
     return `<div class="dayrow ${cls} ${canSkip ? "has-check" : ""} ${off ? "off" : ""}" data-action="open-dinner" data-day="${i}">
       <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
       <div><div class="name">${d.leftover ? "🍲 Rester: " : favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
-        <div class="meta">${off ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${d.minutes} min</span>`}
+        <div class="meta">${off ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${timeText(d)}</span>`}
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
           ${d.offers?.length ? `<span class="chip green">Tilbud</span>` : ""}
@@ -696,7 +696,7 @@ function renderWeek() {
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
       <div class="label">I aften</div><div class="name">${tonight.leftover ? "Rester: " : ""}${esc(tonight.name)}</div>
-      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${tonight.minutes} min · ${portionsText(tonight.cook_portions)}`}</div>
+      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${timeText(tonight)} · ${portionsText(tonight.cook_portions)}`}</div>
       <div class="big-emo">${PROTEIN_EMOJI[tonight.protein] || "🍽️"}</div>
       ${eatsLeftovers(plan.dinners[todayIdx + 1]) ? `<div class="mp-note">Lav dobbelt: i morgen er der rester til aftensmaden.</div>`
         : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
@@ -1337,6 +1337,13 @@ function buyText(i, offers) {
     ${o && !same ? `<small class="made"><span class="chip green">Tilbud ${kr(o.price)}</span> ${esc([storeName(o.store), calm(o.product)].join(" · "))}</small>` : ""}`;
 }
 
+/** The work, and the oven for itself: "20 min + 45 min i ovn". */
+function timeText(r) {
+  const oven = Number(r.oven_minutes) || 0;
+  const long = oven >= 120 ? `${(oven / 60).toLocaleString("da-DK", { maximumFractionDigits: 1 })} timer` : `${oven} min`;
+  return `${Number(r.minutes)} min${oven ? ` + ${long} i ovn` : ""}`;
+}
+
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products.
     ``offers``, ``rest`` and ``freeze`` are the plan's notes on the ingredients. ``pick``: the
     attributes of the plus and minus that change the number, when it can be changed. */
@@ -1489,7 +1496,7 @@ async function openDinner(day) {
   const canChange = !state.offline && !d.had && !weekOver(state.plan);
   openSheet(`
     <h2>${esc(d.name)}</h2>
-    <p class="muted" style="margin-top:0">${when} · ${d.minutes} min</p>
+    <p class="muted" style="margin-top:0">${when} · ${timeText(d)}</p>
     ${/^Har /.test(d.reason || "") ? `<div class="note">${esc(d.reason)}</div>` : ""}
     ${recipe ? `<div id="recipe-body"></div>${doubled ? reheat : ""}` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${canChange ? `<h3>Skift retten</h3>
@@ -1674,7 +1681,7 @@ function findList() {
       : f.filter === "egne" ? "I har ingen egne opskrifter endnu." : "Ingen opskrifter her."}</p>`;
   }
   return list.slice(0, SHOWN).map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
-    ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${r.minutes} min · ${
+    ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${timeText(r)} · ${
       r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small> ${unwantedChip(r)}</span></button>`).join("")
     + (list.length > SHOWN ? `<p class="muted center">Viser ${SHOWN} af ${list.length}. Skriv et ord mere.</p>` : "");
 }
@@ -1691,7 +1698,7 @@ async function dishSheet(id) {
   openSheet(`
     <button class="btn small" data-action="find-back">‹ Tilbage</button>
     <h2 style="margin-top:10px">${esc(r.name)}</h2>
-    <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${r.minutes} min${r.own ? " · jeres egen opskrift" : ""}</p>
+    <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${timeText(r)}${r.own ? " · jeres egen opskrift" : ""}</p>
     ${unwanted(card).length ? `<div class="note">Retten har ${esc(listed(unwanted(card)))}, som I helst undgår.</div>` : ""}
     ${readOnly ? "" : `<div class="stack">
       <div id="dish-day">${choices("dish-day", "Hvilken dag?", days.map(({ d, i }) =>
@@ -1751,7 +1758,7 @@ async function openExtra(id) {
   const d = state.plan.dinners.find((x) => x.date === e.date);
   openSheet(`
     <h2>${extraEmoji(e)} ${esc(e.name)}</h2>
-    <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d?.weekday || "")}</span> ${esc(fmtDate(e.date))} · ${e.minutes} min · ved siden af aftensmaden</p>
+    <p class="muted" style="margin-top:0"><span style="text-transform:capitalize">${esc(d?.weekday || "")}</span> ${esc(fmtDate(e.date))} · ${timeText(e)} · ved siden af aftensmaden</p>
     ${recipe ? `<div id="recipe-body"></div>` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${state.offline || weekOver(state.plan) ? "" : `<div class="spacer"></div><button class="btn danger" data-action="extra-remove" data-id="${esc(e.id)}">Fjern fra planen</button>`}`);
   if (!recipe) return;
@@ -3115,8 +3122,8 @@ const settingsPart = {
     const timeOpts = [[null, "Ingen grænse"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "1 time"]];
     const time = (key, label) => choices(key, label, timeOpts, r[key], { attrs: `data-rule="${key}"`, other: (v) => `${v} min` });
     return `<div class="card">
-      ${time("max_cook_minutes", "Madlavning på hverdage, højst")}
-      ${time("weekend_max_cook_minutes", "Madlavning i weekenden, højst")}
+      ${time("max_cook_minutes", "Arbejde i køkkenet på hverdage, højst (uden ovntid)")}
+      ${time("weekend_max_cook_minutes", "Arbejde i køkkenet i weekenden, højst (uden ovntid)")}
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
       ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
