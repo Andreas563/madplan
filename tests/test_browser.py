@@ -1183,3 +1183,30 @@ def test_what_is_not_safe_to_send_twice_is_sent_once(site, page):
     )
     assert "blev opdateret imens" in said
     assert calls == ["POST groceries"]
+
+
+def test_rema_says_login_is_blocked_and_the_list_opens_each_product(phone):
+    """No password is asked for in vain, and every product is one tap away."""
+    page, _ = phone
+    logins = {s: {"logged_in": False, "email": None} for s in ("nemlig", "bilkatogo", "rema1000")}
+    logins["rema1000"]["blocked"] = True
+    page.route("**/store-logins", lambda route: route.fulfill(json=logins))
+    press(page, "os")
+    row = page.locator('[data-login-row="rema1000"]')
+    playwright.expect(row).to_contain_text("Login er spærret af REMA 1000")
+    assert row.locator("button").count() == 0
+    assert page.locator('[data-login-row="nemlig"] [data-action=store-login]').count() == 1
+    row.evaluate(
+        "(el) => { const d = el.closest('details'); if (d) d.open = true; el.scrollIntoView({ block: 'center' }); }"
+    )
+    shot(page, "login-spaerret")
+
+    link = page.evaluate("""() => {
+      const product = { id: "304020", quantity: 2 };
+      const line = (over) => ({ status: "ok", product: { ...product, ...over } });
+      return [remaLink({ store: "rema1000" }, line({})), remaLink({ store: "nemlig" }, line({})),
+        remaLink({ store: "rema1000" }, line({ id: '1" onclick="x' }))];
+    }""")
+    assert 'href="https://shop.rema1000.dk/varer/304020"' in link[0] and "(2 stk.)" in link[0]
+    assert link[1:] == ["", ""]
+    assert not page.errors

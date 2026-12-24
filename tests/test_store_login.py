@@ -80,6 +80,35 @@ def test_wrong_password_says_why_and_stops_before_the_account_locks(client):
     assert login(client, "bilkatogo").status_code == 200  # another store is not affected
 
 
+def test_rema_bot_check_is_remembered_and_the_password_not_used_again(client, tmp_path):
+    says = "REMA 1000 har sat et bot-tjek på login. handle-mcp omgår det ikke."
+    (tmp_path / "fake.py").write_text(f"import sys; sys.exit('Login blev ikke gemt: {says}')")
+    assert client.get("/store-logins").json()["rema1000"]["blocked"] is False
+    assert login(client, "rema1000").status_code == 409
+    client.service.run_login = None  # would fail if it was called
+    for _ in range(6):  # never "for mange forkerte forsøg"
+        answer = login(client, "rema1000")
+        assert answer.status_code == 409
+        assert "ikke noget galt med jeres kodeord" in answer.json()["detail"]
+    assert client.get("/store-logins").json()["rema1000"]["blocked"] is True
+    client.service._rema["seen"] -= client.service.REMA_REST  # a day later
+    assert client.get("/store-logins").json()["rema1000"]["blocked"] is False
+
+
+@pytest.mark.parametrize(
+    "said, ours",
+    [
+        ("REMA 1000 afviser login. Tjek email og kodeord.", False),
+        ("REMA 1000 login fejlede (500).", True),
+        ("REMA 1000 har kø eller et bot-tjek lige nu. Prøv igen senere.", True),
+    ],
+)
+def test_a_wrong_password_and_a_store_in_trouble_are_told_apart(client, tmp_path, said, ours):
+    (tmp_path / "fake.py").write_text(f"import sys; sys.exit('Login blev ikke gemt: {said}')")
+    detail = login(client, "rema1000").json()["detail"]
+    assert ("ikke jeres kodeord" in detail) is ours
+
+
 def test_only_the_household_can_log_in(client):
     for call in (
         client.get("/store-logins", headers={"Authorization": "Bearer nej"}),
