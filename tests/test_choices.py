@@ -14,11 +14,13 @@ from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.profile import Member, Profile, merge_profile
 from madplan.recipes import DINNERS, VARIANTS, WORLD, Recipe, base_recipe, find, is_gluten_free
-from madplan.variants import FIRST, OURS, SOURCES, source_of
+from madplan.variants import EASY, FIRST, OURS, SOURCES, source_of
 
 START = date.today() + timedelta(days=7)
 LASAGNE = "it-lasagne"
-ALL = [(dish, key, r) for dish, found in VARIANTS.items() for key, r in found.items()]
+# The recipes from the sources. The easy versions are our own and tested in test_easy.py.
+ALL = [(d, k, r) for d, found in VARIANTS.items() for k, r in found.items() if k != EASY]
+SOURCED = {d: found for d, found in VARIANTS.items() if set(found) != {EASY}}
 
 
 def profile_with(**kw):
@@ -108,7 +110,8 @@ def test_the_steps_never_ask_for_gluten_that_is_not_swapped():
              r"pasta(?:en)?|spaghetti(?:en)?": "pasta", r"soja\w*": "tamari",
              r"bouillon\w*": "glutenfri bouillon", r"tortillachips": "tortillachips",
              r"pølser(?:ne)?": "glutenfri pølser", r"plader(?:ne)?": "lasagneplader"}  # fmt: skip
-    for dish, key, r in ALL:
+    every = [(d, k, r) for d, found in VARIANTS.items() for k, r in found.items()]
+    for dish, key, r in every:
         goods = " ".join(i.shop_name for i in r.ingredients)
         text = " ".join(r.steps).lower()
         for word, swap in needs.items():
@@ -127,7 +130,8 @@ def test_what_the_steps_name_is_on_the_shopping_list():
         "squash": "squash", "gulerødder": "gulerødder", "broccoli": "broccoli", "bacon": "bacon",
         "kartofler": "kartofler", "timian": "timian", "chokolade": "chokolade", "chili": "chili",
     }  # fmt: skip
-    for dish, key, r in ALL:
+    every = [(d, k, r) for d, found in VARIANTS.items() for k, r in found.items()]
+    for dish, key, r in every:
         goods = " ".join(i.name for i in r.ingredients)
         for word, good in foods.items():
             if re.search(rf"\b{word}\b", " ".join(r.steps).lower()):
@@ -152,7 +156,7 @@ def test_an_unknown_ingredient_stops_the_app():
 
 def test_valdemarsro_is_used_until_something_else_is_chosen():
     p = profile_with()
-    assert all(choices.pick(p, d) == next(iter(found)) for d, found in VARIANTS.items())
+    assert all(choices.pick(p, d) == next(iter(found)) for d, found in SOURCED.items())
     assert choices.pick(p, LASAGNE) == "valdemarsro"
     p.recipe_source = "arla"
     assert choices.pick(p, LASAGNE) == "arla"

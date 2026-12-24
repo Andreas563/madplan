@@ -177,6 +177,7 @@ class WeekPlan(BaseModel):
     kostraad: KostraadReport
     warnings: list[str] = Field(default_factory=list)
     offers_only: bool
+    easy: bool = Field(False, description="Nem mad: nye retter får også den nemme udgave.")
     offers_checked: int = 0
     days: int = 7
     leftovers: list[str] = Field(

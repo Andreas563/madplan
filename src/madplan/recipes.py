@@ -22,7 +22,7 @@ from .desserts import DESSERTS_DATA
 from .gluten import GlutenStatus, classify
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
 from .more_dinners import MORE_DINNERS
-from .variants import VARIANTS_DATA
+from .variants import EASY, EASY_DATA, VARIANTS_DATA
 from .world import COUNTRIES, WORLD_DATA
 
 FoodGroup = Literal[
@@ -107,6 +107,7 @@ class Recipe(BaseModel):
     variant: str | None = Field(
         None, description="Hvilken af rettens opskrifter det er. Tom: appens egen."
     )
+    easy: str | None = Field(None, description="Nem udgave: det, der købes færdigt eller skåret.")
 
     @property
     def world(self) -> bool:
@@ -787,11 +788,12 @@ def _from_variant(dish: str, key: str, d: dict[str, Any]) -> Recipe:
     base = _BUILT_IN[dish]
     ingredients = [_i(*i) for i in d["ingredients"]]
     recipe = base.model_copy(update={
-        **d, "ingredients": ingredients, "source": RecipeSource(**d["source"]), "guides": [],
+        **d, "ingredients": ingredients, "guides": [],
+        "source": RecipeSource(**d["source"]) if d["source"] else None,
         "servings": 4, "variant": key,
     })  # fmt: skip
     if not is_gluten_free(recipe):
-        raise ValueError(f"retter.txt: {dish}: {key} har gluten")
+        raise ValueError(f"{dish}: {key} har gluten")
     return recipe
 
 
@@ -800,6 +802,8 @@ VARIANTS: dict[str, dict[str, Recipe]] = {
     dish: {key: _from_variant(dish, key, d) for key, d in found.items()}
     for dish, found in VARIANTS_DATA.items()
 }
+for _dish_id, _data in EASY_DATA.items():
+    VARIANTS.setdefault(_dish_id, {})[EASY] = _from_variant(_dish_id, EASY, _data)
 
 
 def with_variants(recipes: list[Recipe], extra: list[Recipe] | None) -> list[Recipe]:

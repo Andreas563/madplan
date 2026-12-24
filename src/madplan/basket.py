@@ -360,9 +360,26 @@ def _fitting(
     usable = [
         (c, v)
         for c, v in fitting
-        if v.status != GlutenStatus.CONTAINS and stands(c) <= favourites.Standing.ALLOWED
+        if v.status != GlutenStatus.CONTAINS
+        and stands(c) <= favourites.Standing.ALLOWED
+        # Ready-made food is often made with wheat: only what is checked, never a "tjek".
+        and (profile.ordinary or name not in _ready() or v.status == GlutenStatus.SAFE)
     ]
     return fitting, sorted(usable, key=rank)
+
+
+def usable_products(
+    name: str, products: list[dict[str, Any]], profile: Profile, store: str
+) -> list[dict[str, Any]]:
+    """The products we would put in the cart for ``name``, among a store's goods."""
+    rated = _rate({"item": name, "candidates": products}, store, profile)
+    return [c for c, _ in _fitting(name, rated, profile, store)[1]]
+
+
+def _ready() -> frozenset[str]:
+    from .easy import READY  # easy imports this module
+
+    return READY
 
 
 def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
