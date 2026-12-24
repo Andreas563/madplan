@@ -231,6 +231,11 @@ class Profile(BaseModel):
         description="Husstanden har svaret, at ingen skal undgå gluten, og vil have almindelige "
         "varer. Alt er glutenfrit, til den har svaret. Skal én undgå gluten, gælder svaret ikke.",
     )
+    hide_treats: bool = Field(
+        False,
+        description='Menuen "Sødt og salt" er skjult, og slik, is, chips og kager foreslås ikke. '
+        "De kan stadig søges frem.",
+    )
     likes: Words = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
     dislikes: Words = Field(default_factory=list, description='Fx "rosenkål", "lever".')
     never_buy: list[Annotated[str, Field(max_length=80)]] = Field(

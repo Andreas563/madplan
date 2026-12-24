@@ -32,7 +32,7 @@ async function renderSpending() {
   const el = $("#spending");
   if (!el) return;
   if (!months.length) {
-    el.innerHTML = `<p class="muted small">Her kan I følge forbruget måned for måned. Det kommer, når I trykker "✓ Jeg har købt" under Indkøb.</p>`;
+    el.innerHTML = `<p class="muted small">Her kan I følge forbruget måned for måned. Det kommer, når appen har set jeres bestilling, eller I har bekræftet et køb.</p>`;
     return;
   }
   const most = Math.max(1, ...months.flatMap((m) => [Number(m.spent), Number(m.budget)]));

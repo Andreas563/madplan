@@ -287,3 +287,18 @@ def test_portions_are_not_changed_on_a_dish_somebody_else_swapped(home):
     assert changed["dinners"][day]["portions"] == 5
     for wrong in (0, 2.5, 51):
         assert home.put(url, json={"portions": wrong}).status_code == 422
+
+
+def test_going_to_the_store_is_asked_about_until_somebody_answers(home):
+    pid = new_plan(home)["id"]
+    url = f"/plans/{pid}/sent"
+    assert ok(home.put(url, json={"later": True}))["sent"] is None  # nobody has been there
+    sent = ok(home.put(url, json={"store": "rema1000"}))
+    assert sent["sent"]["store"] == "rema1000" and sent["purchase"] is None
+    assert ok(home.put(url, json={"later": True}))["sent"]["later"]
+    assert ok(home.put(url, json={"store": "rema1000"}))["sent"]["later"] is None  # a new trip
+    ok(home.put(f"/plans/{pid}/purchase", json={"store": "rema1000"}))
+    undone = ok(home.delete(f"/plans/{pid}/purchase"))
+    assert undone["purchase"] is None and undone["sent"]["later"]  # do not ask at once
+    assert home.put(url, json={"store": "https://ond.dk"}).status_code == 422
+    assert ok(home.post(f"/plans/{pid}/cart/empty"))["plan"]["sent"] is None

@@ -213,9 +213,12 @@ const goodStepper = (g) => `<span class="good-qty">
   <b>${g.quantity}</b>
   <button data-good="more" data-id="${esc(g.id)}" aria-label="Én mere ${esc(g.name)}">+</button></span>`;
 
+/** Sweets, when they have hidden those: only found when they search. */
+const quiet = (r) => !!goods.list?.quiet?.includes(r.id);
+
 function againChips(max) {
   const on = new Set(goodsItems().map((g) => g.name.toLowerCase()));
-  return (goods.list?.regulars || []).filter((r) => !on.has(r.name.toLowerCase())).slice(0, max)
+  return (goods.list?.regulars || []).filter((r) => !on.has(r.name.toLowerCase()) && !quiet(r)).slice(0, max)
     .map((r) => `<button class="add-chip" data-good="again" data-id="${esc(r.id)}">${goodsIcon(r.name, "", "s")}+ ${esc(capital(r.name))}</button>`).join("");
 }
 
@@ -269,7 +272,9 @@ function favouritesHtml(short = false) {
     ${f.heart ? "" : `<div class="p">Når I køber ${esc(f.good)}${f.only ? ", aldrig andet" : ""}</div>`}
     ${Object.entries(f.pins).map(([s, p]) => `<div class="p">${esc(storeName(s))}: ${esc(calm(p.name))}</div>`).join("")}</div>
     <button class="btn small" data-good="unfavourite" data-id="${esc(f.id)}" aria-label="Fjern ${esc(f.name)}">Fjern</button></div>`;
-  return `${short ? "" : "<h3>Faste favoritter</h3>"}
+  return `<div class="card"><label class="toggle"><span>Vis "Sødt og salt"<small>Slik, chips, is og kager. Slået fra foreslår appen dem ikke, men I kan stadig søge</small></span>
+      <input type="checkbox" id="show-treats" ${state.profile.hide_treats ? "" : "checked"}></label></div>
+    ${short ? "" : "<h3>Faste favoritter</h3>"}
     <div class="card">
       ${[...list, ...other].map(row).join("") || (short ? "" : `<p class="muted small">Ingen endnu.</p>`)}
       ${short ? "" : `<p class="muted small">Appen vælger favoritten først, også når andet er på tilbud. Er den udsolgt, tager den en anden og siger til. Tryk på Skift eller ♡ ved en vare under Indkøb. Gluten og allergier tjekkes stadig.</p>`}
@@ -477,7 +482,7 @@ function goodTile(name) {
 function beforeSearch() {
   const q = goods.query.toLowerCase();
   const fits = (name) => name.toLowerCase().includes(q);
-  const regulars = (goods.list?.regulars || []).filter((r) => fits(r.name));
+  const regulars = (goods.list?.regulars || []).filter((r) => fits(r.name) && (q || !quiet(r)));
   const again = regulars.map((r) => {
     const item = onList(r.name);
     return `<div class="good">

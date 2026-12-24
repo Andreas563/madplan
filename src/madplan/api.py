@@ -28,7 +28,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -51,6 +51,7 @@ from . import (
     easy,
     everyday,
     favourites,
+    fields,
     groceries,
     menus,
     night,
@@ -361,6 +362,11 @@ class StoreChoice(BaseModel):
     store: StoreName
 
 
+class SentRequest(BaseModel):
+    store: StoreName | None = Field(None, description="Butikken, de er på vej til for at betale.")
+    later: bool = Field(False, description="Svaret på, om de har købt: ikke endnu.")
+
+
 class EmptiedAnswer(BaseModel):
     plan: planner.WeekPlan
     goods: list[str] = Field(
@@ -570,6 +576,9 @@ class GroceriesAnswer(BaseModel):
     items: list[GroceryView]
     regulars: list[groceries.Regular]
     due: list[groceries.Due] = Field(default_factory=list, description="Tid til at købe igen.")
+    quiet: list[str] = Field(
+        default_factory=list, description="Sødt og salt er skjult: købt før, men foreslås ikke."
+    )
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
 
 
@@ -971,6 +980,8 @@ def create_app(
             return plan
         orders = home.storage.load_orders(plan.week_start.isoformat()).values()
         filled = [danish_day(o.filled_at) for o in orders if o.plan_id == plan.id]
+        if plan.sent and plan.sent.later is None:  # a cart the app cannot fill
+            filled.append(danish_day(plan.sent.at.isoformat()))
         return without_passed(home, plan, min(planner.today(), max(filled, default=date.max)))
 
     def without_passed(home: Home, plan: planner.WeekPlan, as_of: date) -> planner.WeekPlan:
@@ -1814,10 +1825,16 @@ def create_app(
             status = offer_status(home)
             products, errors = await home.offers.ready(profile)
         products = [p for p in products if p.gluten.status != "contains"]
+        treats = (
+            await asyncio.to_thread(menus.treats, goods, products) if profile.hide_treats else set()
+        )
         plan = home.storage.load_plan(plan_id) if plan_id else None
         plan = as_now(home, plan) if plan else None
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
-        shown = with_history(home, offers_tab.food(products, items, profile))
+        shown = [
+            o for o in with_history(home, offers_tab.food(products, items, profile))
+            if (o.store, o.id) not in treats or o.section == offers_tab.Section.PLAN
+        ]  # fmt: skip
         offers = [p.model_dump(mode="json") for p in shown]
         return {"offers": offers, "errors": errors, **status}
 
@@ -2064,6 +2081,8 @@ def create_app(
                 known = [*(order.known_orders or []), plan.purchase.order_id]
                 home.storage.save_order(order.model_copy(update={"known_orders": known}))
         plan.purchase = None
+        if plan.sent:  # they have just answered, so do not ask at once
+            plan.sent = plan.sent.model_copy(update={"later": datetime.now(UTC)})
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
         book.forget_bought(plan.id)
@@ -2312,6 +2331,21 @@ def create_app(
             home.storage.save_plan(plan.model_copy(update={"store": req.store}))
         return {"ok": True}
 
+    @app.put("/plans/{plan_id}/sent")
+    async def sent_to_store(home: InHome, plan_id: str, req: SentRequest) -> planner.WeekPlan:
+        """They go to the store to pay, or say that they have not bought yet. The whole household
+        shares the question and the answer. It never marks anything as bought."""
+        get_plan(home, plan_id)
+        plan = home.storage.load_plan(plan_id)
+        if plan.purchase is None:
+            now = datetime.now(UTC).replace(microsecond=0)
+            if req.store:
+                plan.sent = planner.Sent(store=req.store, at=now)
+            elif req.later and plan.sent:
+                plan.sent = plan.sent.model_copy(update={"later": now})
+            home.storage.save_plan(plan)
+        return get_plan(home, plan_id)
+
     @app.post("/plans/{plan_id}/cart/empty")
     async def empty_app_cart(home: InHome, plan_id: str) -> EmptiedAnswer:
         """Nothing is bought for the plan any more. The dishes stay, and no store is asked: the app
@@ -2321,7 +2355,7 @@ def create_app(
             if plan.purchase:
                 raise HTTPException(422, "Indkøbet er allerede købt.")
             comparison = current_comparison(home, plan)
-            plan = plan.model_copy(update={"emptied": True})
+            plan = plan.model_copy(update={"emptied": True, "sent": None})
             home.storage.save_plan(plan)
             book = home.storage.load_groceries()
             gone = book.take_all_off(week_of(plan))
@@ -2497,10 +2531,14 @@ def create_app(
                 outdated = order.groceries != groceries.signature(
                     items, order.store, home.load_profile()
                 )
+        quiet = (
+            menus.treat_goods(goods, book.regulars) if home.load_profile().hide_treats else set()
+        )
+        due = groceries.reminders(book, items, plan_items, planner.today())
         return GroceriesAnswer(
             plan_id=plan.id if plan else None, week_start=plan.week_start if plan else None,
             items=shown, regulars=book.regulars,
-            due=groceries.reminders(book, items, plan_items, planner.today()), cart_outdated=outdated,
+            due=[d for d in due if d.id not in quiet], quiet=sorted(quiet), cart_outdated=outdated,
         )  # fmt: skip
 
     def refuse_gluten(home: Home, product: ChosenGood) -> None:
@@ -2726,13 +2764,13 @@ def create_app(
 
     @app.get("/menus")
     async def menu_fields(home: InHome) -> dict[str, list[menus.MenuField]]:
-        """The fields of the menus Drikkevarer, Dagligvarer and Færdigretter."""
+        """The fields of each menu. The app leaves out one that the household has hidden."""
         return menus.menus()
 
     @app.get("/menus/{menu}")
     async def menu_products(
         home: InHome,
-        menu: Literal["drikkevarer", "dagligvarer", "faerdigretter"],
+        menu: Literal["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"],
         store: StoreName,
         on: Annotated[str, Query(max_length=400)] = "",
         offset: Annotated[int, Query(ge=0, le=5000)] = 0,
@@ -2742,6 +2780,8 @@ def create_app(
         profile = home.load_profile()
         if store not in profile.stores:
             raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        if menu == fields.SWEETS and profile.hide_treats:
+            raise HTTPException(404, "Sødt og salt er skjult under Indstillinger.")
         if goods is None:
             return menus.Menu(store=store)
         found = await asyncio.to_thread(
@@ -2966,6 +3006,9 @@ def create_app(
                     f"{len(cart.lines)} vare(r) kunne ikke fjernes: {names}. Tøm resten i butikken.",
                 )
             home.storage.forget_orders(store)
+            for plan in home.storage.list_plans(lambda i: i.last_day >= planner.today()):
+                if plan.sent and plan.sent.store == store and plan.purchase is None:
+                    home.storage.save_plan(plan.model_copy(update={"sent": None}))
         return cart
 
     @app.get("/plans/{plan_id}/checkout")

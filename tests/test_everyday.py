@@ -48,7 +48,7 @@ def test_the_list_is_long_and_has_each_good_once():
 def test_goods_for_the_home_are_not_checked_as_food():
     for name in ("Husholdning", "Personlig pleje"):
         assert [g for g in everyday.GROUPS[name] if not not_food(g)] == []
-    for name in ("Mejeri og æg", "Brød og morgenmad", "Kolonial", "Drikke", "Slik og snacks"):
+    for name in ("Mejeri og æg", "Brød og morgenmad", "Kolonial", "Drikke", "Sødt og salt"):
         assert [g for g in everyday.GROUPS[name] if not_food(g)] == []
 
 
