@@ -745,7 +745,7 @@ def create_app(
 
     night_fetch = (
         night.NightFetch(goods, settings.store_proxy, read_first)
-        if goods and settings.store_mode != "demo"
+        if goods and settings.store_mode != "demo" and gateway is None  # not from the tests
         else None
     )
     guest_stores = GuestStores(settings.guest_store_url) if settings.guest_store_url else None

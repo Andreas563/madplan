@@ -33,6 +33,7 @@ packages = ["src/madplan"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 120  # a test that hangs shows where
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
