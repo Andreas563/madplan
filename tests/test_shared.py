@@ -225,3 +225,15 @@ def test_what_they_avoid_is_never_suggested(home, gw):
     ok(home.post(f"/plans/{pid}/compare"))
     ask = {"store": "nemlig", "plan_id": pid, "line": line}
     assert ok(home.get("/substitutes", params=ask)) == []
+
+
+def test_portions_are_not_changed_on_a_dish_somebody_else_swapped(home):
+    plan = new_plan(home)
+    day = next(n for n, d in enumerate(plan["dinners"]) if not d["leftover"] and not d["skipped"])
+    url = f"/plans/{plan['id']}/dinners/{day}/portions"
+    dish = plan["dinners"][day]["recipe_id"]
+    assert home.put(url, json={"portions": 5, "was": "en-anden"}).status_code == 409
+    changed = home.put(url, json={"portions": 5, "was": dish}).json()
+    assert changed["dinners"][day]["portions"] == 5
+    for wrong in (0, 2.5, 51):
+        assert home.put(url, json={"portions": wrong}).status_code == 422
