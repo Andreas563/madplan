@@ -143,7 +143,7 @@ function itemTile(m, p, gluten = false) {
       ${itemFacts(p)}</button>
     ${gluten ? "" : heartButton(m.key, p)}
     <span class="tags">${gluten ? withGlutenChip : ""}${itemOffer(p)}${p.available ? "" : `<span class="chip red">udsolgt</span>`}
-      ${!gluten && p.gluten?.status === "uncertain" ? `<button class="chip yellow" data-good="menu-info" data-key="${m.key}" data-store="${esc(p.store)}" data-id="${esc(p.id)}">Tjek etiketten ›</button>` : ""}</span>
+      ${!gluten && p.gluten?.status === "uncertain" ? `<button class="chip yellow" data-good="menu-info" data-key="${m.key}" data-store="${esc(p.store)}" data-id="${esc(p.id)}">⚠️ ${checkWords(p.gluten.allergens)} ›</button>` : ""}</span>
     ${g ? itemTools(g) : ""}
   </div>`;
 }
@@ -195,7 +195,7 @@ function drawReady() {
     <div aria-live="polite">${error ? `<div class="note">${esc(error)}</div>` : !products ? `<div class="center"><div class="spinner"></div></div>`
       : products.length ? `<div class="items">${products.map((p) => `<div class="item">
         <button class="item-tap" data-good="ready-pick" data-store="${esc(p.store)}" data-id="${esc(p.id)}" aria-label="Vælg ${esc(calm(p.title))}, ${kr(p.price)}">${itemFacts(p)}</button>
-        <span class="tags">${itemOffer(p)}${p.gluten?.status === "uncertain" ? `<span class="chip yellow">Tjek etiketten</span>` : ""}</span></div>`).join("")}</div>`
+        <span class="tags">${itemOffer(p)}${p.gluten?.status === "uncertain" ? checkMark(p.gluten.allergens, glutenReason(p.gluten)) : ""}</span></div>`).join("")}</div>`
       : `<p class="muted">${updated ? "Ingen færdigretter her lige nu." : "Varerne er ikke hentet endnu. Det sker om natten."}</p>`}</div>
     ${next && products ? `<button class="btn" data-good="ready-more">Vis flere</button>` : ""}`);
 }

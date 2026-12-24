@@ -293,7 +293,9 @@ def _put(goods: list[Grocery], new: Grocery) -> Grocery:
 # What is food ------------------------------------------------------------------------------
 
 _HOME_AISLE = re.compile(
-    r"husholdning|personlig pleje|^pleje|rengøring|dyremad|kæledyr", re.IGNORECASE
+    r"husholdning|personlig pleje|^pleje|rengøring|dyremad|kæledyr|"
+    r"> babypleje|> bleer & tilbehør",
+    re.IGNORECASE,
 )
 _HOME_WORD = re.compile(
     r"\bble(?:er)?\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
@@ -317,7 +319,11 @@ def not_food(name: str, category: str | None = None) -> bool:
     if _SWALLOWED.search(name) and not re.search(r"opvask|vaske?kaps", name, re.IGNORECASE):
         return False
     return bool(
-        kind_of(name) or _HOME_WORD.search(name) or (category and _HOME_AISLE.search(category))
+        kind_of(name)
+        or _HOME_WORD.search(name)
+        # "Sutter mix" on the shelf with sweets is wine gums
+        or (re.search(r"\bsut(?:ter)?\b", name.lower()) and "baby" in (category or "").lower())
+        or (category and _HOME_AISLE.search(category))
     )
 
 

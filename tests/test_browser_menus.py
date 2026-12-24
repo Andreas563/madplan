@@ -163,6 +163,18 @@ def test_the_store_they_prefer_is_also_one_they_get_prices_from(page):
     expect(page.locator(".menu-stores .on")).to_have_text("REMA 1000")
 
 
+def test_a_tap_on_the_mark_says_why_and_other_allergens_are_not_called_gluten(page):
+    marks = page.evaluate(
+        """() => [checkWords([]), checkWords(["mælk"]), checkMark([], "Fordi <b>")]"""
+    )
+    assert marks[:2] == ["Gluten tjek", "Tjek etiketten"] and "<b>" not in marks[2]
+    page.evaluate("""() => $("#main").insertAdjacentHTML("afterbegin",
+        `<label id="why"><input type="checkbox">Farin ${checkMark([], "Ukendt vare: læs den.")}</label>`)""")
+    page.click("#why .chip")
+    expect(page.locator("#toast")).to_contain_text("Ukendt vare: læs den.")
+    assert not page.is_checked("#why input")
+
+
 def test_a_shopping_is_only_from_one_store(page):
     """All products, the search and the offers follow the store of the shopping, or move all of it."""
     asked = []

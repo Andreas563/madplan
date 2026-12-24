@@ -19,6 +19,23 @@ const wished = () => state.profile?.favourite_products || [];
 const favourites = () => wished().filter((f) => !f.only);
 const habits = () => favourites().filter((f) => !f.heart); // what they mean by "mælk"
 const paperRule = () => wished().find((f) => f.only && f.good === PAPER_RULE.good && f.needs.includes("3-lags"));
+/** The mark on goods whose label must be read. Change the words here, and only here. With another
+ * allergen than gluten, or in a household that eats gluten, it must not say gluten. */
+const checkWords = (allergens) => (allergens?.length || ordinary() ? "Tjek etiketten" : "Gluten tjek");
+/** `why`: shown at a tap. Without it the mark is plain text, for places that are a button already. */
+function checkMark(allergens, why = "") {
+  const words = `⚠️ ${checkWords(allergens)}`;
+  return why
+    ? `<button type="button" class="chip yellow" data-why="${esc(why)}" aria-label="${checkWords(allergens)}: se hvorfor">${words} ›</button>`
+    : `<span class="chip yellow">${words}</span>`;
+}
+const lineCheck = (l) => checkMark(l.gluten?.allergens, glutenReason(l.gluten) || l.note || "Tjek etiketten, før varen bruges.");
+document.addEventListener("click", (e) => {
+  const mark = e.target.closest("[data-why]");
+  if (!mark) return;
+  e.preventDefault(); // it can stand in a label with a tick box
+  toast(mark.dataset.why, false, { text: "OK", run() {} });
+});
 const withGlutenChip = `<span class="chip red">med gluten</span>`;
 const favouriteChip = `<span class="chip green">♥ favorit</span>`;
 const pickedChip = `<span class="chip green">valgt af jer</span>`;
@@ -163,7 +180,7 @@ function goodChips(g, line) {
   if (choiceChip(line)) chips.push(choiceChip(line));
   if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres valg</span>`);
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
-  if (line?.status === "tjek" && !isApproved(selectedQuote().store, line.product)) chips.push(`<span class="chip yellow">tjek etiketten</span>`);
+  if (line?.status === "tjek" && !isApproved(selectedQuote().store, line.product)) chips.push(lineCheck(line));
   if (line?.withdrawn) chips.push(`<span class="chip red">godkendt vare passer ikke længere</span>`);
   if (line?.status === "ikke_glutenfri" && !line.withdrawn) chips.push(`<span class="chip red">${line.gluten?.allergens?.length ? `kun med ${esc(listed(line.gluten.allergens))}` : "ingen glutenfri fundet"}</span>`);
   if (line?.status === "mangler") chips.push(`<span class="chip red">ikke fundet</span>`);
@@ -294,9 +311,10 @@ function goodsTicks(plan, store = shopStore()) {
 }
 const goodsLines = (ticked, store) => goodsItems().map((g) => {
     const key = `daglig:${g.id}`;
-    const warn = g.with_gluten ? "" : g.gluten?.status === "contains" ? "skal være glutenfri" : g.gluten?.status === "uncertain" ? "tjek etiketten" : "";
+    const warn = g.with_gluten ? "" : g.gluten?.status === "contains" ? "skal være glutenfri" : "";
+    const check = !g.with_gluten && g.gluten?.status === "uncertain" ? ` ${checkMark(g.gluten.allergens, glutenReason(g.gluten))}` : "";
     return `<label class="line buy"><span><input type="checkbox" data-buy="${esc(key)}" ${ticked.has(key) ? "checked" : ""}>
-      ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${g.with_gluten ? ` ${withGlutenChip}` : ""}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
+      ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${g.with_gluten ? ` ${withGlutenChip}` : ""}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${check}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
       ${g.pins[store] ? `<small class="made">${esc(calm(g.pins[store].name))}</small>` : ""}</span><span class="muted small">${g.quantity > 1 ? `${g.quantity} stk` : ""}</span></label>`;
   }).join("");
 
@@ -378,7 +396,7 @@ async function findInstead(quote) {
 function insteadRows(key) {
   const found = instead.get(key) || [];
   return (found.length ? `<div class="muted small">Køb i stedet</div>` : "") + found.map((p, i) => `<div class="line"><div>${productPic(p.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.title))}</b>
-      ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek etiketten</span>` : ""}
+      ${p.gluten?.status === "uncertain" ? checkMark(p.gluten.allergens, glutenReason(p.gluten)) : ""}
       <div class="p">${esc([p.brand, shownSize(p.size), kr(p.price)].filter(Boolean).join(" · "))}</div></div>
     <button class="btn small primary" data-good="instead" data-key="${esc(key)}" data-i="${i}" aria-label="Køb ${esc(calm(p.title))} i stedet">Tag den</button></div>`).join("");
 }
@@ -523,7 +541,7 @@ function foundHtml() {
       ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.favourite ? favouriteChip : ""}${p.layers ? `<span class="chip">${p.layers}-lags</span>` : ""}${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}</span></span>
+        ${p.gluten?.status === "uncertain" ? checkMark(p.gluten.allergens) : ""}${traceChip(p.gluten)}</span></span>
       <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>
       ${goods.pick ? "<span></span>" : `<button class="heart ${p.favourite ? "on" : ""}" data-good="heart" data-i="${i}" aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button>`}</div>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
@@ -545,7 +563,7 @@ function goodSheet(id) {
     return `<div class="line"><div>${p ? productPic(s, p, goodsIcon(g.name), "s") : ""}<b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
       ${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-      ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declarationHtml(p)}</div>
+      ${line?.status === "tjek" && !isApproved(s, p) ? lineCheck(line) : ""}${declarationHtml(p)}</div>
       ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   };
   openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${goodsIcon(g.name)}${esc(capital(g.name))}</h2>

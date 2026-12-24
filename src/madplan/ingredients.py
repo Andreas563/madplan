@@ -21,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .short_lists import only_allergens, understood
+
 MAX_LENGTH = 6000  # longer than any real list: not read at all, never cut
 
 
@@ -74,7 +76,9 @@ _GRAIN = [
     # "frugt", "brug" and "rugeæg" are not rye
     (r"(?<![a-zæøå])rug(?!e|by)|rug(?=mel|sigte|kerne|flage|klid|brød|stivelse|malt|gryn|skår)", "rug"),
     (r"(?:fuldkorns|svedje|vinter)rug\b|\bråg|\brye\b|\broggen|\brogge\b|\bseigle|\bsegale", "rug"),
-    (r"\bcenteno", "rug"),
+    (r"\bcenteno|\bsecale\b", "rug"),
+    (r"\btriticum", "hvede"),
+    (r"\bhordeum", "byg"),
     (r"(?<![a-zæøå])byg(?!ge|ni|d)|byg(?=mel|malt|gryn|kerne|flage)|(?:perle|fuldkorns|malt)byg", "byg"),
     (r"\bbarley|\bgerste?\b|\bgersten|\borge\b|\borzo\b|\bcebada", "byg"),
     # maltodextrin, maltose and maltitol are sugars, and not a sign of gluten
@@ -108,6 +112,12 @@ _MAY = re.compile(
     r"(?:håndterer|bruger|anvender|forarbejder|håndteres|bruges|anvendes))"
     r"(?:(?!\bindeholder\b|ingrediens)[^.;\n])*"
 )
+# "Rosiner (kan indeholde spor af nødder), olie": the warning ends with its bracket, and what comes
+# after it is an ingredient that must be read.
+_MAY_IN_BRACKETS = re.compile(
+    r"\(\s*(?:kan\s+(?:\w+\s+){0,2}?(?:indeholde|inneholde|innehålla|forekomme)|may\s+contain"
+    r"|(?:små\s+)?spor\s+af|traces?\s+of)[^()\[\]]*\)"
+)
 # A warning only lists what may be there. With one of these in it, two texts have run together.
 _NOT_A_WARNING = re.compile(
     r"\d\s*%|\bsalt\b|\bvand\b|\bsukker\b|\bolie\b|mel\b|malt|stivelse|\be\s?\d{3}"
@@ -131,16 +141,50 @@ _ABOUT = re.compile(
 )
 # Lines after the list that say nothing about what is in it.
 _AFTER = re.compile(
-    r"^(?:opbevar|emballage|pakket i beskyttende|næringsindhold|tilberedning|affald)"
+    r"^(?:\*?\s*rainforest alliance|yderligere information|opbevar|emballage|pakket i beskyttende|næringsindhold|tilberedning|affald)"
 )
 
 
 def _items(part: str) -> list[str]:
-    return [i for i in re.split(r"[,;]\s", part) if re.search(r"[^\W\d_]{2}", i)]
+    return [i for i in re.split(r"[,;](?!\d)", part) if re.search(r"[^\W\d_]{2}", i)]
 
 
-def _balanced(text: str) -> bool:
-    return text.count("(") + text.count("[") == text.count(")") + text.count("]")
+# Starch from wheat must be written as such, but we only lean on that when the list is well kept.
+_ANY_STARCH = re.compile(r"(?<![\w-])(?:stivelse|stärkelse|starch)\b")
+
+
+def _nothing_missing(text: str) -> bool:
+    """A bracket that is never closed can mean that the text was cut off, also when a full stop was
+    put after it. One closed too many is only a slip of the keyboard."""
+    unclosed = text.count("(") + text.count("[") - text.count(")") - text.count("]")
+    return not unclosed or unclosed < 0 and not _ANY_STARCH.search(text)
+
+
+# "Farve (E150a), emulgator (E471), aroma": what is added to the food, but not the food.
+_ADDITIVE = re.compile(
+    r"\w*aroma(?:er|stof\w*)?|\w*farve(?:r|stof\w*)?|\w*emulgator\w*|stabilisator\w*|\w*surhedsregul\w*|"
+    r"\w*lecithin\w*|\w*glycerid\w*|\w*fedtsyre\w*|antioxidant\w*|konserveringsmid\w*|"
+    r"fortykningsmid\w*|geleringsmid\w*|smagsforstærker\w*|antiklumpningsmid\w*|\w*karamel|"
+    r"carotener?|curcumin|annatto\w*|\w*(?:citrat|fosfat|karbonat|carbonat|sorbat|benzoat)\w*|citronsyre|"
+    r"midler|middel|naturlige?|soja|mono|di|og|af|fra|med|indeholder|e|[a-f]|i+|\w"
+)
+
+
+# With the heading "Tilsætningsstoffer" these belong to the same half list.
+_NEXT_TO_ADDITIVES = re.compile(
+    r"tilsætningsstof\w*|alkohol\w*|vol|koffein|allergen\w*|mælk\w*|laktose|æg|sulfit\w*|svovldioxid|"
+    r"nødder|mandler|soja\w*"
+)
+
+
+def _only_additives(text: str) -> bool:
+    words = re.findall(r"[^\W\d_]+", text)
+    if "tilsætningsstof" in text:
+        words = [w for w in words if not _NEXT_TO_ADDITIVES.fullmatch(w)]
+        return all(_ADDITIVE.fullmatch(w) for w in words)
+    if set(words) <= {"citronsyre", "e"}:  # sold as it is, for baking
+        return False
+    return all(_ADDITIVE.fullmatch(w) for w in words)
 
 
 # A product sold as gluten-free may use these: cleaned wheat starch and gluten-free oats.
@@ -167,7 +211,7 @@ def read(
         odd_warning = odd_warning or bool(_NOT_A_WARNING.search(m[0]))
         return " "
 
-    body = _MAY.sub(cut, text)
+    body = _MAY.sub(cut, _MAY_IN_BRACKETS.sub(cut, text))
     cleaned = _CLEANED.search(body)
     body = _CLEANED.sub(" renset ", body)
     body = _CLAIM.sub(" ", body)
@@ -192,7 +236,9 @@ def split_warnings(raw: object) -> tuple[str, str]:
     text = clean_text(raw).lower()
     if len(text) > MAX_LENGTH:
         return "", ""
-    return _MAY.sub(" ", text), " ".join(m[0] for m in _MAY.finditer(text))
+    inside = [m[0] for m in _MAY_IN_BRACKETS.finditer(text)]
+    text = _MAY_IN_BRACKETS.sub(" ", text)
+    return _MAY.sub(" ", text), " ".join([*inside, *(m[0] for m in _MAY.finditer(text))])
 
 
 def is_whole(raw: object, plain_food: Callable[[str], bool] = lambda text: False) -> bool:
@@ -201,13 +247,63 @@ def is_whole(raw: object, plain_food: Callable[[str], bool] = lambda text: False
     return bool(body.strip()) and _reads_as_whole(body, plain_food)
 
 
-def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
-    body = _HEADING.sub("", body.strip())
-    lines = [ln.strip() for ln in body.splitlines() if ln.strip() and not _AFTER.match(ln.strip())]
-    kept = "\n".join(lines)
-    if not lines or not _balanced(kept) or _CUT_OFF.search(kept):
-        return False
+def _lines(body: str) -> list[str]:
+    lines = _HEADING.sub("", body.strip()).splitlines()
+    return [ln.strip() for ln in lines if ln.strip() and not _AFTER.match(ln.strip())]
+
+
+def _long(lines: list[str]) -> bool:
     listed = [_ABOUT.sub(" ", ln) for ln in lines]
-    if any(len(_items(ln)) >= 3 and _LIST_SIGN.search(ln) for ln in listed):
+    return any(len(_items(ln)) >= 3 and _LIST_SIGN.search(ln) for ln in listed)
+
+
+def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
+    lines = _lines(body)
+    kept = "\n".join(lines)
+    if not lines or not _nothing_missing(kept) or _CUT_OFF.search(kept) or _only_additives(kept):
+        return False
+    if _long(lines):
         return True
-    return all(plain_food(re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", ln)) for ln in lines)
+    return all(plain_food(re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", ln)) for ln in lines) or understood(
+        kept, plain_food
+    )
+
+
+def says_too_little(raw: object, name: str) -> bool:
+    """Whether a list is so short that it can leave out what the name tells of: "Kyllingebryst" on
+    "Kyllingebryst m. pesto", or only the allergen "Mælk" on something else than milk."""
+    body, _ = split_warnings(raw)
+    lines = _lines(body)
+    if _long(lines):
+        return False
+    text = re.sub(r"\*\s*=.*", "", "\n".join(lines))  # "* = økologisk" is not an ingredient
+    if only_allergens(text) and not any(w[:4] in name for w in re.findall(r"[^\W\d_]{2,}", text)):
+        return not (re.search(r"nød|peanut", name) and re.search(r"nød|mandel|mandler", text))
+    items = len(_items(text.replace("\n", ", ").replace(" og ", ", ")))
+    if items < 3 and _MADE_WITH_MORE.search(name):
+        return True
+    if items > 1:
+        return False
+    # "Kværn m. havsalt": what the list names is not left out of it.
+    for word in re.findall(r"[^\W\d_]{4,}", text):
+        name = name.replace(word, "")
+    return bool(_MORE_IN_IT.search(name)) and not re.search(r"kaffe|\bte\b", text)
+
+
+# Breaded, minced with crumbs, stuffed or thickened: never made of one or two things, so "Kylling"
+# on nuggets is not the list.
+_MADE_WITH_MORE = re.compile(
+    r"grød(?!ris)|nugget|schnitzel|snitzel|fiskepind|karbonade|krebinet|frikadelle|fish ?stick|(?<!sukker )sticks?\b|popcorn(?! ?majs)|"
+    r"hot ?wing|dumpling|gyoza|falafel|burger|bøffer af grønt|grøn\w*bøf|postej|bearnaise|hollandaise|"
+    r"pølse|medister|kroket|krokett|løgringe|onion ring|calamar|cheese ?top|ostehaps|\bbites?\b|"
+    r"(?<!te m. )lakrids(?!rod|pulver)|flødekartof|sprød|(?<!wildly )crisp|crunchy (?!peanut)|paner|indbagt|tempura|cordon|kiev|"
+    r"fars\b|farsbrød|kødboller|\w*boller\b|deller\b|kebab|gyros|gratin|lasagne|tærte|\bpie\b|rulle\b|ruller\b|"
+    r"sauce|sovs|suppe|bouillon|dressing|remoulade|pesto|hummus|salat m|færdigret|\bret\b|budding|"
+    r"dessert|(?<!knust )\bis\b|flødeis|konfekt|bolsje|vingummi|chokolade(?!smag|overtræk)|\bbar\b|vegetar|vegansk|plantebaser"
+)
+# Signs in a name that there is more in the product than one thing.
+_MORE_IN_IT = re.compile(
+    r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med\b)(?=\s*\w)(?!\s*(?:skind|ben\b|rygben|top\b|stilk|sten\b|blade|fedt|skal\b|skank\b|ryg\b|bimørbrad|groft|\d|[,/]))|"
+    r"marin|krydret|krydder(?!urt|i\b|ier\b)|paner|sauce|sovs|dressing|fyld|indbagt|smag\b|gratin|suppe|færdig|"
+    r"glasur|sprød|\bmix\b|blanding|coat|crisp|crunch|snack|\bbar\b|bouillon|\bfond\b|pulver til"
+)

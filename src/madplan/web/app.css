@@ -222,6 +222,7 @@ textarea { resize: vertical; line-height: 1.5; }
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px;
   font-size: 13px; font-weight: 650; background: var(--line); color: var(--text); white-space: nowrap;
 }
+button.chip { border: 0; font-family: inherit; cursor: pointer; }
 .chip.green { background: var(--green-soft); color: var(--green); }
 .chip.yellow { background: var(--yellow-soft); color: var(--yellow); }
 .chip.red { background: var(--red-soft); color: var(--red); }
