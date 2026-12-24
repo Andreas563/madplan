@@ -169,7 +169,7 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             allergens=[a for a in allergies if a in maybe[name]],
         ))  # fmt: skip
     return ShoppingList(
-        plan_id=plan.id, items=items, skipped_pantry=sorted(skipped),
+        plan_id=plan.id, items=[] if plan.emptied else items, skipped_pantry=sorted(skipped),
         pantry_gluten_check=sorted(unchecked), pantry_allergy_check=sorted(pantry_check),
         conflicts=list(clash.values()), avoided=list(avoided.values()),
         left_out=[LeftOut(name=n, dishes=sorted(d)) for n, d in sorted(without.items())],

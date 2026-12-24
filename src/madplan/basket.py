@@ -496,6 +496,18 @@ def settle(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) -> C
     return _recommend(quotes, profile, plan_id)
 
 
+def only_goods(comparison: Comparison, profile: Profile, goods: bool = True) -> Comparison:
+    """The prices without the plan's own lines, after the household emptied the cart. Fees stay,
+    and so do the everyday goods, unless ``goods`` is false. ``profile``: as in ``for_days``."""
+    quotes = [
+        q.model_copy(update={"lines": [ln for ln in q.lines if goods and ln.grocery]})
+        for q in comparison.stores
+    ]
+    settled = settle(quotes, profile, comparison.plan_id)
+    keep = ("check", "allergies", "ordinary")
+    return settled.model_copy(update={"lines": [], **{k: getattr(comparison, k) for k in keep}})
+
+
 def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) -> Comparison:
     budget = profile.rules.budget_per_week
     usable = [q for q in quotes if q.ok and q.lines]
@@ -896,6 +908,9 @@ class StoreCart(BaseModel):
     own: list[str] = Field(
         default_factory=list, description="Varer, appen ikke har lagt i og derfor ikke har tjekket."
     )
+    other_weeks: list[str] = Field(
+        default_factory=list, description="Varer, appen har lagt i til en anden madplan."
+    )
 
 
 class CartCheck(BaseModel):
@@ -919,6 +934,15 @@ def own_products(cart: StoreCart, ours: dict[str, int]) -> list[str]:
     """Names of what the household put in the cart itself. ``ours``: what the app put there. One
     more of a product the app added counts too."""
     return [ln.name or "en vare" for ln in cart.lines if ln.quantity > ours.get(ln.product_id, 0)]
+
+
+def other_weeks(cart: StoreCart, ours: dict[str, int], this_week: dict[str, int]) -> list[str]:
+    """Names of what the app put there for another week. This week's own are replaced when the cart
+    is filled again, never doubled."""
+    return [
+        ln.name or "en vare" for ln in cart.lines
+        if min(ln.quantity, ours.get(ln.product_id, 0)) > this_week.get(ln.product_id, 0)
+    ]  # fmt: skip
 
 
 def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None) -> CartCheck:

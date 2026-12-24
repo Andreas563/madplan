@@ -356,6 +356,19 @@ class StoreChoice(BaseModel):
     store: StoreName
 
 
+class EmptiedAnswer(BaseModel):
+    plan: planner.WeekPlan
+    goods: list[str] = Field(
+        description="Daglivarerne, der blev fjernet: send dem for at fortryde."
+    )
+
+
+class CartBackRequest(BaseModel):
+    goods: list[str] = Field(
+        default_factory=list, max_length=groceries.MAX_ITEMS, description="Fra ``EmptiedAnswer``."
+    )
+
+
 class HouseholdNow(BaseModel):
     """Small marks that change when somebody in the household changes something."""
 
@@ -2271,6 +2284,38 @@ def create_app(
             home.storage.save_plan(plan.model_copy(update={"store": req.store}))
         return {"ok": True}
 
+    @app.post("/plans/{plan_id}/cart/empty")
+    async def empty_app_cart(home: InHome, plan_id: str) -> EmptiedAnswer:
+        """Nothing is bought for the plan any more. The dishes stay, and no store is asked: the app
+        empties the store's cart first, so it never looks empty here while it is full there."""
+        async with grocery_locks[home.id]:
+            plan = plan_to_change(home, plan_id)
+            if plan.purchase:
+                raise HTTPException(422, "Indkøbet er allerede købt.")
+            comparison = current_comparison(home, plan)
+            plan = plan.model_copy(update={"emptied": True})
+            home.storage.save_plan(plan)
+            book = home.storage.load_groceries()
+            gone = book.take_all_off(week_of(plan))
+            home.storage.save_groceries(book)
+            if comparison:
+                profile = basket.for_days(home.load_profile(), len(plan.dinners))
+                home.storage.save_comparison(basket.only_goods(comparison, profile, goods=False))
+        return EmptiedAnswer(plan=plan, goods=gone)
+
+    @app.post("/plans/{plan_id}/cart/restore")
+    async def restore_app_cart(
+        home: InHome, plan_id: str, req: CartBackRequest
+    ) -> planner.WeekPlan:
+        """Buy for the dishes again. ``goods``: also the everyday goods that were taken off."""
+        plan = plan_to_change(home, plan_id).model_copy(update={"emptied": False})
+        home.storage.save_plan(plan)
+        book = home.storage.load_groceries()
+        for grocery_id in req.goods:
+            book.put_back(week_of(plan), grocery_id)
+        home.storage.save_groceries(book)
+        return plan
+
     @app.get("/household/now")
     async def household_now(home: InHome, plan_id: str | None = None) -> HouseholdNow:
         """The phones ask while the app is open, and fetch only what somebody has changed."""
@@ -2300,13 +2345,19 @@ def create_app(
         """Price the list in every store. Respects stock and gluten. Saved for checkout."""
         plan = get_plan(home, plan_id)
         profile = home.load_profile()
-        items = shopping.build(plan, profile, home.recipes(plan))
+        # After "Tøm kurven" the dishes are still priced: the stores' fees come with the answer.
+        full = plan.model_copy(update={"emptied": False})
+        items = shopping.build(full, profile, home.recipes(plan))
         async with stores_for(home, key) as gw:
             comparison = await store_call(
                 basket.compare(
                     gw, items, priced_for(profile, plan), len(plan.dinners), declarations
                 )
             )
+            if plan.emptied:
+                comparison = basket.only_goods(
+                    comparison, basket.for_days(profile, len(plan.dinners))
+                )
             async with grocery_locks[home.id]:
                 if outdated_look(home, plan_id, profile, comparison):
                     raise HTTPException(409, "Listen blev ændret imens. Hent priserne igen.")
@@ -2902,10 +2953,20 @@ def create_app(
         return result
 
     @app.get("/carts/{store}")
-    async def show_cart(home: InHome, store: StoreName, key: StoreKey = None) -> basket.StoreCart:
-        """What is in the store's cart now (read only), also what they put there themselves."""
+    async def show_cart(
+        home: InHome, store: StoreName, plan_id: str | None = None, key: StoreKey = None
+    ) -> basket.StoreCart:
+        """What is in the store's cart now (read only), also what they put there themselves.
+        ``plan_id``: the plan it is about to be filled for."""
+        plan = get_plan(home, plan_id) if plan_id else None
         async with stores_for(home, key, need=store) as gw:
-            return with_own(home, await store_call(basket.read_cart(gw, store)))
+            cart = with_own(home, await store_call(basket.read_cart(gw, store)))
+        if plan is None:
+            return cart
+        order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
+        mine = order.added if order and not home.storage.is_paid(order.plan_id) else {}
+        others = basket.other_weeks(cart, home.storage.put_in_cart(store), mine)
+        return cart.model_copy(update={"other_weeks": others})
 
     def with_own(home: Home, cart: basket.StoreCart) -> basket.StoreCart:
         own = basket.own_products(cart, home.storage.put_in_cart(cart.store))

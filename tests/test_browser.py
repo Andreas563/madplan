@@ -22,6 +22,7 @@ from madplan.catalogue import Catalogue, Product
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.storage import Storage
+from madplan.stores import StoreError
 
 playwright = pytest.importorskip("playwright.sync_api")
 TABS = {
@@ -262,13 +263,32 @@ def test_the_cart_can_be_emptied_from_its_card_after_a_question(site, page, gw):
     open_shop(site, page)
     card = page.locator(".cart-card")
     assert "Klar" in card.inner_text()
-    card.get_by_text("Tøm kurven").click()
+    if not page.evaluate("goods.open.cart"):
+        page.click("[data-section=cart] summary")
+    playwright.expect(page.get_by_text("Tøm kurven")).to_have_count(1)  # one place only
+    gw._real = gw._set_cart_quantities
+
+    def broken(**_):
+        raise StoreError("Butikken svarer ikke.")
+
+    gw._set_cart_quantities = broken
+    page.click("[data-action=empty-all]")
+    page.wait_for_selector("text=Det kan ikke fortrydes")
+    page.click("[data-action=empty-all-yes]")
+    playwright.expect(page.locator("#toast")).to_contain_text("svarer ikke")
+    assert not page.evaluate("state.plan.emptied")  # full at the store, so not empty here
+    del gw._set_cart_quantities, gw._real
+    page.click("[data-action=empty-all]")
     page.wait_for_selector("text=Det kan ikke fortrydes")
     assert gw.carts["nemlig"]  # nothing is removed before they say yes
-    page.click("[data-action=empty-yes]")
-    page.wait_for_selector(".cart-card", state="detached")
+    page.click("[data-action=empty-all-yes]")
+    playwright.expect(page.locator("#emptied")).to_contain_text("Retterne står stadig")
     assert gw.carts["nemlig"] == {}
-    playwright.expect(page.locator(".store-cart")).to_have_count(0)  # nothing to empty, no button
+    playwright.expect(page.locator("#cta")).to_be_hidden()
+    page.click("#toast button")  # undo, in the app only
+    page.wait_for_selector(".card.store .radio", timeout=60000)
+    wait_true(page, "() => !state.plan.emptied && goodsItems().length === 1")
+    assert gw.carts["nemlig"] == {}
 
 
 def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
@@ -279,7 +299,15 @@ def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
     assert "Fyld igen" not in text and "Har I købt" not in text and "Jeg har købt" not in text
     page.click("[data-action=order]")
     page.wait_for_selector("#order-sheet")
-    assert "De bliver liggende" in page.inner_text("#order-sheet")
+    warning = page.inner_text("#own-goods")
+    assert "Der ligger allerede varer" in warning and "Ikke tjekket for gluten" in warning
+    page.click("[data-action=empty-show]")  # says what goes, and does nothing yet
+    page.wait_for_selector("text=Ja, tøm, og læg madplanens varer i")
+    assert gw.carts["nemlig"] == {"egen-vare": 2}
+    page.click("#sheet [data-action=close-sheet]")
+    page.click("[data-action=order]")
+    page.wait_for_selector("#order-sheet")
+    playwright.expect(page.locator("[data-action=fill]")).to_have_text("Læg varerne oveni")
     assert gw.carts["nemlig"] == {"egen-vare": 2}  # told before anything happens
     page.click("[data-action=fill]")
     page.wait_for_selector("text=Se dette, før I går videre")  # the demo store lacks their coffee
@@ -654,9 +682,32 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
         page.evaluate("goods.open.cart = true; renderShop()")
         line = page.locator(".line.bought", has_text="valgt af jer")
         playwright.expect(line).to_contain_text(f"til {gateway.gone}")
+        prices = "[...document.querySelectorAll('.line.bought .price')].map((e) => parseFloat(e.textContent.replace('.', '').replace(',', '.')))"
+        page.click("[data-tab=uge]")
+        page.click("[data-tab=indkob]")
+        page.wait_for_selector(".line.bought")
+        shown = page.evaluate(prices)
+        assert len(shown) > 5 and shown == sorted(shown, reverse=True)
+        # new prices do not move the lines while the cart is open
+        names = (
+            "[...document.querySelectorAll('.line.bought [data-buy]')].map((e) => e.dataset.buy)"
+        )
+        before = page.evaluate(names)
+        page.evaluate("inCart(selectedQuote()).at(-1).product.line_total = '9999'; renderShop()")
+        assert page.evaluate(names) == before
+        page.evaluate("show('uge'); show('indkob')")
+        wait_true(page, f"(old) => ({names})[0] !== old && ({prices})[0] === 9999", before[0])
         cart = page.locator("[data-section=cart]").inner_text()
         assert " 1 stk" not in cart
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        page.click("[data-shelf=page]")
+        page.keyboard.type("spinat")  # the field is ready
+        found = page.locator("#cart-found")
+        playwright.expect(found).to_contain_text(f"til {gateway.gone}")
+        playwright.expect(page.locator("#shelf-list")).to_contain_text("Alle varer")
+        if shots:
+            page.screenshot(path=f"{shots}/soeg.png")
+        page.click("[data-shelf=close]")
         if shots:
             line.scroll_into_view_if_needed()
             page.wait_for_timeout(4000)

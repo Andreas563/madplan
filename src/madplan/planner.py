@@ -207,6 +207,9 @@ class WeekPlan(BaseModel):
         description="Varer, de selv har valgt kun til denne plan: {varen på listen: {butik: vare}}.",
     )
     store: StoreName | None = Field(None, description="Butikken, husstanden har valgt til planen.")
+    emptied: bool = Field(
+        False, description="De har tømt kurven: retterne bliver, men der købes intet til dem."
+    )
 
     @model_validator(mode="after")
     def _whole_portions(self) -> WeekPlan:

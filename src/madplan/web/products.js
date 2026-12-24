@@ -62,7 +62,7 @@ function renderProducts() {
   $("#main").innerHTML = `
     <button class="btn small" data-shelf="close" style="margin:6px 0 10px">‹ Indkøb</button>
     <form id="shelf-form" class="addrow" role="search"><input type="search" id="shelf-q" maxlength="60" enterkeyhint="search" autocomplete="off"
-      aria-label="Søg i alle varer" placeholder="Søg i alle varer, fx kartofler" value="${esc(shelf.q)}"></form>
+      aria-label="Søg i kurven og alle varer" placeholder="Søg, fx kartofler" value="${esc(shelf.q)}"></form>
     <div id="shelf-filters"></div>
     <div id="shelf-list" aria-live="polite"></div>`;
   $("#shelf-q").addEventListener("input", (e) => {
@@ -110,6 +110,22 @@ async function loadShelf(more = false) {
   drawShelf();
 }
 
+/** What is in the cart already and fits the words, before all the other products. */
+function cartFoundHtml() {
+  const words = shelf.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const quote = selectedQuote();
+  if (shelf.q.length < 2 || !quote) return "";
+  const fits = (l) => words.every((w) => `${l.product?.name || ""} ${l.product?.brand || ""} ${lineName(l.item)}`.toLowerCase().includes(w));
+  const lines = byPrice([...inCart(quote), ...pendingChecks(quote)].filter(fits));
+  return lines.length ? `<h3>I kurven</h3><div class="card" id="cart-found">${lines.map((l) => {
+    const g = l.grocery && goodsItems().find((x) => x.id === l.grocery);
+    return `<div class="line"><div>${productPic(quote.store, l.product, goodsIcon(lineName(l.item)), "s")}<b>${esc(calm(l.product?.name) || lineName(l.item))}</b> ${!g && l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+      ${l.with_gluten ? withGlutenChip : ""}${l.status === "tjek" && !isApproved(quote.store, l.product) ? `<span class="chip yellow">tjek etiketten</span>` : ""}
+      <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product), kr(l.product?.line_total)].filter(Boolean).join(" · "))}</div></div>
+      ${g ? goodStepper(g) : swapButton(quote.store, l)}</div>`;
+  }).join("")}</div><h3>Alle varer</h3>` : "";
+}
+
 function drawShelf() {
   const el = $("#shelf-list");
   if (!el || state.tab !== "varer") return;
@@ -119,10 +135,11 @@ function drawShelf() {
     return;
   }
   if (shelf.q.length === 1) return void (el.innerHTML = `<p class="center muted">Skriv mindst to bogstaver.</p>`);
-  if (shelf.loading) return void (el.innerHTML = `<div class="center"><div class="spinner"></div></div>`);
-  if (shelf.error) return void (el.innerHTML = `<div class="note">${esc(shelf.error)}</div>`);
+  const mine = cartFoundHtml();
+  if (shelf.loading) return void (el.innerHTML = `${mine}<div class="center"><div class="spinner"></div></div>`);
+  if (shelf.error) return void (el.innerHTML = `${mine}<div class="note">${esc(shelf.error)}</div>`);
   const gluten = ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`;
-  el.innerHTML = `
+  el.innerHTML = `${mine}
     ${shelf.products.length ? `<div class="card offers">${shelf.products.map(shelfRow).join("")}</div>`
       : `<p class="center muted">${shelf.updated ? "Ingen varer fundet. Prøv et kortere ord." : "Varerne er ikke hentet endnu. Det sker om natten."}</p>`}
     ${shelf.more ? `<button class="btn" data-shelf="more">Vis flere</button>` : ""}
@@ -182,7 +199,10 @@ document.addEventListener("click", async (e) => {
   const { shelf: action, value } = el.dataset;
   const i = Number(el.dataset.i);
   switch (action) {
-    case "page": return show("varer");
+    case "page":
+      shelf.q = "";
+      show("varer");
+      return $("#shelf-q")?.focus(); // ready to type
     case "close": return show("indkob");
     case "store":
       shelf.store = value;

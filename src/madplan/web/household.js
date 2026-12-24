@@ -41,11 +41,12 @@ async function takeChanges() {
     const isNew = fresh.some((p) => !state.periods.some((x) => x.week_start === p.week_start));
     setPlans([...fresh, ...state.periods]); // the first of two with the same age counts
     if (mine && !sameJson(mine, old)) {
-      const other = dishesOf(mine) !== dishesOf(old);
+      const emptied = !!mine.emptied !== !!old.emptied;
+      const other = emptied || dishesOf(mine) !== dishesOf(old);
       const bought = !!mine.purchase !== !!old.purchase;
       if (other) await planChanged(mine);
       else { state.plan = mine; replacePlan(mine); }
-      if (other || bought) toast(bought ? `Indkøbet er ${mine.purchase ? "markeret som købt" : "ikke længere købt"} på en anden telefon` : "Madplanen er ændret på en anden telefon");
+      if (other || bought) toast(bought ? `Indkøbet er ${mine.purchase ? "markeret som købt" : "ikke længere købt"} på en anden telefon` : emptied ? `Kurven er ${mine.emptied ? "tømt" : "fyldt igen"} på en anden telefon` : "Madplanen er ændret på en anden telefon");
       redraw = other || bought || mine.store !== old.store;
     } else if (!old && isNew) {
       state.plan = planForWeek(state.viewWeek || mondayOf(todayIso()));
