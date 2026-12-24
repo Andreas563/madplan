@@ -27,9 +27,10 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
+from . import choices
 from .files import write_whole
 from .offers import DENMARK
-from .planner import WEEKDAYS, WeekPlan
+from .planner import WEEKDAYS, WeekPlan, note_freeze
 from .storage import Storage
 
 log = logging.getLogger(__name__)
@@ -149,6 +150,12 @@ def _listed(words: list[str]) -> str:
     return " og ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
 
 
+def _as_now(storage: Storage, plan: WeekPlan) -> WeekPlan:
+    """The plan with what the app says to freeze now, not what it said when the plan was made."""
+    profile = storage.load_profile()
+    return note_freeze(plan, profile, choices.for_household(profile, storage.load_recipes(), plan))
+
+
 def texts(plans: list[WeekPlan], today: date) -> dict[Kind, str]:
     """What there is to be reminded of today. ``plans``: the one that counts for each period, the
     latest first."""
@@ -263,7 +270,7 @@ async def remind(sender: Sender, households: Households, now: datetime) -> None:
             if phone.hour != here.hour or phone.done == today:
                 continue
             if said is None:
-                said = texts(storage.periods(3), today)
+                said = texts([_as_now(storage, p) for p in storage.periods(3)], today)
             text = " ".join(said[k] for k in KINDS if k in phone.kinds and k in said)
             try:
                 if text and not await sender.send(phone, text):

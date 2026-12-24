@@ -161,6 +161,7 @@ class Purchase(BaseModel):
     auto: bool = Field(False, description="Fundet i butikkens ordrehistorik.")
     order_id: str | None = None
     total: str | None = None
+    delivery: date | None = Field(None, description="Leveringsdagen, når butikken oplyser den.")
 
 
 class WeekPlan(BaseModel):
@@ -1374,10 +1375,36 @@ def _refresh(
     )
     new_plan = plan.model_copy(update={"kostraad": report})
     stock = _replay(new_plan, profile, extra_recipes, offers)  # leftovers change with the dish
-    return new_plan.model_copy(update={
+    return note_freeze(new_plan, profile, extra_recipes).model_copy(update={
         "leftovers": stock.remaining(days),
         "left_after": [CarryItem(**it) for it in stock.items(days)],
     })  # fmt: skip
+
+
+def goods_arrive(plan: WeekPlan) -> date:
+    """The day the food is in the fridge, as early as it can be when we do not know."""
+    first = next((d.date for d in plan.dinners if not d.passed), plan.week_start)
+    bought = plan.purchase
+    if bought is None or (bought.auto and bought.delivery is None):
+        return first  # one delivery, at the start
+    if bought.delivery:
+        return bought.delivery
+    # They told us they bought it. Before the plan began: it may have come the day before.
+    return first - timedelta(days=1) if bought.at.date() < first else first
+
+
+def note_freeze(
+    plan: WeekPlan, profile: Profile, extra_recipes: list[Recipe] | None = None
+) -> WeekPlan:
+    """Note on each dinner what to freeze, counted from the day the food arrives."""
+    stock = Stock(pantry={p.lower() for p in profile.pantry}, omit=profile.omitted())
+    arrive = goods_arrive(plan)
+    for d in plan.dinners:
+        if d.skipped or d.leftover:
+            d.freeze = []
+        elif recipe := find_dish(d.recipe_id, extra_recipes, profile):
+            d.freeze = stock.to_freeze(recipe, (d.date - arrive).days)
+    return plan
 
 
 def _replay(
@@ -1397,14 +1424,14 @@ def _replay(
             break
         if d.skipped:
             if until is None:
-                d.uses_leftovers, d.freeze = [], []
+                d.uses_leftovers = []
             continue
         recipe = find_dish(d.recipe_id, extra_recipes, profile)
         if recipe is None:
             continue
-        reused, freeze = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
+        reused, _ = stock.take(recipe, n, (plan.portions or 1) / recipe.servings)
         if until is None and not d.leftover:
-            d.uses_leftovers, d.freeze = reused, freeze
+            d.uses_leftovers = reused
         for e in plan.extras:
             if e.date == d.date and (more := find_dish(e.recipe_id, extra_recipes, profile)):
                 stock.take(more, n, e.portions / more.servings)

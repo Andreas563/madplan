@@ -6,8 +6,8 @@ period that use potatoes too, as long as they keep that long.
 
 Shelf life counts from the delivery (day 0):
 
-- Fresh fish and meat keep about 2 days in the fridge. Later in the period they are frozen on
-  delivery and thawed in the fridge the day before (the plan says so on that dinner).
+- Fresh fish and meat keep 1-3 days in the fridge (``fridge_days``). Later in the period they are
+  frozen on delivery and thawed in the fridge the day before (the plan says so on that dinner).
 - Soft vegetables and herbs (spinach, salad, dill) keep a few days, so dishes with them go early.
 - Roots, onions, cabbage, citrus and dry goods keep for weeks.
 - An opened can or carton (coconut milk, chopped tomatoes, cream) keeps about 3 days.
@@ -105,6 +105,28 @@ SHELF_WORDS: list[tuple[str, int]] = [
 
 FREEZABLE = ("fisk", "fjerkræ", "rødt kød")
 
+# Days raw meat and fish keep in the fridge (5 °C): the most days we do not say "freeze it".
+# Fish is Fødevarestyrelsen's advice (one day at 5 °C). They give no days for meat, so that is the
+# careful end of foodsafety.gov's chart, which is for 4 °C: minced meat, poultry and sausages 1-2
+# days, whole cuts 3-5, bacon a week. Meat we do not know counts as minced.
+FRIDGE_GROUP: dict[str, int] = {"fisk": 1, "fjerkræ": 2, "rødt kød": 2}
+# The first match wins. Beef in strips or cubes is cut up, so it is not a whole cut.
+FRIDGE_WORDS: list[tuple[str, int]] = [
+    ("hakket", 2),
+    ("strimler", 2),
+    ("tern", 2),
+    ("bacon", 7),
+    ("parmaskinke", 7),
+    ("flæskesteg", 3),
+    ("stegeflæsk", 3),
+    ("nakkefilet", 3),
+    ("svinemørbrad", 3),
+    ("spareribs", 3),
+    ("lammekølle", 3),
+    ("oksebøf", 3),
+]
+TINS = ("tun i vand", "ansjoser")  # never frozen. Once opened they keep as long as GROUP_SHELF.
+
 # Typical pack in the recipe's unit, when no offer tells us better.
 PACK_WORDS: list[tuple[str, float]] = [
     ("leverpostej", 200),
@@ -179,6 +201,21 @@ def freezable(ing: Ingredient) -> bool:
     return ing.group in FREEZABLE
 
 
+def tinned(ing: Ingredient) -> bool:
+    return ing.shop_name.lower().startswith(TINS)
+
+
+def fridge_days(ing: Ingredient) -> int:
+    """Days after delivery that raw meat or fish can wait in the fridge."""
+    name = ing.shop_name.lower()
+    known = next((d for w, d in SHELF_WORDS if w in name), None)  # cold cuts and tins
+    if known is not None:
+        return known
+    if ing.group != "fisk" and (days := next((d for w, d in FRIDGE_WORDS if w in name), None)):
+        return days
+    return FRIDGE_GROUP.get(ing.group, 2)
+
+
 def pack_size(ing: Ingredient, offers: list[OfferProduct] | None = None) -> float:
     """One pack in the recipe's unit. From this week's offer when there is one."""
     for product in offers_for(ing, offers or []):
@@ -230,6 +267,8 @@ class Stock:
         lo = self.left.get(key(ing))
         if lo is None or lo.amount <= 0:
             return 0.0
+        if tinned(ing) and lo.freezable and day - lo.first_day > shelf_days(ing):
+            return 0.0  # an opened tin, and nobody froze the rest
         return lo.amount if day <= lo.shelf or lo.freezable else 0.0
 
     def score(self, recipe: Recipe, day: int, scale: float) -> float:
@@ -247,12 +286,20 @@ class Stock:
                 bonus -= 1.5  # e.g. spinach on day 9: pick that dish early instead
         return bonus
 
+    def to_freeze(self, recipe: Recipe, day: int) -> list[str]:
+        """What must be frozen on delivery to be cooked ``day`` days after it. Also when it is the
+        rest of a pack opened earlier: raw mince from day 2 must not lie in the fridge until day 5,
+        so the pack is divided first."""
+        return [
+            ing.name for ing in recipe.ingredients
+            if not self._skip(ing) and freezable(ing) and not tinned(ing) and day > fridge_days(ing)
+        ]  # fmt: skip
+
     def take(self, recipe: Recipe, day: int, scale: float) -> tuple[list[str], list[str]]:
         """Cook the recipe: use leftovers first, open new packs for the rest.
 
         Returns (what came from leftovers, products to freeze on delivery)."""
         reused: list[str] = []
-        freeze: list[str] = []
         for ing in recipe.ingredients:
             if self._skip(ing):
                 continue
@@ -265,10 +312,6 @@ class Stock:
                 lo.amount -= used
                 need -= used
                 reused.append(ing.name)
-            # Also when it is the rest of a pack opened earlier: raw mince from day 2 must not
-            # lie in the fridge until day 5. The pack is divided and frozen on delivery.
-            if freezable(ing) and day > shelf_days(ing):
-                freeze.append(ing.name)
             if need <= 1e-6:
                 continue
             pack = pack_size(ing, self.offers)
@@ -285,7 +328,7 @@ class Stock:
                         amount=rest, unit=ing.unit, name=ing.shop_name, first_day=day,
                         shelf=shelf_days(ing), freezable=freezable(ing),
                     )  # fmt: skip
-        return reused, freeze
+        return reused, self.to_freeze(recipe, day)
 
     def seed(self, items: list[dict]) -> None:
         """Start with what is left from the period before (``CarryItem`` as dicts)."""
