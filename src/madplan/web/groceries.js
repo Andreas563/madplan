@@ -50,14 +50,18 @@ const openDoubles = () => (goodsHere() ? goodsItems().filter((g) => g.in_plan &&
 const goodLine = (quote, id) => quote?.lines.find((l) => l.grocery === id);
 
 function takeGoods(list) {
+  goods.taken = (goods.taken || 0) + 1;
   goods.list = list;
   goods.shown = state.plan?.id;
 }
 
 async function loadGoods() {
   if (state.offline || !state.me) return;
+  const taken = goods.taken;
   try {
-    takeGoods(await api(`/groceries${goodsQuery()}`));
+    const list = await api(`/groceries${goodsQuery()}`);
+    if (goods.taken !== taken) return; // changed meanwhile: that answer is the newer one
+    takeGoods(list);
   } catch (err) {
     if (err.status === 401) throw err;
     return; // the plan still works without them

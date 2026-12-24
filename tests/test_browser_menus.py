@@ -107,3 +107,22 @@ def test_ready_meals_are_a_menu_of_their_own(page):
     menu.locator("[data-key=ret-middag]").click()
     expect(menu.locator(".item")).to_have_count(1)
     expect(menu.locator(".item")).to_contain_text("Glutenfri lasagne")
+
+
+def test_a_slow_answer_never_hides_what_was_just_added(page):
+    """The list is fetched while they tap: the older answer comes last and must be thrown away."""
+    page.evaluate("""async () => {
+        const real = window.fetch;
+        window.fetch = async (url, options) => {
+            const res = await real(url, options);
+            const slow = String(url).includes("/groceries?") && (options?.method || "GET") === "GET";
+            if (slow) await new Promise((r) => setTimeout(r, 1500));
+            return res;
+        };
+        const old = loadGoods();
+        await new Promise((r) => setTimeout(r, 500));
+        await addGood("rapsolie");
+        await old;
+        window.fetch = real;
+    }""")
+    assert page.evaluate("goodsItems().map((g) => g.name)").count("rapsolie") == 1
