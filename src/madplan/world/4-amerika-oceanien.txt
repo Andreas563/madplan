@@ -49,8 +49,8 @@ Apple pie: Æbletærte med låg | 80 d g
 350 glutenfri melblanding, 180 smør, 1 æg, 7 æbler, 100 sukker, 20 majsstivelse, kanel, 1 citron
 Smuldr mel og smør, og saml dejen med æg og lidt vand. / Vend æblebåde med sukker, kanel, citron og majsstivelse. / Læg fyldet mellem to lag dej, og prik hul i låget. / Bag ved 185 °C i 50 min.
 Bagels: Kogte og bagte brød med hul | 120 t
-500 hvedemel, 7 tørgær, 20 sukker, 30 sesamfrø
-Ælt mel, gær, sukker, salt og 3 dl vand til en fast dej, og hæv 1 time. / Form ringe, og kog dem 1 min på hver side. / Drys med sesam, og bag ved 220 °C i 18 min.
+500 hvedemel, 7 tørgær, 30 sukker, 30 honning, 5 natron, 30 sesamfrø, 1 æg
+Rør gær og 15 g sukker ud i 3 dl lunkent vand. / Tilsæt mel, resten af sukkeret og 10 g salt, og ælt 10 min til en fast, smidig dej. / Lad den hæve 1 time. / Del i 8, rul kugler, stik hul med en finger, og træk hullet stort. / Lad ringene hvile 20 min. / Kog vand med honning og natron, og kog ringene 1 min på hver side. / Pensl med æg, drys med sesam, og bag ved 220 °C i 18-20 min.
 == MX Mexico | mexicansk
 @tacos-okse-boenner
 Fajitas: Stegt kylling med peberfrugt og løg | 25 p g panderet/tortilla
@@ -72,11 +72,11 @@ Huevos rancheros: Æg på tortilla med tomatsovs | 25 m panderet/tortilla
 8 æg, 8 majstortillas, 800 hakkede tomater, 480 sorte bønner, 1 løg, 1 chili, spidskommen, 1 avocado, 100 feta, 1 koriander
 Kog løg, chili, spidskommen og tomat til en tyk sovs. / Varm og mos bønnerne. / Rist tortillaerne, og steg æggene. / Læg bønner, æg og sovs på tortillaerne, og top med avocado, feta og koriander.
 Mole poblano: Kylling i chokolade- og chilisovs | 75 p gryderet/ris
-900 kyllingeoverlår, 50 mørk chokolade, 60 mandler, 30 sesamfrø, 40 rosiner, 400 hakkede tomater, 2 løg, 3 hvidløg, 10 chilipulver, kanel, nelliker, 1 bouillon, 2 majstortillas, 300 ris, 1 salat
-Brun kyllingen. / Rist nødder, sesam, tortilla og krydderier, og blend dem med tomat, løg, hvidløg og rosiner. / Kog sovsen med 4 dl bouillon, og smelt chokoladen i. / Lad kyllingen simre i den i 35 min, og server med ris og salat.
+900 kyllingeoverlår, 60 mørk chokolade, 60 mandler, 40 jordnødder, 30 sesamfrø, 40 rosiner, 400 hakkede tomater, 2 løg, 4 hvidløg, 10 chilipulver, paprika, spidskommen, kanel, nelliker, 1 bouillon, 2 majstortillas, 40 olie, 300 ris, 1 salat
+Brun kyllingen i olie, og tag den op. / Rist mandler, jordnødder og sesam hver for sig, og gem lidt sesam. / Steg løg og hvidløg gyldne, og rist tortilla i stykker sprøde. / Rist krydderierne kort i olien. / Blend det hele med tomater, rosiner og 3 dl bouillon helt glat. / Steg massen i gryden i 5 min under omrøring. / Spæd med 2 dl bouillon, smelt chokoladen i, og smag til med salt. / Læg kyllingen i, lad det simre 40 min, og server med ris, sesam og salat.
 Pozole: Suppe med svinekød og majs | 90 r suppe
-700 svinekød i tern, 600 majs, 2 løg, 4 hvidløg, 10 chilipulver, oregano, 1 bouillon, 0.25 hvidkål, 200 radiser, 2 lime, 1 avocado
-Kog kød, løg og hvidløg i 1,8 liter bouillon i 70 min. / Rør chili og oregano i, og kom majsen i de sidste 15 min. / Server med snittet kål, radiser, avocado og lime.
+700 svinekød i tern, 600 majs, 2 løg, 6 hvidløg, 10 chilipulver, paprika, spidskommen, oregano, 2 laurbærblade, 1 bouillon, 0.25 hvidkål, 200 radiser, 2 lime, 1 avocado, 1 koriander, 30 olie, 100 glutenfri tortillachips
+Bring kødet i kog i 1,8 liter bouillon med et løg, halvdelen af hvidløget og laurbær, og skum af. / Lad det simre 75 min, til kødet er mørt. / Riv kødet groft i stykker. / Svits hvidløg, chili, paprika og spidskommen i olie, og rør en øse suppe i. / Hæld blandingen i gryden. / Kom majs og kød i, og kog 20 min. / Smag til med oregano, salt og lime. / Server med snittet kål, radiser, avocado, rå løg, koriander og tortillachips.
 Elotes: Grillet majs med ost og lime | 20 t
 800 majs, 60 mayonnaise, 60 creme fraiche, 100 feta, chilipulver, 2 lime, 1 koriander
 Steg majsen ved høj varme, til den får mørke pletter. / Vend den med mayonnaise, creme fraiche og limesaft. / Top med feta, chili og koriander.
@@ -85,117 +85,117 @@ Ceviche: Fisk marineret i lime | 35 f salat/tortilla
 Brug fisk, der har været frosset i mindst et døgn. Limesaft dræber ikke bakterier, så retten er ikke til gravide og små børn. / Skær fisken i små tern, og lad den trække i limesaft i køleskabet i 25 min. / Vend løg, tomat, chili, agurk og koriander i. / Server med avocado og sprødt ristede tortillas.
 == CU Cuba | cubansk
 Ropa vieja: Trævlet oksekød i tomat og peberfrugt | 130 r gryderet/ris
-800 oksekød i tern, 3 peberfrugt, 2 løg, 3 hvidløg, 800 hakkede tomater, 1 bouillon, spidskommen, 80 grønne oliven, 300 ris, 240 sorte bønner
-Brun kødet, og lad det simre med bouillon og tomat i 100 min. / Riv kødet i trævler. / Steg peberfrugt, løg, hvidløg og spidskommen, og vend det i med oliven. / Server med ris og bønner.
+800 oksekød i tern, 3 peberfrugt, 2 løg, 5 hvidløg, 800 hakkede tomater, 30 tomatpuré, 150 hvidvin, 1 bouillon, spidskommen, oregano, paprika, 2 laurbærblade, 80 grønne oliven, 30 kapers, 40 olie, 300 ris, 240 sorte bønner
+Brun kødet i olie. / Dæk det med bouillon og laurbær, og lad det simre 2 timer, til det falder fra hinanden. / Tag det op, og træk det i tynde trævler med to gafler. / Svits løg og peberfrugt i strimler i 8 min. / Tilsæt hvidløg, krydderier og tomatpuré. / Hæld vinen ved, og kog den ind. / Kom tomater, kød og 2 dl af kogevandet i, og lad det simre 30 min. / Vend oliven og kapers i, og server med ris og bønner.
 Moros y cristianos: Sorte bønner og ris | 40 b risret/ris
-480 sorte bønner, 300 ris, 1 peberfrugt, 1 løg, 3 hvidløg, spidskommen, oregano, 1 bouillon, 2 bananer, 2 avocado, 30 olie, 1 lime
-Svits løg, peberfrugt, hvidløg og krydderier. / Rør ris og bønner i, og kog under låg i 5,5 dl bouillon i 20 min. / Steg faste, let grønne bananer i skiver, og server med avocado og lime.
+480 sorte bønner, 300 ris, 1 peberfrugt, 2 løg, 4 hvidløg, spidskommen, oregano, røget paprika, 2 laurbærblade, 20 eddike, 1 bouillon, 2 bananer, 2 avocado, 4 tomater, 60 olie, 1 lime, 1 koriander
+Skyl risene. / Svits løg og peberfrugt i halvdelen af olien i 8 min. / Tilsæt hvidløg og krydderier, og steg 1 min. / Rør risene i, til de er blanke. / Kom bønner, laurbær, eddike og 5,5 dl bouillon i. / Kog tæt under låg ved svag varme i 18 min, og lad hvile 10 min. / Steg faste, let grønne bananer i skiver i resten af olien. / Server med avocado og tomat vendt med lime og koriander.
 Picadillo: Hakket kød med oliven og rosiner | 35 r panderet/ris
-600 hakket oksekød, 1 peberfrugt, 1 løg, 2 hvidløg, 400 hakkede tomater, 80 grønne oliven, 50 rosiner, spidskommen, kanel, 300 ris, 400 grønne bønner
-Brun kødet, og svits løg, peberfrugt og hvidløg med. / Tilsæt krydderier, tomat, oliven og rosiner, og lad det simre 15 min. / Server med ris og bønner.
+600 hakket oksekød, 1 peberfrugt, 2 løg, 4 hvidløg, 400 hakkede tomater, 30 tomatpuré, 100 hvidvin, 400 kartofler, 80 grønne oliven, 50 rosiner, 20 kapers, spidskommen, oregano, kanel, 2 laurbærblade, 40 olie, 300 ris, 400 grønne bønner
+Skær kartoflerne i små tern, og steg dem gyldne i olie. Tag dem op. / Svits løg og peberfrugt bløde. / Tilsæt hvidløg og krydderier. / Brun kødet med, til det slipper væden. / Rør tomatpuré i, og kog af med vinen. / Kom tomater, laurbær, oliven, kapers og rosiner i. / Lad det simre 20 min. / Vend kartoflerne i, og server med ris og bønner.
 == JM Jamaica | jamaicansk
 Jerk chicken: Stærk grillkylling med ris og bønner | 60 p g grill/ris
 1000 kyllingeoverlår, 3 chili, 6 forårsløg, 4 hvidløg, 25 ingefær, 4 timian, allehånde, kanel, muskatnød, 40 tamari, 3 lime, 30 brun farin, 30 olie, 300 ris, 240 kidneybønner, 400 kokosmælk, 0.5 hvidkål, 300 gulerødder
 Blend chili, forårsløg, hvidløg, ingefær, timian, rigelig allehånde, kanel, muskat, tamari, saft af 2 lime, farin og olie. / Rids kyllingen, gnid marinaden godt ind, og lad den trække mindst 2 timer, gerne natten over. / Grill den over middelvarme, eller bag den ved 200 °C i 40-45 min, til den har mørke kanter og er gennemstegt. / Kog risene i kokosmælk og vand med bønner og en kvist timian. / Snit kål og gulerod fint, og vend med resten af limen og salt. / Server det hele sammen.
 Karrygryde med lam: Jamaicansk "curry goat" | 120 r gryderet/ris
-900 lammekød i tern, 15 karry, allehånde, 2 løg, 3 hvidløg, 1 chili, 3 timian, 400 kartofler, 300 gulerødder, 200 kokosmælk, 300 ris
-Gnid kødet med karry, og brun det. / Svits løg, hvidløg og chili. / Tilsæt timian, kokosmælk og vand, og lad det simre 80 min. / Kom kartofler og gulerod i, kog 25 min, og server med ris.
+900 lammekød i tern, 20 karry, gurkemeje, spidskommen, allehånde, 2 løg, 2 forårsløg, 4 hvidløg, 20 ingefær, 1 chili, 3 timian, 400 kartofler, 300 gulerødder, 200 kokosmælk, 1 bouillon, 40 olie, 1 lime, 300 ris
+Vend kødet med karry, allehånde, revet hvidløg og ingefær, salt og limesaft. / Lad det trække mindst 2 timer. / Varm olien, og rist en skefuld karry, til den dufter. / Brun kødet i små hold. / Svits løg og forårsløg med. / Tilsæt timian, hel prikket chili, kokosmælk og 4 dl bouillon. / Lad det simre under låg i 80 min. / Kom kartofler og gulerod i, kog 25 min uden låg, fjern chilien, og server med ris.
 == CA Canada | canadisk
 Poutine: Pommes frites med ost og brun sovs | 45 m kartofler/kartofler
-1200 bagekartofler, 300 mozzarella, 1 bouillon, 30 majsstivelse, 40 smør, 1 løg, 30 olie, 1 salat, 4 tomater
-Bag kartofler i stave med olie ved 220 °C i 35 min. / Steg løget i smør, hæld 5 dl bouillon på, og jævn med majsstivelse. / Læg osten i stykker på de varme kartofler, og hæld sovsen over. / Server med salat og tomat.
+1200 bagekartofler, 300 mozzarella, 1 bouillon, 30 majsstivelse, 40 smør, 1 løg, 1 hvidløg, 15 tomatpuré, 15 tamari, 15 eddike, 100 olie, 1 salat, 4 tomater
+Skær kartoflerne i stave, og læg dem i koldt vand i 30 min. / Dup dem helt tørre, og vend dem med olie. / Bag ved 200 °C i 20 min, skru op til 230 °C, og bag 15-20 min, til de er sprøde. / Svits løg og hvidløg i smør, til de er brune. / Rør tomatpuré i. / Hæld 6 dl bouillon, tamari og eddike ved, og kog 10 min. / Jævn med majsstivelse til en tyk, blank sovs. / Læg osten i små klumper på de varme kartofler, hæld den kogende sovs over, og server med salat.
 Tourtière: Krydret kødtærte | 80 r g ovnret/tærte
-350 glutenfri melblanding, 180 smør, 1 æg, 600 hakket svinekød, 300 kartofler, 1 løg, kanel, nelliker, 1 bouillon, 300 rødbeder, 1 salat
-Smuldr mel og smør, og saml dejen med æg og lidt vand. / Brun kød og løg med krydderier, og kog det med kartoffel i tern og 2 dl bouillon, til væden er væk. / Læg fyldet mellem to lag dej, og bag ved 190 °C i 40 min. / Server med rødbeder og salat.
+350 glutenfri melblanding, 180 smør, 2 æg, 600 hakket svinekød, 200 hakket oksekød, 300 kartofler, 2 løg, 2 hvidløg, kanel, nelliker, allehånde, muskatnød, 1 bouillon, 20 dijonsennep, 300 rødbeder, 1 salat
+Smuldr koldt smør i mel og salt, saml dejen med 1 æg og lidt koldt vand, og lad den hvile 30 min på køl. / Brun kød, løg og hvidløg. / Tilsæt krydderier, revet kartoffel og 2 dl bouillon. / Lad det koge under omrøring, til væden er væk, og køl fyldet af. / Rul to tredjedele af dejen ud, og beklæd et tærtefad. / Fordel sennep og fyld, læg låg af resten, og klem kanten. / Prik huller, og pensl med æg. / Bag ved 200 °C i 15 min og 180 °C i 30 min. Server med rødbeder og salat.
 Laks med ahornsirup: Glaseret, bagt laks | 25 f g ovnret/kartofler
-600 laksefilet, 50 ahornsirup, 30 tamari, 15 dijonsennep, 1 hvidløg, 800 kartofler, 400 grønne bønner, 1 citron
-Kog kartoflerne. / Rør sirup, tamari, sennep og hvidløg, og hæld det over laksen. / Bag den ved 200 °C i 14 min, og øs glasur over undervejs. / Server med bønner og citron.
+600 laksefilet, 60 ahornsirup, 30 tamari, 25 dijonsennep, 2 hvidløg, 10 ingefær, paprika, 1 citron, 40 smør, 30 olivenolie, 800 kartofler, 400 grønne bønner, 30 mandler, 1 dild
+Rør sirup, tamari, sennep, hvidløg, revet ingefær, paprika og citronsaft sammen. / Vend laksen i halvdelen, og lad den trække 30 min koldt. / Vend kartofler i både med olie og salt, og bag ved 220 °C i 30 min. / Læg laksen på bagepapir, og bag ved 200 °C i 12-14 min. / Kog resten af glasuren tyk i 3 min, og pensl fisken. / Damp bønnerne, og vend dem i smør. / Rist mandlerne. / Server med dild og citronbåde.
 == BR Brasilien | brasiliansk
 Feijoada: Sorte bønner med svinekød | 120 r gryderet/ris
 960 sorte bønner, 400 svinekød i tern, 200 chorizo, 200 bacon, 2 løg, 5 hvidløg, 3 laurbærblade, spidskommen, 1 bouillon, 300 ris, 400 grønkål, 2 appelsiner, 2 tomater, 15 eddike, 30 olie
 Brun svinekød, bacon og chorizo i små hold i en stor gryde. / Svits løg, hvidløg og spidskommen i fedtet. / Kom kødet tilbage med laurbær og 8 dl bouillon, og lad det simre under låg i 70 min. / Tilsæt bønnerne, mos en skefuld af dem mod siden, og kog videre uden låg i 20 min, til gryden er tyk. / Kog risene. / Snit grønkålen fint, og steg den hurtigt med hvidløg. / Rør en salsa af tomat, lidt løg og eddike, og server det hele med appelsinskiver.
 Moqueca: Fiskegryde med kokos og lime | 35 f gryderet/ris
-700 torskefilet, 200 rejer, 400 kokosmælk, 2 peberfrugt, 4 tomater, 2 løg, 3 hvidløg, 1 chili, 2 lime, 1 koriander, 30 olivenolie, 300 ris, paprika
-Mariner fisken i lime og hvidløg i 10 min. / Læg løg, peberfrugt og tomat i en bred gryde med olie og paprika, og svits 5 min. / Hæld kokosmælk på, læg fisk og rejer i, og lad det simre 8 min. / Server med ris og koriander.
+700 torskefilet, 200 rejer, 400 kokosmælk, 2 peberfrugt, 4 tomater, 2 løg, 4 hvidløg, 1 chili, 2 lime, 2 koriander, 4 forårsløg, 30 tomatpuré, 40 olivenolie, paprika, gurkemeje, spidskommen, 300 ris
+Skær fisken i store stykker, og vend den med limesaft, hvidløg og salt. Lad den trække 30 min. / Skær løg, peberfrugt og tomater i ringe. / Rør olie, paprika, gurkemeje og spidskommen i en bred gryde. / Læg halvdelen af grøntsagerne i bunden, fisken oven på, og resten af grøntsagerne øverst. / Rør tomatpuré i kokosmælken, og hæld over. / Lad det simre under låg i 15 min uden at røre. / Læg rejer og chili i, og kog 3 min. / Drys med koriander og forårsløg, og server med ris.
 Pão de queijo: Små ostebrød af tapioka | 40 t
-400 tapiokamel, 250 letmælk, 80 olie, 2 æg, 200 parmesan
-Kog mælk, olie og salt op, og hæld det over melet. / Lad dejen køle lidt af, og ælt æg og ost i. / Form små boller, og bag dem ved 190 °C i 22 min.
+400 tapiokamel, 250 letmælk, 80 olie, 30 smør, 2 æg, 150 parmesan, 100 mozzarella
+Varm mælk, olie, smør og 1 tsk salt til kogepunktet. / Hæld det kogende over tapiokamelet, og rør grundigt. Det ser grynet ud. / Lad dejen køle 10 min, til den er til at røre ved. / Ælt æggene i et ad gangen. / Tilsæt revet ost, og ælt til en glat, let klistret dej. / Stil den koldt 15 min. / Form små boller med olierede hænder. / Bag ved 200 °C i 10 min, skru ned til 180 °C, og bag 15 min, til de er puffede og lysegyldne. Spis dem lune.
 Churrasco: Grillet oksekød med vinaigrette | 40 r grill/ris
-800 oksebøffer, 4 tomater, 1 rødløg, 1 peberfrugt, 1 persille, 40 eddike, 60 olivenolie, 300 ris, 240 sorte bønner, 1 salat
-Drys kødet med groft salt, og grill det 4-5 min på hver side. / Vend tomat, løg, peberfrugt, persille, eddike og olie. / Lad kødet hvile, og server med ris, bønner og salat.
+800 oksebøffer, 2 hvidløg, 4 tomater, 1 rødløg, 1 peberfrugt, 1 persille, 1 koriander, 40 eddike, 100 olivenolie, chilipulver, oregano, 300 ris, 240 sorte bønner, 100 bacon, 1 løg, 1 salat
+Tag kødet ud af køleskabet 30 min før, og gnid det med groft salt og presset hvidløg. / Salsa: skær tomat, rødløg og peberfrugt i små tern, og vend med koriander, eddike og halvdelen af olien. / Chimichurri: hak persille, og rør med hvidløg, oregano, chili, eddike og resten af olien. / Kog risene. / Steg bacon og løg, kom bønnerne i med lidt vand, og lad dem simre 15 min. / Grill kødet ved høj varme 3-5 min på hver side. / Lad det hvile 5 min, og skær det på tværs af fibrene. / Server med ris, bønner, salsa og salat.
 Brigadeiro: Chokoladekugler | 30 d
-400 kondenseret mælk, 40 kakaopulver, 30 smør, 60 mørk chokolade
-Rør mælk, kakao og smør i en gryde ved lav varme i 10 min, til massen slipper bunden. / Køl den af, og form små kugler. / Rul dem i revet chokolade.
+400 kondenseret mælk, 40 kakaopulver, 30 smør, 60 mørk chokolade, 50 kokosmel, 40 pistacienødder
+Kom kondenseret mælk, sigtet kakao, smør og et nip salt i en tykbundet gryde. / Rør ved svag varme uden pause i 10-15 min. / Massen er færdig, når den slipper bunden, og skeen efterlader et tydeligt spor. / Smelt chokoladen i til sidst. / Hæld massen på en smurt tallerken, og køl den i mindst 2 timer. / Smør hænderne, og form små kugler. / Rul nogle i revet chokolade, nogle i kokos og nogle i hakkede pistacier. / Opbevar koldt.
 == AR Argentina | argentinsk
 Asado med chimichurri: Grillet okse med urtesovs | 45 r grill/kartofler
 900 oksebøffer, 2 persille, 3 hvidløg, oregano, 1 chili, 40 eddike, 100 olivenolie, 1000 kartofler, 1 salat, 4 tomater
 Hak persille, hvidløg og chili, og rør med oregano, eddike og olie. / Bag kartoflerne. / Grill kødet, og lad det hvile 5 min. / Server med chimichurri, salat og tomat.
 Empanadas: Små indbagte kødtærter | 80 r g ovnret/tærte
-400 glutenfri melblanding, 200 smør, 500 hakket oksekød, 2 løg, 1 peberfrugt, 60 grønne oliven, 4 æg, spidskommen, paprika, 1 salat, 250 cherrytomater
-Smuldr koldt smør i melet med lidt salt, saml dejen med 1 æg og lidt koldt vand, og lad den hvile koldt i 20 min. / Brun kød, løg, peberfrugt og krydderier, og køl det af. / Vend oliven og to hårdkogte æg i. / Fyld runde stykker dej, luk dem, og pensl med æg. / Bag ved 200 °C i 22 min, og server med salat og tomat.
+400 glutenfri melblanding, 200 smør, 500 hakket oksekød, 2 løg, 1 peberfrugt, 4 forårsløg, 60 grønne oliven, 40 rosiner, 4 æg, spidskommen, paprika, chilipulver, oregano, 1 salat, 250 cherrytomater
+Smuldr koldt smør i melet med lidt salt, saml dejen med 1 æg og lidt koldt vand, og lad den hvile koldt i 30 min. / Kog 2 æg hårde. / Svits løg og peberfrugt, og brun kødet med. / Tilsæt krydderier og et skvæt vand, og køl fyldet helt, gerne natten over, så det bliver saftigt. / Vend oliven, rosiner, forårsløg og hakkede æg i. / Rul dejen ud, og stik 12 cirkler ud. / Fyld, fold, og krøl kanten. / Pensl med det sidste æg, bag ved 200 °C i 22 min, og server med salat og tomat.
 Milanesa napolitana: Schnitzel med tomat og ost | 45 r g ovnret/kartofler
-600 svinemørbrad, 120 glutenfri rasp, 2 æg, 40 majsstivelse, 300 hakkede tomater, 100 kogt skinke, 200 mozzarella, oregano, 800 kartofler, 60 olie, 1 salat
-Skær mørbraden i tykke skiver, og bank dem tynde. / Vend kødet i majsstivelse, æg og rasp, og steg det gyldent i olie. / Læg tomat, skinke, ost og oregano på. / Bag ved 220 °C i 8 min, og server med kartofler og salat.
+600 svinemørbrad, 120 glutenfri rasp, 2 æg, 40 majsstivelse, 20 dijonsennep, 2 hvidløg, 1 persille, 300 hakkede tomater, 30 tomatpuré, 100 kogt skinke, 200 mozzarella, oregano, 800 kartofler, 100 olie, 1 salat
+Skær mørbraden i 4-8 skiver, og bank dem tynde. / Pisk æg med sennep, presset hvidløg, hakket persille, salt og peber, og læg kødet i blandingen 30 min. / Vend kartofler i både med lidt olie, og bag ved 220 °C i 35 min. / Vend kødet i majsstivelse og derefter i rasp, og tryk godt. / Kog tomater, tomatpuré og oregano tykt. / Steg kødet gyldent i olie, 2-3 min på hver side. / Læg på en plade, fordel sovs, skinke og ost. / Gratinér ved 230 °C i 8 min, og server med kartofler og salat.
 Locro: Gryde med majs, bønner og søde kartofler | 90 r gryderet
-400 svinekød i tern, 150 chorizo, 480 hvide bønner, 400 majs, 800 søde kartofler, 2 løg, paprika, spidskommen, 1 bouillon, 4 forårsløg
-Brun kød, chorizo og løg med krydderier. / Tilsæt søde kartofler i tern og 1,2 liter bouillon, og lad det simre 50 min. / Kom bønner og majs i, kog 15 min, og top med forårsløg.
+400 svinekød i tern, 150 chorizo, 100 bacon, 480 hvide bønner, 400 majs, 800 søde kartofler, 2 løg, 2 porrer, paprika, spidskommen, chilipulver, 2 laurbærblade, 1 bouillon, 40 olie, 4 forårsløg
+Brun bacon, chorizo og svinekød i en stor gryde. / Svits løg og porre med. / Rør halvdelen af paprika og spidskommen i. / Tilsæt 1,3 liter bouillon og laurbær, og lad det simre 40 min. / Kom søde kartofler i små tern i, og kog 30 min, til de koger ud og jævner gryden. / Tilsæt bønner og majs, og kog 15 min under omrøring. / Varm olie med resten af paprika, chili og forårsløg til en krydret olie. / Server gryden med olien dryppet over.
 == PE Peru | peruviansk
 Lomo saltado: Wokstegt okse med kartofler | 40 r g wok/ris
 600 oksebøffer, 2 rødløg, 5 tomater, 1 chili, 50 tamari, 30 eddike, 3 hvidløg, spidskommen, 800 kartofler, 250 ris, 1 koriander, 60 olie
 Skær kartofler i stave, vend dem i olie og salt, og bag dem ved 220 °C i 30-35 min. / Kog risene. / Skær kødet i tykke strimler, og krydr med spidskommen, salt og peber. / Varm en wok, til den ryger, og brun kødet i små hold. Tag det op. / Steg rødløg i både og chili 2 min, og kom hvidløg og tomat i både i. / Hæld tamari og eddike ved, vend kødet i, og steg 1 min. / Vend kartofler i til sidst, drys med koriander, og server med ris.
 Ají de gallina: Kylling i cremet chili- og nøddesovs | 45 p g gryderet/ris
-600 kyllingebryst, 100 glutenfrit brød, 300 letmælk, 60 valnødder, 60 parmesan, 2 peberfrugt, 2 chili, 1 løg, 2 hvidløg, gurkemeje, 500 kartofler, 200 ris, 80 sorte oliven, 2 æg
-Kog kyllingen, og riv den. / Blend stegt løg, hvidløg, peberfrugt og chili med brød opblødt i mælk, nødder og gurkemeje. / Varm sovsen med ost og kylling. / Server med kartofler, ris, oliven og hårdkogt æg.
+600 kyllingebryst, 100 glutenfrit brød, 300 letmælk, 60 valnødder, 60 parmesan, 2 peberfrugt, 2 chili, 2 løg, 3 hvidløg, gurkemeje, spidskommen, 1 bouillon, 40 olie, 500 kartofler, 200 ris, 80 sorte oliven, 2 æg, 1 salat
+Lad kyllingen trække mør i bouillon i 25 min, riv den i trævler, og gem suppen. / Udblød brødet i mælken. / Svits løg, hvidløg, gul peberfrugt og chili uden kerner bløde. / Blend det med brød, mælk, nødder og gurkemeje til en glat creme. / Varm spidskommen i olie, hæld cremen i, og lad den koge 5 min. / Spæd med suppe til en tyk sovs. / Vend ost og kylling i, og smag til. / Kog kartofler, ris og æg, og server med oliven og salat.
 Causa: Kold kartoffeltærte med tun | 45 f koldt/kartofler
-1000 kartofler, 2 lime, 1 chili, 50 olie, 300 tun i vand, 100 mayonnaise, 2 avocado, 1 rødløg, 3 æg, 1 salat
-Mos kogte kartofler med lime, chili, olie og salt. / Rør tun med mayonnaise og løg. / Læg mos, avocado, tun og mos i lag i et fad, og stil det koldt 1 time. / Pynt med hårdkogt æg, og server med salat.
+1000 kartofler, 3 lime, 1 chili, gurkemeje, 60 olie, 300 tun i vand, 150 mayonnaise, 2 avocado, 1 rødløg, 1 bladselleri, 3 æg, 80 sorte oliven, 1 salat, 1 koriander
+Kog kartoflerne møre, pil dem, og pres dem fint. / Rør limesaft, finthakket chili, gurkemeje, olie og salt i, og køl mosen. / Læg løget i fine tern i koldt vand i 10 min. / Rør tun med mayonnaise, løg og selleri. / Kog æggene 9 min. / Beklæd en form med film, og fordel en tredjedel af mosen. / Læg avocado på, så mos, tunsalat og til sidst mos. / Stil koldt 1 time, vend ud, pynt med æg, oliven og koriander, og server med salat.
 Pollo a la brasa: Peruviansk grillkylling med grøn sovs | 75 p g ovnret/kartofler
-1 hel kylling, 50 tamari, 3 hvidløg, spidskommen, paprika, 2 lime, 1000 kartofler, 1 koriander, 100 mayonnaise, 1 chili, 1 salat, 3 tomater
-Gnid kyllingen med tamari, hvidløg, krydderier og lime, og lad den trække 1 time. / Steg den ved 200 °C i 60-70 min, til den er 75 °C i låret, med kartofler på pladen. / Blend koriander, mayonnaise, chili og lime. / Server med salat og tomat.
+1 hel kylling, 60 tamari, 4 hvidløg, spidskommen, paprika, oregano, 1 rosmarin, 2 lime, 30 eddike, 30 olie, 1000 kartofler, 1 koriander, 150 mayonnaise, 2 chili, 30 parmesan, 1 salat, 3 tomater, 1 agurk
+Blend tamari, hvidløg, krydderier, rosmarin, saft af 1 lime, eddike og olie til en marinade. / Gnid kyllingen, også under skindet, og lad den trække i køleskabet natten over. / Læg kartofler i både i bradepanden, og sæt kyllingen på en rist over. / Steg ved 220 °C i 15 min. / Skru ned til 190 °C, og steg 50 min, til låret er 75 °C. / Lad den hvile 10 min. / Blend koriander, mayonnaise, chili, parmesan og resten af limen til en grøn sovs. / Server med salat, tomat og agurk.
 == CO Colombia | colombiansk
 Bandeja paisa: Tallerken med bønner, kød, æg og ris | 60 r panderet/ris
-480 kidneybønner, 400 hakket oksekød, 200 bacon, 200 chorizo, 300 ris, 4 æg, 2 bananer, 2 avocado, 2 løg, 400 hakkede tomater, spidskommen
-Kog bønnerne med løg, tomat og spidskommen i 20 min. / Brun kødet, og steg bacon og chorizo. / Steg faste, let grønne bananer og æg. / Anret det hele med ris og avocado.
+480 kidneybønner, 400 hakket oksekød, 200 bacon, 200 chorizo, 300 ris, 4 æg, 2 bananer, 2 avocado, 2 løg, 3 hvidløg, 400 hakkede tomater, spidskommen, paprika, 1 koriander, 40 olie, 1 lime, 350 majsmel
+Svits løg, hvidløg, tomater og spidskommen til en tyk sovs. / Kog bønnerne med halvdelen af sovsen og lidt vand i 30 min. / Brun kødet, og lad det simre med resten af sovsen og paprika i 15 min. / Kog risene. / Rør majsmel med vand og salt, form små flade arepas, og steg dem. / Steg bacon sprødt og chorizo gennemstegt. / Steg faste, let grønne bananer gyldne og æggene som spejlæg. / Anret det hele i små bunker med avocado, lime og koriander.
 Ajiaco: Kyllingesuppe med kartofler og majs | 60 p suppe/kartofler
-700 kyllingebryst, 1200 kartofler, 400 majs, 1 løg, 2 hvidløg, 1 bouillon, 1 koriander, 150 creme fraiche, 40 kapers, 2 avocado
-Kog kylling, løg og hvidløg i 1,6 liter bouillon i 25 min, og riv kødet. / Kog kartoflerne i suppen, til nogle af dem koger ud. / Kom majs og kylling i. / Server med creme fraiche, kapers, avocado og koriander.
+700 kyllingebryst, 1200 kartofler, 400 majs, 2 løg, 3 hvidløg, 4 forårsløg, oregano, 2 laurbærblade, 1 bouillon, 2 koriander, 150 creme fraiche, 40 kapers, 2 avocado, 1 lime
+Brug gerne både melede og faste kartofler. / Læg kylling, løg, hvidløg, forårsløg, laurbær og 1 bundt koriander i 1,8 liter bouillon. / Lad det simre 25 min, tag kyllingen op, og riv kødet. / Fjern koriander og forårsløg. / Kom de melede kartofler i tynde skiver i, og kog 25 min, til de koger ud. / Tilsæt de faste kartofler i tern og oregano, og kog 15 min. / Kom majs og kylling i. / Server med creme fraiche, kapers, avocado, lime og frisk koriander.
 Arepas: Majsbrød med ost og avocado | 35 m panderet/majs
-350 majsmel, 250 mozzarella, 40 smør, 2 avocado, 480 sorte bønner, 4 tomater, 1 lime, 1 koriander
-Bedst med forkogt majsmel. Rør mel, salt og ca. 4,5 dl varmt vand, og lad dejen hvile 10 min. / Form flade kager, og steg dem 7 min på hver side. / Flæk dem, og fyld med ost, bønner, avocado, tomat og koriander.
+350 majsmel, 250 mozzarella, 60 smør, 100 letmælk, 2 avocado, 480 sorte bønner, 4 tomater, 1 rødløg, 1 chili, spidskommen, 1 lime, 1 koriander, 30 olie
+Bedst med forkogt majsmel. / Varm mælk og 3,5 dl vand lunt med halvdelen af smørret. / Rør mel og salt i, ælt 3 min, og lad dejen hvile 10 min. / Form 8 flade kager på 1,5 cm, og klem revner sammen med våde fingre. / Steg dem i olie og resten af smørret ved middelvarme 7 min på hver side. / Varm bønnerne med spidskommen, og mos dem groft. / Lav salsa af tomat, løg, chili, lime og koriander. / Flæk kagerne, og fyld med ost, bønner, avocado og salsa.
 == VE Venezuela | venezuelansk
 Pabellón criollo: Trævlet okse, bønner, ris og madbanan | 120 r gryderet/ris
-700 oksekød i tern, 480 sorte bønner, 300 ris, 2 bananer, 2 peberfrugt, 2 løg, 3 hvidløg, 400 hakkede tomater, 1 bouillon, spidskommen, 40 olie
-Kog kødet mørt i bouillon i 90 min, og riv det. / Steg løg, hvidløg og peberfrugt, og kog det ind med tomat, spidskommen og kød. / Varm bønnerne, og steg faste, let grønne bananer. / Anret alt side om side med ris.
+700 oksekød i tern, 480 sorte bønner, 300 ris, 2 bananer, 2 peberfrugt, 3 løg, 5 hvidløg, 400 hakkede tomater, 30 tomatpuré, 1 bouillon, spidskommen, oregano, paprika, 20 brun farin, 2 laurbærblade, 60 olie, 1 koriander
+Kog kødet mørt i bouillon med 1 løg og laurbær i 2 timer. / Tag det op, og riv det i trævler. / Svits løg og peberfrugt bløde. / Tilsæt hvidløg, spidskommen, oregano og paprika. / Kom tomater, tomatpuré, kød og 2 dl suppe i, og kog ind i 20 min. / Simr bønnerne med løg, hvidløg og farin i 15 min. / Kog risene, og steg modne men faste bananer i skiver gyldne. / Anret alt side om side, og drys med koriander.
 == CL Chile | chilensk
 Pastel de choclo: Kødfyld under majslåg | 70 r ovnret/majs
-500 hakket oksekød, 200 kyllingebryst, 800 majs, 200 letmælk, 25 majsstivelse, 2 løg, 60 sorte oliven, 40 rosiner, 2 æg, 1 basilikum, spidskommen, paprika, 1 salat, 3 tomater
-Brun kød og løg med krydderier, og læg det i et fad med kogt kylling, oliven, rosiner og hårdkogt æg. / Blend majs, mælk, majsstivelse og basilikum, og kog det tykt. / Bred det over, og bag ved 200 °C i 35 min. / Server med salat og tomat.
+500 hakket oksekød, 200 kyllingebryst, 800 majs, 200 letmælk, 40 smør, 25 majsstivelse, 2 løg, 2 hvidløg, 60 sorte oliven, 40 rosiner, 3 æg, 1 basilikum, spidskommen, paprika, oregano, 15 sukker, 30 olie, 1 salat, 3 tomater
+Kog kyllingen mør i saltet vand, og skær den i stykker. / Kog 2 æg hårde. / Svits løg og hvidløg, brun kødet, og krydr med spidskommen, paprika og oregano. / Blend majs med mælk og basilikum. / Kog massen med smør, og jævn med majsstivelse, til den er tyk. / Læg kødet i et fad, og fordel kylling, oliven, rosiner og æg i skiver over. / Bred majsmosen ud, pisk det sidste æg, pensl, og drys med sukker. / Bag ved 200 °C i 35 min, til toppen er karamelliseret. Server med salat og tomat.
 Cazuela: Suppe med kylling, søde kartofler og majs | 60 p suppe/kartofler
-800 kyllingeoverlår, 600 kartofler, 400 søde kartofler, 300 majs, 200 grønne bønner, 300 gulerødder, 1 løg, 80 ris, 1 bouillon, 1 koriander
-Brun kylling og løg. / Hæld 1,7 liter bouillon på, og kog 20 min. / Kom kartofler, søde kartofler, gulerod og ris i, og kog 20 min. / Tilsæt majs og bønner de sidste 6 min, og drys med koriander.
+800 kyllingeoverlår, 600 kartofler, 400 søde kartofler, 300 majs, 200 grønne bønner, 300 gulerødder, 2 løg, 3 hvidløg, 1 peberfrugt, 80 ris, paprika, oregano, spidskommen, 1 bouillon, 30 olie, 1 koriander, 1 chili, 1 citron
+Brun kyllingen i olie, og tag den op. / Svits løg, peberfrugt og hvidløg. / Rør krydderierne i. / Læg kyllingen tilbage, hæld 1,8 liter bouillon på, og skum af. / Lad det simre 20 min. / Kom gulerod, ris og søde kartofler i store stykker i, og kog 10 min. / Tilsæt kartofler, og kog 15 min. / Læg majs og bønner i de sidste 6 min, og smag til med citron. Server med koriander og hakket chili.
 === Oceanien
 == AU Australien | australsk
 Meat pie: Kødtærte med sprødt låg | 75 r g ovnret/tærte
 600 oksekød i tern, 200 glutenfri melblanding, 125 smør, 2 løg, 1 bouillon, 15 tamari, 40 tomatpuré, 25 majsstivelse, 2 æg, 800 kartofler, 400 ærter
 Brun kød og løg, og lad det simre med bouillon, tamari og tomatpuré i 45 min. / Smuldr imens koldt smør i melet med lidt salt, saml dejen med 1 æg, og lad den hvile koldt i 20 min. / Jævn fyldet, og hæld det i et fad. / Rul dejen ud mellem to stykker bagepapir, læg den over, pensl med æg, og bag ved 200 °C i 25 min. / Server med kartoffelmos og ærter.
 Barramundi-inspireret fisk: Stegt fisk med mango og avocado | 30 f panderet/ris
-600 sejfilet, 1 mango, 2 avocado, 1 rødløg, 1 chili, 2 lime, 1 koriander, 300 ris, 1 salat, 30 olivenolie
-Skær mango, avocado, løg og chili i små tern, og vend med lime og koriander. / Kog risene. / Steg fisken 3-4 min på hver side i olie, og server med salsa og salat.
+600 sejfilet, 1 mango, 2 avocado, 1 rødløg, 1 chili, 2 lime, 1 koriander, 1 mynte, 2 hvidløg, 10 ingefær, 15 tamari, 15 honning, 300 ris, 1 salat, 40 olivenolie, 40 smør
+Sej bruges i stedet for barramundi, som er svær at få. / Rør tamari, honning, hvidløg, revet ingefær, saft af 1 lime og halvdelen af olien sammen. / Vend fisken i marinaden, og lad den trække 20 min. / Kog risene. / Skær mango, avocado, løg og chili i små tern, og vend med resten af limen, urter og olie. / Dup fisken tør, og steg den i smør 3-4 min på hver side. / Kog marinaden igennem, og hæld den over. / Server med salsa, ris og salat.
 @dessert-pavlova
 Lamingtons: Svampekage med chokolade og kokos | 60 d g
-4 æg, 150 sukker, 150 glutenfri melblanding, 8 bagepulver, 150 mørk chokolade, 100 letmælk, 150 kokosmel
-Pisk æg og sukker tykt, og vend mel og bagepulver i. / Bag ved 180 °C i 25 min, køl kagen af, og skær den i firkanter. / Smelt chokolade i varm mælk, dyp stykkerne, og rul dem i kokos.
+4 æg, 150 sukker, 150 glutenfri melblanding, 30 majsstivelse, 8 bagepulver, 90 smør, 150 mørk chokolade, 150 letmælk, 100 flormelis, 30 kakaopulver, 200 kokosmel, 100 hindbærmarmelade
+Pisk æg og sukker i 8 min, til det er tykt og lyst. / Sigt mel, majsstivelse og bagepulver over, og vend forsigtigt i med 30 g smeltet smør. / Hæld i en firkantet form, og bag ved 180 °C i 25 min. / Køl kagen helt, gerne natten over, så den ikke smuldrer. / Flæk den, smør marmelade imellem, og skær i 16 firkanter. / Smelt chokolade og resten af smørret i varm mælk, og pisk flormelis og kakao i. / Dyp stykkerne med to gafler, lad overskud løbe af, og rul i kokos. / Lad dem stivne på en rist.
 == NZ New Zealand | newzealandsk
 Lammekølle med mynte: Søndagssteg med rodfrugter | 110 r ovnret/kartofler
-1500 lammekølle, 3 rosmarin, 3 hvidløg, 1 mynte, 30 eddike, 15 sukker, 800 kartofler, 400 søde kartofler, 300 gulerødder, 40 olivenolie, 300 ærter
-Stik rosmarin og hvidløg ind i kødet, og steg det ved 180 °C i ca. 80 min, til det er 62 °C. / Bag rodfrugterne med olie på samme tid. / Rør hakket mynte med eddike, sukker og lidt varmt vand. / Lad kødet hvile 15 min, og server med ærter.
+1500 lammekølle, 3 rosmarin, 5 hvidløg, 20 dijonsennep, 1 citron, 2 mynte, 30 eddike, 20 sukker, 1 bouillon, 20 majsstivelse, 800 kartofler, 400 søde kartofler, 300 gulerødder, 2 rødløg, 60 olivenolie, 300 ærter, 30 smør
+Tag kødet ud 1 time før. / Stik små snit, og pres rosmarin og hvidløg i. / Gnid med sennep, olie, citronsaft, salt og peber. / Steg ved 220 °C i 20 min, skru ned til 170 °C, og steg til kernen er 62 °C, cirka 60 min. / Vend rodfrugter og løg i olie, og bag dem med den sidste time. / Rør hakket mynte med eddike, sukker og 3 spsk kogende vand. / Lad kødet hvile 20 min under stanniol. / Kog skyen op med bouillon, jævn den, og server med ærter vendt i smør.
 Whitebait-fritters: Fiskeomeletter med citron | 25 f g panderet/brød
-400 torskefilet, 5 æg, 30 glutenfri melblanding, 40 smør, 1 citron, 1 persille, 300 glutenfrit brød, 1 salat, 1 agurk
-Små fisk er svære at få, så her bruges torsk skåret i tynde strimler. / Pisk æg, mel, salt og persille, og vend fisken i. / Steg flade kager i smør 3 min på hver side. / Server med citron, brød, salat og agurk.
+400 torskefilet, 5 æg, 30 glutenfri melblanding, 5 bagepulver, 60 smør, 30 olie, 2 citron, 1 persille, 1 purløg, 100 mayonnaise, 1 hvidløg, 300 glutenfrit brød, 1 salat, 1 agurk
+Små fisk er svære at få, så her bruges torsk skåret i tynde strimler. / Dup fisken tør, og drys med salt. / Skil 2 æg, og pisk hviderne luftige. / Rør blommerne og de hele æg med mel, bagepulver, persille, purløg og peber. / Vend fisken og til sidst hviderne i. / Steg små, flade kager i smør og olie 2-3 min på hver side. / Rør mayonnaise med presset hvidløg, citronskal og saft. / Server straks med brød, citronbåde, sovs, salat og agurk.
 == HI Hawaii | hawaiiansk
 Poke bowl: Ris med laks, avocado og edamame | 35 f g salat/ris
 500 laksefilet, 300 sushiris, 2 avocado, 1 agurk, 200 edamamebønner, 300 gulerødder, 1 mango, 50 tamari, 15 sesamolie, 15 riseddike, 15 sesamfrø, 4 forårsløg
 Brug laks, der har været frosset i mindst et døgn. / Kog risene, og køl dem af. / Vend laks i tern med tamari, sesamolie og eddike. / Anret med grønt, mango, edamame, forårsløg og sesam.
 Huli huli-kylling: Sød grillkylling med ananas | 50 p g grill/ris
-900 kyllingeoverlår, 0.5 ananas, 60 tamari, 60 ketchup, 40 brun farin, 20 ingefær, 2 hvidløg, 300 jasminris, 0.5 spidskål, 60 mayonnaise
-Blend lidt ananas med tamari, ketchup, farin, ingefær og hvidløg. / Mariner kyllingen i 1 time, og kog resten af marinaden igennem i 5 min. / Grill eller bag kyllingen ved 200 °C i 35 min, og pensl den. / Server med ris, ananas og kålsalat.
+900 kyllingeoverlår, 0.5 ananas, 60 tamari, 60 ketchup, 40 brun farin, 20 riseddike, 30 ingefær, 4 hvidløg, 15 sesamolie, 15 sriracha, 300 jasminris, 0.5 spidskål, 200 gulerødder, 4 forårsløg, 80 mayonnaise, 1 lime
+Blend en tredjedel af ananassen med tamari, ketchup, farin, eddike, ingefær, hvidløg, sesamolie og sriracha. / Gem en tredjedel af marinaden til pensling. / Vend kyllingen i resten, og lad den trække mindst 4 timer koldt. / Kog den gemte marinade tyk i 5 min. / Grill eller bag kyllingen ved 200 °C i 35-40 min, og vend og pensl flere gange. / Grill resten af ananassen i skiver. / Snit kål og gulerod, og vend med mayonnaise og lime. / Kog risene, og server med forårsløg.
