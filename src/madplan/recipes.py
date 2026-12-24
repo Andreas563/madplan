@@ -74,6 +74,19 @@ class RecipeSource(BaseModel):
     changes: str = Field("", max_length=600, description="Det, vi har byttet eller skønnet.")
 
 
+class ReadyMeal(BaseModel):
+    """A ready meal from one store that is a dinner by itself, see ``ready.py``."""
+
+    store: str = Field(max_length=20)
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=100)
+    brand: str | None = None
+    size: str | None = None
+    price: str
+    offer_text: str | None = None
+    protein: Protein
+
+
 class Recipe(BaseModel):
     id: str
     name: str
@@ -110,6 +123,7 @@ class Recipe(BaseModel):
         None, description="Hvilken af rettens opskrifter det er. Tom: appens egen."
     )
     easy: str | None = Field(None, description="Nem udgave: det, der købes færdigt eller skåret.")
+    ready: ReadyMeal | None = Field(None, description="Retten er en færdigret fra butikken.")
 
     @property
     def world(self) -> bool:

@@ -209,6 +209,9 @@ class PlanRules(BaseModel):
         0, ge=0, le=14,
         description="Så mange aftener i planen er rugbrød med pålæg i stedet for en varm ret.",
     )  # fmt: skip
+    ready_dinners: int = Field(
+        0, ge=0, le=14, description="Så mange aftener i planen er en færdigret fra butikken."
+    )
 
 
 class Profile(BaseModel):

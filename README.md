@@ -146,6 +146,8 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
   hvis madplanen allerede køber det samme.
 - **Alt er fælles i husstanden**: retter, varer, valgt butik, kurv og krydser er ens på alle telefoner, og
   ændringer dukker selv op. Retter to den samme dag, siger appen til i stedet for at overskrive.
+- **Kurven**: dyreste varer først, ét søgefelt til kurven og alle varer, og "Tøm kurven" tømmer butikken og appen.
+  Ligger der varer i butikkens kurv i forvejen, advarer appen og spørger, før den lægger noget i.
 - **Udsolgt?** Appen foreslår noget, der ligner, fx spinat for babyspinat, og tjekker det for gluten.
 - **Krydser**: kryds varerne af i Kurven, når I handler i butikken. Uden internet
   i butikken gemmes krydserne og sendes bagefter.

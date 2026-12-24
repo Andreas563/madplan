@@ -126,3 +126,38 @@ def test_a_slow_answer_never_hides_what_was_just_added(page):
         window.fetch = real;
     }""")
     assert page.evaluate("goodsItems().map((g) => g.name)").count("rapsolie") == 1
+
+
+def test_a_ready_meal_on_a_day_of_the_plan(page):
+    page.click("[data-tab=uge]")
+    page.locator(".dayrow:not(.gone)").first.click()
+    page.click("[data-action=ready]")
+    sheet = page.locator("#sheet")
+    expect(sheet.locator(".item")).to_have_count(1)
+    expect(sheet.locator(".item")).to_contain_text("Glutenfri lasagne")
+    sheet.locator(".item-tap").click()
+    expect(page.locator("#toast")).to_contain_text("lasagne")
+    row = page.locator(".dayrow:has-text('lasagne'):not(.gone)")
+    expect(row).to_have_count(1)
+    row.click()
+    expect(sheet.locator("[data-action=ready]")).to_contain_text("Anden færdigret")
+
+
+def test_days_with_ready_meals_are_asked_for_with_the_plan(page):
+    page.click("[data-tab=uge]")
+    page.click("[data-action=new-plan]:has-text('Lav planen om')")
+    page.click("[data-target=np-ready][data-d='1']")
+    page.click("[data-action=make-plan]")
+    expect(page.locator("#toast")).to_contain_text("Ny madplan klar")
+    expect(page.locator(".dayrow:has-text('Glutenfri lasagne'):not(.gone)")).to_have_count(1)
+
+
+def test_the_store_they_prefer_is_also_one_they_get_prices_from(page):
+    page.click("[data-tab=os]")
+    page.click("[data-row=stores] > summary")
+    expect(page.locator("[name=home_store][value=nemlig]")).to_be_checked()
+    page.click(".choices label:has([name=home_store][value=rema1000])")
+    expect(page.locator("[data-store-toggle=rema1000]")).to_be_checked()
+    expect(page.locator("[name=home_store][value=rema1000]")).to_be_checked()
+    page.click("[data-tab=indkob]")
+    expect(page.locator(".menu-stores .on")).to_have_text("REMA 1000")

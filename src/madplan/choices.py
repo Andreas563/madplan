@@ -14,9 +14,11 @@ from pydantic import BaseModel, Field
 from .allergens import conflicts
 from .easy import READY
 from .omit import left_out, spoils
+from .ordinary import term
 from .planner import WeekPlan, is_disliked
-from .profile import Profile
-from .recipes import VARIANTS, Recipe, base_recipe, is_gluten_free
+from .profile import Pin, Profile
+from .ready import recipe_of
+from .recipes import VARIANTS, ReadyMeal, Recipe, base_recipe, is_gluten_free
 from .variants import ALREADY_EASY, EASY, OURS, SOURCES, source_of
 
 
@@ -118,13 +120,34 @@ def for_household(
     shopping list. With ``plan``: its dishes keep the recipes it was made with."""
     kept = {d: plan.variants.get(d, OURS) for d in _dishes(plan)} if plan else {}
     chosen = ((dish, kept.get(dish) or pick(profile, dish, ready)) for dish in VARIANTS)
-    return [*own, *(r for dish, key in chosen if (r := VARIANTS[dish].get(key)))]
+    meals = [recipe_of(m) for m in plan.ready.values()] if plan else []
+    return [*own, *meals, *(r for dish, key in chosen if (r := VARIANTS[dish].get(key)))]
+
+
+def _on_the_list(meal: ReadyMeal) -> set[str]:
+    """What the shopping list calls a ready meal, also when they eat gluten."""
+    name = recipe_of(meal).ingredients[0].name
+    return {name.lower(), term(name).lower()}
 
 
 def remember(plan: WeekPlan, recipes: list[Recipe]) -> WeekPlan:
-    """The plan with a note of which recipe each dish was planned with."""
+    """The plan with a note of which recipe each dish was planned with, and of its ready meals.
+    Exactly those are bought, in the store they are from."""
     used = {r.id: r.variant for r in recipes if r.variant}
-    return plan.model_copy(update={"variants": {d: used[d] for d in _dishes(plan) if d in used}})
+    dishes = _dishes(plan)
+    meals = {r.id: r.ready for r in recipes if r.ready and r.id in dishes}
+    old = {(name, m.store, m.id) for m in plan.ready.values() for name in _on_the_list(m)}
+    chosen = {
+        name: {s: p for s, p in pins.items() if (name, s, p.id) not in old}
+        for name, pins in plan.picks.items()
+    }
+    for m in meals.values():
+        for name in _on_the_list(m):
+            chosen.setdefault(name, {}).setdefault(m.store, Pin(id=m.id, name=m.name))
+    return plan.model_copy(update={
+        "variants": {d: used[d] for d in dishes if d in used}, "ready": meals,
+        "picks": {name: pins for name, pins in chosen.items() if pins},
+    })  # fmt: skip
 
 
 def view(recipe: Recipe, profile: Profile) -> RecipeView:
@@ -143,6 +166,8 @@ def view(recipe: Recipe, profile: Profile) -> RecipeView:
 
 def origin(recipe: Recipe) -> str:
     """What the recipe is, said honestly: from a source, changed by us, or our own."""
+    if recipe.ready:
+        return ""
     if recipe.own:
         return "Jeres egen opskrift."
     if recipe.variant == EASY:
