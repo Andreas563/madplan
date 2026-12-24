@@ -1,56 +1,29 @@
-"""Drinks from the chosen store, and what the gluten check says of them. Never a real store."""
+"""Drinks on the list, and what the gluten check says of them. ``test_menus.py`` has the menu."""
 
-import asyncio
-import json
 from datetime import date, timedelta
-from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
 
-from madplan import drinks as d
 from madplan import groceries as g
-from madplan import offers as offers_mod
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.drink_words import kind
 from madplan.gluten import classify_product
 from madplan.profile import Member, Profile
-from madplan.stores import StoreError
-
-
-class Counting(DemoGateway):
-    def __init__(self):
-        super().__init__()
-        self.asked, self.down, self.answers = [], False, {}
-
-    async def call(self, tool, arguments):
-        if tool == "search_products":
-            self.asked.append((arguments["query"], tuple(arguments["stores"])))
-            if self.down:
-                raise StoreError("Butikken svarer ikke.")
-            if self.answers:
-                return {s: self.answers.get(arguments["query"], []) for s in arguments["stores"]}
-        return await super().call(tool, arguments)
 
 
 @pytest.fixture
 def world(tmp_path):
-    gw = Counting()
-    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), gw)
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
     with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
-        c.gw, c.data = gw, tmp_path
         yield c
 
 
 def ok(res):
     assert res.status_code == 200, res.text
     return res.json()
-
-
-def look(c, group, store="nemlig"):
-    return ok(c.get(f"/groceries/drinks/{group}", params={"store": store}))
 
 
 def rated(name, size="", brand=None, category=None, aisle=None):
@@ -118,119 +91,21 @@ def test_a_beer_brewed_without_gluten_is_not_called_gluten_free_when_the_store_d
     assert beer.status == "uncertain" and "tjek etiketten" in beer.reason
 
 
-def test_kinds():
-    assert kind("COLA ZERO", "1.5 LTR.") == "soda"
-    assert kind("PROSECCO BRUT", "75 cl") == "bubbles"
-    assert kind("Hvidvinseddike", "50 cl") is None
-    assert kind("Æblecider eddike", "500 ml") is None
-    assert kind("Ølpølser med øl", "300 g") is None
-
-
 # In the chosen store ------------------------------------------------------------------------
 
 
-def test_beer_with_gluten_is_counted_but_never_shown(world):
-    assert "ol" not in [g["key"] for g in ok(world.get("/groceries/drinks"))]
-    assert world.get("/groceries/drinks/ol", params={"store": "nemlig"}).status_code == 404
-    answer = look(world, "glutenfri-ol")
-    names = [p["name"] for p in answer["products"]]
-    assert "IPA glutenfri 5,0%" in names and "Hvedeøl 5,0%" not in names
-    assert answer["hidden"] >= 1
-    assert all(p["gluten"]["status"] != "contains" for p in answer["products"])
-    daura = next(p for p in answer["products"] if p["brand"] == "Daura")
-    assert daura["gluten"]["status"] == "uncertain"
-
-
-def test_soda_is_split_by_sugar_and_follows_the_store(world):
-    assert "Cola zero" not in [p["name"] for p in look(world, "sodavand")["products"]]
-    assert "Cola zero" in [p["name"] for p in look(world, "sukkerfri-sodavand")["products"]]
-    assert {p["store"] for p in look(world, "sodavand", "bilkatogo")["products"]} == {"bilkatogo"}
-
-
-def test_a_household_that_eats_gluten_sees_all_beer():
-    ordinary = Profile(members=[Member(name="A")], ordinary_goods=True)
-    assert d.find_group("ol", ordinary) and d.find_group("alkoholfri-ol", ordinary)
-
-
-def test_the_store_is_asked_once(world):
-    look(world, "rodvin")
-    asked = len(world.gw.asked)
-    assert asked and look(world, "rodvin")["products"]
-    assert len(world.gw.asked) == asked
-
-
-def test_a_store_that_fails_says_so(world):
-    world.gw.down = True
-    answer = look(world, "rodvin")
-    assert answer["products"] == [] and "svarer ikke" in answer["failed"]
-
-
-def test_full_answers_say_there_may_be_more(world):
-    world.gw.answers = {
-        "rødvin": [
-            {"id": str(n), "name": f"Rødvin {n}", "price": "50", "size": "75 cl"} for n in range(25)
-        ]
-    }
-    assert look(world, "rodvin")["more"] is True
-
-
-def test_two_variants_with_one_name_are_two_goods():
-    water = {"name": "DANSKVAND", "size": "50 CL.", "price": "10", "category": "Drikkevarer > Vand"}
-    gw, only = Counting(), Profile(stores=["rema1000"])
-    gw.answers = {
-        "danskvand": [
-            {**water, "id": "1", "brand": "NORNIR"}, {**water, "id": "2", "brand": "NORNIR, CITRUS"},
-            {**water, "id": "3", "brand": "NORNIR"},
-        ]
-    }  # fmt: skip
-    group = d.find_group("danskvand", only)
-    look = d.shared(d.DrinkCache(gw), "rema1000", only)
-    goods = [p.good for p in asyncio.run(d.find(group, "rema1000", only, look)).products]
-    assert len({x.lower() for x in goods}) == 3 and any("citrus" in x for x in goods)
-    assert all(len(x) <= 60 for x in goods)
-
-
 def test_a_chosen_beer_is_that_very_product_and_one_with_gluten_is_refused(world):
-    beers = look(world, "glutenfri-ol")["products"]
-    for p in beers:  # also Daura, whose name alone looks like ordinary beer
-        product = {k: p[k] for k in ("store", "id", "name", "size", "brand")}
-        body = {"name": p["good"], "query": p["query"], "product": product}
+    beers = [
+        {"id": "1", "name": "Hoppy Ale glutenfri", "size": "0,50 l", "brand": "Svaneke"},
+        {"id": "2", "name": "Daura", "size": "0,33 l / glutenfri", "brand": "Estrella Damm"},
+    ]  # the name of the last alone looks like ordinary beer
+    for p in beers:
+        body = {"name": p["name"], "query": p["name"], "product": {**p, "store": "nemlig"}}
         answer = ok(world.post("/groceries", json=body))
     assert len(answer["items"]) == len(beers)
     assert {g["pins"]["nemlig"]["id"] for g in answer["items"]} == {p["id"] for p in beers}
     bad = {"store": "nemlig", "id": "9", "name": "Hvedeøl 5,0%", "brand": "Erdinger"}
     assert world.post("/groceries", json={"name": "Hvedeøl", "product": bad}).status_code == 422
-
-
-def test_own_searches_are_never_shared_between_households():
-    gw, kept = Counting(), d.OwnSearches()
-
-    async def run():
-        await kept.get("a", gw, "rødvin", "nemlig")
-        await kept.get("a", gw, "rødvin", "nemlig")
-        assert len(gw.asked) == 1
-        await kept.get("b", gw, "rødvin", "nemlig")
-        assert len(gw.asked) == 2
-        kept.forget("a")
-        await kept.get("b", gw, "rødvin", "nemlig")
-        assert len(gw.asked) == 2
-        await kept.get("a", gw, "rødvin", "nemlig")
-        assert len(gw.asked) == 3
-
-    asyncio.run(run())
-
-
-def test_kept_on_disk_like_the_offers(tmp_path):
-    async def run():
-        gw, only = Counting(), Profile(stores=["nemlig"])
-        first = d.DrinkCache(gw, tmp_path / "drinks.json.gz")
-        found, _ = await first.get(only, ["rødvin"])
-        assert found and found[0].aisle == "drikkevarer"
-        again, _ = await d.DrinkCache(gw, tmp_path / "drinks.json.gz").get(only, ["rødvin"])
-        assert again == found and len(gw.asked) == 1
-
-    asyncio.run(run())
-    assert issubclass(d.DrinkCache, offers_mod.OfferCache)
 
 
 # Undo, and what is saved --------------------------------------------------------------------
@@ -264,20 +139,6 @@ def test_undo_forget(world):
     assert ok(world.get("/groceries"))["regulars"][0]["id"] == known
 
 
-def test_the_normal_price_is_only_what_the_store_says():
-    from madplan.offers_tab import normal_of
-
-    assert normal_of({"price": "20", "before_price": "25"}) == Decimal(25)
-    assert normal_of({"price": "20", "before_price": "25", "price_over_limit": "24"}) == Decimal(24)
-    assert normal_of({"price": "20", "offer_text": "2 for 30"}) == Decimal(20)
-    assert normal_of({"price": "20", "offer_text": "Tilbud"}) is None
-
-
-def test_demo_lists_hold_no_secrets(world):
-    look(world, "rodvin")
-    assert "drinks" not in json.dumps([p.name for p in world.data.iterdir()])  # demo is not saved
-
-
 # Beer with gluten, when they ask for it -----------------------------------------------------
 
 
@@ -296,13 +157,6 @@ def make_plan(c):
     today = date.today()
     monday = today - timedelta(days=today.weekday()) + timedelta(weeks=1)
     return ok(c.post("/plans", json={"seed": 1, "week_start": monday.isoformat()}))["id"]
-
-
-def test_beer_with_gluten_is_a_list_of_its_own(world):
-    products = look(world, "ol-med-gluten")["products"]
-    assert "Hazy IPA 5,5%" in [p["name"] for p in products]
-    assert {p["gluten"]["status"] for p in products} == {"contains"}
-    assert "ol-med-gluten" not in [g["key"] for g in ok(world.get("/groceries/drinks"))]
 
 
 def test_beer_with_gluten_is_marked_and_never_remembered(world):

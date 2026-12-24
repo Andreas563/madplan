@@ -5,7 +5,6 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +13,7 @@ from madplan import everyday
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
-from madplan.groceries import Grocery, Pin, Regular, not_food, rate_name
+from madplan.groceries import not_food, rate_name
 from madplan.offers import parse_offers
 from madplan.profile import Member, Profile
 
@@ -28,12 +27,6 @@ def offers(*products, profile=None, store="nemlig"):
         for p in products
     ]
     return parse_offers({store: raw}, profile or Profile())[0]
-
-
-def suggest(*products, profile=None, items=(), regulars=(), plan=()):
-    profile = profile or Profile()
-    found = offers(*products, profile=profile)
-    return everyday.suggest(found, profile, list(items), list(regulars), list(plan))
 
 
 def with_choices(**choices):
@@ -65,89 +58,15 @@ def test_the_list_leaves_out_an_allergen():
     assert "Æg" in names
 
 
-# Offers -------------------------------------------------------------------------------------
-
-
-def test_only_known_goods_are_suggested():
-    found = suggest(
-        {"name": "Sukker"}, {"name": "Creme fraiche dressing"}, {"name": "Trylledrik 3000"}
-    )
-    assert [o.good for o in found] == ["Sukker"]
-
-
-def test_gluten_is_never_suggested():
-    assert suggest({"name": "Hvedemel"}, {"name": "Rugbrød"}, {"name": "Spaghetti"}) == []
-
-
-@pytest.mark.parametrize("name", ["Boller", "Havregryn", "Knækbrød", "Pasta penne"])
-def test_goods_that_must_be_labelled_are_not_suggested_without_it(name):
-    assert suggest({"name": name}) == []
-
-
-def test_what_the_store_leaves_open_is_marked():
-    (coffee,) = suggest({"name": "Formalet kaffe", "aisle": "drikkevarer"})
-    assert coffee.good == "Kaffe" and coffee.gluten.status == "uncertain"
-
-
-def test_the_households_allergens_are_not_suggested():
-    butter = {"name": "Smør", "aisle": "mejeri og æg"}
-    assert len(suggest(butter)) == 1
-    assert suggest(butter, profile=with_choices(allergies=["mælk"])) == []
-    assert suggest(butter, profile=with_choices(avoids=["mælk"])) == []
-
-
-def test_soap_needs_an_allergy_label():
-    soap = {"name": "Håndsæbe", "aisle": "pleje"}
-    assert suggest(soap) == []
-    assert suggest({**soap, "brand": "Neutral"})[0].allergy == "Mærke: Neutral"
-    assert suggest({**soap, "name": "Håndsæbe uden parfume"})[0].allergy == "Uden parfume"
-
-
-def test_sold_out_and_blocked_products_are_not_suggested():
-    assert suggest({"name": "Sukker", "available": False}) == []
-    assert suggest({"name": "Sukker"}, profile=Profile(blocked_products=["nemlig:Sukker"])) == []
-
-
-def test_what_they_already_get_is_not_suggested():
-    sugar = {"name": "Sukker"}
-    assert suggest(sugar, items=[Grocery(name="Sukker", query="sukker")]) == []
-    pinned = Grocery(name="Det søde", query="xyz", pins={"nemlig": Pin(id="Sukker", name="S")})
-    assert suggest(sugar, items=[pinned]) == []
-    line = SimpleNamespace(name="sukker")
-    assert suggest(sugar, plan=[line]) == []
-
-
-def test_what_they_have_bought_before_is_first():
-    found = suggest(
-        {"name": "Sukker", "price": "5"}, {"name": "Rapsolie"},
-        regulars=[Regular(name="Olie", query="rapsolie")],
-    )  # fmt: skip
-    assert [(o.good, o.regular) for o in found] == [("Olie", True), ("Sukker", False)]
-
-
-def test_one_offer_for_each_good_the_largest_saving():
-    (found,) = suggest({"name": "Sukker"}, {"name": "Sukker", "id": "2", "price": "10"})
-    assert found.id == "2"
-
-
 # The app ------------------------------------------------------------------------------------
 
 
 def test_the_app_can_fetch_them(tmp_path):
     settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="t")
     with TestClient(create_app(settings, DemoGateway())) as c:
-        assert c.get("/groceries/offers").status_code == 401
         assert c.get("/groceries/everyday").status_code == 401
         c.headers["Authorization"] = "Bearer t"
         assert len(c.get("/groceries/everyday").json()) == len(everyday.GROUPS)
-        found = c.get("/groceries/offers").json()["offers"]
-        assert found and all(o["gluten"]["status"] != "contains" for o in found)
-        first = found[0]
-        c.post("/groceries", json={
-            "name": first["title"], "product": {k: first[k] for k in ("store", "id", "name")},
-        })  # fmt: skip
-        again = c.get("/groceries/offers").json()["offers"]
-        assert first["id"] not in {o["id"] for o in again}
 
 
 def test_the_icons_are_part_of_the_app():

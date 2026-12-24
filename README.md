@@ -229,9 +229,8 @@ Kør `uv run madplan serve`, og åbn `http://127.0.0.1:8000/docs` for den fulde,
 | `GET /products/{butik}/{id}` | Én vare med varedeklarationen, og hvornår den er læst |
 | `GET /product-pictures?keys=` | Adresserne på små billeder af varerne. De er signeret og kræver login at få |
 | `GET /groceries/everyday` | Den lange liste med daglivarer, uden husstandens allergener |
-| `GET /groceries/drinks` og `/groceries/drinks/{slags}?store=` | Drikkevarer i én butik: glutenfri øl, sodavand, vin osv. Svarene gemmes som tilbuddene |
+| `GET /menus` og `/menus/{menu}?store=&on=` | Drikkevarer, dagligvarer og færdigretter i én butik fra nattens katalog, tilbud først |
 | `POST /groceries/{id}/restore` | Fortryd: læg en fjernet vare tilbage |
-| `GET /groceries/offers?plan_id=` | Daglivarer på tilbud, som ikke er på listen endnu |
 | `POST /groceries/prices?plan_id=` | Læg daglivarernes priser til sammenligningen |
 | `POST /plans/{id}/checkout` | Fyld kurven (`{"confirm": true}`), få linket til at betale |
 | `GET/POST /recipes` | Opskrifter, og tilføj jeres egne (afvises hvis de har gluten) |
@@ -262,7 +261,7 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 | `src/madplan/kostraad.py` | Tjek mod kostrådene |
 | `src/madplan/shopping.py` | Indkøbslisten |
 | `src/madplan/favourites.py` | Faste favoritter og regler, fx laktosefri mælk fra Arla og 3-lags toiletpapir |
-| `src/madplan/drinks.py`, `drink_words.py` | Drikkevarer i den valgte butik, og hvad der er øl, sodavand og vin |
+| `src/madplan/menus.py`, `fields.py`, `drink_words.py` | De tre menuer under Indkøb, deres felter, og hvad der er øl, sodavand og vin |
 | `src/madplan/groceries.py` | Daglivarer: faste varer, søgning, valg af vare og pris |
 | `src/madplan/basket.py` | Prissammenligning, lager, gluten pr. vare, fyld kurv |
 | `src/madplan/stores.py` | Forbindelsen til handle-mcp (hostet URL eller lokalt) |

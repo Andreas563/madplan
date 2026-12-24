@@ -12,7 +12,7 @@ from typing import get_args
 import pytest
 from fastapi.testclient import TestClient
 
-from madplan import drink_words, drinks
+from madplan import drink_words
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
@@ -59,12 +59,6 @@ needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 )
 def test_the_server_knows_what_a_drink_looks_like(kind, product):
     assert look(*product) == kind
-
-
-def test_a_red_wine_from_asti_is_not_among_the_bubbles():
-    drink = drinks.describe("Barbera d'Asti", "75 cl", "Drikkevarer > Vin > Rødvin > Rødvin")
-    assert drinks.find_group("rodvin", Profile()).holds(drink)
-    assert not drinks.find_group("bobler", Profile()).holds(drink)
 
 
 def icons(goods):
@@ -156,11 +150,10 @@ def ok(res):
 
 def test_the_kind_follows_the_good_to_the_list(app):
     ok(app.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()}))
-    found = ok(app.get("/groceries/drinks/hvidvin", params={"store": "nemlig"}))["products"]
-    wine = next(p for p in found if "Santa Rita" in p["title"])
-    assert wine["drink"] == "white"
     hits = ok(app.get("/groceries/search", params={"q": "hvidvin"}))["products"]
     assert {h["drink"] for h in hits} == {"white"}
+    wine = next(h for h in hits if h["store"] == "nemlig" and "Santa Rita" in h["title"])
+    wine |= {"good": wine["title"], "query": wine["title"]}
 
     chosen = {k: wine[k] for k in ("store", "id", "name", "size", "brand", "category")}
     body = {"name": wine["good"], "query": wine["query"], "product": chosen}
