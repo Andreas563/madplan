@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from madplan import basket, everyday, offers_tab, planner
+from madplan import basket, offers_tab, planner
 from madplan import favourites as fav
 from madplan import groceries as g
 from madplan.api import create_app
@@ -168,12 +168,6 @@ def offers(*products, profile):
     return parse_offers({"nemlig": raw}, profile)[0]
 
 
-def test_only_the_favourite_is_suggested_on_offer():
-    profile = home(MILK)
-    found = everyday.suggest(offers(ORDINARY, OTHER, ARLA, profile=profile), profile, [], [], [])
-    assert [(o.id, o.favourite, o.good) for o in found] == [("arla", True, "Mælk")]
-
-
 def test_offers_on_paper_that_break_the_rule_are_hidden():
     profile = home(PAPER)
     paper = [product(f"Toiletpapir {n} uden parfume", n or "?", aisle="husholdning")
@@ -181,7 +175,6 @@ def test_offers_on_paper_that_break_the_rule_are_hidden():
     found = offers(*paper, profile=profile)
     tab = offers_tab.household(found, profile)
     assert {o.id: o.rule_note for o in tab} == {"3-lags": None, "?": "3-lags ikke oplyst"}
-    assert [o.id for o in everyday.suggest(found, profile, [], [], [])] == ["3-lags"]
 
 
 # Through the app --------------------------------------------------------------------------------
