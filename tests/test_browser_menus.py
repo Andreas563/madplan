@@ -250,7 +250,7 @@ def test_sweets_are_last_and_can_be_hidden(page):
 
 
 def test_the_cart_and_every_menu_have_a_search(page):
-    icons = page.locator("[data-shelf=page]")
+    icons = page.locator(".search-btn")
     expect(icons).to_have_count(5)
     assert {i.get_attribute("aria-label") for i in icons.all()} == {
         "Søg i kurven", "Søg i Drikkevarer", "Søg i Dagligvarer", "Søg i Færdigretter",
@@ -259,16 +259,35 @@ def test_the_cart_and_every_menu_have_a_search(page):
     for icon in icons.all():
         box = icon.bounding_box()
         assert box["width"] >= 44 and box["height"] >= 44
-    page.click("[data-shelf=page][data-menu=drikkevarer]")
-    expect(page.locator("#shelf-q")).to_be_focused()
-    page.keyboard.type("glutenfri")
-    expect(page.locator("#shelf-list h3")).to_have_text(["Drikkevarer", "Andre varer"])
-    expect(page.locator(".shelf-row").first).to_contain_text("American Ale")
-    page.fill("#shelf-q", "hjemmelavet saft")
-    page.click("[data-shelf=name]")
-    expect(page.locator(".toast, #toast").first).to_contain_text("Hjemmelavet saft")
-    page.click("[data-shelf=close]")
-    ours = page.locator("[data-section=daily]")
-    expect(ours).to_contain_text("Hjemmelavet saft")
-    expect(ours.locator(".add-chip, [data-good=add]")).to_have_count(0)
-    expect(page.locator("[data-section=menu-drikkevarer]")).not_to_have_attribute("open", "")
+    page.click("[data-shelf=page]")  # in the cart: everything the store has
+    page.fill("#shelf-q", "glutenfri")
+    expect(page.locator(".shelf-row")).to_have_count(2)
+
+
+def test_a_menu_searches_only_its_own_goods(page):
+    menu = page.locator("[data-section=menu-drikkevarer]")
+    icon = page.locator("[data-good=menu-search][data-id=drikkevarer]")
+    icon.click()
+    field = menu.locator("input[type=search]")
+    expect(field).to_be_focused()
+    page.keyboard.type("glutenfri", delay=60)
+    items = menu.locator(".item")
+    expect(items).to_have_count(1)  # not the lasagne
+    expect(items).to_contain_text("American Ale")
+    expect(field).to_have_value("glutenfri")
+    items.locator(".item-tap").click()  # the page is drawn again, and the words stay
+    expect(items.locator(".good-qty b")).to_have_text("1")
+    expect(field).to_have_value("glutenfri")
+    field.fill("lasagne")
+    expect(menu).to_contain_text('Ingen drikkevarer passer til "lasagne"')
+    expect(menu.locator(".fields button")).to_have_count(0)  # room for what was found
+    field.fill("")
+    menu.locator("[data-key=sodavand]").click()
+    field.fill("glutenfri")
+    expect(menu.locator(".fields:not(.kinds) button")).to_have_count(1)
+    menu.locator("[data-good=menu-all]").click()  # it was only not among the sodas
+    expect(items).to_have_count(1)
+    assert page.evaluate("state.tab") == "indkob"
+    icon.click()
+    expect(field).to_have_count(0)
+    expect(menu).to_contain_text("På tilbud")

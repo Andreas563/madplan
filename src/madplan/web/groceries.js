@@ -139,8 +139,14 @@ function redrawIn(el, html) {
   const at = el.contains(document.activeElement) ? document.activeElement : null;
   const same = at?.dataset.good && ["good", "id", "name", "store", "key"].filter((k) => at.dataset[k])
     .map((k) => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("");
+  const typed = at?.dataset.menuQ && [at.id, at.selectionStart, at.selectionEnd];
   el.innerHTML = html;
   if (same) el.querySelector(same)?.focus({ preventScroll: true });
+  if (typed) {
+    const field = document.getElementById(typed[0]);
+    field?.focus({ preventScroll: true });
+    field?.setSelectionRange(typed[1], typed[2]);
+  }
 }
 
 function redrawGoods() {
@@ -525,7 +531,7 @@ async function onGood(el) {
   const { good: action, id } = el.dataset;
   const item = goodsItems().find((g) => g.id === id);
   switch (action) {
-    case "menu-store": case "menu-field": case "menu-kind": case "menu-more": case "menu-heart": case "menu-info": case "menu-tap": case "staple":
+    case "menu-store": case "menu-field": case "menu-kind": case "menu-more": case "menu-heart": case "menu-info": case "menu-tap": case "menu-search": case "menu-all": case "menu-name": case "staple":
     case "ready-field": case "ready-more": case "ready-pick":
       return await onMenu(action, el.dataset);
     case "open": return goodSheet(id);

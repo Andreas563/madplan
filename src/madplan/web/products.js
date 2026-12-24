@@ -54,17 +54,16 @@ const AISLES = {
   "Brød & kager": "Brød", "Kolonial": "Pasta", "Frost": "Vaniljeis", "Færdigretter": "Pizza", "Drikkevarer": "Sodavand",
   "Slik & snacks": "Chips", "Husholdning": "Opvaskemiddel", "Pleje": "Shampoo", "Baby": "Bleer", "Dyr": "Hundefoder",
 };
-const shelf = { menu: "", first: 0, q: "", section: "", offers: false, bulk: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
+const shelf = { q: "", section: "", offers: false, bulk: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
 let shelfNo = 0;
-const shelfMenu = () => MENUS.find((m) => m.key === shelf.menu);
-/** The small magnifier in the cart and in each menu. ``key``: that menu's products come first. */
-const searchIcon = (name, key = "") => `<button class="search-btn" data-shelf="page" data-menu="${key}" aria-label="Søg ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>`;
+/** The small magnifier: in the cart for all products, and in each menu for what stands in it. */
+const searchIcon = (name, attrs) => `<button class="search-btn" ${attrs} aria-label="Søg ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>`;
 /** Beside a folded card, not in its summary: one button inside another is not for screen readers. */
-const withSearch = (card, name, key) => `<div class="searchable">${card}${state.offline ? "" : searchIcon(name, key)}</div>`;
+const withSearch = (card, name, attrs = `data-shelf="page"`) => `<div class="searchable">${card}${state.offline ? "" : searchIcon(name, attrs)}</div>`;
 
-/** Back from the search: where they came from. */
+/** Back from the search: at the cart, where they came from. */
 function backFromSearch() {
-  const el = document.querySelector(`[data-section="${shelf.menu ? `menu-${shelf.menu}` : "cart"}"]`);
+  const el = document.querySelector("[data-section=cart]");
   if (el && el.getBoundingClientRect().top > innerHeight / 2) el.scrollIntoView({ block: "center" });
 }
 const shelfStart = () => !shelf.q && !shelf.section && !shelf.offers && !shelf.bulk;
@@ -73,7 +72,7 @@ function renderProducts() {
   $("#main").innerHTML = `
     <button class="btn small" data-shelf="close" style="margin:6px 0 10px">‹ Indkøb</button>
     <form id="shelf-form" class="addrow" role="search"><input type="search" id="shelf-q" maxlength="60" enterkeyhint="search" autocomplete="off"
-      aria-label="Søg efter en vare" placeholder="${shelfMenu() ? `Søg i ${shelfMenu().name.toLowerCase()} og alt andet` : "Søg, fx kartofler"}" value="${esc(shelf.q)}"></form>
+      aria-label="Søg efter en vare" placeholder="Søg, fx kartofler" value="${esc(shelf.q)}"></form>
     <div id="shelf-filters"></div>
     <div id="shelf-list" aria-live="polite"></div>`;
   $("#shelf-q").addEventListener("input", (e) => {
@@ -100,17 +99,15 @@ async function loadShelf(more = false) {
   if (shopStore() !== "nemlig") shelf.bulk = false; // only nemlig has them
   $("#shelf-filters").innerHTML = shelfFilters();
   if (shelfStart() || shelf.q.length === 1) return drawShelf();
-  if (!more) Object.assign(shelf, { products: [], first: 0, hidden: 0, next: 0, more: false, error: "", loading: true });
+  if (!more) Object.assign(shelf, { products: [], hidden: 0, next: 0, more: false, error: "", loading: true });
   const slow = setTimeout(() => no === shelfNo && !more && drawShelf(), 200);
   const asked = new URLSearchParams({ store: shopStore(), q: shelf.q, offers: shelf.offers, bulk: shelf.bulk, sure: shelf.sure, offset: shelf.next });
   if (shelf.section) asked.set("section", shelf.section);
-  if (shelf.menu) asked.set("menu", shelf.menu);
   let error = "";
   try {
     const found = await api(`/products?${asked}`);
     if (no !== shelfNo) return;
     shelf.products = [...shelf.products, ...found.products];
-    shelf.first += found.first;
     shelf.hidden += found.hidden;
     Object.assign(shelf, { more: found.more, next: found.next, updated: found.updated });
   } catch (err) {
@@ -124,7 +121,7 @@ async function loadShelf(more = false) {
 /** What is in the cart already and fits the words, before all the other products. */
 function cartFoundHtml() {
   const words = shelf.q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (shelf.q.length < 2 || shelf.menu) return "";
+  if (shelf.q.length < 2) return "";
   const quote = selectedQuote();
   if (!quote) { // before the prices: what they have added
     const mine = goodsItems().filter((g) => words.every((w) => g.name.toLowerCase().includes(w)));
@@ -145,7 +142,6 @@ function drawShelf() {
   const el = $("#shelf-list");
   if (!el || state.tab !== "varer") return;
   if (shelfStart()) {
-    if (shelf.menu) return void (el.innerHTML = "");
     const aisles = Object.entries(AISLES).filter(([name]) => !(name === "Slik & snacks" && state.profile.hide_treats));
     el.innerHTML = `<h3>Eller vælg en afdeling</h3><div class="good-tiles">${aisles.map(([name, icon]) => `<div class="good-tile">
       <button class="good-tap" data-shelf="section" data-value="${esc(name)}">${goodsIcon(icon)}<span>${esc(name)}</span></button></div>`).join("")}</div>`;
@@ -157,22 +153,12 @@ function drawShelf() {
   if (shelf.error) return void (el.innerHTML = `${mine}<div class="note">${esc(shelf.error)}</div>`);
   const gluten = ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`;
   el.innerHTML = `${mine}
-    ${shelf.products.length ? shelfRows()
+    ${shelf.products.length ? `<div class="card offers">${shelf.products.map(shelfRow).join("")}</div>`
       : `<p class="center muted">${shelf.updated ? "Ingen varer fundet. Prøv et kortere ord." : "Varerne er ikke hentet endnu. Det sker om natten."}</p>`}
     ${shelf.more ? `<button class="btn" data-shelf="more">Vis flere</button>` : ""}
     ${shelf.q && !shelf.more ? `<button class="btn ${shelf.products.length ? "" : "primary"} by-name" data-shelf="name"><span>＋ Tilføj "${esc(shelf.q)}"<small>${shelf.products.length ? "Appen finder en vare, der passer" : "Så står den på listen"}</small></span></button>` : ""}
     ${shelf.hidden ? `<p class="muted small">${plural(shelf.hidden)} med ${gluten} er skjult.</p>` : ""}
     ${shelf.updated ? `<p class="muted small">Priser og varedeklarationer er hentet ${when(shelf.updated)}. Lageret tjekkes, når I lægger i kurven.</p>` : ""}`;
-}
-
-/** From a menu: its own products, and then all the others. */
-function shelfRows() {
-  const rows = shelf.products.map(shelfRow);
-  const card = (some) => `<div class="card offers">${some.join("")}</div>`;
-  const m = shelfMenu();
-  if (!m || !shelf.first || !shelf.q) return card(rows);
-  const rest = rows.slice(shelf.first);
-  return `<h3>${m.name}</h3>${card(rows.slice(0, shelf.first))}${rest.length ? `<h3>Andre varer</h3>${card(rest)}` : ""}`;
 }
 
 const shelfItem = (p) => goodsItems().find((g) => g.pins?.[p.store]?.id === p.id);
@@ -228,7 +214,7 @@ document.addEventListener("click", async (e) => {
   const i = Number(el.dataset.i);
   switch (action) {
     case "page":
-      Object.assign(shelf, { q: "", section: "", offers: false, bulk: false, menu: el.dataset.menu });
+      Object.assign(shelf, { q: "", section: "", offers: false, bulk: false });
       show("varer");
       return $("#shelf-q")?.focus(); // ready to type
     case "close": return show("indkob");

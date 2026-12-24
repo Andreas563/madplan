@@ -12,7 +12,6 @@ from itertools import islice
 
 from pydantic import BaseModel, Field
 
-from . import fields
 from .catalogue import SECTION_NAMES, Catalogue
 from .foodwords import _roots
 from .gluten import GlutenStatus, product_key
@@ -29,7 +28,6 @@ MOST_WALKED = 8000  # along one aisle
 
 class Shelf(BaseModel):
     products: list[Found] = Field(default_factory=list)
-    first: int = Field(0, description="Så mange af dem hører til den menu, der søges fra.")
     hidden: int = Field(0, description="Varer med gluten eller allergener, som ikke vises.")
     more: bool = Field(False, description="Der er flere: spørg igen med offset.")
     next: int = Field(0, description="Næste offset.")
@@ -53,10 +51,9 @@ def browse(
     sure: bool = False,
     offset: int = 0,
     bulk: bool = False,
-    menu: str | None = None,
 ) -> Shelf:
     """``offers``: only what is on offer. ``bulk``: only what is cheaper when you buy more.
-    ``sure``: without what they must check themselves. ``menu``: what stands in it comes first."""
+    ``sure``: without what they must check themselves."""
     stores = [s for s in profile.stores if store in (None, s)]
     known = {s: at for s, at in catalogue.fetched().items() if s in stores}
     answer = Shelf(updated=datetime.fromtimestamp(min(known.values()), UTC) if known else None)
@@ -66,20 +63,10 @@ def browse(
         MOST_FOUND if words else MOST_WALKED, bulk,
     )  # fmt: skip
     blocked, omit = set(profile.blocked_products), profile.omitted()
-    mine: set[tuple[str, str]] = set()
-    if menu:
-        keys = {f.key for f in fields.MENUS[menu]}
-        for s in stores:
-            stands = catalogue.fields_of(s, [p["id"] for p in found if p["store"] == s])
-            mine |= {(s, pid) for pid, under in stands.items() if keys & set(under)}
-
-    def other(store: str, pid: str) -> bool:
-        return (store, pid) not in mine
 
     def fits(p: dict) -> tuple:
         details = f"{p['size'] or ''} {p['brand'] or ''}"
         return (
-            other(p["store"], p["id"]),
             not same_grocery(query, p["name"], details),
             not right_aisle(query, p["name"], p["category"]),
             special(query, p["name"], details),
@@ -108,8 +95,7 @@ def browse(
         answer.next = page[PAGE - 1][0]
     if words:  # a favourite first, and what is sure to be fine before what is not
         answer.products.sort(key=lambda f: (
-            other(f.store, f.id), not f.favourite, not same_grocery(query, f.name, f"{f.size or ''} {f.brand or ''}"),
+            not f.favourite, not same_grocery(query, f.name, f"{f.size or ''} {f.brand or ''}"),
             bool(f.gluten and f.gluten.status != GlutenStatus.SAFE),
         ))  # fmt: skip
-    answer.first = sum(not other(f.store, f.id) for f in answer.products)
     return answer
