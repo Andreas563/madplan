@@ -3012,7 +3012,7 @@ function renderSettings() {
       ${settingsPart.taste()}
       ${settingsPart.neverBuy()}
       <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
-      ${chipEditor("wishes", "Ønsker til ugen 💡", "fx tacos fredag eller noget med laks")}
+      ${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}
       ${aiButton()}`)}
     ${settingsRow("week", "📅 Ugen og opskrifter", settingsNow.week(), `
       ${settingsPart.week()}
