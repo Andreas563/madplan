@@ -1064,6 +1064,54 @@ def test_the_back_button_closes_a_dish_and_stays_in_the_app(site, page):
     page.wait_for_url("about:blank")
 
 
+def test_a_dish_shows_one_list_with_portions_and_basics(phone):
+    page, _ = phone
+    expect = playwright.expect
+    page.click("[data-tab=uge]")
+    day, dish = page.evaluate("""() => { const n = state.plan.dinners.findIndex((d) =>
+        !d.leftover && d.offers.length); return [n, state.plan.dinners[n]]; }""")
+    page.evaluate("(n) => openDinner(n)", day)
+    page.wait_for_selector("#recipe-body ul.ing")
+    text = page.inner_text("#sheet-body")
+    for gone in (
+        "Hovedingrediensen",
+        "har I",
+        "skal være glutenfri",
+        "ifølge butikken",
+        "Person 3",
+    ):
+        assert gone not in text
+    assert page.locator("#recipe-body li", has_text="Tilbud").count() >= 1
+    order = [t.split(" ·")[0] for t in page.locator("#sheet-body h3").all_text_contents()]
+    assert order.index("Ingredienser") < order.index("Sådan gør du") < order.index("Skift retten")
+
+    # Whole portions, up and down. What they tap quickly is saved once, and the list follows.
+    number = page.locator("#recipe-body .portions b")
+    cook = int(dish["cook_portions"])
+    expect(number).to_have_text(re.compile(rf"^{cook} portion"))
+    amounts = page.locator("#recipe-body li").all_inner_texts()
+    with page.expect_response(lambda r: r.url.endswith("/portions")) as saved:
+        page.click("[data-action=portions][data-d='1']")
+        page.click("[data-action=portions][data-d='1']")
+    expect(number).to_have_text(f"{cook + 2} portioner")
+    assert saved.value.json()["dinners"][day]["cook_portions"] == cook + 2
+    assert page.locator("#recipe-body li").all_inner_texts() != amounts
+
+    # Something they are expected to have is not bought, until they tap the plus.
+    basis = page.locator("#recipe-body li", has_text="Basisvare").locator(".basis-add").first
+    name = basis.get_attribute("data-name")
+    basis.click()
+    expect(basis).to_have_text("✓")
+    assert page.evaluate("(n) => !!onList(n)", name)
+    page.wait_for_timeout(300)
+    shot(page, "ret")
+    basis.click()
+    expect(basis).to_have_text("+")
+    assert not page.evaluate("(n) => !!onList(n)", name)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert broken_by(page) == []
+
+
 WAKE_LOCK = """
 window.locks = [];
 Object.defineProperty(navigator, "wakeLock", { value: { request: async () => {

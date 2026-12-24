@@ -690,7 +690,7 @@ function foundHtml() {
       ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}
       <span class="what"><b>${esc(calm(p.title))}</b><small>${esc([p.brand, p.size].filter(Boolean).join(" · "))}</small>
         <span class="tags">${p.favourite ? favouriteChip : ""}${p.layers ? `<span class="chip">${p.layers}-lags</span>` : ""}${p.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}${declaredChip(p.gluten)}</span></span>
+        ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">${p.gluten.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : ""}${traceChip(p.gluten)}</span></span>
       <span class="price"><b>${kr(p.price)}</b>${p.offer_text ? `<small>${esc(p.offer_text)}</small>` : ""}</span></button>
       ${goods.pick ? "<span></span>" : `<button class="heart ${p.favourite ? "on" : ""}" data-good="heart" data-i="${i}" aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button>`}</div>`).join("")
       || `<p class="center muted">Ingen varer fundet.</p>`}
@@ -711,7 +711,7 @@ function goodSheet(id) {
     return `<div class="line"><div>${p ? productPic(s, p, goodsIcon(g.name), "s") : ""}<b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
       ${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-      ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declaredChip(line?.gluten)}${declarationHtml(p)}</div>
+      ${line?.status === "tjek" && !isApproved(s, p) ? `<span class="chip yellow">tjek etiketten</span>` : ""}${declarationHtml(p)}</div>
       ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   }).join("");
   openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${goodsIcon(g.name)}${esc(capital(g.name))}</h2>

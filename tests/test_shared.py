@@ -275,3 +275,15 @@ def test_the_cart_tells_what_is_from_another_week(home, gw):
     second = new_plan(home, week_start=week)
     seen = ok(home.get(f"/carts/nemlig?plan_id={second['id']}"))
     assert len(seen["own"]) == 1 and len(seen["other_weeks"]) == len(seen["lines"]) - 1
+
+
+def test_portions_are_not_changed_on_a_dish_somebody_else_swapped(home):
+    plan = new_plan(home)
+    day = next(n for n, d in enumerate(plan["dinners"]) if not d["leftover"] and not d["skipped"])
+    url = f"/plans/{plan['id']}/dinners/{day}/portions"
+    dish = plan["dinners"][day]["recipe_id"]
+    assert home.put(url, json={"portions": 5, "was": "en-anden"}).status_code == 409
+    changed = home.put(url, json={"portions": 5, "was": dish}).json()
+    assert changed["dinners"][day]["portions"] == 5
+    for wrong in (0, 2.5, 51):
+        assert home.put(url, json={"portions": wrong}).status_code == 422

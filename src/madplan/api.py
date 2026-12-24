@@ -412,10 +412,15 @@ class EmptyCartRequest(BaseModel):
 class ExtraRequest(BaseModel):
     recipe_id: str = Field(max_length=100)
     day: int = Field(ge=0, le=13, description="Dag i planen, 0 er den første.")
-    portions: float | None = Field(None, gt=0, le=50, description="Standard: som aftensmaden.")
+    portions: int | None = Field(None, ge=1, le=50, description="Standard: som aftensmaden.")
 
 
 WAS = "Retten, telefonen viser den dag. Er den skiftet imens, ændres intet."
+
+
+class PortionsRequest(BaseModel):
+    portions: int = Field(ge=1, le=50, description="Hele portioner til den dag.")
+    was: str | None = Field(None, description=WAS)
 
 
 class LeftoversRequest(BaseModel):
@@ -2184,6 +2189,39 @@ def create_app(
         left = [e for e in plan.extras if e.id != extra_id]
         recipes = home.recipes(plan)
         plan = planner.set_extras(plan, left, home.load_profile(), recipes)
+        plan = choices.remember(plan, recipes)
+        home.storage.save_plan(plan)
+        return plan
+
+    @app.put("/plans/{plan_id}/extras/{extra_id}/portions")
+    async def extra_portions(
+        home: InHome, plan_id: str, extra_id: str, req: PortionsRequest
+    ) -> planner.WeekPlan:
+        plan = plan_to_change(home, plan_id)
+        if all(e.id != extra_id for e in plan.extras):
+            raise HTTPException(404, "Retten er ikke i planen mere.")
+        extras = [
+            e.model_copy(update={"portions": float(req.portions)}) if e.id == extra_id else e
+            for e in plan.extras
+        ]
+        recipes = home.recipes(plan)
+        plan = planner.set_extras(plan, extras, home.load_profile(), recipes)
+        plan = choices.remember(plan, recipes)
+        home.storage.save_plan(plan)
+        return plan
+
+    @app.put("/plans/{plan_id}/dinners/{day}/portions")
+    async def dinner_portions(
+        home: InHome, plan_id: str, day: int, req: PortionsRequest
+    ) -> planner.WeekPlan:
+        """How many eat that evening. The shopping list follows, but never a filled cart."""
+        plan = plan_to_change(home, plan_id, day, req.was)
+        refuse_skipped(plan.dinners[day])
+        recipes = home.recipes(plan)
+        try:
+            plan = planner.set_portions(plan, day, req.portions, home.load_profile(), recipes)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         plan = choices.remember(plan, recipes)
         home.storage.save_plan(plan)
         return plan
