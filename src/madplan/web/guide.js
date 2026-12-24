@@ -204,7 +204,7 @@ function guideSummary() {
     ["🌾", ordinary() ? "Madplanen bruger almindelige varer med gluten" : "Alle retter i madplanen er glutenfri"],
     ["⚠️", guideHealth()],
     p.never_buy.length ? ["🌿", `Købes aldrig: ${listed(p.never_buy)}`] : null,
-    ["⏱️", p.rules.max_cook_minutes ? `Højst ${p.rules.max_cook_minutes} min på hverdage` : "Ingen grænse for madlavningen på hverdage"],
+    ["⏱️", p.rules.max_cook_minutes ? `Højst ${p.rules.max_cook_minutes} min på hverdage, uden ovntid` : "Ingen grænse for madlavningen på hverdage"],
     p.rules.easy || p.rules.ready_dinners ? ["🍕", [p.rules.easy && "Nem mad", p.rules.ready_dinners && `${p.rules.ready_dinners} ${p.rules.ready_dinners === 1 ? "dag" : "dage"} med færdigret`].filter(Boolean).join(" og ")] : null,
     ["🛒", `${storeName(home)}${others.length ? `. Priser også fra ${listed(others)}` : ""}`],
   ].filter(Boolean);

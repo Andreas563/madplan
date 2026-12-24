@@ -293,7 +293,7 @@ function retRow(r) {
     <div class="ret-row">
       <button class="ret-name" data-action="ret-open" data-id="${esc(r.id)}" aria-expanded="${open}">
         <b>${esc(r.name)}</b>${r.about ? `<small>${esc(r.about)}</small>` : ""}
-        <span class="ret-facts">${clash(r).length ? `<span class="chip red">⚠️ ${esc(listed(clash(r)))}</span>` : ""}${unwantedChip(r)}${glutenMark(r)}<span class="alg">⏱️ ${Number(r.minutes)} min</span>${r.options > 1 ? `<span class="alg">📖 ${Number(r.options)} opskrifter</span>` : ""}${allergenIcons(r)}</span></button>
+        <span class="ret-facts">${clash(r).length ? `<span class="chip red">⚠️ ${esc(listed(clash(r)))}</span>` : ""}${unwantedChip(r)}${glutenMark(r)}<span class="alg">⏱️ ${timeText(r)}</span>${r.options > 1 ? `<span class="alg">📖 ${Number(r.options)} opskrifter</span>` : ""}${allergenIcons(r)}</span></button>
       ${can ? `<button class="ret-pick" data-action="ret-choose" data-id="${esc(r.id)}" aria-pressed="${on}" aria-label="Tilvælg ${esc(r.name)}">${on ? "❤️" : "🤍"}</button>
       <button class="ret-pick" data-action="ret-exclude" data-id="${esc(r.id)}" aria-pressed="${off}" aria-label="Fravælg ${esc(r.name)}">🚫</button>` : ""}
     </div>
@@ -334,7 +334,7 @@ function optionsHtml(recipe) {
     ${source?.changes ? `<p class="small muted">🌾 ${esc(source.changes)}</p>` : ""}
     <div class="options-list" role="group" aria-label="Vælg opskrift" hidden>${options.map((o) => {
       const stop = o.allergens.length > 0;
-      const facts = [`${Number(o.minutes)} min`, stop ? `⚠️ har ${listed(o.allergens)}` : o.avoided.length ? `har ${listed(o.avoided)}` : ""].filter(Boolean).join(" · ");
+      const facts = [timeText(o), stop ? `⚠️ har ${listed(o.allergens)}` : o.avoided.length ? `har ${listed(o.avoided)}` : ""].filter(Boolean).join(" · ");
       return `<button data-action="ret-option" data-id="${esc(recipe.id)}" data-key="${esc(o.key)}" aria-pressed="${o.chosen}" ${stop || locked ? "disabled" : ""}>
         <span><b>${esc(label(o))}</b><small>${esc(facts)}</small></span><span aria-hidden="true">${o.chosen ? "✓" : ""}</span></button>`;
     }).join("")}

@@ -29,6 +29,7 @@ class Card(BaseModel):
     about: str | None = None
     kind: str
     minutes: int
+    oven_minutes: int = 0
     protein: str
     cuisine: str | None = None
     tags: list[str]
@@ -67,7 +68,7 @@ def card(recipe: Recipe, profile: Profile) -> Card:
         gluten = "free"
     return Card(
         id=recipe.id, name=recipe.name, about=recipe.about, kind=recipe.kind,
-        minutes=recipe.minutes, protein=recipe.protein, cuisine=recipe.kitchen, tags=recipe.tags,
+        minutes=recipe.minutes, oven_minutes=recipe.oven_minutes, protein=recipe.protein, cuisine=recipe.kitchen, tags=recipe.tags,
         own=recipe.own is not None, world=recipe.world, gluten=gluten, allergens=of(recipe),
         words=", ".join(i.name for i in recipe.ingredients),
         options=1 + len(VARIANTS.get(recipe.id, ())),

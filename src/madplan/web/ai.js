@@ -30,7 +30,7 @@ function aiResult() {
   const f = aiHelp.found;
   if (!f) return "";
   const row = (r, kind, i) => `<button class="pick" data-action="ai-open" data-kind="${kind}" data-i="${i}">
-    ${dishPill(r)}<span><b>${esc(r.name)}</b><br><small>${Number(r.minutes)} min · ${kind === "new" ? "Ny opskrift fra AI" : "Fra appen"}</small>${f.avoided?.[r.name] ? ` <span class="chip yellow">Har ${esc(listed(f.avoided[r.name]))}</span>` : ""}</span></button>`;
+    ${dishPill(r)}<span><b>${esc(r.name)}</b><br><small>${timeText(r)} · ${kind === "new" ? "Ny opskrift fra AI" : "Fra appen"}</small>${f.avoided?.[r.name] ? ` <span class="chip yellow">Har ${esc(listed(f.avoided[r.name]))}</span>` : ""}</span></button>`;
   const left = [
     f.dropped ? `${f.dropped} forslag kom ikke gennem glutentjekket` : "",
     f.allergic ? `${f.allergic} havde noget, I undgår på grund af allergi` : "",
@@ -61,7 +61,7 @@ async function openAi(kind, i) {
   openSheet(`
     <button class="btn small" data-action="ai">‹ Tilbage</button>
     <h2 style="margin-top:10px">${esc(r.name)}</h2>
-    <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${Number(r.minutes)} min · ${fresh ? "ny opskrift fra AI" : "fra appen"}</p>
+    <p class="muted" style="margin-top:0">${KIND_NAMES[r.kind]} · ${timeText(r)} · ${fresh ? "ny opskrift fra AI" : "fra appen"}</p>
     ${fresh ? `<div class="note">AI kan tage fejl, og ingen har prøvet retten. Læs den igennem, før I gemmer.</div>` : ""}
     <div class="stack">
       ${state.plan && !weekOver(state.plan) ? `<button class="btn primary" data-action="ai-use" data-how="plan" ${data}>📅 ${fresh ? "Gem, og læg" : "Læg"} i madplanen</button>` : ""}
