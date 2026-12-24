@@ -865,3 +865,111 @@ def test_the_screen_stays_on_while_a_dish_is_open(site, browser):
     page.evaluate("() => { closeSheet(); }")
     page.wait_for_function(f"({held})() === 0")
     page.close()
+
+
+class SlowPrices(DemoGateway):
+    """The price look waits until ``answer`` is set, like a store that takes its time."""
+
+    def __init__(self):
+        super().__init__()
+        self.answer = threading.Event()
+        self.answer.set()
+
+    async def call(self, tool, arguments):
+        if tool == "compare_basket":
+            while not self.answer.is_set():
+                await asyncio.sleep(0.02)
+        return await super().call(tool, arguments)
+
+
+@pytest.fixture
+def phone(browser, tmp_path):
+    """A phone at Indkøb, with a plan that has no prices yet."""
+    gw = SlowPrices()
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), gw)
+    with serving(app) as base:
+        auth = {"Authorization": "Bearer t"}
+        body = {"seed": 1, "week_start": date.today().isoformat()}
+        assert httpx.post(f"{base}/plans", json=body, headers=auth, timeout=60).is_success
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 390, "height": 844},
+            device_scale_factor=2, has_touch=True,
+        )  # fmt: skip
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(base)
+        page.wait_for_selector("[data-action=confirm-plan]")
+        yield page, gw
+        gw.answer.set()
+        context.close()
+
+
+def test_the_shop_can_be_used_while_the_stores_answer(phone):
+    page, gw = phone
+    expect = playwright.expect
+    gw.answer.clear()
+    page.click("[data-action=confirm-plan]")
+    button = page.locator("#cta .btn")
+    expect(button).to_be_disabled()
+    expect(button).to_contain_text("Læg i kurv")
+    assert page.locator("#busy").is_hidden()
+    shot(page, "lager-hentes")
+
+    # Everything else still answers: a good is put on the list, and another tab is opened.
+    page.click("[data-good=add]")
+    page.click("[data-good=tile] >> nth=0")
+    page.wait_for_selector(".good-tile.on")
+    page.click(".sheet-x")
+    press(page, "tilbud")
+    press(page, "indkob")
+    expect(button).to_be_disabled()
+
+    gw.answer.set()
+    page.wait_for_selector(".card.store")
+    expect(button).to_be_enabled()
+    expect(button).to_have_attribute("data-action", "order")
+    wait_true(page, "() => goodsPriced() && goodsItems().length > 0")
+
+    # Prices that are fetched again stay in sight, and only the button waits.
+    gw.answer.clear()
+    page.click("#main [data-action=compare]")
+    expect(button).to_be_disabled()
+    assert page.locator(".card.store").count() and page.locator("#busy").is_hidden()
+    shot(page, "lager-opdateres")
+    gw.answer.set()
+    expect(button).to_be_enabled()
+    assert not broken_by(page)
+
+
+def test_the_button_is_free_again_when_the_stores_never_answer(phone):
+    page, gw = phone
+    # The app's own limit, only shorter.
+    page.evaluate(
+        "() => { const t = AbortSignal.timeout; AbortSignal.timeout = () => t.call(AbortSignal, 300); }"
+    )
+    gw.answer.clear()
+    page.click("[data-action=confirm-plan]")
+    playwright.expect(page.locator("#toast")).to_contain_text("svarer ikke")
+    button = page.locator("#cta .btn")
+    playwright.expect(button).to_be_enabled()
+    playwright.expect(button).to_contain_text("Find priser")
+    assert not broken_by(page)
+
+
+def test_confirm_lies_after_the_dishes_on_a_phone(phone):
+    page, _ = phone
+    where = """() => { const b = document.querySelector('#cta .btn').getBoundingClientRect(),
+        m = document.querySelector('#main').getBoundingClientRect(),
+        t = document.querySelector('#tabs').getBoundingClientRect();
+        return [b.top - m.bottom, t.top - b.bottom]; }"""
+    shot(page, "madplan-top")
+    assert page.evaluate(where)[0] >= 0  # never over the dishes
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    page.wait_for_timeout(200)
+    after, above_tabs = page.evaluate(where)
+    shot(page, "madplan-bund")
+    assert after >= 0 and above_tabs >= 0  # and not behind the menu
+    page.click("[data-tab=indkob]")
+    playwright.expect(page.locator("#cta")).to_have_css("position", "fixed")
