@@ -154,12 +154,27 @@ _ANY_STARCH = re.compile(r"(?<![\w-])(?:stivelse|stärkelse|starch)\b")
 
 
 def _nothing_missing(text: str) -> bool:
-    """A bracket that is never closed can mean that the text was cut off. Not when it ends with a
-    full stop, and one closed too many is only a slip of the keyboard."""
+    """A bracket that is never closed can mean that the text was cut off, also when a full stop was
+    put after it. One closed too many is only a slip of the keyboard."""
     unclosed = text.count("(") + text.count("[") - text.count(")") - text.count("]")
-    if unclosed and _ANY_STARCH.search(text):
+    return not unclosed or unclosed < 0 and not _ANY_STARCH.search(text)
+
+
+# "Farve (E150a), emulgator (E471), aroma": what is added to the food, but not the food.
+_ADDITIVE = re.compile(
+    r"\w*aroma(?:er|stof\w*)?|\w*farve(?:r|stof\w*)?|\w*emulgator\w*|stabilisator\w*|\w*surhedsregul\w*|"
+    r"\w*lecithin\w*|\w*glycerid\w*|\w*fedtsyre\w*|antioxidant\w*|konserveringsmid\w*|"
+    r"fortykningsmid\w*|geleringsmid\w*|smagsforstærker\w*|antiklumpningsmid\w*|\w*karamel|"
+    r"carotener?|curcumin|annatto\w*|\w*(?:citrat|fosfat|karbonat|carbonat|sorbat|benzoat)\w*|citronsyre|"
+    r"midler|middel|naturlige?|soja|mono|di|og|af|fra|med|indeholder|e|[a-f]|i+|\w"
+)
+
+
+def _only_additives(text: str) -> bool:
+    words = re.findall(r"[^\W\d_]+", text)
+    if set(words) <= {"citronsyre", "e"}:  # sold as it is, for baking
         return False
-    return unclosed <= 0 or unclosed == 1 and bool(re.search(r"\w{3}[)%]?\s*\.$", text))
+    return all(_ADDITIVE.fullmatch(w) for w in words)
 
 
 # A product sold as gluten-free may use these: cleaned wheat starch and gluten-free oats.
@@ -235,7 +250,7 @@ def _long(lines: list[str]) -> bool:
 def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
     lines = _lines(body)
     kept = "\n".join(lines)
-    if not lines or not _nothing_missing(kept) or _CUT_OFF.search(kept):
+    if not lines or not _nothing_missing(kept) or _CUT_OFF.search(kept) or _only_additives(kept):
         return False
     if _long(lines):
         return True
@@ -278,7 +293,7 @@ _MADE_WITH_MORE = re.compile(
 )
 # Signs in a name that there is more in the product than one thing.
 _MORE_IN_IT = re.compile(
-    r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med\b)(?=\s*\w)(?!\s*(?:skind|ben\b|rygben|top\b|stilk|sten\b|blade|fedt|skal\b|ryg\b|bimørbrad|groft|\d|[,/]))|"
-    r"marin|krydret|krydder(?!urt)|paner|sauce|sovs|dressing|fyld|indbagt|smag\b|gratin|suppe|færdig|"
+    r"(?:^|[\s/])(?:m\.|m/(?=\s*\w{2})|med\b)(?=\s*\w)(?!\s*(?:skind|ben\b|rygben|top\b|stilk|sten\b|blade|fedt|skal\b|skank\b|ryg\b|bimørbrad|groft|\d|[,/]))|"
+    r"marin|krydret|krydder(?!urt|i\b|ier\b)|paner|sauce|sovs|dressing|fyld|indbagt|smag\b|gratin|suppe|færdig|"
     r"glasur|sprød|\bmix\b|blanding|coat|crisp|crunch|snack|\bbar\b|bouillon|\bfond\b|pulver til"
 )

@@ -26,6 +26,8 @@ def status(name, declaration, category="Kolonial", **more):
         ("Tørgær", "Tørret bagegær, emulgator (E491)."),
         ("Risnudler", "rismel 90%, vand"),
         ("Kværn m. havsalt", "Havsalt"),
+        ("Lammekølle m. skank", "100% Lam"),
+        ("Citronsyre", "Citronsyre (E330)."),
         ("Blandede nødder", "VALNØDDER, HASSELNØDDER"),
         # caramel, a place and a brand end in "mel", and chili flakes are no grain
         ("Saltkaramel flødeis", "FLØDE, vand, sukker, salt. Kan indeholde HVEDE."),
@@ -62,6 +64,19 @@ def test_a_short_list_that_we_understand_is_believed(name, declaration):
         # starch without a source is not believed in a list with a broken bracket
         ("Dressing", "Vand, olie, stivelse, salt), sukker."),
         ("Farin", ""),
+        # the start of the list only, whatever stands after it
+        (
+            "Hønsesalat",
+            "2% kogt hønsekød sammensat af kød (vand, salt, (E1420, antioxidanter, aroma.",
+        ),
+        (
+            "Baileys Salted Caramel",
+            "Farve (E150a), emulgator (E471), surhedsregulerende middel, aroma",
+        ),
+        (
+            "Likør",
+            "Aroma, farvestoffer (E150b), emulgator (mono- og diglycerider af fedtsyrer), E330",
+        ),
     ],
 )
 def test_what_is_vague_or_missing_is_still_asked(name, declaration):
@@ -93,6 +108,7 @@ def test_wine_only_has_to_name_its_allergens():
 
 def test_a_dummy_is_not_food_but_baby_food_is():
     assert not_food("Philips Avent", "Baby & børn > Babypleje > Sutter > Sutter")
+    assert not not_food("Sutter mix", "Slik og snacks")
     assert not_food("SUT 6+ MDR. BLÅ", "Baby & småbørn")
     assert not not_food("Grød m. banan", "Baby & børn > Baby- & børnemad > Babygrød & vælling")
 

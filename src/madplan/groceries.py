@@ -298,7 +298,7 @@ _HOME_AISLE = re.compile(
     re.IGNORECASE,
 )
 _HOME_WORD = re.compile(
-    r"\bble(?:er)?\b|\bsut\b|\bsutter\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
+    r"\bble(?:er)?\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
     r"trusseindlæg|batteri(?:er)?\b|stearinlys|fyrfadslys|lyspære|tændstik|kattegrus|kattemad|"
     r"kattefoder|hundemad|hundefoder|barberskum|barberblad|tandbørste|karklud|kaffefilt|"
     r"tandtråd|mundskyl|bodylotion|håndcreme|solcreme|\bplast(?:er|re)\b",
@@ -319,7 +319,11 @@ def not_food(name: str, category: str | None = None) -> bool:
     if _SWALLOWED.search(name) and not re.search(r"opvask|vaske?kaps", name, re.IGNORECASE):
         return False
     return bool(
-        kind_of(name) or _HOME_WORD.search(name) or (category and _HOME_AISLE.search(category))
+        kind_of(name)
+        or _HOME_WORD.search(name)
+        # "Sutter mix" on the shelf with sweets is wine gums
+        or (re.search(r"\bsut(?:ter)?\b", name.lower()) and "baby" in (category or "").lower())
+        or (category and _HOME_AISLE.search(category))
     )
 
 
