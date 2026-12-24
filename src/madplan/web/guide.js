@@ -14,39 +14,39 @@ const guide = {
 
 const GUIDE_STEPS = {
   household: [
-    { title: "Hvem spiser med?", text: "Så passer portionerne. Alt kan ændres senere under Indstillinger.", must: true,
+    { title: "Hvem spiser med?", text: "Så passer portionerne. Alt kan ændres senere.", must: true,
       html: () => settingsPart.people({ food: false }) },
-    { title: "Allergier", text: "Det vigtigste trin. Cøliaki ligger under gluten. Maden undgår det for hele husstanden, fordi køkken og gryder deles.", must: true,
+    { title: "Allergier", text: "Tryk på det, maden skal undgå. Det gælder alle, fordi køkken og gryder deles. Cøliaki ligger under gluten.", must: true,
       html: () => `${settingsPart.people({ about: false })}<div id="allergy-box">${allergyNote()}</div>${settingsPart.glutenFree()}` },
-    { title: "Hvad kan I lide?", text: "Skriv flere på én gang med komma imellem.",
+    { title: "Hvad kan I lide?", text: "Skriv gerne flere med komma imellem.",
       html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}` },
     { title: "Noget, I aldrig vil købe?", text: "Til smag, ikke til allergi.",
       html: () => settingsPart.neverBuy() },
-    { title: "Jeres uge", text: "Hvor lang tid må det tage, og hvad skal der være af fisk, kød og grønt? Tallene følger kostrådene, indtil I ændrer dem.",
+    { title: "Jeres uge", text: "Tallene følger kostrådene. Ret det, der ikke passer til jer.",
       html: () => settingsPart.week() },
-    { title: "Hvis opskrifter?", text: "Mange retter har flere opskrifter. Vælg, hvis I helst vil lave mad efter. Under hver ret kan I altid tage en anden.",
+    { title: "Hvis opskrifter?", text: "Vælg, hvis I helst vil lave mad efter.",
       html: () => settingsPart.recipeSource() },
-    { title: "Hvor handler I?", text: "Appen sammenligner priserne. Login er kun nødvendigt, hvis appen skal fylde kurven, og det kan vente.",
+    { title: "Hvor handler I?", text: "Login er kun til at fylde kurven og kan vente. Hos REMA 1000 lægger I selv varerne i kurven.",
       html: () => settingsPart.stores() },
-    { title: "Faste favoritter", text: "Basisvarer som salt, olie og krydderier køber appen kun, når I trykker + ved dem.",
-      html: () => favouritesHtml() },
+    { title: "Basisvarer og favoritter", text: "Salt, olie og krydderier købes kun, når I trykker + ved dem. Tryk ♡ ved en vare, I vil have hver gang.",
+      html: () => favouritesHtml(true) },
     { title: "I er klar 🎉", done: true, html: guideSummary },
   ],
   own: [
-    { title: "Hvem er du?", text: "Du er med i husstanden. Vælg dig selv, så spørger vi kun om dig.", must: true, choose: true,
+    { title: "Hvem er du?", text: "Vælg dig selv, så spørger vi kun om dig.", must: true, choose: true,
       html: () => `<div class="who">${state.profile.members.map((m, i) => `<button class="btn" data-action="guide-me" data-i="${i}">👤 ${esc(m.name)}</button>`).join("")}
         <button class="btn" data-action="guide-me" data-i="new">＋ Jeg er ikke på listen</button></div>
         <div class="spacer"></div><button class="btn ghost" data-action="guide-skip">Det er bare min egen ekstra telefon</button>` },
-    { title: "Om dig", text: "De andres svar bliver ikke ændret.", must: true,
+    { title: "Om dig", text: "Tryk på det, du ikke tåler. De andres svar bliver ikke ændret.", must: true,
       html: () => `<div class="card">${memberCard(state.profile.members[guide.person], guide.person, { remove: false })}</div>
         <div id="allergy-box">${allergyNote()}</div>` },
-    { title: "Din smag", text: "Du kan tilføje til husstandens lister. Det, de andre har skrevet, bliver stående.",
+    { title: "Din smag", text: "Det, de andre har skrevet, bliver stående.",
       html: () => `${chipEditor(`members.${guide.person}.dislikes`, "Det kan jeg ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}
         ${chipEditor("likes", "Det kan vi lide 😋", "fx laks, mexicansk", { fixed: guide.fixed.likes })}<div id="taste-hits"></div>
         ${chipEditor("never_buy", "Undgå: købes aldrig 🌿", "fx koriander", { bad: true, options: "never-known", fixed: guide.fixed.never_buy,
           note: "Retten kan stadig komme, men laves uden." })}
         <datalist id="never-known"></datalist><div id="never-hits"></div>` },
-    { title: "Du er med 🎉", done: true, html: () => `<div class="card"><p style="margin:0">Du ser nu den samme madplan og det samme indkøb som resten af husstanden. Dine svar kan ændres under <b>Indstillinger</b>.</p></div>` },
+    { title: "Du er med 🎉", done: true, html: () => `<div class="card"><p style="margin:0">I er fælles om madplan og kurv. Det, én retter, ser de andre med det samme. Dine svar kan ændres under <b>Indstillinger</b>.</p></div>` },
   ],
 };
 
@@ -70,7 +70,7 @@ function guideCard() {
 
 function openGuide(kind, step = guideUnfinished() ? state.profile.guide_step : 0) {
   const p = state.profile;
-  Object.assign(guide, { kind, step: kind === "own" ? 0 : Math.min(step, GUIDE_STEPS.household.length - 1), person: null, added: false,
+  Object.assign(guide, { kind, step: kind === "own" ? 0 : Math.min(step, GUIDE_STEPS.household.length - 2), person: null, added: false,
     fixed: { likes: [...p.likes], never_buy: [...p.never_buy] } });
   state.tab = "guide";
   closeSheet();
@@ -86,7 +86,7 @@ function renderGuide() {
   $("#cta").hidden = true;
   $("#title").textContent = "Kom godt i gang";
   // Only when nothing is missing: a new household must say who has an allergy first.
-  $("#top-action").innerHTML = guide.kind === "household" && !guideUnfinished() && !s.done
+  $("#top-action").innerHTML = guideCanClose() && !s.done
     ? `<button class="icon-btn" data-action="guide-close">Luk</button>` : "";
   $("#main").innerHTML = `
     <div class="guide-bar" role="img" aria-label="Trin ${guide.step + 1} af ${steps.length}">${steps.map((_, i) => `<i class="${i <= guide.step ? "on" : ""}"></i>`).join("")}</div>
@@ -97,12 +97,24 @@ function renderGuide() {
         ${guide.kind === "own" || state.plan ? "" : `<div class="spacer"></div><button class="btn ghost" data-action="guide-close">Se appen først</button>`}`
       : `<div class="guide-nav">${guide.step ? `<button class="btn back" data-action="guide-back">Tilbage</button>` : ""}
         <button class="btn primary" data-action="guide-next" id="guide-next"></button></div>
-        ${s.must || guide.kind === "household" && !guideUnfinished() ? "" : `<button class="btn ghost" data-action="guide-skip">Spring resten over</button>`}`}`;
+        ${s.must || guideCanClose() ? "" : `<button class="btn ghost" data-action="guide-skip">Spring resten over</button>`}`}`;
   guideLabel();
   bindSettingsInputs();
   if ($("[data-login-row]")) renderStoreLogins();
   showNeverHits();
   showTasteHits();
+  syncBack();
+}
+
+const guideCanClose = () => guide.kind === "household" && !guideUnfinished();
+
+/** Steps for the phone's back button (back.js): the step before, and never past what must be answered. */
+const guideDepth = () => (guideSteps()[guide.step].done ? 1 : guide.step + (guideCanClose() ? 1 : 0));
+
+function guidePhoneBack() {
+  if (!$("#busy").hidden) return; // it is saving, and goes on by itself
+  if (guideSteps()[guide.step].done || !guide.step && guideCanClose()) return guideClose();
+  if (guide.step) guideBack();
 }
 
 /** Going on without an allergy is an answer, so the button says it. */
@@ -185,14 +197,17 @@ const guideHealth = () => [state.profile.members.some((m) => m.celiac) ? "Cølia
 
 function guideSummary() {
   const p = state.profile;
+  const home = p.home_store || p.stores[0];
+  const others = p.stores.filter((s) => s !== home).map(storeName);
   const rows = [
     ["👪", `${listed(p.members.map((m) => m.name))}`],
     ["🌾", ordinary() ? "Madplanen bruger almindelige varer med gluten" : "Alle retter i madplanen er glutenfri"],
     ["⚠️", guideHealth()],
     p.never_buy.length ? ["🌿", `Købes aldrig: ${listed(p.never_buy)}`] : null,
-    ["⏱️", p.rules.max_cook_minutes ? `Højst ${p.rules.max_cook_minutes} min på hverdage` : "Ingen grænse for madlavningen på hverdage"],
-    ["🛒", listed(p.stores.map(storeName))],
+    ["⏱️", p.rules.max_cook_minutes ? `Højst ${p.rules.max_cook_minutes} min på hverdage, uden ovntid` : "Ingen grænse for madlavningen på hverdage"],
+    p.rules.easy || p.rules.ready_dinners ? ["🍕", [p.rules.easy && "Nem mad", p.rules.ready_dinners && `${p.rules.ready_dinners} ${p.rules.ready_dinners === 1 ? "dag" : "dage"} med færdigret`].filter(Boolean).join(" og ")] : null,
+    ["🛒", `${storeName(home)}${others.length ? `. Priser også fra ${listed(others)}` : ""}`],
   ].filter(Boolean);
   return `<div class="card">${rows.map(([icon, text]) => `<div class="line" style="grid-template-columns:28px 1fr"><span aria-hidden="true">${icon}</span><span>${esc(text)}</span></div>`).join("")}</div>
-    <p class="muted small">Svarene er gemt på husstanden og kan ændres under Indstillinger.</p>`;
+    <p class="muted small">Alt er fælles i husstanden. Inviter din partner under <b>Indstillinger</b>, Login og deling.</p>`;
 }

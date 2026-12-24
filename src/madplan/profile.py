@@ -212,6 +212,9 @@ class PlanRules(BaseModel):
     ready_dinners: int = Field(
         0, ge=0, le=14, description="Så mange aftener i planen er en færdigret fra butikken."
     )
+    easy: bool | None = Field(
+        None, description="Nem mad som fast valg i nye planer. Tom: ikke besvaret."
+    )
 
 
 class Profile(BaseModel):

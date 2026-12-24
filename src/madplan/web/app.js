@@ -1152,7 +1152,7 @@ function newPlanSheet(start = null, maxDays = null) {
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
     <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret, hvor retten har en nem udgave.</small></span>
-      <input type="checkbox" id="np-easy" ${state.plan?.easy ? "checked" : ""}></label>
+      <input type="checkbox" id="np-easy" ${r.easy ?? state.plan?.easy ? "checked" : ""}></label>
     <label class="toggle"><span>Retter efter årstiden<small>F.eks. gryderetter om vinteren og salater om sommeren.</small></span>
       <input type="checkbox" id="np-season" ${r.seasonal !== false ? "checked" : ""}></label>
     <div class="stepper"><span>Antal dage<small class="muted" style="display:block;font-size:13px">Flere dage: mere af pakkerne bliver brugt.</small></span>
@@ -1186,13 +1186,14 @@ async function makePlan() {
   closeSheet();
   await busy("Laver planen ud fra ugens tilbud…", async () => {
     const r = state.profile?.rules;
-    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners || (r.rye_dinners || 0) !== rye || (r.ready_dinners || 0) !== ready)) {
+    if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners || (r.rye_dinners || 0) !== rye || (r.ready_dinners || 0) !== ready || (r.easy ?? false) !== easy)) {
       r.offers_only = offersOnly;
       r.seasonal = seasonal;
       r.plan_days = days;
       r.leftover_dinners = leftoverDinners;
       r.rye_dinners = rye;
       r.ready_dinners = ready;
+      r.easy = easy;
     }
     if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
     const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, ready_dinners: ready, easy };
@@ -3225,7 +3226,7 @@ const settingsPart = {
     ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}<div id="taste-hits"></div>`,
 
   neverBuy: () => `${chipEditor("never_buy", "Undgå: købes aldrig 🌿", "fx koriander", { bad: true, options: "never-known",
-      note: "Retten kan stadig komme i madplanen, men ingrediensen bliver ikke købt og er streget over i opskriften. Er den rettens hovedingrediens, kommer retten ikke." })}
+      note: "Retten laves uden. Er det hovedingrediensen, kommer retten ikke." })}
     <datalist id="never-known"></datalist><div id="never-hits"></div>`,
 
   week() {
@@ -3235,7 +3236,10 @@ const settingsPart = {
     return `<div class="card">
       ${time("max_cook_minutes", "Arbejde i køkkenet på hverdage, højst (uden ovntid)")}
       ${time("weekend_max_cook_minutes", "Arbejde i køkkenet i weekenden, højst (uden ovntid)")}
+      <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret.</small></span>
+        <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
+      ${stepper("ready_dinners", "🍕 Dage med færdigret")}
       ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
       ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
       ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
@@ -3289,7 +3293,7 @@ const settingsNow = {
   },
   week() {
     const r = state.profile.rules;
-    return [`${r.plan_days} dage`, r.max_cook_minutes && `højst ${r.max_cook_minutes} min på hverdage`, r.offers_only && "kun tilbud"].filter(Boolean).join(" · ");
+    return [`${r.plan_days} dage`, r.max_cook_minutes && `højst ${r.max_cook_minutes} min på hverdage`, r.easy && "nem mad", r.offers_only && "kun tilbud"].filter(Boolean).join(" · ");
   },
   stores: () => state.profile.stores.map(storeName).join(", "),
   goods() {
@@ -3370,6 +3374,7 @@ async function renderStoreLogins() {
   for (const [store, l] of Object.entries(logins)) {
     const el = document.querySelector(`[data-login-row="${store}"]`);
     if (!el) continue;
+    if (guide.kind && store === "rema1000" && !l.logged_in) continue; // the step says it, and a try is for later
     if (l.blocked && !l.logged_in) { // no login button: it would only ask for a password in vain
       el.innerHTML = `<div class="login-row"><span class="muted">Login er spærret af REMA 1000<small>De lukker kun deres egen app og
         hjemmeside ind. Priser og tilbud virker, og fra Indkøb kan I åbne hver vare hos REMA 1000.</small></span></div>`;

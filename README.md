@@ -33,7 +33,7 @@ hver butik.
 
 | Fane | Hvad |
 |---|---|
-| **Indstillinger** | Familien (også baby under 1 år, der spiser en lille portion med), cøliaki, madpakker, kan lide / ikke lide, undgå, ønsker, kun tilbud, butikker. Gemmes automatisk. En ny husstand bliver ført gennem det hele af en opstartsguide første gang, og den kan altid åbnes igen herfra. |
+| **Indstillinger** | Familien (også baby under 1 år, der spiser en lille portion med), cøliaki, madpakker, kan lide / ikke lide, undgå, ønsker, kun tilbud, nem mad, færdigretter, butikker. Gemmes automatisk. En ny husstand bliver ført gennem det hele af en opstartsguide første gang, og den kan altid åbnes igen herfra. |
 
 **Log ind med passkey** (Face ID, fingeraftryk eller telefonens kode). Alt sker i browseren,
 I skal ikke køre noget på serveren:
