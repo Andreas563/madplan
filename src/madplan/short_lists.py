@@ -158,7 +158,7 @@ _STRENGTH = re.compile(r"(\d{1,2})(?:[.,]\d+)?\s*%")
 # Mixed with something else, or with so little alcohol that the whole list must be there.
 _NOT_WINE = re.compile(
     r"spritz|cocktail|drink|likør|bitter|aperitif|aperit|\bmix|shake|sangria|cider|gløgg|\bøl\b|bryg|"
-    r"alkoholfri|\b0(?:[.,]\d)?\s*%|\bfree\b|saft|sirup|juice|tonic|gave|æske|\bsæt\b"
+    r"alkoholfri|uden alkohol|\bzero\b|\b0[.,]0|\b0(?:[.,]\d)?\s*%|\bfree\b|saft|sirup|juice|tonic|gave|æske|\bsæt\b"
 )
 
 

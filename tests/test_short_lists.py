@@ -113,7 +113,14 @@ def test_wine_only_has_to_name_its_allergens():
     assert status("GUSTUS 15%", "Indeholder Svovldioxid og sulfitter", "Drikkevarer") == "safe"
     assert status("Chianti", "SULFITTER", "Drikkevarer > Vin > Rødvin") == "safe"
     assert status("Casa Nogal Tinto", "SULFITTER", "Vin og spiritus") == "safe"
-    for name in ("Rosa Spritz", "Shake-It Mixer mango", "Hyldeblomstlikør", "Riesling alkoholfri"):
+    for name in (
+        "Rosa Spritz",
+        "Shake-It Mixer mango",
+        "Hyldeblomstlikør",
+        "Riesling alkoholfri",
+        "Elton John Zero Blanc de Blancs",
+        "Rosé 0,0",
+    ):
         assert status(name, "SULFITTER", "Vin og spiritus") == "uncertain", name
     assert status("ARALDICA 7%", "Indeholder sulfitter", "Drikkevarer") == "uncertain"
     assert status("Cocktail", "SULFITTER", "Drikkevarer > Cider & ready to drink") == "uncertain"
