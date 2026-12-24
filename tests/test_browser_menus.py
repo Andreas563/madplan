@@ -205,3 +205,27 @@ def test_the_list_without_a_store_login_is_for_one_store(page):
     expect(page.locator("[data-leave]")).to_have_text("Åbn nemlig.com")
     page.click(".menu-stores [data-store=bilkatogo]")
     expect(page.locator("[data-leave]")).to_have_attribute("data-leave", "bilkatogo")
+
+
+def test_the_icon_at_a_store_only_opens_its_cart(page):
+    """It must not choose the store, nor make the app ask whether they bought."""
+    page.context.route(
+        "https://www.bilkatogo.dk/**", lambda r: r.fulfill(body="", content_type="text/html")
+    )
+    before = page.evaluate("shopStore()")
+    assert before == "nemlig"
+    page.evaluate("state.comparison = null; renderShop()")
+    for place in (".menu-stores", ".card.store"):
+        if place == ".card.store":
+            page.evaluate("compare()")
+        link = page.locator(f"{place} [data-cart-link=bilkatogo]")
+        link.wait_for()
+        expect(page.locator("[data-cart-link=bilkatogo]")).to_have_count(1)
+        box = link.bounding_box()
+        assert box["width"] >= 44 and box["height"] >= 44
+        assert "BilkaToGo" in link.get_attribute("aria-label")
+        with page.context.expect_page() as opened_page:
+            link.click()
+        assert opened_page.value.url == "https://www.bilkatogo.dk/kurv"
+        opened_page.value.close()
+        assert page.evaluate("[shopStore(), sentTo()]") == [before, None]
