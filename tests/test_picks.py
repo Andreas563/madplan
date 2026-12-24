@@ -11,6 +11,7 @@ from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.profile import Favourite, Pin, Profile
+from madplan.storage import Storage
 
 from .test_favourites import choose, home, make_plan, ok, pick, product
 
@@ -234,3 +235,38 @@ def test_an_everyday_good_can_be_swapped(world, remember):
 def test_profiles_from_before_still_load():
     old = {"favourite_products": [{"good": "mælk", "name": "Mælk", "brand": "Arla"}]}
     assert Profile.model_validate(old).favourite_products[0].exact is False
+
+
+@pytest.mark.parametrize("change", ["blocked", "allergy", "none"])
+def test_an_old_price_look_never_replaces_what_they_chose_meanwhile(tmp_path, change):
+    """The app can be used while the stores answer, so the list may change before they do."""
+
+    class Changing(DemoGateway):
+        during = None
+
+        async def call(self, tool, arguments):
+            if tool == "compare_basket" and self.during:
+                during, self.during = self.during, None
+                during()
+            return await super().call(tool, arguments)
+
+    gw = Changing()
+    client = TestClient(create_app(Settings(store_mode="demo", data_dir=tmp_path), gw))
+    plan = make_plan(client)
+    before = ok(client.post(f"/plans/{plan}/compare"))
+    store = Storage(tmp_path)
+
+    def during():
+        profile = store.load_profile()
+        if change == "blocked":
+            profile.blocked_products.append("nemlig:new")
+        elif change == "allergy":
+            profile.members[0].allergies = ["mælk"]
+        store.save_profile(profile)
+
+    gw.during = during
+    res = client.post(f"/plans/{plan}/compare")
+    assert res.status_code == (200 if change == "none" else 409)
+    if change == "blocked":
+        assert ok(client.get(f"/plans/{plan}/compare")) == before
+    assert client.post(f"/plans/{plan}/compare").status_code == 200  # asked again

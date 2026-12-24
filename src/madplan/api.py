@@ -2079,7 +2079,20 @@ def create_app(
                 )
             )
             async with grocery_locks[home.id]:
+                if outdated_look(home, plan_id, profile, comparison):
+                    raise HTTPException(409, "Listen blev ændret imens. Hent priserne igen.")
                 return await price_groceries(home, plan, comparison, gw)
+
+    def outdated_look(home: Home, plan_id: str, asked: Profile, found: basket.Comparison) -> bool:
+        """The stores take up to a minute, and the app can be used meanwhile. Prices for what the
+        household had before must not replace what they chose since."""
+        plan, now = get_plan(home, plan_id), home.load_profile()
+        return plan.purchase is None and (
+            now.stores != asked.stores
+            or now.blocked_products != asked.blocked_products
+            or shopping.build(plan, now, home.recipes(plan)).lines != found.lines
+            or basket.rules_changed(found, priced_for(now, plan))
+        )
 
     def priced_for(profile: Profile, plan: planner.WeekPlan) -> Profile:
         """With what they picked for this plan only."""

@@ -135,6 +135,13 @@ main { max-width: 640px; margin: 0 auto; padding: 4px 16px 12px; }
 .cta > * { pointer-events: auto; max-width: 608px; width: 100%; }
 .cta .btn { box-shadow: 0 6px 22px rgba(30, 90, 55, .35); min-height: 58px; border-radius: 18px; font-size: 17px; flex-direction: column; gap: 0; line-height: 1.2; }
 .cta .btn small { display: block; font-weight: 500; opacity: .85; font-size: 13px; }
+.cta .btn:disabled { opacity: 1; cursor: default; background: color-mix(in srgb, var(--green) 78%, var(--bg)); }
+.cta .btn:disabled small { opacity: 1; }
+.cta .wait { display: inline-flex; align-items: center; gap: 8px; }
+.cta .spinner { width: 18px; height: 18px; margin: 0; border-width: 3px; border-color: color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; }
+/* Madplan on a phone: after the dishes, so it never covers them */
+.phone .cta.end { position: static; padding: 4px 16px 0; }
+.phone body:has(.cta.end:not([hidden])) { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 20px); }
 
 /* Text --------------------------------------------------------------------------------------- */
 
