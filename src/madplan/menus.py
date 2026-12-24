@@ -11,6 +11,7 @@ because one of them drinks it. "Øl" alone and the offers never show them (``gro
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -23,6 +24,7 @@ from . import allergy, favourites, fields, ready
 from .catalogue import Catalogue, on_offer, section_of
 from .gluten import GlutenStatus, product_key
 from .groceries import Found, Grocery, Regular, as_found, beer_with_gluten, choose, rate
+from .matching import same_grocery
 from .night_prices import candidates
 from .offers import OfferProduct
 from .offers_tab import short_size
@@ -30,6 +32,7 @@ from .omit import found_in
 from .ordinary import term
 from .profile import Profile
 from .recipes import ReadyMeal, all_recipes
+from .shelves import MOST_FOUND, forms
 
 PAGE = 24
 MOST = 60  # beers with gluten
@@ -117,6 +120,20 @@ def _shown(store: str, p: dict[str, Any], profile: Profile, verdict: Any) -> Men
     )  # fmt: skip
 
 
+def _search(
+    catalogue: Catalogue, store: str, under: Iterable[str], words: list[tuple[str, ...]]
+) -> list[dict[str, Any]]:
+    """The products under these fields that have all the words, the best first."""
+    found = catalogue.find([store], words, most=MOST_FOUND)
+    stands = catalogue.fields_of(store, [p["id"] for p in found])
+    under = set(under)
+    return [
+        {**p, "fields": f" {' '.join(keys)} "}
+        for p in found
+        if under & set(keys := stands.get(p["id"], []))
+    ]
+
+
 def show(
     catalogue: Catalogue,
     profile: Profile,
@@ -124,15 +141,18 @@ def show(
     store: str,
     wanted: Iterable[str] = (),
     offset: int = 0,
+    query: str = "",
 ) -> Menu:
-    """What one store has in the fields that are turned on. Slow enough to run in a thread."""
+    """What one store has in the fields that are turned on, or in the whole menu when they search.
+    Slow enough to run in a thread."""
     at = catalogue.fetched().get(store)
     answer = Menu(store=store, updated=datetime.fromtimestamp(at, UTC) if at else None)
     on = known(menu, wanted)
     everything = [f.key for f in fields.MENUS[menu]]
     under = on or everything
-    if fields.STAPLES in on and not offset:
-        answer.staples = staples(catalogue, profile, store)
+    words = [forms(w) for w in re.findall(r"[^\W_]+", query)[:6]]
+    if not offset and (fields.STAPLES in on or (words and not on and menu == fields.DAILY)):
+        answer.staples = staples(catalogue, profile, store, words)
     blocked, omit = set(profile.blocked_products), profile.omitted()
     liked = _favourite(store, profile)
     beers = profile.gluten_free and {k for k in on if k.startswith("ol-")} - {"ol-glutenfri"}
@@ -150,9 +170,10 @@ def show(
 
     seen: list[tuple[tuple, dict[str, Any], Any]] = []
     gluten: list[dict[str, Any]] = []
-    for p in catalogue.in_fields(store, look):
+    found = _search(catalogue, store, look, words) if words else catalogue.in_fields(store, look)
+    for n, p in enumerate(found):
         favourite = liked(p)
-        if not on and not favourite and not (on_offer(p) and wide(p)):
+        if not on and not words and not favourite and not (on_offer(p) and wide(p)):
             continue
         if (
             Decimal(p["price"]) <= 0
@@ -175,6 +196,9 @@ def show(
             not favourite, not p["available"], not on_offer(p), unsure, -_saving(p),
             p["name"].lower(), p["id"],
         )  # fmt: skip
+        if words:  # what they asked for before what only has the word in it
+            named = same_grocery(query, p["name"], f"{p['size'] or ''} {p['brand'] or ''}")
+            order = (not favourite, not named, *order[1:4], n)
         seen.append((order, p, verdict))
     seen.sort(key=lambda s: s[0])
     page = seen[offset : offset + PAGE]
@@ -292,10 +316,15 @@ def staple_names(profile: Profile) -> list[str]:
     ]
 
 
-def staples(catalogue: Catalogue, profile: Profile, store: str) -> list[Staple]:
-    """Each with the product the app would buy: the same choice as when the list is priced."""
+def staples(
+    catalogue: Catalogue, profile: Profile, store: str, words: Iterable[tuple[str, ...]] = ()
+) -> list[Staple]:
+    """Each with the product the app would buy: the same choice as when the list is priced.
+    ``words``: only those with all of them in the name."""
     out = []
     for name in staple_names(profile):
+        if not all(any(w in name.lower() for w in some) for some in words):
+            continue
         query = _ASKED.get(name.lower(), name.lower())[:60]
         found = [
             p for p in candidates(catalogue, store, query, profile)

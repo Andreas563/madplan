@@ -564,11 +564,10 @@ def test_a_good_no_store_has_is_added_by_name_and_undo_brings_it_back(site, page
     page.on("dialog", lambda m: (asked.append(m.message), m.accept()))
     page.goto(f"{site}/")
     shopping(page)
-    page.click("[data-shelf=page] >> nth=0")
+    page.click("[data-good=menu-search][data-id=dagligvarer]")
     page.keyboard.type("Skummetmælk")
-    page.click("[data-shelf=name]")
+    page.click("[data-good=menu-name]")
     wait_list(page, "Skummetmælk", 1)
-    page.click("[data-shelf=close]")
     more = ".good:has([aria-label='Fjern Skummetmælk']) [data-good=more]"
     page.click(more)
     page.click(more)  # quick taps all count
@@ -750,7 +749,7 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
         cart = page.locator("[data-section=cart]").inner_text()
         assert " 1 stk" not in cart
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
-        page.click("[data-shelf=page][data-menu='']")
+        page.click("[data-shelf=page]")
         page.keyboard.type("spinat")  # the field is ready
         found = page.locator("#cart-found")
         playwright.expect(found).to_contain_text(f"til {gateway.gone}")
@@ -960,7 +959,7 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"{base}/#indkob")
-        page.click("[data-shelf=page][data-menu='']")
+        page.click("[data-shelf=page]")
         expect(page.locator("#title")).to_have_text("Søg")
         page.fill("#shelf-q", "kartofler")
         rows = page.locator(".shelf-row")
@@ -1238,9 +1237,9 @@ def test_the_shop_can_be_used_while_the_stores_answer(phone):
     shot(page, "lager-hentes")
 
     # Everything else still answers: a good is put on the list, and another tab is opened.
-    page.click("[data-shelf=page] >> nth=0")
-    page.fill("#shelf-q", "kaffefiltre")
-    page.click("[data-shelf=name]")
+    page.click("[data-good=menu-search][data-id=dagligvarer]")
+    page.keyboard.type("kaffefiltre")
+    page.click("[data-good=menu-name]")
     wait_list(page, "kaffefiltre", 1)
     press(page, "tilbud")
     press(page, "indkob")

@@ -266,17 +266,44 @@ def test_what_counts_as_sweets_among_offers_and_goods(goods):
     assert menus.treat_goods(goods, bought) == {bought[0].id, bought[2].id}
 
 
-def test_a_search_from_a_menu_has_its_own_products_first(client):
-    asked = "/products?q=glutenfri&store=nemlig"
-    for menu, expected in (
-        ("faerdigretter", "Glutenfri lasagne"),
-        ("drikkevarer", "American Ale glutenfri IPA"),
-    ):
-        found = ok(client.get(f"{asked}&menu={menu}"))
-        assert found["first"] == 1 and len(found["products"]) == 2
-        assert found["products"][0]["name"] == expected
-    assert ok(client.get(asked))["first"] == 0
-    assert client.get(f"{asked}&menu=andet").status_code == 422
+def found_in_menu(goods, menu, query, *on, profile=None):
+    return menus.show(goods, profile or Profile(), menu, "nemlig", on, 0, query)
+
+
+def test_a_menu_searches_only_its_own_goods(goods):
+    assert names(found_in_menu(goods, "faerdigretter", "glutenfri").products) == [
+        "Glutenfri lasagne"
+    ]
+    assert names(found_in_menu(goods, "drikkevarer", "glutenfri").products) == [
+        "American Ale glutenfri IPA"
+    ]
+    # Also what is not on offer, and what has the word first.
+    assert names(found_in_menu(goods, "drikkevarer", "cola").products)[:2] == [
+        "Coca-Cola Zero",
+        "Coca-Cola",
+    ]
+    assert found_in_menu(goods, "soedtogsalt", "cola").products == []
+    assert found_in_menu(goods, "drikkevarer", "cola", "ol").products == []
+
+
+def test_a_search_never_loosens_the_gluten_check(goods):
+    lasagne = found_in_menu(goods, "faerdigretter", "lasagne")
+    assert names(lasagne.products) == ["Glutenfri lasagne"] and lasagne.hidden == 1
+    beer = found_in_menu(goods, "drikkevarer", "carlsberg")
+    assert beer.products == [] and beer.with_gluten == [] and beer.hidden == 1
+    beer = found_in_menu(goods, "drikkevarer", "carlsberg", "ol-pilsner")
+    assert beer.products == [] and names(beer.with_gluten) == ["Carlsberg Pilsner"]
+
+
+def test_a_search_in_the_daily_goods_has_the_staples_too(goods):
+    assert [s.name for s in found_in_menu(goods, "dagligvarer", "rapsolie").staples] == ["Rapsolie"]
+    assert found_in_menu(goods, "drikkevarer", "rapsolie").staples == []
+
+
+def test_a_search_goes_through_the_app(client):
+    found = ok(client.get("/menus/drikkevarer?store=nemlig&q=cola"))
+    assert "Coca-Cola" in names_of(found["products"])
+    assert client.get(f"/menus/drikkevarer?store=nemlig&q={'a' * 61}").status_code == 422
 
 
 # Sorting ------------------------------------------------------------------------------------

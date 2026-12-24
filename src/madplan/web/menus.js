@@ -1,7 +1,7 @@
 // The menus on the shopping page: Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt, which
 // can be hidden. They look and work the same: turn on a field, tap a product to add it, and tap
-// again for one more. Everything is from the store chosen above them, from the night's
-// catalogue. Loaded before app.js.
+// again for one more. The magnifier searches in that menu only. Everything is from the store chosen
+// above them, from the night's catalogue. Loaded before app.js.
 "use strict";
 
 const MENUS = [
@@ -9,7 +9,7 @@ const MENUS = [
   { key: "dagligvarer", name: "Dagligvarer", icon: "Mælk" },
   { key: "faerdigretter", name: "Færdigretter", icon: "Pizza" },
   { key: "soedtogsalt", name: "Sødt og salt", icon: "Vingummi" },
-].map((m) => ({ ...m, on: new Set(), asked: null, answer: null, error: "", more: false }));
+].map((m) => ({ ...m, on: new Set(), asked: null, answer: null, error: "", more: false, search: false, text: "" }));
 const menu = { fields: null, asking: false, store: null };
 const menuOf = (section) => MENUS.find((m) => `menu-${m.key}` === section);
 
@@ -43,6 +43,9 @@ const menuAsk = (m) => menuFields(m).filter((f) => m.on.has(f.key)).flatMap((f) 
   return kinds.length ? kinds : [f.key];
 });
 
+/** The words they search for, when there are enough letters. */
+const menuWords = (m) => (m.search && m.text.trim().length > 1 ? m.text.trim() : "");
+
 /** Ask when another field, store or setting is chosen. ``more``: the next ones too. */
 async function loadMenu(m, more = false) {
   if (!state.me || state.offline || !goods.open[`menu-${m.key}`]) return;
@@ -57,10 +60,12 @@ async function loadMenu(m, more = false) {
     return redrawGoods();
   }
   const on = menuAsk(m);
-  const key = `${shopStore()}|${on}|${offersProfile()}`;
+  const q = menuWords(m);
+  const key = `${shopStore()}|${on}|${q}|${offersProfile()}`;
   if (more ? m.more || m.asked !== key : m.asked === key) return;
-  Object.assign(m, more ? { more: true } : { asked: key, answer: null, error: "", more: false });
+  Object.assign(m, more ? { more: true } : { asked: key, answer: q ? m.answer : null, error: "", more: false }); // no flicker while they type
   const asked = new URLSearchParams({ store: shopStore(), on: on.join(","), offset: more ? m.answer.next : 0 });
+  if (q) asked.set("q", q);
   let answer = null, error = "";
   try {
     answer = await api(`/menus/${m.key}?${asked}`);
@@ -68,10 +73,10 @@ async function loadMenu(m, more = false) {
     if (err.status === 401) return;
     error = err.message;
   }
-  if (m.asked !== key) return; // another field or store meanwhile
+  if (m.asked !== key) return; // another field, word or store meanwhile
   if (more && answer) answer = { ...m.answer, next: answer.next, products: [...m.answer.products, ...answer.products] };
-  Object.assign(m, { answer: answer || m.answer, error, more: false });
-  redrawGoods();
+  Object.assign(m, { answer: answer ? { ...answer, q } : more ? m.answer : null, error, more: false });
+  drawMenu(m);
 }
 
 function menusHtml() {
@@ -79,7 +84,7 @@ function menusHtml() {
   // With prices, the cards above have the way to each cart. Once is enough.
   const storeCards = state.plan && state.comparison && hasStoreLogin() && !(state.plan.emptied && !goodsItems().length);
   return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
-    ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => withSearch(menuHtml(m), `i ${m.name}`, m.key)).join("")}`;
+    ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => withSearch(menuHtml(m), `i ${m.name}`, `data-good="menu-search" data-id="${m.key}" aria-expanded="${m.search && !!goods.open[`menu-${m.key}`]}"`)).join("")}`;
 }
 
 function menuHtml(m) {
@@ -87,32 +92,52 @@ function menuHtml(m) {
   const head = `<summary><span class="menu-name">${goodsIcon(m.icon, "", "", null)}${m.name}</span></summary>`;
   if (!open) return `<details class="card goods" data-section="menu-${m.key}">${head}</details>`;
   loadMenu(m); // not awaited: drawn again when they come
+  return `<details class="card goods" data-section="menu-${m.key}" open>${head}
+    ${m.search ? `<form class="menu-search" role="search"><input type="search" id="menu-q-${m.key}" data-menu-q="${m.key}" maxlength="60" enterkeyhint="search" autocomplete="off"
+      aria-label="Søg i ${m.name}" placeholder="Søg i ${m.name.toLowerCase()}" value="${esc(m.text)}"></form>` : ""}
+    <div data-found="${m.key}">${menuBody(m)}</div></details>`;
+}
+
+/** The fields, and what is in them. While they search, only the fields that are on: what was found
+    must be seen above the keyboard. */
+function menuBody(m) {
   const toggle = (f, action, icon) => `<button data-good="${action}" data-id="${m.key}" data-key="${esc(f.key)}" aria-pressed="${m.on.has(f.key)}" class="${m.on.has(f.key) ? "on" : ""}">${icon ? goodsIcon(icon, "", "s", null) : ""}${esc(f.name)}</button>`;
   const kinds = menuFields(m).filter((f) => m.on.has(f.key) && f.kinds.length);
-  return `<details class="card goods" data-section="menu-${m.key}" open>${head}
-    <div class="fields" role="group" aria-label="Vis">${menuFields(m).map((f) => toggle(f, "menu-field", f.icon)).join("")}</div>
+  const shown = menuFields(m).filter((f) => !menuWords(m) || m.on.has(f.key));
+  return `${shown.length ? `<div class="fields" role="group" aria-label="Vis">${shown.map((f) => toggle(f, "menu-field", f.icon)).join("")}</div>` : ""}
     ${kinds.map((f) => `<div class="fields kinds" role="group" aria-label="${esc(f.name)}">${f.kinds.map((k) => toggle(k, "menu-kind")).join("")}</div>`).join("")}
-    <div aria-live="polite">${menuFound(m)}</div></details>`;
+    <div class="found" aria-live="polite">${menuFound(m)}</div>`;
+}
+
+/** Not the field they write in: that is left alone. */
+function drawMenu(m) {
+  const el = document.querySelector(`[data-found="${m.key}"]`);
+  if (el) redrawIn(el, menuBody(m));
 }
 
 function menuFound(m) {
   if (m.error && !m.answer) return `<div class="note">${esc(m.error)}</div>`;
   if (!m.answer) return `<div class="center"><div class="spinner"></div></div>`;
-  const { products, staples, with_gluten: gluten, hidden, next, updated, store } = m.answer;
-  if (!updated) return `<p class="muted">Varerne hos ${esc(storeName(store))} er ikke hentet endnu. Det sker om natten.</p>`;
+  const { products, staples, with_gluten: gluten, hidden, next, updated, store, q } = m.answer;
+  if (!updated) return `<p class="muted">Varerne hos ${esc(storeName(store))} er ikke hentet endnu. Det sker om natten.</p>${q ? menuAdd(q) : ""}`;
   const beer = gluten.length > 0;
   const nothing = !products.length && !staples.length && !beer;
   return `
-    ${!m.on.size && products.length ? `<h3 class="inner">På tilbud</h3>` : ""}
-    ${staples.length ? `<div class="items">${staples.map((s) => stapleTile(s, store)).join("")}</div>` : ""}
+    ${!q && !m.on.size && products.length ? `<h3 class="inner">På tilbud</h3>` : ""}
     ${beer ? `<h3 class="inner">Glutenfri</h3>${products.length ? "" : `<p class="muted small">Ingen glutenfri af den slags hos ${esc(storeName(store))}.</p>`}` : ""}
-    ${products.length ? `<div class="items">${products.map((p) => itemTile(m, p)).join("")}</div>` : ""}
-    ${nothing ? `<p class="muted">${m.on.size ? "Ingen varer her lige nu." : "Intet på tilbud lige nu. Vælg et felt ovenfor."}</p>` : ""}
+    ${products.length || staples.length ? `<div class="items">${[...staples.map((s) => stapleTile(s, store)), ...products.map((p) => itemTile(m, p))].join("")}</div>` : ""}
+    ${nothing && q ? menuNothing(m, q) : nothing ? `<p class="muted">${m.on.size ? "Ingen varer her lige nu." : "Intet på tilbud lige nu. Vælg et felt ovenfor."}</p>` : ""}
     ${next ? `<button class="btn" data-good="menu-more" data-id="${m.key}" ${m.more ? "disabled" : ""}>${m.more ? "Henter…" : "Vis flere"}</button>` : ""}
     ${beer ? `<h3 class="inner beer-gluten">Med gluten</h3><p class="muted small">Kun til jer, der tåler det.</p>
       <div class="items">${gluten.map((p) => itemTile(m, p, true)).join("")}</div>` : ""}
-    ${hidden && m.on.size ? `<p class="muted small">${plural(hidden)} med ${ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`} er skjult.</p>` : ""}`;
+    ${hidden && (q || m.on.size) ? `<p class="muted small">${plural(hidden)} med ${ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`} er skjult.</p>` : ""}`;
 }
+
+const menuAdd = (q) => `<button class="btn by-name" data-good="menu-name" data-name="${esc(q)}">＋ Tilføj "${esc(q)}"</button>`;
+/** Nothing fits. Look in the whole menu, or put their own words on the list. */
+const menuNothing = (m, q) => `<p class="muted">Ingen ${m.name.toLowerCase()} passer til "${esc(q)}"${m.on.size ? " i det valgte felt" : ""}.</p>
+    ${m.on.size ? `<button class="btn" data-good="menu-all" data-id="${m.key}">Søg i alle ${m.name.toLowerCase()}</button>`
+      : menuAdd(q)}`;
 
 const menuItem = (p) => goodsItems().find((g) => g.pins?.[p.store]?.id === p.id);
 
@@ -218,6 +243,17 @@ async function onMenu(action, data) {
       else menuFields(m).find((f) => f.key === key)?.kinds.forEach((k) => m.on.delete(k.key));
       return redrawGoods();
     }
+    case "menu-search": {
+      const name = `menu-${m.key}`;
+      const open = !m.search || !goods.open[name];
+      Object.assign(m, { search: open, text: open ? m.text : "" });
+      if (open) goods.open[name] = true;
+      localStorage.setItem("madplan.sektioner", JSON.stringify(goods.open));
+      redrawGoods();
+      return void (open && $(`#menu-q-${m.key}`)?.focus()); // ready to type
+    }
+    case "menu-all": m.on.clear(); return redrawGoods();
+    case "menu-name": return await addGood(data.name);
     case "ready-field": readyDay.on = readyDay.on === data.key ? "" : data.key; return await loadReady();
     case "ready-more": return await loadReady(true);
     case "ready-pick": return await swapDinner(readyDay.day, null, null, { store: data.store, id: data.id });
@@ -259,3 +295,16 @@ async function toggleHeart(p) {
   redrawGoods();
   toast(had ? "Ikke længere favorit" : "Favorit ♥ Står øverst næste gang");
 }
+
+document.addEventListener("input", (e) => {
+  const m = MENUS.find((x) => x.key === e.target.dataset?.menuQ);
+  if (!m) return;
+  m.text = e.target.value;
+  clearTimeout(m.timer);
+  m.timer = setTimeout(() => loadMenu(m).then(() => drawMenu(m)), 250); // when they stop typing
+});
+document.addEventListener("submit", (e) => {
+  if (!e.target.matches(".menu-search")) return;
+  e.preventDefault();
+  document.activeElement?.blur(); // the keyboard hides the answers
+});

@@ -2696,15 +2696,13 @@ def create_app(
         bulk: bool = False,
         sure: bool = False,
         offset: Annotated[int, Query(ge=0, le=shelves.MOST_WALKED)] = 0,
-        menu: MenuKey | None = None,
     ) -> shelves.Shelf:
-        """Search every product in our stores, or walk along an aisle. ``menu``: its own products
-        first. Asks no store."""
+        """Search every product in our stores, or walk along an aisle. Asks no store."""
         if goods is None:
             return shelves.Shelf()
         found = await asyncio.to_thread(
             shelves.browse, goods, home.load_profile(), " ".join(q.split()), store, section,
-            offers, sure, offset, bulk, menu,
+            offers, sure, offset, bulk,
         )  # fmt: skip
         await asyncio.to_thread(with_pictures, found.products)
         return found
@@ -2770,9 +2768,11 @@ def create_app(
         store: StoreName,
         on: Annotated[str, Query(max_length=400)] = "",
         offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+        q: Annotated[str, Query(max_length=60)] = "",
     ) -> menus.Menu:
         """What one store has in the fields that are on (``on``: their keys, with commas between).
-        Offers first. Asks no store."""
+        Offers first. ``q``: only what fits the words, and never from another menu. Asks no
+        store."""
         profile = home.load_profile()
         if store not in profile.stores:
             raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
@@ -2781,7 +2781,7 @@ def create_app(
         if goods is None:
             return menus.Menu(store=store)
         found = await asyncio.to_thread(
-            menus.show, goods, profile, menu, store, on.split(","), offset
+            menus.show, goods, profile, menu, store, on.split(","), offset, q
         )
         staples = [s.product for s in found.staples if s.product]
         await asyncio.to_thread(with_pictures, [*found.products, *found.with_gluten, *staples])

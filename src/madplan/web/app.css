@@ -511,6 +511,8 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .searchable { position: relative; }
 .searchable > details > summary::after { margin-left: 44px; }
 .search-btn { position: absolute; top: 12px; right: 36px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 99px; background: none; color: var(--green); cursor: pointer; }
+.search-btn[aria-expanded="true"] { background: var(--green-soft); }
+.menu-search input { width: 100%; margin: 4px 0 12px; }
 .search-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
 /* The menus: Drikkevarer, Dagligvarer, Færdigretter (web/menus.js) */
