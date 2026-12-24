@@ -146,6 +146,29 @@ def test_herbs_are_one_pack():
     assert pick("rosmarin 1 stk", cand("1", "Rosmarin", "6.95", size="5 g")).product.quantity == 1
 
 
+def test_food_by_weight_that_is_sold_by_the_piece():
+    """800 g of apples was one apple, and 800 g of sweet potatoes was one."""
+    apple = cand("1", "Æble", "2.50", size="1 stk")
+    assert pick("æbler 800 g", apple).product.quantity == 5  # 750 g is enough
+    assert (
+        pick(
+            "søde kartofler 800 g", cand("1", "Søde kartofler", "7", size="1 stk")
+        ).product.quantity
+        == 3
+    )
+    assert (
+        pick("æbler 800 g", cand("1", "Æbler", "15", size="6 stk. / 900 g")).product.quantity == 1
+    )
+
+
+def test_names_that_only_share_a_word():
+    assert pick("honning 10 g", cand("1", "HONNING MELON", "25", size="1 stk")).status == "mangler"
+    assert pick("ærter 300 g", cand("1", "Aubergine ærter", "30", size="100 g")).status == "mangler"
+    assert (
+        pick("ærter 300 g", cand("1", "Ærter", "12", size="450 g", category="Frost")).status == "ok"
+    )
+
+
 def test_nothing_that_fits_is_missing_with_alternatives():
     ln = pick("rejer 200 g", cand("1", "Edamame bønner", "17.50", size="350 g"))
     assert ln.status == "mangler" and ln.alternatives[0].id == "1"

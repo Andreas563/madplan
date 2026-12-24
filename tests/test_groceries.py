@@ -140,6 +140,13 @@ def test_best_unit_price_but_not_the_giant_pack():
     assert pick("sukker", found).product.id == "1"
 
 
+def test_carrots_are_a_bag_and_not_one_loose_carrot():
+    loose = product("Gulerødder", "1", "1.13", size="0,08 kg", unit_price="14")
+    bag = product("Gulerødder", "2", "15", size="1 kg", unit_price="15")
+    assert pick("gulerødder", [loose, bag]).product.id == "2"
+    assert pick("gulerødder", [loose]).product.id == "1"  # better than nothing
+
+
 def test_multi_buy_counts():
     line = pick("smør", [product("Smør", price="20", offer_text="2 for 30")], quantity=3)
     assert line.product.line_total == Decimal("50.00")
