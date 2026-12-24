@@ -228,9 +228,10 @@ def test_bought_with_and_without_the_days_that_passed(client):
     assert not back["dinners"][0]["passed"] and not back["dinners"][0]["skipped"]
     assert passed(ok(client.request("DELETE", f"{url}/purchase"))) == [0, 1]
     whole = ok(client.put(f"{url}/purchase", json={"all_days": True}))
-    for d in [*whole["dinners"], *plan["dinners"]]:
-        d.pop("freeze")  # follows the day it was bought, which is the real clock here
-    assert whole["dinners"] == plan["dinners"]
+    # What to freeze follows the day it was bought, which is the real clock here.
+    assert [d | {"freeze": []} for d in whole["dinners"]] == [
+        d | {"freeze": []} for d in plan["dinners"]
+    ]
     client.day(THURSDAY)
     assert ok(client.get(url)) == whole
 
