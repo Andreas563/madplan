@@ -845,7 +845,8 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
     link = "https://product-images.nemlig.io/{}.webp"
     goods.replace("nemlig", [
         Product("nemlig", "1", "Bagekartofler", "18.00", size="1 kg", category="Frugt og grønt", image=link.format(1)),
-        Product("nemlig", "2", "Perlekartofler", "20.00", size="1 kg", category="Frugt og grønt", image=link.format(2)),
+        Product("nemlig", "2", "Perlekartofler", "20.00", size="1 kg", category="Frugt og grønt", image=link.format(2),
+                offer_text="2 stk. 30,-"),
         Product("nemlig", "3", "Rugbrød", "20.00", category="Brød, kiks og kager"),
     ])  # fmt: skip
     drawn = io.BytesIO()
@@ -878,6 +879,13 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         shown = rows.filter(has_text="Bagekartofler").locator(".pic img")
         expect(shown).to_have_js_property("naturalWidth", 240)
         expect(rows.filter(has_text="Perlekartofler").locator(".pic img")).to_have_count(0)
+        page.click("[data-shelf=bulk]")
+        expect(rows).to_have_count(1)
+        page.click("[data-shelf=offers]")  # the one or the other
+        expect(page.locator("[data-shelf=bulk]")).to_have_attribute("aria-pressed", "false")
+        expect(rows).to_have_count(0)
+        page.click("[data-shelf=offers]")
+        expect(rows).to_have_count(2)
         rows.filter(has_text="Bagekartofler").locator("[data-shelf=open]").click()
         page.click("#shelf-sheet [data-shelf=add]")
         expect(rows.locator("[data-good=more]")).to_have_count(1)

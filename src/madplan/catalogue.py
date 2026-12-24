@@ -116,6 +116,11 @@ def _day() -> str:
     return today_here().isoformat()
 
 
+# nemlig's "2 stk. 57,-" is on most of its goods all year: a price for buying more, not an offer.
+_BULK = "(p.store='nemlig' AND p.offer_text IS NOT NULL AND p.before_price IS NULL)"
+_OFFER = f"(p.offer_text IS NOT NULL AND NOT {_BULK})"
+
+
 class Catalogue:
     """Safe to use from several threads: each call opens the file for itself."""
 
@@ -210,11 +215,14 @@ class Catalogue:
         ]  # fmt: skip
 
     def to_read(self, store: str, first: list[str], older_than: float) -> list[dict[str, Any]]:
-        """The products whose list is older: those in ``first``, then offers, then the oldest."""
+        """The products whose list is older: those in ``first``, then offers, then the oldest.
+
+        A price for buying more is no offer here: most of nemlig has one, and the same products
+        would take the whole night, every night."""
         place = {pid: n for n, pid in enumerate(first)}
         with self._open() as db:
             rows = db.execute(
-                "SELECT p.id, p.name, p.category, p.offer_text IS NULL, coalesce(l.read, 0) "
+                f"SELECT p.id, p.name, p.category, NOT {_OFFER}, coalesce(l.read, 0) "
                 "FROM products p LEFT JOIN lists l USING (store, id) "
                 "WHERE p.store=? AND coalesce(l.read, 0)<?", (store, older_than),
             ).fetchall()  # fmt: skip
@@ -254,8 +262,11 @@ class Catalogue:
         section: str | None = None,
         offers: bool = False,
         most: int = 500,
+        bulk: bool = False,
     ) -> list[dict[str, Any]]:
-        """Products with every one of the words, in one of its forms, also inside a longer word."""
+        """Products with every one of the words, in one of its forms, also inside a longer word.
+
+        ``offers``: only what is on offer. ``bulk``: only what is cheaper when you buy more."""
         now = time.time()
         stores = [s for s, at in self.fetched().items() if s in stores and now - at < SHOWN]
         if not stores:
@@ -273,16 +284,18 @@ class Catalogue:
             where.append("p.section=?")
             values.append(section)
         if offers:
-            where.append("p.offer_text IS NOT NULL AND coalesce(substr(p.offer_until,1,10), ?)>=?")
+            where.append(f"{_OFFER} AND coalesce(substr(p.offer_until,1,10), ?)>=?")
             values += [_day()] * 2
+        if bulk:
+            where.append(_BULK)
         if not words:
-            order = "p.offer_text IS NULL, p.available DESC, p.name, p.id"
+            order = f"NOT {_OFFER}, p.available DESC, p.name, p.id"
             return self._products(" AND ".join(where), values, order, most)
         first = _searched(words[0][0])[:-1]
         # The word at the start of the name, then as a word of its own, then anywhere.
         order = (
             "CASE instr(p.words, ?) WHEN 1 THEN 0 WHEN 0 THEN 2 ELSE 1 END, "
-            "p.available DESC, p.offer_text IS NULL, length(p.name), p.id"
+            f"p.available DESC, NOT {_OFFER}, length(p.name), p.id"
         )
         return self._products(" AND ".join(where), [*values, first], order, most)
 

@@ -5,8 +5,8 @@ the households. Gentle: one question at a time to each store, with a pause betwe
 and a store that says stop is left alone until the next night.
 
 REMA 1000 and BilkaToGo send the ingredient lists along with the products. nemlig has one page for
-each, so what the households buy is read first, then the offers, and then the rest for as long as
-the night lasts.
+each, so what the households buy is read first, then the offers, and then those read longest
+ago for as long as the night lasts. All of them do not fit in one night.
 """
 
 from __future__ import annotations
