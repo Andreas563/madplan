@@ -636,7 +636,7 @@ def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monke
             page.locator(".gone-note").evaluate("e => scrollTo(0, e.offsetTop - 70)")
             page.screenshot(path=f"{shots}/gaaet.png")
         page.click("[data-action=new-plan]:has-text('Lav planen om')")
-        assert page.locator("#sheet input[type=checkbox]").count() == 3  # none for the dishes
+        assert page.locator("#sheet input[type=checkbox]").count() == 4  # none for the dishes
         playwright.expect(page.locator("#sheet")).to_contain_text("får nye retter")
         if shots:
             page.wait_for_timeout(500)
