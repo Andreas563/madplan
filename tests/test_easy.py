@@ -72,8 +72,12 @@ def test_every_easy_version_is_the_same_dish():
 
 
 def test_a_shortcut_by_rule_only_where_the_steps_fit():
-    names = {"kartofler": 1000.0, "løg": 2.0}
-    assert [s.name for s in swaps_for(names, ["Kog kartoflerne.", "Skær løg i ringe."])] == [
-        "kartofler"
-    ]
-    assert [s.name for s in swaps_for(names, ["Kog kartofler med skræl.", "Hak løg."])] == ["løg"]
+    names = {"salat": 1.0, "løg": 2.0}
+    assert [s.name for s in swaps_for(names, ["Skær løg i ringe."])] == ["salat"]
+    assert [s.name for s in swaps_for(names, ["Hak løg."])] == ["salat", "løg"]
+
+
+def test_the_search_words_find_nemligs_own_names():
+    for wanted, name in (("løg i tern", "Løg i tern"), ("broccoli buketter", "Broccoli buketter")):
+        found = product(name, category="Frost > Grøntsager")
+        assert usable_products(wanted, [found], Profile(), "nemlig"), wanted

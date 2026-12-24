@@ -22,7 +22,7 @@ The easy version of a dish (less to peel, cut and shape) is in ``nem.txt``, one 
 
     @fiskefrikadeller-kartofler
     25 f                                              minutes, protein letter
-    600 færdige fiskefrikadeller, 1000 skrællede kartofler
+    600 færdige fiskefrikadeller, 300 snittet hvidkål
     Kog ... / Varm ...
     Købt færdigt eller skåret: ...
 
