@@ -245,17 +245,18 @@ function favouritesMissing(quote) {
 }
 
 /** Under Indstillinger. */
-function favouritesHtml() {
+/** ``short``: in the guide, where a new household has none, and the step says what they are. */
+function favouritesHtml(short = false) {
   const list = favourites();
   const other = wished().filter((f) => f.only && f !== paperRule());
   const row = (f) => `<div class="line"><div>${goodsIcon(f.good, "", "s")}${esc(f.name)}
     ${f.heart ? "" : `<div class="p">Når I køber ${esc(f.good)}${f.only ? ", aldrig andet" : ""}</div>`}
     ${Object.entries(f.pins).map(([s, p]) => `<div class="p">${esc(storeName(s))}: ${esc(calm(p.name))}</div>`).join("")}</div>
     <button class="btn small" data-good="unfavourite" data-id="${esc(f.id)}" aria-label="Fjern ${esc(f.name)}">Fjern</button></div>`;
-  return `<h3>Faste favoritter</h3>
+  return `${short ? "" : "<h3>Faste favoritter</h3>"}
     <div class="card">
-      ${[...list, ...other].map(row).join("") || `<p class="muted small">Ingen endnu.</p>`}
-      <p class="muted small">Appen vælger favoritten først, også når andet er på tilbud. Er den udsolgt, tager den en anden og siger til. Tryk på Skift eller ♡ ved en vare under Indkøb. Gluten og allergier tjekkes stadig.</p>
+      ${[...list, ...other].map(row).join("") || (short ? "" : `<p class="muted small">Ingen endnu.</p>`)}
+      ${short ? "" : `<p class="muted small">Appen vælger favoritten først, også når andet er på tilbud. Er den udsolgt, tager den en anden og siger til. Tryk på Skift eller ♡ ved en vare under Indkøb. Gluten og allergier tjekkes stadig.</p>`}
       <label class="toggle"><span>Toiletpapir altid 3-lags<small>Findes det ikke, siger appen til i stedet for at vælge andet</small></span>
         <input type="checkbox" id="paper-rule" ${paperRule() ? "checked" : ""}></label>
     </div>`;
@@ -273,8 +274,8 @@ async function changeFavourites(path, options) {
   await loadComparison();
   priceGoods(); // not awaited
   if (state.tab === "indkob") renderShop();
-  if (state.tab === "os") renderSettings();
-  renderCta();
+  if (state.tab === "os" || guide.kind) renderSettings();
+  if (!guide.kind) renderCta();
 }
 
 const addFavourite = (body) => changeFavourites("", { method: "POST", body });

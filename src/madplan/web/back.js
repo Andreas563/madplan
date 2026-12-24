@@ -21,7 +21,7 @@ function sheetDepth() {
 /** Give the browser as many entries as there are layers. Called when a layer opens or closes. */
 function syncBack() {
   if (backMoving) return; // again when the browser is there
-  const want = ($("#tabs").hidden ? 0 : TAB_DEPTH[state.tab] || 0) + sheetDepth();
+  const want = (guide.kind ? guideDepth() : $("#tabs").hidden ? 0 : TAB_DEPTH[state.tab] || 0) + sheetDepth();
   while (backSteps < want) history.pushState({ back: ++backSteps }, "");
   if (backSteps > want) {
     backMoving = true;
@@ -41,6 +41,7 @@ window.addEventListener("popstate", () => {
   const over = $("#sheet-body [data-action=find-back]");
   if (sheetDepth() && over) over.click();
   else if (sheetDepth()) closeSheet();
+  else if (guide.kind) guidePhoneBack();
   else if (!$("#tabs").hidden && TAB_DEPTH[state.tab]) show(TAB_PARENT[state.tab] || "uge");
   syncBack();
 });

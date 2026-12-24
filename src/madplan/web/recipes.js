@@ -27,7 +27,7 @@ const unwantedChip = (r) => (unwanted(r).length ? `<span class="chip yellow">Har
 /** ``open``: in the guide, where it is what the step is about. */
 function allergyPicker(m, i, open = false) {
   return `<details class="allergies" ${open ? "open" : ""}><summary><span>Allergier</span><small data-allergy-text="${i}">${esc(allergyText(m))}</small></summary>
-    <p class="muted small" style="margin:0 0 8px">Tryk på det, maden skal undgå. Det gælder hele husstanden, fordi køkken og gryder deles.</p>
+    ${open ? "" : `<p class="muted small" style="margin:0 0 8px">Tryk på det, maden skal undgå. Det gælder hele husstanden, fordi køkken og gryder deles.</p>`}
     <div data-allergy-pick="${i}">${allergyChoices(m, i)}</div></details>`;
 }
 const picked = (m, field) => Object.keys(ALLERGEN_ICONS).filter((a) => (m[field] || []).includes(a));

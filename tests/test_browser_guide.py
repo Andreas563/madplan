@@ -218,6 +218,69 @@ def test_the_guide_saves_as_it_goes_and_is_only_shown_once(site, phone):
     assert page.errors == []
 
 
+def heading(page, text):
+    page.wait_for_selector(f"#main h2:text-is('{text}')")
+
+
+def test_the_phones_back_button_never_goes_past_the_allergies(site, phone):
+    base, data = site
+    page = phone()
+    out = {"logged_in": False, "email": None}
+    page.route("**/store-logins", lambda r: r.fulfill(json={"nemlig": out, "rema1000": out}))
+    page.goto(base)
+    page.click("[data-action=setup]")
+    saved_code(page)
+    heading(page, "Hvem spiser med?")
+    assert page.locator("[data-action=guide-skip], [data-action=guide-close]").count() == 0
+    go(page)
+    heading(page, "Allergier")
+    assert page.locator("[data-action=guide-skip], [data-action=guide-close]").count() == 0
+    assert page.is_hidden("#tabs")
+    page.go_back()
+    heading(page, "Hvem spiser med?")
+    page.goto(f"{base}/#indkob")  # an address does not get them past it either
+    page.reload()
+    heading(page, "Allergier")
+    profile = Storage(data).load_profile()
+    assert profile.guide_step == 1 and profile.gluten_free
+    go(page, "Ingen har allergier. Videre")
+    for _ in range(2):
+        go(page)
+    heading(page, "Jeres uge")
+    page.locator("label:has([data-rule=easy])").click()
+    page.click("[data-key=ready_dinners][data-d='1']")
+    assert page.is_checked("[data-rule=easy]")
+    go(page)
+    go(page)
+    heading(page, "Hvor handler I?")
+    page.wait_for_selector("[data-login-row=nemlig] .login-row")
+    assert page.input_value("[name=home_store]:checked") == "nemlig"
+    assert page.locator("[data-login-row=rema1000] button").count() == 0
+    page.go_back()
+    heading(page, "Hvis opskrifter?")
+    for _ in range(3):
+        go(page)
+    summary = page.inner_text("#main")
+    assert "Nem mad og 1 dag med færdigret" in summary and "nemlig.com. Priser også fra" in summary
+    assert "Alle retter i madplanen er glutenfri" in summary  # nobody asked for ordinary goods
+    page.go_back()
+    page.wait_for_selector("#tabs:not([hidden])")
+    page.click("[data-action=new-plan]")
+    assert page.is_checked("#np-easy") and page.inner_text("#np-ready") == "1"
+    page.click("#sheet .sheet-x")
+    # Opened again from the settings: back goes a step back, and then out of the guide.
+    settings(page)
+    page.click("[data-action=guide-open]")
+    go(page)
+    page.go_back()
+    heading(page, "Hvem spiser med?")
+    page.go_back()
+    page.wait_for_selector("#tabs:not([hidden])")
+    saved = Storage(data).load_profile()
+    assert saved.guide_step is None and saved.rules.easy is True and saved.gluten_free
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("guests", [False, True])
 def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
     base, data = site
@@ -260,6 +323,11 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
         theirs.wait_for_selector("#sheet", state="hidden")
         key = url.split("~")[1]
         assert not any(key in part for r in theirs.sent for part in r)  # never sent to join
+    assert theirs.locator("[data-rule], [data-root], [data-store-toggle]").count() == 0
+    theirs.click("[data-action=guide-me][data-i=new]")
+    heading(theirs, "Om dig")
+    theirs.go_back()  # they chose wrong
+    heading(theirs, "Hvem er du?")
     theirs.click("[data-action=guide-me][data-i='1']")
     assert theirs.input_value("[data-member='1'][data-field=name]") == "Marie"
     theirs.click("[data-a=mælk]")
@@ -271,6 +339,7 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
     close_guide(theirs)
 
     after = storage.load_profile()
+    assert len(after.members) == 2 and after.home_store == before.home_store
     assert after.members[0] == before.members[0]  # the household's answers stand
     assert after.members[1].name == "Marie" and after.members[1].allergies == ["mælk"]
     assert after.members[1].dislikes == ["lever"] and after.never_buy == ["koriander"]
