@@ -901,6 +901,49 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         context.close()
 
 
+def test_the_back_button_closes_a_dish_and_stays_in_the_app(site, page):
+    page.goto("about:blank")
+    page.goto(site)
+    dish = page.locator('[data-action="open-dinner"]').first
+    sheet = playwright.expect(page.locator("#sheet"))
+    title = playwright.expect(page.locator("#title"))
+    for _ in range(2):  # closed with the cross in between, which must not leave a dead step
+        dish.click()
+        sheet.to_be_visible()
+        page.click("#sheet .sheet-x")
+        sheet.to_be_hidden()
+        page.wait_for_function("backSteps === 0 && !backMoving")
+        dish.click()
+        sheet.to_be_visible()
+        page.go_back()
+        sheet.to_be_hidden()
+        title.to_have_text("Madplan")
+
+    # A dish found by a search goes back to the search, and then to the plan.
+    page.click("[data-action=find-dish]")
+    page.click("[data-action=find-open] >> nth=0")
+    page.wait_for_selector("#dish-body")
+    page.go_back()
+    page.wait_for_selector("[data-action=find-open]")
+    page.go_back()
+    sheet.to_be_hidden()
+
+    # From a page under a tab: first the tab, then the plan. Also after a reload.
+    press(page, "indkob")
+    page.evaluate("show('varer')")
+    title.to_have_text("Alle varer")
+    page.go_back()
+    title.to_have_text("Indkøb")
+    page.reload()
+    title.to_have_text("Indkøb")
+    page.go_back()
+    title.to_have_text("Madplan")
+    assert page.url.endswith("#uge")
+    assert broken_by(page) == []
+    page.go_back()  # nothing is open: now it leaves
+    page.wait_for_url("about:blank")
+
+
 WAKE_LOCK = """
 window.locks = [];
 Object.defineProperty(navigator, "wakeLock", { value: { request: async () => {

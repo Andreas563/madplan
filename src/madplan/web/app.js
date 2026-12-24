@@ -194,11 +194,13 @@ function openSheet(html) {
   $("#sheet").hidden = false;
   $(".sheet-box").scrollTop = 0;
   keepScreenOn();
+  syncBack();
 }
 function closeSheet() {
   $("#sheet").hidden = true;
   $("#sheet-body").innerHTML = "";
   keepScreenOn();
+  syncBack();
 }
 
 function setStatus() {
@@ -478,7 +480,7 @@ async function start() {
   // A link like https://madplan.example.dk/#kode=... saves the code, so nobody has to type it.
   const inv = location.hash.match(/(tilmeld|ny)=([^&]+)/);
   if (inv) {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
     const [code, key] = inv[2].split("~").map(decodeURIComponent);
     return showInvite(code, inv[1] === "ny", key);
   }
@@ -489,7 +491,7 @@ async function start() {
       state.offerPasskey = true;
       localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1]));
     }
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(history.state, "", location.pathname);
   }
   try {
     state.me = await api("/me");
@@ -542,7 +544,7 @@ function show(tab, fresh = false) {
   state.tab = tab;
   if (!fresh && ["uge", "indkob"].includes(tab)) loadOrder().then(loadComparison).then(() => { renderCta(); if (!seenCart()) checkCart(); }).catch(() => {});
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === ({ admin: "os", varer: "indkob" }[tab] || tab)));
-  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  syncBack();
   window.scrollTo(0, 0);
   render();
   if (tab === "os") refreshProfile();
