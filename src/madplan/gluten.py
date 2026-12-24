@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import re
 from enum import StrEnum
+from functools import lru_cache
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -529,9 +530,28 @@ _MUST_BE_LABELLED = re.compile(
 )
 
 
+_READ_BY_THE_CHECK = ("name", "category", "aisle", "size", "brand", "declaration")
+
+
 def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     """The gluten status of a product from a store's answer, with its ingredient list
-    (``declaration``) when we have it."""
+    (``declaration``) when we have it.
+
+    The answer is remembered for exactly these texts, so another list of ingredients is always
+    another check. Whether a list is too old is decided before (``catalogue.FRESH``)."""
+    texts = tuple(product.get(k) for k in _READ_BY_THE_CHECK)
+    if not all(t is None or isinstance(t, str) for t in texts):
+        return _classify_product(product)
+    return _remembered(texts, labelled_gluten_free(product)).model_copy()
+
+
+@lru_cache(maxsize=12_000)
+def _remembered(texts: tuple[str | None, ...], labelled: bool) -> GlutenVerdict:
+    product: dict[str, Any] = dict(zip(_READ_BY_THE_CHECK, texts, strict=True))
+    return _classify_product({**product, "labels": ["Glutenfri"] if labelled else []})
+
+
+def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
     verdict = _from_the_name(product)
     name = (product.get("name") or "").lower()
     labelled = labelled_gluten_free(product) or bool(

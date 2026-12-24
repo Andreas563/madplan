@@ -22,10 +22,12 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from threading import Lock
 from typing import Any, NamedTuple
 
 from .gluten import list_finding
 from .ingredients import Finding
+from .matching import NameIndex
 
 FRESH = 36 * 3600  # one night may fail; after two, a list must be read again before it clears
 SHOWN = 7 * 24 * 3600  # older prices are not shown at all
@@ -138,6 +140,8 @@ class Catalogue:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._indexing = Lock()
+        self._indexes: dict[str, tuple[int, list[str], NameIndex]] = {}
         with self._open() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(_SCHEMA)
@@ -218,6 +222,33 @@ class Catalogue:
         """The server starts: what was going on when it stopped did not finish."""
         with self._open() as db:
             db.execute("UPDATE nights SET ended=started, ok=0 WHERE ended IS NULL")
+
+    # The food on a shopping list ---------------------------------------------------------------
+
+    def same_food(self, store: str, wanted: str) -> list[str]:
+        """The numbers of the products that are this food (``matching.same_food``)."""
+        ids, names = self._index(store)
+        return [ids[n] for n in names.fitting(wanted)]
+
+    def _index(self, store: str) -> tuple[list[str], NameIndex]:
+        """Kept until the store's products are fetched again."""
+        with self._indexing:
+            at = self.fetched().get(store, 0)
+            if store not in self._indexes or self._indexes[store][0] != at:
+                with self._open() as db:
+                    rows = db.execute(
+                        "SELECT id, name FROM products WHERE store=? ORDER BY id", (store,)
+                    ).fetchall()
+                names = NameIndex(r[1] for r in rows)
+                for name in ("kartofler", "tun i vand"):  # take the names apart now, in both
+                    names.fitting(name)  # ways, and not when somebody waits
+                self._indexes[store] = (at, [r[0] for r in rows], names)
+            return self._indexes[store][1:]
+
+    def prepare(self) -> None:
+        """Make the first look at the prices ready, so nobody waits for it."""
+        for store in self.fetched():
+            self._index(store)
 
     # Reading --------------------------------------------------------------------------------
 

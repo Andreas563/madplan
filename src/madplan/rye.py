@@ -30,7 +30,7 @@ from . import allergy
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus
 from .matching import same_grocery
-from .offers import COLD_CATEGORIES, OfferProduct, matching_offers
+from .offers import COLD_CATEGORIES, IndexedOffers, OfferProduct, matching_offers
 from .ordinary import term
 from .profile import Profile
 from .recipes import FoodGroup, Ingredient, Protein, Recipe, Unit
@@ -150,11 +150,11 @@ def _make(toppings: tuple[Topping, ...]) -> Recipe:
 
 def sure(offers: Iterable[OfferProduct], profile: Profile) -> list[OfferProduct]:
     """The offers that can be suggested without a look at the label."""
-    return [
+    return IndexedOffers(
         o for o in offers
         if o.available and o.gluten.status != GlutenStatus.CONTAINS
         and (profile.ordinary or o.gluten.status == GlutenStatus.SAFE and not o.gluten.mixed)
-    ]  # fmt: skip
+    )  # fmt: skip
 
 
 def on_offer(offers: list[OfferProduct], profile: Profile) -> set[str]:
@@ -177,14 +177,16 @@ def _to_read(offers: list[OfferProduct], profile: Profile) -> dict[str, list[int
     known = sure(offers, profile)
     found = {}
     for store in dict.fromkeys(o.store for o in offers):
-        have = on_offer([o for o in known if o.store == store], profile)
+        have = on_offer(IndexedOffers(o for o in known if o.store == store), profile)
         open_ones = [
             n for n, o in enumerate(offers)
             if o.store == store and o.available and o.gluten.status == GlutenStatus.UNCERTAIN
         ]  # fmt: skip
+        place = {id(offers[n]): n for n in open_ones}
+        unsure = IndexedOffers(offers[n] for n in open_ones)
         # The kinds with no sure offer yet go first, so a list is read where it can help.
         kinds = [
-            [n for n in open_ones if matching_offers(t.name, [offers[n]])]
+            [place[id(o)] for o in matching_offers(t.name, unsure)]
             for t in sorted(TOPPINGS, key=lambda t: t.key in have)
         ]
         # One of each kind, then the next of each: ten sausages would hide the rest.

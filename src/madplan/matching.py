@@ -271,6 +271,36 @@ def same_food(wanted: str, product: str) -> bool:
     return asked.another or not _another_product(asked.words, sold.name)
 
 
+class NameIndex:
+    """Many product names, to find those that ``same_food`` says yes to without asking about each."""
+
+    def __init__(self, names: Iterable[str]) -> None:
+        self._names = list(names)
+        self._stems: dict[bool, dict[str, list[int]]] = {}
+
+    def _by_stem(self, lies_in: bool) -> dict[str, list[int]]:
+        if lies_in not in self._stems:
+            stems: dict[str, list[int]] = {}
+            for n, name in enumerate(self._names):
+                sold = _sold(name, lies_in)
+                for stem in sold.found | sold.joined:
+                    stems.setdefault(stem, []).append(n)
+            self._stems[lies_in] = stems
+        return self._stems[lies_in]
+
+    def fitting(self, wanted: str) -> list[int]:
+        """The places of the names that are the food, in order."""
+        asked = _asked(wanted)
+        if not asked.words:
+            return []
+        maybe: Iterable[int] = range(len(self._names))
+        if not (asked.also or asked.plain):  # those patterns can fit any name
+            stems, first = self._by_stem(asked.lies_in), asked.stems[0]
+            keys = {first, *_ALSO.get(first, ()), asked.joined}
+            maybe = sorted({n for key in keys for n in stems.get(key, ())})
+        return [n for n in maybe if same_food(wanted, self._names[n])]
+
+
 # The right aisle ----------------------------------------------------------------------------
 
 # Vegetables, fruit, herbs and spices also give their name to ready food: "Chili con carne mix",
@@ -420,6 +450,9 @@ _BEER = re.compile(r"\bøl\b|pilsner|\bale\b|\bipa\b|\blager\b|\bstout\b")
 _NO_BOTTLE = re.compile(r"kasse|alkoholfri|smagning|gave|\d\s*(?:x|stk|fl)\b")
 
 
+BOTTLES = ("rødvin", "hvidvin", "glutenfri øl", "øl")  # what ``is_drink`` knows
+
+
 def is_drink(wanted: str, product: dict[str, Any]) -> bool:
     """Wine and beer for the pot. The stores name them after the grape or the brewery, so the
     aisle or the size text tells what it is. Beer for "glutenfri øl" only when it is sold as that."""
@@ -536,16 +569,6 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
     """A variant they did not ask for, such as a refill or shampoo for babies."""
     found = set(_SPECIAL.findall(f"{product} {details or ''}".lower()))
     return bool(found - set(_SPECIAL.findall(wanted.lower())))
-
-
-def other_names(wanted: str) -> list[str]:
-    """The same food under the names in ``_ALSO``, as the beginning of a word."""
-    words = _wanted(wanted)
-    return [
-        " ".join([*words[:n], also, *words[n + 1 :]])
-        for n, word in enumerate(words)
-        for also in _ALSO.get(_stem(word), ())
-    ]
 
 
 def other_searches(wanted: str) -> tuple[str, ...]:

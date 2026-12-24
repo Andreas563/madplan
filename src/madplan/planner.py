@@ -52,7 +52,7 @@ from .allergy import words as listed
 from .brands import maker
 from .kostraad import KostraadReport, check_week
 from .leftovers import Stock
-from .offers import DENMARK, OfferProduct, offers_for, price_per_unit
+from .offers import DENMARK, IndexedOffers, OfferProduct, offers_for, price_per_unit
 from .omit import leaves_out, spoils
 from .ordinary import dish, find_dish
 from .profile import Pin, Profile, StoreName
@@ -479,7 +479,7 @@ def make_plan(
     max_red = math.ceil(rules.max_red_meat_dinners * per_week)
     start = week_start or next_monday()
     rng = random.Random(seed)
-    offers = offers or []
+    offers = IndexedOffers(offers or [])
     warnings: list[str] = list(offer_errors or [])
 
     pool = dinner_pool(profile, extra_recipes)
