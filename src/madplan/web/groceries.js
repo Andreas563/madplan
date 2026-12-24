@@ -138,6 +138,7 @@ function redrawGoods() {
   const list = $("#goods-list");
   if (list) list.innerHTML = goodsTicks(state.plan);
   const cart = $("#plain-cart");
+  if (cart && state.plan?.emptied) return void renderShop(); // the first good, or the last one gone
   if (cart && state.plan) { cart.innerHTML = plainCart(state.plan); showTicks(); }
 }
 
@@ -588,6 +589,7 @@ async function swapTo(product, remember = false) {
   closeSheet();
   await loadOrder(); // a filled cart may be out of date now
   if (state.tab === "indkob") await renderShop();
+  drawShelf(); // chosen from the search
   renderCta();
   toast(!product ? "Appen vælger selv igen" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
 }

@@ -1,5 +1,7 @@
 """Everything in a household is shared by its members, live, and never with another household."""
 
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -113,6 +115,8 @@ def test_another_household_can_neither_see_nor_change_anything(world):  # noqa: 
         ("POST", f"/plans/{pid}/extras", {"recipe_id": plan["dinners"][0]["recipe_id"], "day": 0}),
         ("DELETE", f"/plans/{pid}/extras/x", None),
         ("POST", f"/plans/{pid}/checkout", {"confirm": True}),
+        ("POST", f"/plans/{pid}/cart/empty", None),
+        ("POST", f"/plans/{pid}/cart/restore", {"goods": [item]}),
         ("PATCH", f"/groceries/{item}", {"quantity": 9}),
         ("DELETE", f"/groceries/{item}", None),
         ("GET", f"/substitutes?store=nemlig&plan_id={pid}&line={line}", None),
@@ -225,3 +229,49 @@ def test_what_they_avoid_is_never_suggested(home, gw):
     ok(home.post(f"/plans/{pid}/compare"))
     ask = {"store": "nemlig", "plan_id": pid, "line": line}
     assert ok(home.get("/substitutes", params=ask)) == []
+
+
+# The cart in the app ------------------------------------------------------------------------------
+
+
+def test_the_emptied_cart_keeps_the_dishes_and_can_be_undone(home, gw):
+    plan = new_plan(home)
+    pid = plan["id"]
+    for name in ("Kaffe", "Mælk", "Sæbe"):
+        ok(home.post("/groceries", json={"name": name, "plan_id": pid}))
+    before = ok(home.post(f"/plans/{pid}/compare"))
+    goods = ok(home.get(f"/groceries?plan_id={pid}"))["items"]
+    gone = ok(home.post(f"/plans/{pid}/cart/empty"))
+    assert gone["plan"]["emptied"] and gone["plan"]["dinners"] == plan["dinners"]
+    assert ok(home.get(f"/groceries?plan_id={pid}"))["items"] == []
+    assert ok(home.get(f"/plans/{pid}/shopping-list"))["lines"] == []
+    empty = ok(home.get(f"/plans/{pid}/compare"))
+    assert all(q["lines"] == [] for q in empty["stores"])
+    res = home.post(f"/plans/{pid}/checkout", json={"confirm": True, "store": "nemlig"})
+    assert res.status_code == 422 and gw.carts["nemlig"] == {}
+
+    # goods added afterwards are bought without the dishes
+    ok(home.post("/groceries", json={"name": "Kaffe", "plan_id": pid}))
+    only = ok(home.post(f"/plans/{pid}/compare"))
+    for q, old in zip(only["stores"], before["stores"], strict=True):
+        assert len(q["lines"]) == 1 and q["lines"][0]["grocery"] and q["fees"] == old["fees"]
+
+    [kaffe] = ok(home.get(f"/groceries?plan_id={pid}"))["items"]
+    ok(home.delete(f"/groceries/{kaffe['id']}?plan_id={pid}"))
+    back = ok(home.post(f"/plans/{pid}/cart/restore", json={"goods": gone["goods"]}))
+    assert not back["emptied"]
+    assert ok(home.get(f"/groceries?plan_id={pid}"))["items"] == goods
+    assert ok(home.get(f"/plans/{pid}/shopping-list"))["lines"] == before["lines"]
+
+
+def test_the_cart_tells_what_is_from_another_week(home, gw):
+    first = new_plan(home)
+    ok(home.post(f"/plans/{first['id']}/compare"))
+    ok(home.post(f"/plans/{first['id']}/checkout", json={"confirm": True, "store": "nemlig"}))
+    gw.carts["nemlig"]["egen"] = 1
+    seen = ok(home.get(f"/carts/nemlig?plan_id={first['id']}"))
+    assert len(seen["own"]) == 1 and seen["other_weeks"] == []  # replaced, never doubled
+    week = (date.fromisoformat(first["week_start"]) + timedelta(days=7)).isoformat()
+    second = new_plan(home, week_start=week)
+    seen = ok(home.get(f"/carts/nemlig?plan_id={second['id']}"))
+    assert len(seen["own"]) == 1 and len(seen["other_weeks"]) == len(seen["lines"]) - 1

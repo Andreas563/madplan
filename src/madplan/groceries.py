@@ -114,6 +114,15 @@ class GroceryBook(BaseModel):
         self.removed = self.removed[-MAX_REMOVED:]
         goods.remove(item)
 
+    def take_all_off(self, week: str | None) -> list[str]:
+        """Empty the week's list. Returns the ids in the list's order: put back from the first,
+        they stand as before."""
+        gone = [*self.items(week)]
+        self.removed += [Removed(week=week, at=n, item=g) for n, g in enumerate(gone)]
+        self.removed = self.removed[-max(MAX_REMOVED, len(gone)) :]
+        self.items(week).clear()
+        return [g.id for g in gone]
+
     def put_back(self, week: str | None, grocery_id: str) -> bool:
         """Undo ``take_off``, at the same place and with the same product. If the good was added
         again meanwhile, that one stays as it is."""
