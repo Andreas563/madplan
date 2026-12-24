@@ -24,8 +24,7 @@
 # With gluten. A dish with one of these can be seen, but never planned or bought.
 [stivelse g] hvedemel, filodej, rugmel, grahamsmel, hvedenudler
 # Bought ready or cut, for the easy recipes (variants/nem.txt). Only put in the cart when the gluten check says safe.
-[grønt g] revne gulerødder=revet gulerod, snittet hvidkål, salatblanding=salatmix, wokblanding, broccolibuketter, hakkede løg
-[stivelse g] skrællede kartofler
+[grønt g] revne gulerødder=revet gulerod, snittet hvidkål, salatblanding=salatmix, wokblanding, broccolibuketter=broccoli buketter, hakkede løg=løg i tern
 [rødt kød g] færdige frikadeller=frikadeller
 [fisk g] færdige fiskefrikadeller=fiskefrikadeller
 [fedt g] tzatziki, guacamole

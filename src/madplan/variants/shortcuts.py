@@ -18,7 +18,6 @@ class Swap(NamedTuple):
 
 # (ingredient, what is bought, grams per piece, what the steps must say: None for always)
 SWAPS = (
-    Swap("kartofler", "skrællede kartofler", 1, None),
     Swap("salat", "salatblanding", 200, None),
     Swap("broccoli", "broccolibuketter", 300, None),
     Swap("løg", "hakkede løg", 100, re.compile(r"\bhak\w*\b[^.]{0,30}\bløg", re.IGNORECASE)),
@@ -35,11 +34,4 @@ SWAPS = (
 def swaps_for(names: dict[str, float], steps: list[str]) -> list[Swap]:
     """The shortcuts that fit a recipe with these ingredients and steps."""
     text = " ".join(steps)
-    return [
-        s
-        for s in SWAPS
-        # A few potatoes in a soup are quickly peeled.
-        if names.get(s.name, 0) >= (400 if s.name == "kartofler" else 0.5)
-        and (s.when is None or s.when.search(text))
-        and not (s.name == "kartofler" and "med skræl" in text.lower())
-    ]
+    return [s for s in SWAPS if s.name in names and (s.when is None or s.when.search(text))]

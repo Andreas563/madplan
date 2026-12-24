@@ -14,8 +14,8 @@ from .recipes import EASY, VARIANTS
 
 # What to search the stores for (``varer.txt``).
 READY = frozenset({
-    "revet gulerod", "snittet hvidkål", "salatmix", "wokblanding", "broccolibuketter",
-    "hakkede løg", "skrællede kartofler", "frikadeller", "fiskefrikadeller", "tzatziki",
+    "revet gulerod", "snittet hvidkål", "salatmix", "wokblanding", "broccoli buketter",
+    "løg i tern", "frikadeller", "fiskefrikadeller", "tzatziki",
     "guacamole",
 })  # fmt: skip
 
