@@ -134,12 +134,12 @@ def test_real_pasta_and_crumbs_are_as_strict_as_before(name):
 
 
 def test_searches_without_the_word_only_when_it_is_no_bread_or_pasta():
-    assert basket._queries("glutenfri rød karrypasta") == [
+    assert basket.usual_queries("glutenfri rød karrypasta") == [
         "glutenfri rød karrypasta",
         "rød karrypasta",
     ]
     for name in ("glutenfri pasta", "glutenfri rasp", "glutenfri øl", "glutenfrit brød"):
-        assert len(basket._queries(name)) == 1
+        assert len(basket.usual_queries(name)) == 1
 
 
 def test_the_plain_search_finds_the_paste(monkeypatch):

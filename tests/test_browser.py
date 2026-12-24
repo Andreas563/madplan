@@ -1048,3 +1048,52 @@ def test_confirm_lies_after_the_dishes_on_a_phone(phone):
     assert after >= 0 and above_tabs >= 0  # and not behind the menu
     page.click("[data-tab=indkob]")
     playwright.expect(page.locator("#cta")).to_have_css("position", "fixed")
+
+
+def test_the_nights_prices_are_shown_while_the_stores_answer(browser, tmp_path):
+    gw, auth = SlowPrices(), {"Authorization": "Bearer t"}
+    goods = Catalogue(tmp_path / "catalogue.sqlite")
+    names = [
+        "Kartofler",
+        "Gulerødder",
+        "Løg",
+        "Hvidløg",
+        "Tomater",
+        "Broccoli",
+        "Ris",
+        "Æg",
+        "Citron",
+    ]
+    for store in ("nemlig", "bilkatogo"):
+        goods.replace(store, [
+            Product(store, str(n), name, "12.00", size="1 kg", category="Frugt & grønt")
+            for n, name in enumerate(names)
+        ])  # fmt: skip
+        goods.put_lists(store, {str(n): ("", False) for n in range(1, len(names))})
+    settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="t")
+    with serving(create_app(settings, gw, goods=goods)) as base:
+        body = {"seed": 1, "week_start": date.today().isoformat()}
+        assert httpx.post(f"{base}/plans", json=body, headers=auth, timeout=60).is_success
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 390, "height": 844}, device_scale_factor=2
+        )
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(base)
+        gw.answer.clear()
+        page.click("[data-action=confirm-plan]")
+        expect = playwright.expect
+        night, button = page.locator("#night-prices"), page.locator("#cta .btn")
+        expect(night).to_contain_text("Foreløbige priser")
+        page.click("#night-prices summary >> nth=0")
+        expect(night.locator(".line").first).to_be_visible()
+        expect(button).to_be_disabled()  # only to look at
+        assert not night.locator("button").count()
+        shot(page, "foreloebige-priser")
+        gw.answer.set()
+        expect(night).to_have_count(0)
+        expect(button).to_have_attribute("data-action", "order")
+        assert not broken_by(page)
+        context.close()

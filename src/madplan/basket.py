@@ -550,7 +550,7 @@ async def _raw_comparison(
     return {"stores": merged}
 
 
-def _queries(name: str) -> list[str]:
+def usual_queries(name: str) -> list[str]:
     """With "glutenfri" nemlig and REMA 1000 mostly give other gluten-free goods, so spice pastes,
     baking powder and the like are also searched for without it. Never bread or pasta: there the
     plain word only finds gluten."""
@@ -634,7 +634,7 @@ async def _search_again(gw: st.StoreGateway, raw: dict[str, Any], profile: Profi
     async def one(store: str, line: dict[str, Any]) -> None:
         if _choose(line, store, profile).status == "ok":
             return
-        queries = _queries(item_name(line["item"]))
+        queries = usual_queries(item_name(line["item"]))
         # A cream that must be checked has mostly wheat, so there it takes a safe one.
         enough = ("ok",) if "cremefine" in queries else ("ok", "tjek")
         for query in queries:

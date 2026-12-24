@@ -53,6 +53,7 @@ from . import (
     favourites,
     groceries,
     night,
+    night_prices,
     offers_tab,
     omit,
     own_recipes,
@@ -2155,6 +2156,18 @@ def create_app(
                 if outdated_look(home, plan_id, profile, comparison):
                     raise HTTPException(409, "Listen blev ændret imens. Hent priserne igen.")
                 return await price_groceries(home, plan, comparison, gw)
+
+    @app.get("/plans/{plan_id}/night-prices")
+    async def read_night_prices(home: InHome, plan_id: str) -> night_prices.NightPrices:
+        """A first look at the prices, from the night's products, while ``compare`` asks the
+        stores. Not saved: a cart is only filled from what the stores answer."""
+        if goods is None:
+            return night_prices.NightPrices()
+        plan, profile = get_plan(home, plan_id), home.load_profile()
+        items = shopping.build(plan, profile, home.recipes(plan))
+        return await asyncio.to_thread(
+            night_prices.prices, goods, items, priced_for(profile, plan), len(plan.dinners)
+        )
 
     def outdated_look(home: Home, plan_id: str, asked: Profile, found: basket.Comparison) -> bool:
         """The stores take up to a minute, and the app can be used meanwhile. Prices for what the

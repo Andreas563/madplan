@@ -1150,6 +1150,7 @@ async function makePlan() {
 
 function resetShop() {
   state.comparison = null;
+  state.nightPrices = null;
   state.comparisonLoaded = false;
 }
 
@@ -2398,8 +2399,9 @@ async function renderShop() {
   const c = state.comparison;
   const looking = findingPrices();
   if (!c) {
-    $("#main").innerHTML = `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
-      <p class="sub">${looking ? "Det kan tage et minut. I kan bruge siden og ændre listen imens." : "Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt."}</p></div>
+    const early = nightPricesHtml(looking);
+    $("#main").innerHTML = `${early || `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
+      <p class="sub">${looking ? "Det kan tage et minut. I kan bruge siden og ændre listen imens." : "Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt."}</p></div>`}
       ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Finder priser…" : "Find priser"}</button>` : ""}
       ${shopListButton}
       <div id="goods">${goodsHtml()}</div>
@@ -2577,11 +2579,12 @@ async function compare() {
   const look = { id };
   priceLook = look;
   const current = () => priceLook === look && state.plan?.id === id;
+  if (!state.comparison) showNightPrices(look, current); // not awaited: the stores are asked meanwhile
   look.promise = (async () => {
     let error = null;
     try {
       const fresh = await freshPrices(id, current);
-      if (current()) Object.assign(state, { comparison: fresh, comparisonLoaded: true });
+      if (current()) Object.assign(state, { comparison: fresh, comparisonLoaded: true, nightPrices: null });
     } catch (err) { error = err; }
     const shown = current();
     if (priceLook === look) priceLook = null;
@@ -2592,6 +2595,34 @@ async function compare() {
   })();
   redrawPrices();
   return look.promise;
+}
+
+/** The night's prices at once, only to look at. They are kept apart from state.comparison, so
+ *  nothing can be put in a cart, approved or swapped from them. */
+async function showNightPrices(look, current) {
+  try {
+    const { stores } = await api(`/plans/${look.id}/night-prices`);
+    if (!stores.length || !current() || state.comparison) return;
+    state.nightPrices = { plan: look.id, stores };
+    redrawPrices();
+  } catch { /* the stores' own answer is on its way */ }
+}
+
+function nightPricesHtml(looking) {
+  const night = state.nightPrices;
+  if (!night || night.plan !== state.plan?.id) return "";
+  const stores = [...night.stores].sort((a, b) => Number(a.estimated_total) - Number(b.estimated_total));
+  const from = when(stores.map((q) => q.prices_from).sort()[0]);
+  const check = ordinary() ? "Tjek for allergier" : "Tjek etiketten";
+  return `<div class="card" id="night-prices"><h3 style="margin-top:0">Foreløbige priser</h3>
+    <p class="muted small">Hentet ${esc(from)}, uden levering og daglivarer. ${looking ? "Appen tjekker pris og lager hos butikkerne nu." : "Butikkerne er ikke tjekket. Tryk på Find priser, før I handler."}</p>
+    ${stores.map((q) => `<details data-section="night-${esc(q.store)}" ${goods.open[`night-${q.store}`] ? "open" : ""}>
+      <summary><span>${esc(storeName(q.store))} · ca. ${kr(q.products_total)}<small class="made">${plural(q.lines.length)}${q.not_found.length ? ` · ${q.not_found.length} ikke fundet` : ""}</small></span></summary>
+      ${q.lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product.name))} ${l.product.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+        ${l.check ? `<span class="chip yellow">${check}</span>` : ""}
+        <div class="p">${esc([l.product.brand, l.product.size, "til " + lineName(l.item)].filter(Boolean).join(" · "))}</div></div><span class="price">${kr(l.product.line_total)}</span></div>`).join("")}
+      ${q.not_found.length ? `<p class="muted small">Ikke fundet endnu: ${esc(q.not_found.map(lineName).join(", "))}.</p>` : ""}
+    </details>`).join("")}</div>`;
 }
 
 const PRICE_WAIT = 180e3; // most answer within a minute. Then the button is free again
