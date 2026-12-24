@@ -470,7 +470,10 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .pic.l { width: 128px; height: 128px; border-radius: 16px; }
 .offer.found { grid-template-columns: 56px 1fr auto; }
 .good:has(> .pic) { grid-template-columns: 56px 1fr auto; }
-.line.bought { grid-template-columns: 56px 1fr auto; }
+.line.bought { grid-template-columns: 22px 56px 1fr auto; }
+.line.bought > input { width: 22px; height: 22px; margin: 0; accent-color: var(--green); }
+.line.bought:has(> input:checked) { opacity: .5; }
+.instead:not(:empty) { margin: 0 0 8px; padding: 10px 12px 0; border-radius: 14px; background: var(--bg); }
 .shelf-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .shelf-row:last-child { border-bottom: 0; }
 .shelf-row > * { min-width: 0; }
