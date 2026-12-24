@@ -3558,6 +3558,10 @@ function bindSettingsInputs() {
       }
     });
   });
+  $("#show-treats")?.addEventListener("change", (e) => {
+    state.profile.hide_treats = !e.target.checked;
+    saveSoon();
+  });
   main.querySelectorAll("[data-rule]").forEach((el) => {
     el.addEventListener(el.type === "number" ? "input" : "change", () => {
       const k = el.dataset.rule;

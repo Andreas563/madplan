@@ -14,6 +14,7 @@ from .omit import found_in
 from .ordinary import term
 from .profile import Profile
 
+TREATS = "Sødt og salt"  # left out when the household has hidden that menu
 GROUPS: dict[str, tuple[str, ...]] = {
     "Mejeri og æg": (
         "Letmælk", "Skummetmælk", "Minimælk", "Sødmælk", "Kærnemælk", "Laktosefri mælk", "Plantedrik",
@@ -53,12 +54,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
         "Danskvand", "Sodavand", "Cola", "Glutenfri øl", "Rødvin", "Hvidvin",
     ),
     "Frost": (
-        "Frosne ærter", "Frossen spinat", "Frosne bær", "Pommes frites", "Torskefilet", "Vaniljeis",
-        "Glutenfri pizza",
-    ),
-    "Slik og snacks": (
-        "Chips", "Popcorn", "Mørk chokolade", "Mælkechokolade", "Vingummi", "Glutenfri lakrids",
-        "Nødder", "Glutenfri kiks", "Tyggegummi",
+        "Frosne ærter", "Frossen spinat", "Frosne bær", "Pommes frites", "Torskefilet", "Glutenfri pizza",
     ),
     "Husholdning": (
         "Toiletpapir", "Køkkenrulle", "Servietter", "Opvaskemiddel", "Opvasketabs", "Vaskemiddel",
@@ -73,6 +69,10 @@ GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "Baby og dyr": (
         "Bleer", "Vådservietter", "Modermælkserstatning", "Hundefoder", "Kattemad", "Kattegrus",
+    ),
+    TREATS: (
+        "Chips", "Popcorn", "Mørk chokolade", "Mælkechokolade", "Vingummi", "Glutenfri lakrids",
+        "Nødder", "Glutenfri kiks", "Tyggegummi", "Vaniljeis",
     ),
 }  # fmt: skip
 
@@ -99,5 +99,6 @@ def groups(profile: Profile) -> list[Group]:
             ],
         )
         for name, goods in GROUPS.items()
+        if not (profile.hide_treats and name == TREATS)
     ]
     return [g for g in shown if g.goods]

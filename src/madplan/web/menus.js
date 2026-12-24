@@ -1,5 +1,5 @@
-// The three menus on the shopping page: Drikkevarer, Dagligvarer and Færdigretter. They look and
-// work the same: turn on a field, tap a product to add it, and tap again for one more. Everything
+// The menus on the shopping page: Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt, which
+// can be hidden. They look and work the same: turn on a field, tap a product to add it, and tap again for one more. Everything
 // is from the store chosen above them, from the night's catalogue. Loaded before app.js.
 "use strict";
 
@@ -7,6 +7,7 @@ const MENUS = [
   { key: "drikkevarer", name: "Drikkevarer", icon: "Sodavand" },
   { key: "dagligvarer", name: "Dagligvarer", icon: "Mælk" },
   { key: "faerdigretter", name: "Færdigretter", icon: "Pizza" },
+  { key: "soedtogsalt", name: "Sødt og salt", icon: "Vingummi" },
 ].map((m) => ({ ...m, on: new Set(), asked: null, answer: null, error: "", more: false }));
 const menu = { fields: null, asking: false, store: null };
 const menuOf = (section) => MENUS.find((m) => `menu-${m.key}` === section);
@@ -77,7 +78,7 @@ function menusHtml() {
   // With prices, the cards above have the way to each cart. Once is enough.
   const storeCards = state.plan && state.comparison && hasStoreLogin() && !(state.plan.emptied && !goodsItems().length);
   return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
-    ${MENUS.map((m) => menuHtml(m)).join("")}`;
+    ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => menuHtml(m)).join("")}`;
 }
 
 function menuHtml(m) {
