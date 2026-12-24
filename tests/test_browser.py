@@ -893,6 +893,37 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         context.close()
 
 
+WAKE_LOCK = """
+window.locks = [];
+Object.defineProperty(navigator, "wakeLock", { value: { request: async () => {
+  const lock = { released: false, release: async () => { lock.released = true; } };
+  window.locks.push(lock);
+  return lock;
+} } });
+"""
+
+
+def test_the_screen_stays_on_while_a_dish_is_open(site, browser):
+    page = browser.new_page()
+    page.add_init_script(WAKE_LOCK)
+    page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+    page.goto(site)
+    held = "() => locks.filter((l) => !l.released).length"
+    page.wait_for_selector('[data-action="open-dinner"]')
+    assert page.evaluate(held) == 0
+    page.locator('[data-action="open-dinner"]').first.click()
+    page.wait_for_selector("#sheet-body ol.steps")
+    page.wait_for_function(f"({held})() === 1")
+    assert page.locator('[data-action="cook"]').count() == 0
+    # The browser takes the lock away when the app is hidden. Back again, it is taken again.
+    page.evaluate("() => { locks.at(-1).released = true; }")
+    page.evaluate("() => { document.dispatchEvent(new Event('visibilitychange')); }")
+    page.wait_for_function(f"({held})() === 1 && locks.length === 2")
+    page.evaluate("() => { closeSheet(); }")
+    page.wait_for_function(f"({held})() === 0")
+    page.close()
+
+
 class SlowPrices(DemoGateway):
     """The price look waits until ``answer`` is set, like a store that takes its time."""
 
