@@ -41,7 +41,8 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from . import drink_words
-from .ingredients import Finding, is_whole, read
+from .ingredients import Finding, is_whole, read, says_too_little
+from .short_lists import wine_with_sulfites
 
 PLAIN = "Naturligt glutenfri råvare."
 DRINK = "Drik uden korn."
@@ -478,7 +479,7 @@ def classify(name: str, category: str | None = None, details: str | None = None)
     trace = trace_in_name or trace_in_details
     if _GLUTEN_FREE.search(lowered) or _GLUTEN_FREE.search(details):
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Mærket glutenfri.", trace=trace)
-    if trace and TRACE_NEEDS_LABEL.search(lowered):
+    if trace and TRACE_NEEDS_LABEL.search(_NOT_MILLED.sub(" ", lowered)):
         grain = _contains(_normalise(lowered))
         if grain:
             return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {grain}.")
@@ -524,6 +525,10 @@ def _plain_list(text: str) -> bool:
 
 # Flour, groats, flakes and oats: milled next to wheat, so the ingredient list is not enough.
 # Starch is washed out of the corn or potato, and only a trace warning counts against it.
+# Only grain and the like: caramel, "Gammel Ingstrup", chili flakes and flaked salt are not milled.
+_NOT_MILLED = re.compile(
+    r"\w*[kc]aramel\b|\bactimel\b|\b(?:gam|ham)mel\b|(?:chili|kokos|salt|frugt)flager|\bsalt i flager|havsalt i flager"
+)
 _MUST_BE_LABELLED = re.compile(
     r"(?<!kartoffel)mel(?:$|[\s\-,])|havre|gryn|flager|hirse|boghvede|quinoamel|bagemix|majsrasp|"
     r"(?:bage|mel|brød|pandekage)blanding"
@@ -587,25 +592,38 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
             GlutenStatus.UNCERTAIN,
             f'Butikkens varedeklaration nævner "{found.word}": tjek etiketten for gluten.',
         )
-    if trace and TRACE_NEEDS_LABEL.search(name):
+    milled = _NOT_MILLED.sub(" ", name)
+    if trace and TRACE_NEEDS_LABEL.search(milled):
         return because(
             GlutenStatus.UNCERTAIN,
             "Kan indeholde spor af gluten. Mel, brød, bagværk og havre skal være mærket glutenfri.",
         )
     if found.finding != Finding.CLEAN:
+        if verdict.status == GlutenStatus.UNCERTAIN and wine_with_sulfites(
+            product.get("declaration") or "", name, str(product.get("category") or "").lower()
+        ):
+            return because(GlutenStatus.SAFE, "Vin: butikken nævner kun sulfitter.")
         if verdict.status == GlutenStatus.SAFE and needs_the_list(product):
             return GlutenVerdict(
                 status=GlutenStatus.UNCERTAIN, trace=trace,
                 reason="Varedeklarationen er ikke læst, og varen kan være paneret: tjek etiketten.",
             )  # fmt: skip
         return verdict
-    if verdict.status == GlutenStatus.UNCERTAIN and _MUST_BE_LABELLED.search(name):
+    if verdict.status == GlutenStatus.UNCERTAIN and _MUST_BE_LABELLED.search(milled):
         return because(
             GlutenStatus.UNCERTAIN,
             "Mel, gryn og flager skal være mærket glutenfri: de males ofte sammen med hvede.",
         )
     if verdict.status == GlutenStatus.SAFE and not trace:
         return verdict
+    if verdict.status == GlutenStatus.UNCERTAIN and says_too_little(
+        product.get("declaration"),
+        " ".join(str(product.get(k) or "").lower() for k in ("name", "size", "brand")),
+    ):
+        return because(
+            GlutenStatus.UNCERTAIN,
+            "Butikkens varedeklaration er for kort til at sige alt: tjek etiketten for gluten.",
+        )
     note = " Kan indeholde spor: det er i orden ifølge Sundhedsstyrelsen." if trace else ""
     return because(GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}")
 

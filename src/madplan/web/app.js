@@ -1574,7 +1574,7 @@ function glutenChip(i) {
   if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
     return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri</span>`;
   }
-  if (line.status === "tjek") return ` <span class="chip yellow" title="${esc(line.note || "")}">tjek etiketten</span>`;
+  if (line.status === "tjek") return ` ${lineCheck(line)}`;
   if (line.status === "ikke_glutenfri") return ` <span class="chip red">${line.gluten?.allergens?.length ? `kun med ${esc(listed(line.gluten.allergens))}` : "ingen glutenfri fundet"}</span>`;
   if (line.status === "mangler") return ` <span class="chip red">ikke fundet</span>`;
   return "";
@@ -1831,7 +1831,7 @@ function checkedHtml(res) {
     ${box("red", "Skal ændres, før I kan gemme", group("refused"), (l) => `<b>${esc(l.text)}</b>: ${esc(l.note)}`)}
     ${res.lines.length ? "" : `<div class="note red">${esc(res.problems.join(" "))}</div>`}
     ${box("green", "Byttet til glutenfri", group("swapped"), (l) => `${esc(l.text)} → <b>${esc(l.name)}</b> (${esc(many(l))})`)}
-    ${box("", "Tjek etiketten, når I køber dem", group("check"), (l) => `${esc(l.name)} (${esc(many(l))})${/nævner/.test(l.note) ? `: ${esc(l.note)}` : ""}`)}
+    ${box("", `${checkWords()}, når I køber dem`, group("check"), (l) => `${esc(l.name)} (${esc(many(l))})${/nævner/.test(l.note) ? `: ${esc(l.note)}` : ""}`)}
     ${box("green", ordinary() ? "Ingredienser" : "Glutenfri råvarer", group("ok"), (l) => `${esc(l.name)} (${esc(many(l))})`)}`;
 }
 
@@ -2614,7 +2614,7 @@ async function renderShoppingList(plan) {
 
 /** The plan's own lines, to tick off. */
 const listLines = (ticked, lineFor = () => null, unsure = (i) => i.gluten?.status === "uncertain", link = () => "") => state.list.items.map((i) => `<label class="line buy"><span>${tickBox(i.line, i.name, ticked)}
-      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}${link(lineFor(i))}</span>
+      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` ${lineFor(i) ? lineCheck(lineFor(i)) : checkMark(i.gluten?.allergens, glutenReason(i.gluten))}` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}${link(lineFor(i))}</span>
       <span class="muted small">${esc(shownAmount(i.line))}</span></label>`).join("");
 
 function listHtml(plan, stores) {
@@ -2767,7 +2767,7 @@ async function renderShop() {
     if (state.list?.plan_id !== plan.id) ensureList(plan).then(() => state.tab === "indkob" && renderShop()).catch(() => {});
     detail = `
       ${pantryNote()}
-      ${tjek.length ? `<h3>Tjek etiketten</h3>
+      ${tjek.length ? `<h3>${checkWords(tjek.every((l) => l.gluten?.allergens?.length) ? ["andet"] : [])}</h3>
         <div class="card">${tjek.map((l) => checkLine(sel.store, l)).join("")}</div>` : ""}
       ${favouritesMissing(sel)}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
@@ -2946,13 +2946,12 @@ function nightPricesHtml(looking) {
   if (!night || night.plan !== state.plan?.id) return "";
   const stores = [...night.stores].sort((a, b) => Number(a.estimated_total) - Number(b.estimated_total));
   const from = when(stores.map((q) => q.prices_from).sort()[0]);
-  const check = ordinary() ? "Tjek for allergier" : "Tjek etiketten";
   return `<div class="card" id="night-prices"><h3 style="margin-top:0">Foreløbige priser</h3>
     <p class="muted small">Hentet ${esc(from)}, uden levering og daglivarer. ${looking ? "Appen tjekker pris og lager hos butikkerne nu." : "Butikkerne er ikke tjekket. Tryk på Find priser, før I handler."}</p>
     ${stores.map((q) => `<details data-section="night-${esc(q.store)}" ${goods.open[`night-${q.store}`] ? "open" : ""}>
       <summary><span>${esc(storeName(q.store))} · ca. ${kr(q.products_total)}<small class="made">${plural(q.lines.length)}${q.not_found.length ? ` · ${q.not_found.length} ikke fundet` : ""}</small></span></summary>
       ${byPrice(q.lines).map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product.name))} ${l.product.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-        ${l.check ? `<span class="chip yellow">${check}</span>` : ""}
+        ${l.check ? checkMark() : ""}
         <div class="p">${esc([l.product.brand, shownSize(l.product.size), boughtFor(l.item, l.product)].filter(Boolean).join(" · "))}</div></div><span class="price">${kr(l.product.line_total)}</span></div>`).join("")}
       ${q.not_found.length ? `<p class="muted small">Ikke fundet endnu: ${esc(q.not_found.map(lineName).join(", "))}.</p>` : ""}
     </details>`).join("")}</div>`;

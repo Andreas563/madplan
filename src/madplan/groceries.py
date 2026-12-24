@@ -293,10 +293,12 @@ def _put(goods: list[Grocery], new: Grocery) -> Grocery:
 # What is food ------------------------------------------------------------------------------
 
 _HOME_AISLE = re.compile(
-    r"husholdning|personlig pleje|^pleje|rengøring|dyremad|kæledyr", re.IGNORECASE
+    r"husholdning|personlig pleje|^pleje|rengøring|dyremad|kæledyr|"
+    r"> babypleje|> bleer & tilbehør",
+    re.IGNORECASE,
 )
 _HOME_WORD = re.compile(
-    r"\bble(?:er)?\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
+    r"\bble(?:er)?\b|\bsut\b|\bsutter\b|\w+bleer\b|vådserviet|\bservietter\b|vatpind|vatrondel|tampon|hygiejnebind|"
     r"trusseindlæg|batteri(?:er)?\b|stearinlys|fyrfadslys|lyspære|tændstik|kattegrus|kattemad|"
     r"kattefoder|hundemad|hundefoder|barberskum|barberblad|tandbørste|karklud|kaffefilt|"
     r"tandtråd|mundskyl|bodylotion|håndcreme|solcreme|\bplast(?:er|re)\b",

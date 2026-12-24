@@ -120,7 +120,7 @@ function cartFoundHtml() {
   return lines.length ? `<h3>I kurven</h3><div class="card" id="cart-found">${lines.map((l) => {
     const g = l.grocery && goodsItems().find((x) => x.id === l.grocery);
     return `<div class="line"><div>${productPic(quote.store, l.product, goodsIcon(lineName(l.item)), "s")}<b>${esc(calm(l.product?.name) || lineName(l.item))}</b> ${!g && l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-      ${l.with_gluten ? withGlutenChip : ""}${l.status === "tjek" && !isApproved(quote.store, l.product) ? `<span class="chip yellow">tjek etiketten</span>` : ""}
+      ${l.with_gluten ? withGlutenChip : ""}${l.status === "tjek" && !isApproved(quote.store, l.product) ? lineCheck(l) : ""}
       <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product), kr(l.product?.line_total)].filter(Boolean).join(" · "))}</div></div>
       ${g ? goodStepper(g) : swapButton(quote.store, l)}</div>`;
   }).join("")}</div><h3>Alle varer</h3>` : "";
@@ -148,7 +148,7 @@ function drawShelf() {
 }
 
 const shelfItem = (p) => goodsItems().find((g) => g.pins?.[p.store]?.id === p.id);
-const checkChip = (g) => (g?.status === "uncertain" ? `<span class="chip yellow">${g.allergens?.length ? "tjek etiketten" : "tjek gluten"}</span>` : "");
+const checkChip = (g) => (g?.status === "uncertain" ? checkMark(g.allergens) : "");
 const shelfPrice = (p) => `<b>${kr(p.price)}</b>${p.before_price ? `<small class="before">${kr(p.before_price)}</small>` : ""}`;
 
 /** A long offer text would push the name away, and a "before" price already stands under the price. */
