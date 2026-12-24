@@ -72,6 +72,12 @@ const lineAmount = (item) => {
   if (unit === "ml" && n >= 1000) return `${(n / 1000).toLocaleString("da-DK")} l`;
   return `${n.toLocaleString("da-DK")} ${unit}`;
 };
+/** The amount to show. One of something goes without saying. */
+const shownAmount = (item) => { const a = lineAmount(item); return a === "1 stk" ? "" : a; };
+const shownSize = (size) => (/^1\s*stk\.?$/i.test(size || "") ? "" : size);
+/** What a product is bought for, unless its name says it already: "til babyspinat 200 g". */
+const boughtFor = (item, product) => ((product?.name || "").toLowerCase().includes(lineName(item).toLowerCase()) ? ""
+  : `til ${lineName(item)} ${shownAmount(item)}`.trim());
 const fmtDate = (iso, opts = { day: "numeric", month: "short" }) =>
   new Date(iso + "T12:00:00").toLocaleDateString("da-DK", opts);
 const todayIso = () => {
@@ -116,7 +122,21 @@ async function backAgain() {
 
 /** `timeout` (ms): give up then, for the calls where a store may never answer. `again`: safe to send
  *  twice, so it is, when the app was being updated. Never for a cart: it could be filled twice. */
-async function api(path, { method = "GET", body, unlocked = false, timeout, again = ["GET", "PUT"].includes(method) } = {}) {
+async function api(path, options = {}) {
+  if (!options.method || options.method === "GET") return callApi(path, options);
+  household.writes++;
+  try {
+    return await callApi(path, options);
+  } catch (err) {
+    if (err.status === 409) setTimeout(lookAtHousehold); // another phone was first: show what is there now
+    throw err;
+  } finally {
+    household.writes--;
+    household.writeNo++;
+  }
+}
+
+async function callApi(path, { method = "GET", body, unlocked = false, timeout, again = ["GET", "PUT"].includes(method) } = {}) {
   const headers = {};
   if (unlocked && Vault.current()) headers["X-Store-Key"] = Vault.current();
   const token = localStorage.getItem(TOKEN_KEY);
@@ -131,7 +151,7 @@ async function api(path, { method = "GET", body, unlocked = false, timeout, agai
     throw new ApiError(0, "Ingen forbindelse til serveren. Tjek internettet.");
   }
   if (beingUpdated(res)) {
-    if (again && await backAgain()) return api(path, { method, body, unlocked, timeout, again: false });
+    if (again && await backAgain()) return callApi(path, { method, body, unlocked, timeout, again: false });
     throw new ApiError(res.status, again ? "Appen svarer ikke lige nu. Prøv igen om lidt."
       : "Appen blev opdateret imens. Se, om det kom med, og prøv ellers igen om lidt.");
   }
@@ -1173,6 +1193,8 @@ async function makePlan() {
     const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, easy };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
+    // Null: this phone shows none. Then a plan somebody else just made is not replaced unseen.
+    if (body.week_start) body.replaces = state.periods.find((p) => p.week_start === body.week_start)?.id ?? null;
     state.plan = await api("/plans", { method: "POST", body, again: true });
     await loadPlans();
     localStorage.setItem("madplan.plan", JSON.stringify(state.plan));
@@ -1322,7 +1344,7 @@ async function skipDay(day) {
   const { id } = state.plan;
   document.querySelectorAll(".day-check").forEach((b) => (b.disabled = true)); // one at a time
   try {
-    const { plan, notes } = await api(`/plans/${id}/dinners/${day}/skipped`, { method: "PUT", body: { skipped } });
+    const { plan, notes } = await api(`/plans/${id}/dinners/${day}/skipped`, { method: "PUT", body: { skipped, was: state.plan.dinners[day].recipe_id } });
     if (state.plan?.id !== id) return replacePlan(plan); // they went to another week meanwhile
     await planChanged(plan);
     // The cart is theirs to change: we only say that it no longer fits.
@@ -1400,7 +1422,7 @@ function recipeKeeps(recipe) {
 async function setLeftovers(day, on) {
   closeSheet();
   await busy(on ? "Laver dobbelt, så der er rester i morgen…" : "Finder en ny ret til dagen efter…", async () => {
-    await planChanged(await api(`/plans/${state.plan.id}/dinners/${day}/leftovers`, { method: "PUT", body: { on } }));
+    await planChanged(await api(`/plans/${state.plan.id}/dinners/${day}/leftovers`, { method: "PUT", body: { on, was: state.plan.dinners[day].recipe_id } }));
   });
   toast(on ? "🍲 I morgen er der rester" : "Ny ret i morgen");
   renderWeek();
@@ -1487,7 +1509,7 @@ async function swapDinner(day, recipeId, rye) {
   closeSheet();
   await busy(rye === "1" ? "Finder pålæg…" : "Finder en anden ret…", async () => {
     state.plan = await api(`/plans/${state.plan.id}/dinners/${day}/swap`, {
-      method: "POST", body: recipeId ? { recipe_id: recipeId } : rye ? { rye: rye === "1" } : {},
+      method: "POST", body: { was: state.plan.dinners[day].recipe_id, ...(recipeId ? { recipe_id: recipeId } : rye ? { rye: rye === "1" } : {}) },
     });
     await planChanged(state.plan);
   });
@@ -2071,16 +2093,21 @@ async function loadComparison() {
   return state.comparison;
 }
 
-// The store the user picked for this plan (remembered on this phone), else the one with the
+// The store the household picked for this plan (an older choice may be on this phone only), else the one with the
 // filled cart. Null: nobody has chosen, so the cheapest is used.
 function chosenStore() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("madplan.store") || "null"); } catch { /* not ours */ }
   const pick = saved && saved.plan === state.plan?.id ? saved.store : null;
-  return [pick, savedCheckout()?.store].find((s) => s && state.profile?.stores.includes(s)) || null;
+  return [state.plan?.store, pick, savedCheckout()?.store].find((s) => s && state.profile?.stores.includes(s)) || null;
 }
 function pickStore(store) {
-  if (state.plan) localStorage.setItem("madplan.store", JSON.stringify({ plan: state.plan.id, store }));
+  const { plan } = state;
+  if (!plan) return;
+  localStorage.setItem("madplan.store", JSON.stringify({ plan: plan.id, store }));
+  if (plan.store === store) return;
+  plan.store = store;
+  api(`/plans/${plan.id}/store`, { method: "PUT", body: { store } }).catch(() => {}); // it still counts on this phone
 }
 
 function selectedQuote() {
@@ -2395,9 +2422,15 @@ async function renderShoppingList(plan) {
     ${purchaseNote(plan)}
     <div class="note">Åbn butikken, og læg varerne i kurven dér. ${sealed() ? "Skal appen gøre det, så log ind på butikken under <b>Indstillinger → Butikker</b>." : "Appen har ikke jeres butikslogin."}</div>
     <div id="goods">${goodsHtml()}</div>
+    ${state.offline ? "" : searchAllButton}
     ${listHtml(plan, stores)}`;
   syncTicks();
 }
+
+/** The plan's own lines, to tick off. */
+const listLines = (ticked, lineFor = () => null, unsure = (i) => i.gluten?.status === "uncertain") => state.list.items.map((i) => `<label class="line buy"><span>${tickBox(i.line, i.name, ticked)}
+      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
+      <span class="muted small">${esc(shownAmount(i.line))}</span></label>`).join("");
 
 function listHtml(plan, stores) {
   const ticked = tickedItems(plan.id);
@@ -2415,9 +2448,7 @@ function listHtml(plan, stores) {
     ${pantryNote()}
     <h3>Til madplanen</h3>
     <p class="muted small" data-ticks role="status"></p>
-    <div class="card">${state.list.items.map((i) => `<label class="line buy"><span><input type="checkbox" data-buy="${esc(i.line)}" ${ticked.has(i.line) ? "checked" : ""}>
-      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
-      <span class="muted small">${esc(lineAmount(i.line))}</span></label>`).join("") || `<p class="muted">Intet at købe.</p>`}</div>
+    <div class="card">${listLines(ticked, lineFor, unsure) || `<p class="muted">Intet at købe.</p>`}</div>
     <div id="goods-list">${goodsTicks(plan, stores)}</div>
     <p class="muted small">${ordinary() ? "" : "Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri."}${allergies().length ? ` Læs alle etiketter for ${esc(listed(allergies()))}.` : ""}</p>`;
 }
@@ -2437,7 +2468,25 @@ async function storeListSheet(store) {
 
 document.addEventListener("focusin", (e) => { if (e.target.id === "invite-url") e.target.select(); });
 
-const shopListButton = `<button class="btn" data-action="shop-list">📋 Åbn den fælles indkøbsliste</button>`;
+const searchAllButton = `<button class="btn" data-shelf="page">🔍 Søg i alle varer</button>`;
+
+/** One tick for each line, shared by the household. */
+const tickBox = (key, name, ticked) => `<input type="checkbox" data-buy="${esc(key)}" aria-label="${esc(name)} er taget" ${ticked.has(key) ? "checked" : ""}>`;
+
+/** The cart before any prices are found: what will be bought. */
+function plainCart(plan) {
+  if (state.offline) return "";
+  if (state.list?.plan_id !== plan.id || state.listFor !== plan) {
+    ensureList(plan).then(() => state.tab === "indkob" && state.plan === plan && redrawPrices()).catch(() => {});
+    return `<h3>Kurven</h3>${searchAllButton}`;
+  }
+  const ticked = tickedItems(plan.id);
+  const count = state.list.items.length + (goodsHere() ? goodsItems().length : 0);
+  return `<h3>Kurven</h3>
+    <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(count)} <span class="chip" data-ticks></span></span></summary>
+      ${listLines(ticked)}${goodsHere() ? goodsLines(ticked, state.profile.stores) : ""}</details>
+    ${searchAllButton}`;
+}
 
 async function renderShop() {
   const plan = state.plan;
@@ -2447,6 +2496,7 @@ async function renderShop() {
       <p class="sub">Så finder vi den billigste butik til hele ugen.</p></div>
       <button class="btn primary" data-action="new-plan">Lav ugens madplan</button>
       <div id="goods">${goodsHtml()}</div>
+      ${state.offline ? "" : searchAllButton}
       ${plainStores()}`;
     return;
   }
@@ -2464,9 +2514,10 @@ async function renderShop() {
     $("#main").innerHTML = `${early || `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
       <p class="sub">${looking ? "Det kan tage et minut. I kan bruge siden og ændre listen imens." : "Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt."}</p></div>`}
       ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Finder priser…" : "Find priser"}</button>` : ""}
-      ${shopListButton}
       <div id="goods">${goodsHtml()}</div>
+      <div id="plain-cart">${plainCart(plan)}</div>
       ${plainStores()}`;
+    showTicks();
     return;
   }
   const sel = selectedQuote();
@@ -2498,6 +2549,7 @@ async function renderShop() {
     const missing = sel.lines.filter((l) => l.status === "mangler");
     const notGf = sel.lines.filter((l) => l.status === "ikke_glutenfri" && !l.withdrawn); // those have their own warning
     const ok = inCart(sel);
+    const ticked = tickedItems(plan.id);
     if (state.list?.plan_id !== plan.id) ensureList(plan).then(() => state.tab === "indkob" && renderShop()).catch(() => {});
     detail = `
       ${pantryNote()}
@@ -2506,21 +2558,23 @@ async function renderShop() {
       ${favouritesMissing(sel)}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
         <div class="card">${missing.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
-          <div class="p">${esc([lineAmount(l.item), l.note || "Ikke på lager lige nu"].filter(Boolean).join(" · "))}</div></div>${swapButton(sel.store, l, "Vælg selv")}</div>`).join("")}
+          <div class="p">${esc([shownAmount(l.item), l.note || "Ikke på lager lige nu"].filter(Boolean).join(" · "))}</div></div>${swapButton(sel.store, l, "Vælg selv")}</div>${insteadHtml(sel.store, l)}`).join("")}
           <p class="muted small">Køb det et andet sted, eller byt retten ud.</p></div>` : ""}
       ${notGf.length ? `<h3>${allergies().length ? "Passer ikke til jer" : "Ikke glutenfri"}</h3>
         <div class="card">${notGf.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
-      <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}</span></summary>
-        ${ok.map((l) => `<div class="line bought">${productPic(sel.store, l.product, goodsIcon(lineName(l.item)))}<div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
+      ${searchAllButton}
+      <details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}<span class="chip" data-ticks></span></span></summary>
+        ${ok.map((l) => `<div class="line bought">${tickBox(l.grocery ? `daglig:${l.grocery}` : l.item, calm(l.product?.name) || lineName(l.item), ticked)}${productPic(sel.store, l.product, goodsIcon(lineName(l.item)))}<div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(l.product)}
           ${traceChip(l.gluten)}${declaredChip(l.gluten)}
-          <div class="p">${esc([l.product?.brand, l.product?.size, "til " + lineName(l.item) + " " + lineAmount(l.item)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
+          <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
           <div class="line-side"><span class="price">${kr(l.product?.line_total)}</span>${swapButton(sel.store, l)}</div></div>`).join("")}
       </details>`;
   }
 
+  setTimeout(() => { showTicks(); findInstead(sel); });
   $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
     ${withdrawnHtml(sel)}
@@ -2531,7 +2585,6 @@ async function renderShop() {
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
-    ${shopListButton}
     <h3>Butik</h3>
     ${storeCards.join("")}
     <div id="goods">${goodsHtml()}</div>
@@ -2619,10 +2672,10 @@ function checkLine(store, l) {
   const p = l.product;
   return `<div class="check">
     <div>${productPic(store, p, goodsIcon(lineName(l.item)), "s")}<b>${esc(calm(p?.name) || lineName(l.item))}</b> ${p ? `<span class="muted small">${kr(p.line_total)}</span>` : ""}</div>
-    ${p?.brand || p?.size ? `<div class="muted small">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div>` : ""}
+    ${p?.brand || shownSize(p?.size) ? `<div class="muted small">${esc([p.brand, shownSize(p.size)].filter(Boolean).join(" · "))}</div>` : ""}
     ${l.withdrawn?.id === p?.id && !approved
       ? `<div class="note red" style="margin:8px 0">⚠️ ${esc(l.gluten?.reason || l.note || "")}</div>${inFilledCart(store, p.id)}`
-      : `<div class="muted small">Til ${esc(lineName(l.item))}. ${esc(l.gluten?.reason || l.note || "")}</div>`}
+      : `<div class="muted small">${boughtFor(l.item, p) ? `Til ${esc(lineName(l.item))}. ` : ""}${esc(l.gluten?.reason || l.note || "")}</div>`}
     ${declarationHtml(p)}
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
@@ -2681,7 +2734,7 @@ function nightPricesHtml(looking) {
       <summary><span>${esc(storeName(q.store))} · ca. ${kr(q.products_total)}<small class="made">${plural(q.lines.length)}${q.not_found.length ? ` · ${q.not_found.length} ikke fundet` : ""}</small></span></summary>
       ${q.lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.product.name))} ${l.product.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
         ${l.check ? `<span class="chip yellow">${check}</span>` : ""}
-        <div class="p">${esc([l.product.brand, l.product.size, "til " + lineName(l.item)].filter(Boolean).join(" · "))}</div></div><span class="price">${kr(l.product.line_total)}</span></div>`).join("")}
+        <div class="p">${esc([l.product.brand, shownSize(l.product.size), boughtFor(l.item, l.product)].filter(Boolean).join(" · "))}</div></div><span class="price">${kr(l.product.line_total)}</span></div>`).join("")}
       ${q.not_found.length ? `<p class="muted small">Ikke fundet endnu: ${esc(q.not_found.map(lineName).join(", "))}.</p>` : ""}
     </details>`).join("")}</div>`;
 }
@@ -3409,7 +3462,6 @@ document.addEventListener("click", async (e) => {
       case "push-on": return await pushOn();
       case "push-off": await busy("Slår fra…", pushOff); return renderPush();
       case "push-test": return await pushTest();
-      case "shop-list": return await shopListSheet();
       case "store-list": return await storeListSheet(el.dataset.store);
       case "approve": return await approve(el.dataset.store, el.dataset.item, el.dataset.id);
       case "unapprove": return await unapprove(el.dataset.store, el.dataset.id);
@@ -3574,7 +3626,7 @@ document.addEventListener("click", async (e) => {
       case "go-recipes": return show("retter");
       case "copy-list": {
         const done = tickedItems(state.plan.id);
-        const text = state.list.items.filter((i) => !done.has(i.line)).map((i) => `${i.name} ${lineAmount(i.line)}`.trim()).concat(goodsText(done)).join("\n");
+        const text = state.list.items.filter((i) => !done.has(i.line)).map((i) => `${i.name} ${shownAmount(i.line)}`.trim()).concat(goodsText(done)).join("\n");
         try { await navigator.clipboard.writeText(text); toast("Kopieret"); } catch { toast("Kunne ikke kopiere", true); }
         return;
       }

@@ -144,7 +144,10 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Daglivarer**: mælk, kaffe, toiletpapir osv. ved siden af madplanen. Søg eller skriv, vælg antal, og
   køb igen med ét tryk eller hver uge. Mad får samme glutentjek som madplanens varer, og appen siger til,
   hvis madplanen allerede køber det samme.
-- **Fælles indkøbsliste**: alle telefoner i husstanden ser de samme krydser med det samme. Uden internet
+- **Alt er fælles i husstanden**: retter, varer, valgt butik, kurv og krydser er ens på alle telefoner, og
+  ændringer dukker selv op. Retter to den samme dag, siger appen til i stedet for at overskrive.
+- **Udsolgt?** Appen foreslår noget, der ligner, fx spinat for babyspinat, og tjekker det for gluten.
+- **Krydser**: kryds varerne af i Kurven, når I handler i butikken. Uden internet
   i butikken gemmes krydserne og sendes bagefter.
 - **Påmindelser** (valgfrit, pr. telefon): tag op af fryseren, bestil varerne, lav en ny madplan. Beskeden
   kan ses på en låst telefon og nævner derfor aldrig gluten eller allergi. Den er krypteret til den ene

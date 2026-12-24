@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from pydantic import TypeAdapter
 
@@ -249,6 +249,24 @@ class Storage:
         """Changes when somebody changes the everyday goods."""
         path = self.root / "groceries.json"
         return str(path.stat().st_mtime_ns) if path.exists() else ""
+
+    def marks(self, plan_id: str | None, today: date) -> dict[str, Any]:
+        """What the phones compare to see that another one has changed something. Only the times of
+        the files, so it is cheap to ask for again and again."""
+
+        def mark(path: Path) -> str:
+            return str(path.stat().st_mtime_ns) if path.exists() else ""
+
+        plans: dict[date, str] = {}
+        for i in self.plan_infos():  # newest first: the one that counts for its period
+            if i.week_start not in plans and (i.last_day >= today or i.id == plan_id):
+                plans[i.week_start] = f"{i.id}:{mark(self.root / 'plans' / f'{i.id}.json')}"
+        shown = plan_id if plan_id and plan_id.isalnum() else None
+        return {
+            "plans": plans, "goods": self.goods_mark(), "orders": mark(self.root / "orders"),
+            "prices": mark(self.root / "comparisons" / f"{shown}.json.gz") if shown else "",
+            "profile": mark(self.root / "profile.json"),
+        }  # fmt: skip
 
     def save_order(self, order: CartOrder) -> None:
         orders = self.load_orders(order.week_start)

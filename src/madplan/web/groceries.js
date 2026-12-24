@@ -131,6 +131,8 @@ function redrawGoods() {
   if (el) redrawIn(el, goodsHtml());
   const list = $("#goods-list");
   if (list) list.innerHTML = goodsTicks(state.plan);
+  const cart = $("#plain-cart");
+  if (cart && state.plan) { cart.innerHTML = plainCart(state.plan); showTicks(); }
 }
 
 // What an offer saves ------------------------------------------------------------------------
@@ -209,8 +211,7 @@ function goodsHtml() {
       ${later ? `<p class="muted small">${state.plan ? "Denne uge er købt eller slut. " : ""}Varer her kommer med i ${esc(when)}.</p>` : ""}
       ${items.map(goodRow).join("") || `<p class="muted small">Intet endnu.</p>`}
       ${chips ? `<div class="add-chips" aria-label="Køb igen">${chips}</div>` : ""}
-      <div class="stack"><button class="btn" data-good="add">＋ Skriv selv en vare</button>
-        <button class="btn" data-shelf="page">🔍 Søg i alle varer</button></div>
+      <button class="btn" data-good="add">＋ Skriv selv en vare</button>
     </details>`;
 }
 
@@ -279,18 +280,18 @@ const onList = (name) => goodsItems().find((g) => g.name.toLowerCase() === name.
 /** The goods on the list they tick off in the store. */
 function goodsTicks(plan, stores = state.profile.stores) {
   if (!goodsHere() || !plan || !goodsItems().length) return "";
-  const ticked = tickedItems(plan.id);
-  return `<h3>Daglivarer</h3><div class="card">${goodsItems().map((g) => {
+  return `<h3>Daglivarer</h3><div class="card">${goodsLines(tickedItems(plan.id), stores)}</div>`;
+}
+const goodsLines = (ticked, stores) => goodsItems().map((g) => {
     const key = `daglig:${g.id}`;
     const warn = g.with_gluten ? "" : g.gluten?.status === "contains" ? "skal være glutenfri" : g.gluten?.status === "uncertain" ? "tjek etiketten" : "";
     const pins = Object.entries(g.pins).filter(([s]) => stores.includes(s)).map(([s, p]) => `${storeName(s)}: ${calm(p.name)}`).join(" · ");
     return `<label class="line buy"><span><input type="checkbox" data-buy="${esc(key)}" ${ticked.has(key) ? "checked" : ""}>
       ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${g.with_gluten ? ` ${withGlutenChip}` : ""}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
-      ${pins ? `<small class="made">${esc(pins)}</small>` : ""}</span><span class="muted small">${g.quantity} stk</span></label>`;
-  }).join("")}</div>`;
-}
+      ${pins ? `<small class="made">${esc(pins)}</small>` : ""}</span><span class="muted small">${g.quantity > 1 ? `${g.quantity} stk` : ""}</span></label>`;
+  }).join("");
 
-const goodsText = (done) => (goodsHere() ? goodsItems().filter((g) => !done.has(`daglig:${g.id}`)).map((g) => `${capital(g.name)} ${g.quantity} stk`) : []);
+const goodsText = (done) => (goodsHere() ? goodsItems().filter((g) => !done.has(`daglig:${g.id}`)).map((g) => `${capital(g.name)}${g.quantity > 1 ? ` ${g.quantity} stk` : ""}`) : []);
 
 /** "Heraf daglivarer 120 kr", as the total is for the whole shopping. */
 function goodsShare(quote) {
@@ -303,7 +304,7 @@ function doublesHtml() {
   const list = openDoubles();
   return list.length ? `<h3>Købes også til madplanen</h3>
     <div class="card" style="box-shadow:none;background:var(--bg)">${list.map((g) => `<div class="check">
-      <div>${goodsIcon(g.name, "", "s")}<b>${esc(capital(g.name))}</b> <span class="muted small">${g.quantity} stk. ekstra</span></div>
+      <div>${goodsIcon(g.name, "", "s")}<b>${esc(capital(g.name))}</b> <span class="muted small">${g.quantity > 1 ? `${g.quantity} stk. ` : ""}ekstra</span></div>
       <div class="muted small">Madplanen køber ${esc(g.in_plan.name)} ${esc(lineAmount(g.in_plan.line))}.</div>
       <div class="btns"><button class="btn small primary" data-good="double-yes" data-id="${esc(g.id)}">Køb ekstra</button>
         <button class="btn small danger" data-good="double-no" data-id="${esc(g.id)}">Fjern den ekstra</button></div></div>`).join("")}</div>` : "";
@@ -343,6 +344,49 @@ function swapNow(pick) {
   return `<div class="line"><div>${p ? `${productPic(pick.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.name))}</b> ${own ? pickedChip : choiceChip(line)}
       <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
     ${own || line?.favourite ? `<button class="btn small" data-good="swap-back">${own ? "Lad appen vælge" : "Glem favorit"}</button>` : ""}</div>`;
+}
+
+// Sold out: near kinds the store does have. Only a suggestion, and checked again when it is chosen.
+const instead = new Map(); // {plan, store and line: the products, or null while we ask}
+const insteadKey = (store, l) => [state.plan?.id, store, l.grocery || l.item].join("|");
+
+/** Ask once for each line that is missing. */
+async function findInstead(quote) {
+  if (!quote || state.offline || state.plan?.purchase || (sealed() && state.sealedStores.length && !Vault.current())) return;
+  for (const l of quote.lines.filter((x) => x.status === "mangler")) {
+    const key = insteadKey(quote.store, l);
+    if (instead.has(key)) continue;
+    instead.set(key, null);
+    const ask = new URLSearchParams({ store: quote.store, plan_id: state.plan.id, [l.grocery ? "grocery" : "line"]: l.grocery || l.item });
+    try {
+      instead.set(key, await api(`/substitutes?${ask}`, { unlocked: true }));
+    } catch { instead.delete(key); return; } // asked again the next time the page is drawn
+    const el = document.querySelector(`[data-instead="${CSS.escape(key)}"]`);
+    if (el) el.innerHTML = insteadRows(key);
+  }
+}
+
+function insteadRows(key) {
+  const found = instead.get(key) || [];
+  return (found.length ? `<div class="muted small">Køb i stedet</div>` : "") + found.map((p, i) => `<div class="line"><div>${productPic(p.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.title))}</b>
+      ${p.gluten?.status === "uncertain" ? `<span class="chip yellow">tjek etiketten</span>` : ""}
+      <div class="p">${esc([p.brand, shownSize(p.size), kr(p.price)].filter(Boolean).join(" · "))}</div></div>
+    <button class="btn small primary" data-good="instead" data-key="${esc(key)}" data-i="${i}" aria-label="Køb ${esc(calm(p.title))} i stedet">Tag den</button></div>`).join("");
+}
+const insteadHtml = (store, l) => { const key = insteadKey(store, l); return `<div class="instead" data-instead="${esc(key)}">${insteadRows(key)}</div>`; };
+
+async function takeInstead({ key, i }) {
+  const p = instead.get(key)[Number(i)];
+  const line = state.comparison?.stores.find((q) => q.store === p.store)?.lines.find((l) => insteadKey(p.store, l) === key);
+  if (!line) return toast("Listen er ændret. Prøv igen.", true);
+  goods.pick = { id: line.grocery || null, line: line.item, store: p.store, query: lineName(line.item) };
+  try {
+    await swapTo(p);
+  } catch (err) {
+    instead.delete(key); // sold out too, or not for them: look again
+    throw err;
+  }
+  toast(`${calm(p.title)} købes i stedet for ${lineName(line.item)}`);
 }
 
 /** After the tap on another product: only now, or also the next times? */
@@ -562,12 +606,12 @@ async function onGood(el) {
     case "more":
       if (!item) return; // taken off meanwhile
       if (item.quantity >= 20) return toast("Højst 20 stk.", true);
-      await patchGood(id, { quantity: item.quantity + 1 });
+      await patchGood(id, { quantity: item.quantity + 1, was: item.quantity });
       return redrawPicker();
     case "less":
       if (!item) return;
       if (item.quantity === 1) return await takeOff(item);
-      await patchGood(id, { quantity: item.quantity - 1 });
+      await patchGood(id, { quantity: item.quantity - 1, was: item.quantity });
       return redrawPicker();
     case "remove":
       if ($("#good-sheet")) closeSheet();
@@ -578,6 +622,7 @@ async function onGood(el) {
       if (on) return await takeOff(on);
       return await addGood(name, (goods.list?.regulars || []).find((r) => r.name.toLowerCase() === name.toLowerCase())?.quantity || 1);
     }
+    case "instead": return await takeInstead(el.dataset);
     case "again": {
       const r = goods.list.regulars.find((x) => x.id === id);
       return await addGood(r.name, r.quantity);

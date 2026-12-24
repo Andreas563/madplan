@@ -282,7 +282,7 @@ def test_gluten_turned_on_later_counts_at_once(shop):
     assert all(is_gluten_free(find(d["recipe_id"])) for d in made["dinners"])
     assert (
         c.post(
-            f"/plans/{plan['id']}/dinners/1/swap", json={"recipe_id": WITH_GLUTEN[0]}
+            f"/plans/{made['id']}/dinners/1/swap", json={"recipe_id": WITH_GLUTEN[0]}
         ).status_code
         == 422
     )

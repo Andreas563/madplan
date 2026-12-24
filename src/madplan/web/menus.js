@@ -182,7 +182,7 @@ async function onMenu(action, data) {
 
 async function oneMore(g) {
   if (g.quantity >= 20) return toast("Højst 20 stk.", true);
-  await patchGood(g.id, { quantity: g.quantity + 1 });
+  await patchGood(g.id, { quantity: g.quantity + 1, was: g.quantity });
 }
 
 /** Shown at once. It stands first the next time the list is fetched, and not under their finger. */

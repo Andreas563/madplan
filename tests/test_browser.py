@@ -575,24 +575,93 @@ def test_two_phones_share_the_ticks_also_after_a_time_without_internet(site, pag
     phones = [page, other.new_page()]
     for p in phones:
         open_shop(site, p)
-        p.click("[data-action=shop-list]")
-        p.wait_for_selector("#sheet [data-buy]")
+        if not p.evaluate("goods.open.cart"):
+            p.locator("[data-section=cart] summary").click()
+        p.wait_for_selector("[data-section=cart] [data-buy]")
     first, second = phones
-    ticked = "(n) => document.querySelectorAll('#sheet [data-buy]')[n].checked"
-    first.locator("#sheet [data-buy]").nth(0).check()
-    second.locator("#sheet [data-buy]").nth(1).check()
+    ticked = "(n) => document.querySelectorAll('[data-section=cart] [data-buy]')[n].checked"
+    first.locator("[data-section=cart] [data-buy]").nth(0).check()
+    second.locator("[data-section=cart] [data-buy]").nth(1).check()
     for p in phones:
         wait_true(p, ticked, 0)
         wait_true(p, ticked, 1)
     other.set_offline(True)
-    second.locator("#sheet [data-buy]").nth(2).check()
+    second.locator("[data-section=cart] [data-buy]").nth(2).check()
     wait_true(second, "() => document.querySelector('[data-ticks]').textContent.includes('sendes')")
-    first.locator("#sheet [data-buy]").nth(0).uncheck()
+    first.locator("[data-section=cart] [data-buy]").nth(0).uncheck()
     other.set_offline(False)
     wait_true(first, ticked, 2)
     wait_true(second, f"() => !({ticked})(0) && ({ticked})(2)")
     assert not broken_by(page)
     other.close()
+
+
+def test_what_one_phone_changes_shows_on_the_other(site, page, browser):
+    other = browser.new_context(service_workers="block")
+    other.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+    second = other.new_page()
+    for p in (page, second):
+        p.goto(f"{site}/#uge")
+        p.wait_for_selector(".day-check")
+        p.evaluate("lookAtHousehold()")
+    was, stale = page.evaluate("[state.plan.dinners[1].recipe_id, state.plan.dinners[2].recipe_id]")
+    page.evaluate("swapDinner(1)")
+    wait_true(page, "(id) => state.plan.dinners[1].recipe_id !== id", was)
+    dish = page.evaluate("state.plan.dinners[1].name")
+    playwright.expect(second.locator("#main")).to_contain_text(dish, timeout=15000)
+    playwright.expect(second.locator("#toast")).to_contain_text("på en anden telefon")
+    assert page.locator("#toast").inner_text().find("anden telefon") < 0  # its own change
+
+    # both change the same day before they have seen the other's: the last one is told
+    second.evaluate("household.look = Promise.resolve()")  # does not look for now
+    page.evaluate("swapDinner(2)")
+    wait_true(page, "(id) => state.plan.dinners[2].recipe_id !== id", stale)
+    kept = page.evaluate("state.plan.dinners[2].name")
+    second.evaluate("swapDinner(2).catch((e) => { window.refused = e.status; }); 0")
+    wait_true(second, "() => window.refused === 409")
+    second.evaluate("household.look = null; lookAtHousehold()")
+    playwright.expect(second.locator("#main")).to_contain_text(kept)
+    assert not broken_by(page)
+    other.close()
+
+
+def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
+    from .test_shared import SoldOut, substitutes
+
+    gateway = SoldOut()
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), gateway)
+    with serving(app) as base:
+        auth = {"Authorization": "Bearer t"}
+        with httpx.Client(base_url=base, headers=auth, timeout=60) as c:
+            plan = c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
+            pid = plan.json()["id"]
+            names = [i["name"] for i in c.get(f"/plans/{pid}/shopping-list").json()["items"]]
+            gateway.gone = next(n for n in names if substitutes.near(n))
+            c.post(f"/plans/{pid}/compare")
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 390, "height": 844}, device_scale_factor=2
+        )
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        page.goto(f"{base}/#indkob")
+        tap = page.locator("[data-good=instead]").first
+        tap.scroll_into_view_if_needed()
+        shots = os.environ.get("SHOTS")
+        if shots:
+            page.screenshot(path=f"{shots}/udsolgt.png")
+        tap.click()
+        playwright.expect(page.locator("#toast")).to_contain_text("i stedet for")
+        page.evaluate("goods.open.cart = true; renderShop()")
+        line = page.locator(".line.bought", has_text="valgt af jer")
+        playwright.expect(line).to_contain_text(f"til {gateway.gone}")
+        cart = page.locator("[data-section=cart]").inner_text()
+        assert " 1 stk" not in cart
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        if shots:
+            line.scroll_into_view_if_needed()
+            page.wait_for_timeout(4000)
+            page.screenshot(path=f"{shots}/kurv.png")
+        context.close()
 
 
 PHONE = """
