@@ -1164,7 +1164,7 @@ function newPlanSheet(start = null, maxDays = null) {
     <div class="stepper"><span>Dage med rugbrød<small class="muted" style="display:block;font-size:13px">${ordinary() ? "Rugbrød" : "Glutenfrit rugbrød"} med pålæg i stedet for varm mad. Helst pålæg på tilbud.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-rye" data-d="-1" aria-label="Færre">−</button><b id="np-rye">${Math.min(state.npMax, r.plan_days || 7, r.rye_dinners || 0)}</b>
       <button data-action="np-step" data-target="np-rye" data-d="1" aria-label="Flere">+</button></div></div>
-    <div class="stepper"><span>Dage med færdigret<small class="muted" style="display:block;font-size:13px">Skal kun varmes. Fra ${esc(storeName(state.profile?.home_store || state.profile?.stores?.[0]))}, helst på tilbud.</small></span>
+    <div class="stepper"><span>Dage med færdigret<small class="muted" style="display:block;font-size:13px">Skal kun varmes. Helst på tilbud.</small></span>
       <div class="ctl"><button data-action="np-step" data-target="np-ready" data-d="-1" aria-label="Færre">−</button><b id="np-ready">${Math.min(state.npMax, r.plan_days || 7, r.ready_dinners || 0)}</b>
       <button data-action="np-step" data-target="np-ready" data-d="1" aria-label="Flere">+</button></div></div>
     <div class="spacer"></div>
