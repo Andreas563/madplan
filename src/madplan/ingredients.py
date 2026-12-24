@@ -170,8 +170,18 @@ _ADDITIVE = re.compile(
 )
 
 
+# With the heading "Tilsætningsstoffer" these belong to the same half list.
+_NEXT_TO_ADDITIVES = re.compile(
+    r"tilsætningsstof\w*|alkohol\w*|vol|koffein|allergen\w*|mælk\w*|laktose|æg|sulfit\w*|svovldioxid|"
+    r"nødder|mandler|soja\w*"
+)
+
+
 def _only_additives(text: str) -> bool:
     words = re.findall(r"[^\W\d_]+", text)
+    if "tilsætningsstof" in text:
+        words = [w for w in words if not _NEXT_TO_ADDITIVES.fullmatch(w)]
+        return all(_ADDITIVE.fullmatch(w) for w in words)
     if set(words) <= {"citronsyre", "e"}:  # sold as it is, for baking
         return False
     return all(_ADDITIVE.fullmatch(w) for w in words)
@@ -266,7 +276,7 @@ def says_too_little(raw: object, name: str) -> bool:
     lines = _lines(body)
     if _long(lines):
         return False
-    text = "\n".join(lines)
+    text = re.sub(r"\*\s*=.*", "", "\n".join(lines))  # "* = økologisk" is not an ingredient
     if only_allergens(text) and not any(w[:4] in name for w in re.findall(r"[^\W\d_]{2,}", text)):
         return not (re.search(r"nød|peanut", name) and re.search(r"nød|mandel|mandler", text))
     items = len(_items(text.replace("\n", ", ").replace(" og ", ", ")))
@@ -283,13 +293,13 @@ def says_too_little(raw: object, name: str) -> bool:
 # Breaded, minced with crumbs, stuffed or thickened: never made of one or two things, so "Kylling"
 # on nuggets is not the list.
 _MADE_WITH_MORE = re.compile(
-    r"nugget|schnitzel|snitzel|fiskepind|karbonade|krebinet|frikadelle|fish ?stick|sticks?\b|popcorn(?! ?majs)|"
+    r"grød(?!ris)|nugget|schnitzel|snitzel|fiskepind|karbonade|krebinet|frikadelle|fish ?stick|(?<!sukker )sticks?\b|popcorn(?! ?majs)|"
     r"hot ?wing|dumpling|gyoza|falafel|burger|bøffer af grønt|grøn\w*bøf|postej|bearnaise|hollandaise|"
     r"pølse|medister|kroket|krokett|løgringe|onion ring|calamar|cheese ?top|ostehaps|\bbites?\b|"
     r"(?<!te m. )lakrids(?!rod|pulver)|flødekartof|sprød|(?<!wildly )crisp|crunchy (?!peanut)|paner|indbagt|tempura|cordon|kiev|"
     r"fars\b|farsbrød|kødboller|\w*boller\b|deller\b|kebab|gyros|gratin|lasagne|tærte|\bpie\b|rulle\b|ruller\b|"
     r"sauce|sovs|suppe|bouillon|dressing|remoulade|pesto|hummus|salat m|færdigret|\bret\b|budding|"
-    r"dessert|\bis\b|flødeis|konfekt|bolsje|vingummi|chokolade(?!smag|overtræk)|\bbar\b|vegetar|vegansk|plantebaser"
+    r"dessert|(?<!knust )\bis\b|flødeis|konfekt|bolsje|vingummi|chokolade(?!smag|overtræk)|\bbar\b|vegetar|vegansk|plantebaser"
 )
 # Signs in a name that there is more in the product than one thing.
 _MORE_IN_IT = re.compile(

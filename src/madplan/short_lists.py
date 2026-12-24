@@ -760,6 +760,10 @@ def wine_with_sulfites(declaration: str, name: str, shelf: str) -> bool:
     text = declaration.lower()
     if "sulfit" not in text and "svovldioxid" not in text or _SULFITES.sub("", text):
         return False
+    if re.search(
+        r"spritz|cocktail|drink|likør|bitter|aperitif|\bmix", f"{name} {shelf.split('>')[-1]}"
+    ):
+        return False
     strong = any(11 <= int(m) <= 22 for m in _STRENGTH.findall(name))
     return strong or bool(re.search(r"drikkevarer > vin\b", shelf))
 

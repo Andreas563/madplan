@@ -77,6 +77,12 @@ def test_a_short_list_that_we_understand_is_believed(name, declaration):
             "Likør",
             "Aroma, farvestoffer (E150b), emulgator (mono- og diglycerider af fedtsyrer), E330",
         ),
+        (
+            "Baileys Irish Cream",
+            "Alkohol 17%, Aromastoffer, Farvestof Karamel, Tilsætningsstoffer:, Emulgatorer, mælk",
+        ),
+        ("Baileys", "Tilsætningsstoffer: Farve (E150a), emulgator (E471), koffein, mælk"),
+        ("Grødsmoothie m. banan", "100% bananer*\ncitronjuicekoncentrat*\n*=økologisk"),
     ],
 )
 def test_what_is_vague_or_missing_is_still_asked(name, declaration):
@@ -101,6 +107,8 @@ def test_wine_only_has_to_name_its_allergens():
     assert status("Chianti", "SULFITTER", "Drikkevarer > Vin > Rødvin") == "safe"
     assert status("ARALDICA 7%", "Indeholder sulfitter", "Drikkevarer") == "uncertain"
     assert status("Cocktail", "SULFITTER", "Drikkevarer > Cider & ready to drink") == "uncertain"
+    assert status("Rosé Spritz", "SULFITTER", "Drikkevarer > Vin > Rosé") == "uncertain"
+    assert status("Limoneto Spritz 11%", "SULFITTER", "Drikkevarer > Vin > Andet") == "uncertain"
     assert status("Julebryg 12%", "Indeholder sulfitter", "Drikkevarer") != "safe"
     assert not wine_with_sulfites("Indeholder sulfitter og byg", "x 13%", "drikkevarer > vin > x")
     assert not wine_with_sulfites("", "x 13%", "drikkevarer > vin > x")
