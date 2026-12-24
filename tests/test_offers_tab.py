@@ -14,6 +14,7 @@ from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.gluten import classify
 from madplan.offers import (
+    COLD_CATEGORIES,
     DRINK_CATEGORIES,
     HOME_CATEGORIES,
     PLAN_CATEGORIES,
@@ -166,7 +167,8 @@ async def test_household_goods_wait_for_the_food():
     cache.warm(Profile())
     await next(iter(cache._warming.values()))
     assert set(asked[: len(PLAN_CATEGORIES)]) == set(PLAN_CATEGORIES)
-    assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(HOME_CATEGORIES + DRINK_CATEGORIES)
+    rest = HOME_CATEGORIES + DRINK_CATEGORIES + COLD_CATEGORIES
+    assert sorted(asked[len(PLAN_CATEGORIES) :]) == sorted(rest)
     await cache.aclose()
 
 

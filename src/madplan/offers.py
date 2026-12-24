@@ -39,6 +39,8 @@ PLAN_CATEGORIES = ["kød og fisk", "frugt og grønt", "mejeri og æg", "kolonial
 HOME_CATEGORIES = ["husholdning", "pleje"]
 # Coffee, juice ..., only for the everyday goods we suggest.
 DRINK_CATEGORIES = ["drikkevarer"]
+# Cold cuts, for the days with rye bread. The plan's own categories lack them.
+COLD_CATEGORIES = ["pålæg"]
 
 
 # handle-mcp's page size and highest offset for list_offers.
@@ -183,6 +185,7 @@ Key = tuple[str, tuple[str, ...]]  # (store, categories)
 OnNew = Callable[[str, list[dict[str, Any]]], None]
 GROUPS = {
     "food": tuple(PLAN_CATEGORIES), "home": tuple(HOME_CATEGORIES), "drinks": tuple(DRINK_CATEGORIES),
+    "cold": tuple(COLD_CATEGORIES),
 }  # fmt: skip
 
 
@@ -539,12 +542,11 @@ def matching_offers(name: str, offers: list[OfferProduct]) -> list[OfferProduct]
     When the ingredient is a plain food, the offer must be one too: "Butter Chicken m. jasmin
     ris" is not an offer on rice.
     """
-    plain = classify(name).status == "safe"
-    return [
+    found = [
         o
         for o in offers
-        if o.available
-        and o.gluten.status != "contains"
-        and (o.gluten.status == "safe" and not o.gluten.mixed or not plain)
-        and same_food(name, o.name)
+        if o.available and o.gluten.status != "contains" and same_food(name, o.name)
     ]
+    if not found or classify(name).status != "safe":
+        return found
+    return [o for o in found if o.gluten.status == "safe" and not o.gluten.mixed]

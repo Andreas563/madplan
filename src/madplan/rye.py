@@ -30,13 +30,13 @@ from . import allergy
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus
 from .matching import same_grocery
-from .offers import OfferProduct, matching_offers
+from .offers import COLD_CATEGORIES, OfferProduct, matching_offers
 from .ordinary import term
 from .profile import Profile
 from .recipes import FoodGroup, Ingredient, Protein, Recipe, Unit
 
 PREFIX = "rygbroed"
-CATEGORIES = ["pålæg"]  # handle-mcp's offers on cold cuts. The plan's own categories lack them.
+CATEGORIES = COLD_CATEGORIES
 EACH = 3  # kinds of pålæg for one dinner
 READ = 10  # ingredient lists to read in one store
 

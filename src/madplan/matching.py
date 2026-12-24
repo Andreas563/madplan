@@ -9,8 +9,10 @@ Words come from real answers from nemlig.com (December 2026).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from functools import lru_cache
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 _TOKEN = re.compile(r"[^\W\d_]+")
 _IGNORED = {
@@ -158,7 +160,7 @@ _PLAIN = {_stem(w) for w in ["yoghurt", "tahin", "oliven", "ketchup", "spareribs
 _FLAVOURED = re.compile(r"\s(?:m\.|m/|med\s)\s*(?!(?:skind|ben|sten|stilk|salt)\b)\w")
 
 
-def _another_product(words: list[str], product: str) -> bool:
+def _another_product(words: Iterable[str], product: str) -> bool:
     stems = {_stem(w) for w in words}
     return any(s in _NOT_WITH and _NOT_WITH[s].search(product) for s in stems) or bool(
         stems & _PLAIN and _FLAVOURED.search(product)
@@ -186,43 +188,87 @@ def _forms(token: str) -> set[str]:
     return forms
 
 
+class _Asked(NamedTuple):
+    """A name on our list, taken apart once for all the products it is held up against."""
+
+    words: tuple[str, ...]
+    stems: tuple[str, ...]
+    joined: str  # the stem of all the words written as one
+    lies_in: bool  # "tun i vand"
+    another: bool  # it has the words of ``_another_product`` itself
+    mix: bool
+    also: re.Pattern[str] | None
+    plain: re.Pattern[str] | None
+    forms: frozenset[str]
+
+
+@lru_cache(maxsize=2000)
+def _asked(wanted: str) -> _Asked:
+    low, words = wanted.lower(), _wanted(wanted)
+    name = " ".join(words)
+    forms = set(_OTHER_FORM.findall(low))
+    return _Asked(
+        words=tuple(words),
+        stems=tuple(_stem(w) for w in words),
+        joined=_stem("".join(words)),
+        lies_in=" i " in low,
+        another=_another_product(words, low),
+        mix=bool(re.search(r" og |&", low)),
+        also=_ALSO_NAMED.get(name),
+        plain=None if "glutenfri" in low else _ORDINARY.get(name),
+        forms=frozenset(forms | {_SAME_ANIMAL[a] for a in forms if a in _SAME_ANIMAL}),
+    )
+
+
+class _Sold(NamedTuple):
+    """A store's name for a product, taken apart once for all the food it is held up against."""
+
+    name: str
+    head: str
+    found: frozenset[str]  # every form of its words
+    joined: frozenset[str]  # two words written as one
+    mix: bool
+    forms: frozenset[str]
+
+
+@lru_cache(maxsize=12_000)  # a plan holds every offer up against every ingredient
+def _sold(product: str, lies_in: bool) -> _Sold:
+    name = _ONE_PHRASE.sub(" ", product.lower())
+    # "Oliventapanade m. feta" is not feta: what comes after "med" is only an extra.
+    head = _EXTRA.sub("", name)
+    if not lies_in:  # "Makrelfilet i tomat" is not tomatoes
+        head = _IN.sub("", head)
+    tokens = _tokens(head)
+    return _Sold(
+        name=name,
+        head=head,
+        found=frozenset(f for t in tokens for f in _forms(t)),
+        joined=frozenset(_stem(a + b) for a, b in pairwise(tokens)),
+        mix=bool(re.search(r" og |&", name) and not re.search(r"skind og ben|- og ", name)),
+        forms=frozenset(_OTHER_FORM.findall(name)),
+    )
+
+
 def same_food(wanted: str, product: str) -> bool:
     """Whether ``product`` (a store's name) is the food ``wanted`` (a name on our list)."""
-    product = _ONE_PHRASE.sub(" ", product.lower())
-    # "Oliventapanade m. feta" is not feta: what comes after "med" is only an extra.
-    head = _EXTRA.sub("", product.lower())
-    if " i " not in wanted.lower():  # "Makrelfilet i tomat" is not tomatoes
-        head = _IN.sub("", head)
-    words, tokens = _wanted(wanted), _tokens(head)
-    if (
-        not words
-        or _another_product(words, product)
-        and not _another_product(words, wanted.lower())
-    ):
+    asked = _asked(wanted)
+    sold = _sold(product, asked.lies_in)
+    if not asked.words or (sold.mix and not asked.mix):  # such as "Ærter og gulerødder"
         return False
-    mix = re.search(r" og |&", product.lower()) and not re.search(
-        r"skind og ben|- og ", product.lower()
+    named = (asked.also and asked.also.search(sold.head)) or (
+        asked.plain and asked.plain.search(sold.head)
     )
-    if mix and not re.search(r" og |&", wanted.lower()):
-        return False  # such as "Ærter og gulerødder"
-    also = _ALSO_NAMED.get(" ".join(words))
-    if also and also.search(head):
-        return True
-    plain = None if "glutenfri" in wanted.lower() else _ORDINARY.get(" ".join(words))
-    if plain and plain.search(head):
-        return True
-    found = {f for t in tokens for f in _forms(t)}
-    joined = {_stem(a + b) for a, b in pairwise(tokens)}
-
-    def has(word: str) -> bool:
-        stem = _stem(word)
-        return stem in found or stem in joined or any(a in found for a in _ALSO.get(stem, ()))
-
-    if not all(has(w) for w in words) and _stem("".join(words)) not in found:
-        return False
-    asked = set(_OTHER_FORM.findall(wanted.lower()))
-    asked |= {_SAME_ANIMAL[a] for a in asked if a in _SAME_ANIMAL}
-    return set(_OTHER_FORM.findall(product.lower())) <= asked
+    if not named:
+        found, joined = sold.found, sold.joined
+        for stem in asked.stems:
+            if stem in found or stem in joined or any(a in found for a in _ALSO.get(stem, ())):
+                continue
+            if asked.joined in found:
+                break
+            return False
+        if not sold.forms <= asked.forms:
+            return False
+    return asked.another or not _another_product(asked.words, sold.name)
 
 
 # The right aisle ----------------------------------------------------------------------------
