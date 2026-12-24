@@ -8,6 +8,7 @@ from madplan.basket import usable_products
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.profile import Profile
+from madplan.recipes import VARIANTS, base_recipe, is_gluten_free
 from madplan.variants import EASY
 
 DISH = "fiskefrikadeller-kartofler"
@@ -58,3 +59,12 @@ def test_a_plan_made_with_easy_food_keeps_it(tmp_path, monkeypatch):
     assert asked["easy"] and "nem" in asked["variants"].values()
     usual = c.post("/plans", json={"seed": 1}).json()
     assert not usual["easy"] and "nem" not in usual["variants"].values()
+
+
+def test_every_easy_version_is_the_same_dish():
+    for dish, found in VARIANTS.items():
+        if EASY in found:
+            recipe, base = found[EASY], base_recipe(dish)
+            assert (recipe.protein, recipe.kind) == (base.protein, base.kind), dish
+            assert is_gluten_free(recipe) and len(recipe.steps) >= 3 and recipe.easy, dish
+            assert recipe.minutes <= base.minutes, dish

@@ -199,3 +199,249 @@ Købt færdigt eller skåret: frikadeller, kartofler og tzatziki.
 500 oksekød i tern, 800 skrællede kartofler, 200 hakkede løg, 3 peberfrugt, 300 revne gulerødder, 400 hakkede tomater, 1 bouillon, 2 hvidløg, 10 paprika, 30 olivenolie
 Brun kødet i olie, og svits løg, hvidløg og paprika med. / Tilsæt tomater og 3 dl bouillon, og lad det simre under låg i 1 time. / Kom kartofler, peberfrugt og gulerødder ved, og kog 25 min mere.
 Købt færdigt eller skåret: løg, gulerødder og kartofler.
+
+@dk-stegt-flaesk-med-persillesovs
+40 r
+800 stegeflæsk, 1200 skrællede kartofler, 500 letmælk, 30 majsstivelse, 2 persille, 300 rødbeder
+Bag flæsket på rist ved 200 °C i 30-35 min. / Kog kartoflerne møre. / Jævn kogende mælk med majsstivelse rørt ud i koldt vand, og vend persillen i. / Server med rødbeder.
+Købt færdigt eller skåret: kartofler.
+
+@dk-moerbradgryde
+40 r
+600 svinemørbrad, 100 bacon, 200 glutenfri pølser, 250 champignon, 200 hakkede løg, 250 madlavningsfløde, 400 hakkede tomater, 5 paprika, 300 ris, 300 grønne bønner
+Sæt risene over. / Brun bacon og mørbrad i tern, og svits løg, champignon og paprika med. / Tilsæt tomat og fløde, lad det simre 15 min, og kom pølserne i til sidst. / Server med ris og bønner.
+Købt færdigt eller skåret: løg.
+
+@dk-flaeskesteg-med-brun-sovs
+115 r
+1500 flæskesteg, 1200 skrællede kartofler, 1 rødkål, 200 hakkede løg, 2 æbler, 4 laurbærblade, 1 bouillon, 200 madlavningsfløde, 30 majsstivelse, 40 sukker, 60 eddike
+Gnid sværen med salt, stik laurbærblade i, og steg ved 200 °C i ca. 80 min med løg og vand i fadet. / Snit rødkålen, og lad den simre med æble, eddike og sukker. / Kog kartoflerne. / Jævn skyen med bouillon, fløde og majsstivelse. Stegen skal være 65 °C i midten.
+Købt færdigt eller skåret: kartofler og løg.
+
+@dk-stegt-roedspaette-med-remoulade
+25 f
+700 rødspættefilet, 100 glutenfri rasp, 2 æg, 60 smør, 1000 skrællede kartofler, 100 mayonnaise, 60 syltede agurker, 1 citron, 400 revne gulerødder, 5 karry
+Kog kartoflerne. / Vend fisken i æg og rasp, og steg den i smør 2-3 min på hver side. / Rør mayonnaise med hakkede agurker, karry og citronsaft. / Server med gulerødder.
+Købt færdigt eller skåret: kartofler og gulerødder.
+
+@dk-biksemad
+20 r
+400 oksekød i tern, 1000 skrællede kartofler, 300 hakkede løg, 4 æg, 400 rødbeder, 40 smør, 15 tamari
+Skær kartoflerne i små tern, og kog dem 6 min. / Brun kød og løg, og steg kartoflerne sprøde for sig. / Bland det hele med tamari. / Server med spejlæg og rødbeder.
+Købt færdigt eller skåret: kartofler og løg.
+
+@dk-braendende-kaerlighed
+30 r
+1200 skrællede kartofler, 300 bacon, 400 hakkede løg, 200 letmælk, 40 smør, 400 rødbeder, 1 persille
+Kog kartoflerne møre. / Steg bacon sprødt og løgene gyldne. / Mos kartoflerne med varm mælk og smør. / Top med bacon, løg og persille, og server med rødbeder.
+Købt færdigt eller skåret: kartofler og løg.
+
+@dk-forloren-hare
+65 r
+500 hakket svinekød, 300 hakket oksekød, 150 bacon, 100 hakkede løg, 1 æg, 60 glutenfri rasp, 200 letmælk, 1000 skrællede kartofler, 200 madlavningsfløde, 50 tranebærsauce, 400 grønne bønner
+Rør farsen af kød, løg, æg, rasp og mælk. / Form farsen til en stang i et fad, læg bacon over, og bag ved 180 °C i 50 min til 75 °C i midten. / Kog kartofler og bønner. / Kog skyen med fløde og tranebærsauce til sovs.
+Købt færdigt eller skåret: kartofler og løg.
+
+@dk-skipperlabskovs
+100 r
+600 oksekød i tern, 1200 skrællede kartofler, 300 hakkede løg, 300 revne gulerødder, 40 smør, 3 laurbærblade, 1 bouillon, 1 purløg, 400 rødbeder
+Kog kødet med løg, laurbærblade og bouillon i 1 liter vand i 1 time. / Tilsæt kartofler i tern og gulerødder, og kog 30 min, til det moser lidt. / Rør smørret i. / Drys med purløg, og server med rødbeder.
+Købt færdigt eller skåret: kartofler, løg og gulerødder.
+
+@dk-groenlangkaal-med-hamburgerryg
+55 r
+800 hamburgerryg, 500 grønkål, 1200 skrællede kartofler, 400 madlavningsfløde, 40 smør, 30 majsstivelse, 20 sukker, 5 muskatnød, 400 rødbeder
+Kog hamburgerryggen efter pakken. / Kog kartoflerne. / Kog hakket grønkål 10 min, og pres vandet fra. / Varm fløde og smør, jævn med majsstivelse, og vend kålen i med muskatnød. Brun kartoflerne i sukker og smør, og server med rødbeder.
+Købt færdigt eller skåret: kartofler.
+
+@dk-brunkaal-med-flaesk
+80 r
+700 stegeflæsk, 800 snittet hvidkål, 50 smør, 50 brun farin, 1 bouillon, 3 allehånde, 1200 skrællede kartofler
+Brun sukkeret i en gryde, og rør smør og kål i. / Tilsæt bouillon og allehånde, og lad kålen simre 1 time. / Bag flæsket på rist ved 200 °C i 35 min. / Kog kartoflerne, og server.
+Købt færdigt eller skåret: hvidkål og kartofler.
+
+@dk-stuvet-hvidkaal-med-medister
+30 r
+600 glutenfri medister, 800 snittet hvidkål, 500 letmælk, 30 smør, 30 majsstivelse, 5 muskatnød, 1 persille, 1000 skrællede kartofler
+Kog kartoflerne. / Steg medisteren, til den er gennemstegt. / Kog kålen mør i let saltet vand. / Jævn mælk og smør med majsstivelse, vend kål og muskatnød i, og drys med persille.
+Købt færdigt eller skåret: hvidkål og kartofler.
+
+@dk-kyllingegryde-med-rodfrugter
+45 p
+600 kyllingeoverlår, 400 pastinak, 400 revne gulerødder, 2 porrer, 1000 skrællede kartofler, 250 madlavningsfløde, 1 bouillon, 30 dijonsennep, 1 timian, 20 olie
+Brun kyllingen i olie. / Tilsæt pastinak, porrer, timian, bouillon og 2 dl vand, og lad det simre 20 min. / Rør gulerødder, fløde og sennep i, og kog 5 min. / Server med kogte kartofler.
+Købt færdigt eller skåret: gulerødder og kartofler.
+
+@dk-porre-kartoffelsuppe
+30 m
+4 porrer, 600 skrællede kartofler, 100 hakkede løg, 30 smør, 1 bouillon, 200 letmælk, 1 purløg, 400 glutenfrit brød, 100 cheddar
+Svits porrer og løg i smørret. / Tilsæt kartofler i tern og 1 liter bouillon, og kog 15 min. / Blend suppen, og rør mælken i. / Drys med purløg, og server med ostebrød.
+Købt færdigt eller skåret: kartofler og løg.
+
+@dk-groenkaalssuppe-med-kartofler-og-aeg
+25 m
+300 grønkål, 600 skrællede kartofler, 200 hakkede løg, 2 hvidløg, 1 bouillon, 4 æg, 30 olivenolie, 1 citron, 400 glutenfrit brød
+Svits løg og hvidløg i olien. / Tilsæt kartofler i tern og bouillon, og kog 12 min. / Kom grønkålen i de sidste 3 min, og kog æggene for sig. / Smag til med citron, og server med æg og brød.
+Købt færdigt eller skåret: kartofler og løg.
+
+@dk-kylling-i-fad-med-rosenkaal-og-rodfrugter
+55 p
+800 kyllingeoverlår, 400 rosenkål, 800 skrællede kartofler, 300 pastinak, 2 rødløg, 4 hvidløg, 1 rosmarin, 40 olivenolie, 1 citron
+Skær grøntsagerne i både, og vend dem med olie, hvidløg og rosmarin. / Læg kyllingen ovenpå. / Bag ved 200 °C i 45 min, til kyllingen er gennemstegt. / Pres citron over.
+Købt færdigt eller skåret: kartofler.
+
+@dk-oksegryde-med-rodfrugter
+140 r
+600 oksekød i tern, 300 revne gulerødder, 300 pastinak, 1 knoldselleri, 200 hakkede løg, 2 hvidløg, 40 tomatpuré, 200 rødvin, 1 bouillon, 2 laurbærblade, 1 timian, 20 majsstivelse, 30 olie, 1000 skrællede kartofler
+Brun kødet i olie, og svits løg, hvidløg og tomatpuré med. / Tilsæt vin, bouillon og krydderier, og lad det simre 1½ time. / Kom rodfrugterne i, og kog 30 min. / Jævn med majsstivelse, og server med kartofler.
+Købt færdigt eller skåret: løg, gulerødder og kartofler.
+
+@dk-rodfrugtsuppe-med-bacon
+35 r
+1 knoldselleri, 400 pastinak, 300 revne gulerødder, 200 hakkede løg, 300 skrællede kartofler, 1 bouillon, 100 madlavningsfløde, 150 bacon, 1 persille, 400 glutenfrit brød, 20 olie
+Svits løg i olie, og tilsæt rodfrugter i tern og bouillon. / Kog 20 min, og blend. / Steg baconen sprød, og rør fløden i suppen. / Drys med bacon og persille, og server med brød.
+Købt færdigt eller skåret: løg, gulerødder og kartofler.
+
+@dk-nakkefilet-med-surkaal-og-aebler
+115 r
+800 nakkefilet, 500 surkål, 200 hakkede løg, 2 æbler, 200 glutenfri øl, 3 kommen, 2 laurbærblade, 1000 skrællede kartofler, 30 dijonsennep, 20 olie
+Brun kødet i olie, og tag det op. / Svits løg og æbler, og tilsæt surkål, øl og krydderier. / Læg kødet ned i, og steg under låg ved 170 °C i 90 min. / Kog kartoflerne, og server med sennep.
+Købt færdigt eller skåret: løg og kartofler.
+
+@dk-linsegryde-med-rodfrugter
+40 b
+250 grønne linser, 300 revne gulerødder, 300 pastinak, 1 knoldselleri, 200 hakkede løg, 2 hvidløg, 400 hakkede tomater, 1 bouillon, 10 spidskommen, 5 røget paprika, 100 græsk yoghurt, 1 persille, 30 olie
+Svits løg, hvidløg og krydderier i olie. / Tilsæt linser, rodfrugter, tomater og bouillon med 8 dl vand. / Lad det simre 30 min. / Server med yoghurt og persille.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@dk-svinekoed-i-karry-med-hvidkaal
+30 r
+500 svinekød i tern, 800 snittet hvidkål, 200 hakkede løg, 15 karry, 1 æbler, 250 madlavningsfløde, 1 bouillon, 300 ris, 20 smør
+Sæt risene over. / Svits karry og løg i smørret, og brun kødet med. / Tilsæt kål, æble, fløde og bouillon, og lad det simre 20 min. / Server med ris.
+Købt færdigt eller skåret: hvidkål og løg.
+
+@it-lasagne
+70 r
+500 hakket oksekød, 250 glutenfri lasagneplader, 800 hakkede tomater, 300 revne gulerødder, 200 hakkede løg, 2 hvidløg, 700 letmælk, 40 majsstivelse, 40 smør, 100 parmesan, 150 revet ost, 5 oregano
+Brun kødet med løg og hvidløg, og tilsæt tomater, gulerødder og oregano. Simr 15 min. / Jævn mælk og smør med majsstivelse, og rør parmesan i. / Læg sovser og plader i lag, og slut med ost. / Bag ved 200 °C i 35 min.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@it-minestrone
+30 b
+400 hvide bønner, 150 glutenfri pasta, 400 hakkede tomater, 300 revne gulerødder, 2 bladselleri, 1 squash, 100 hakkede løg, 1 bouillon, 60 parmesan, 30 olivenolie
+Svits løg og bladselleri i olien. / Tilsæt tomater, squash, gulerødder og 1,2 liter bouillon, og kog 10 min. / Kom pasta og bønner i, og kog til pastaen er mør. / Server med parmesan.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@it-pizza-margherita
+25 m
+1000 glutenfri pizzadej, 400 hakkede tomater, 400 mozzarella, 1 basilikum, 1 hvidløg, 30 olivenolie, 200 salatblanding, 250 cherrytomater
+Varm ovnen så varm den kan. / Rul dejen ud, og fordel tomat med presset hvidløg på. / Læg mozzarella på, og bag 10-12 min. / Top med basilikum, og server med salat.
+Købt færdigt eller skåret: salat.
+
+@it-spaghetti-carbonara
+20 r
+400 glutenfri pasta, 200 bacon, 4 æg, 100 parmesan, 200 ærter, 200 salatblanding
+Kog pastaen, og kom ærterne ved til sidst. / Steg baconen sprød. / Pisk æg og parmesan sammen. / Vend pasta, bacon og æggemasse uden for varmen, og server med salat.
+Købt færdigt eller skåret: salat.
+
+@it-spaghetti-aglio-e-olio
+15 m
+400 glutenfri pasta, 2 hvidløg, 1 chili, 80 olivenolie, 1 persille, 60 parmesan, 600 broccolibuketter
+Kog pastaen, og kom broccolien ved de sidste 4 min. / Svits hvidløg og chili blidt i olien. / Vend pasta og broccoli i med lidt kogevand. / Server med persille og parmesan.
+Købt færdigt eller skåret: broccoli.
+
+@it-parmigiana-di-melanzane
+65 m
+3 aubergine, 800 hakkede tomater, 300 mozzarella, 100 parmesan, 1 basilikum, 100 hakkede løg, 2 hvidløg, 60 olivenolie, 200 salatblanding
+Skær auberginerne i skiver, pensl med olie, og bag dem ved 220 °C i 20 min. / Svits løg og hvidløg, og kog tomatsovs med basilikum. / Læg i lag med ost. / Bag 25 min, og server med salat.
+Købt færdigt eller skåret: løg og salat.
+
+@it-pollo-alla-cacciatora
+45 p
+900 kyllingeoverlår, 800 hakkede tomater, 250 champignon, 2 peberfrugt, 100 hakkede løg, 3 hvidløg, 300 revne gulerødder, 30 tomatpuré, 80 sorte oliven, 20 kapers, 150 rødvin, 1 bouillon, 2 rosmarin, 2 laurbærblade, 30 olivenolie, 200 polenta, 30 smør, 40 parmesan, 1 persille
+Brun kyllingen i olien. / Tilsæt grøntsager, tomatpuré, vin, tomater, bouillon og krydderier, og simr 30 min. / Kom oliven og kapers ved. / Kog polentaen, rør smør og parmesan i, og drys med persille.
+Købt færdigt eller skåret: løg og gulerødder.
+
+@se-kottbullar
+25 r
+600 færdige frikadeller, 1 bouillon, 200 madlavningsfløde, 20 majsstivelse, 5 allehånde, 1000 skrællede kartofler, 100 tranebærsauce, 1 agurk
+Kog kartoflerne. / Kog bouillon, fløde og allehånde, og jævn med majsstivelse. / Varm frikadellerne i sovsen efter pakken. / Server med tranebærsauce og agurk.
+Købt færdigt eller skåret: frikadeller og kartofler.
+
+@se-janssons-frestelse
+60 f
+1200 skrællede kartofler, 300 hakkede løg, 125 ansjoser, 400 madlavningsfløde, 30 glutenfri rasp, 30 smør, 400 revne gulerødder
+Skær kartoflerne i tynde stave. / Læg kartofler, løg og ansjoser i lag i et fad, og hæld fløde over. / Drys med rasp og smør, og bag ved 200 °C i 45 min. / Server med gulerødder.
+Købt færdigt eller skåret: kartofler, løg og gulerødder.
+
+@se-pytt-i-panna
+20 r
+400 oksekød i tern, 200 glutenfri pølser, 100 bacon, 1000 skrællede kartofler, 300 hakkede løg, 4 æg, 400 rødbeder, 200 syltede agurker, 1 persille, 60 smør, 15 tamari
+Skær kartoflerne i tern, og steg dem gyldne i smør. / Steg kød, pølser, bacon og løg for sig. / Bland det hele med tamari. / Server med spejlæg, rødbeder, agurker og persille.
+Købt færdigt eller skåret: kartofler og løg.
+
+@us-cheeseburger
+30 r
+600 hakket oksekød, 4 glutenfri burgerboller, 120 cheddar, 200 salatblanding, 3 tomater, 1 rødløg, 100 syltede agurker, 60 mayonnaise, 40 ketchup, 800 bagekartofler, 30 olie
+Skær kartoflerne i både, og bag dem i olie ved 220 °C i 25 min. / Form bøfferne, og steg dem gennemstegte med ost på til sidst. / Lun bollerne. / Saml burgerne med salat og tilbehør.
+Købt færdigt eller skåret: salat.
+
+@us-mac-and-cheese
+30 m
+400 glutenfri pasta, 300 cheddar, 600 letmælk, 40 majsstivelse, 40 smør, 15 dijonsennep, 40 glutenfri rasp, 600 broccolibuketter, 250 cherrytomater
+Kog pastaen, og kom broccolien ved til sidst. / Jævn mælk og smør med majsstivelse, og smelt ost og sennep i. / Vend pastaen i sovsen, og drys med rasp. / Bag ved 220 °C i 10 min, og server med tomater.
+Købt færdigt eller skåret: broccoli.
+
+@us-bbq-spareribs
+150 r
+1500 spareribs, 200 glutenfri barbecuesauce, 20 brun farin, 5 røget paprika, 400 snittet hvidkål, 300 revne gulerødder, 100 mayonnaise, 1000 bagekartofler
+Gnid ribbenene med sukker og paprika, og bag dem tildækket ved 150 °C i 2 timer. / Sæt kartoflerne i ovnen. / Pensl med sauce, og bag ved 220 °C i 15 min. / Vend kål og gulerødder med mayonnaise.
+Købt færdigt eller skåret: kål og gulerødder.
+
+@us-pulled-pork
+290 r
+1200 nakkefilet, 200 glutenfri barbecuesauce, 20 brun farin, 5 røget paprika, 5 spidskommen, 40 eddike, 6 glutenfri burgerboller, 400 snittet hvidkål, 300 revne gulerødder, 100 creme fraiche
+Gnid kødet med sukker og krydderier. / Steg under låg ved 140 °C i ca. 4½ time med eddike og lidt vand. / Riv kødet fra hinanden, og vend sauce i. / Rør kål og gulerødder med creme fraiche, og saml bollerne.
+Købt færdigt eller skåret: kål og gulerødder.
+
+@us-buffalo-wings
+50 p
+1200 kyllingevinger, 10 bagepulver, 60 smør, 80 sriracha, 15 eddike, 200 creme fraiche, 80 feta, 4 bladselleri, 400 revne gulerødder, 800 skrællede kartofler
+Vend vingerne i bagepulver og salt. / Bag dem og kartofler i både ved 220 °C i 45 min, og vend undervejs. / Smelt smør med sriracha og eddike, og vend vingerne i. / Rør feta i creme fraiche, og server med selleri og gulerødder.
+Købt færdigt eller skåret: gulerødder og kartofler.
+
+@us-fried-chicken
+40 p
+900 kyllingeoverlår, 300 kærnemælk, 150 rismel, 50 majsstivelse, 5 paprika, 5 karry, 500 olie, 800 skrællede kartofler, 400 snittet hvidkål, 80 mayonnaise
+Læg kyllingen i kærnemælk. / Bag kartofler i både med lidt olie ved 220 °C i 30 min. / Vend kyllingen i rismel, stivelse og krydderier, og steg den gylden og gennemstegt i olie. / Rør kål med mayonnaise.
+Købt færdigt eller skåret: kartofler og kål.
+
+@us-caesar-salad
+25 p
+500 kyllingebryst, 400 salatblanding, 200 glutenfrit brød, 80 parmesan, 80 mayonnaise, 20 ansjoser, 1 citron, 1 hvidløg, 10 dijonsennep, 20 olivenolie, 250 cherrytomater
+Steg kyllingen i olie, til den er gennemstegt. / Rist brødtern sprøde. / Blend mayonnaise, ansjoser, citron, hvidløg og sennep. / Vend salaten med dressing, kylling, brød, tomater og parmesan.
+Købt færdigt eller skåret: salat.
+
+@us-chili-con-carne
+45 r
+500 hakket oksekød, 480 kidneybønner, 800 hakkede tomater, 2 peberfrugt, 200 hakkede løg, 2 hvidløg, 1 chili, 5 spidskommen, 5 chilipulver, 10 mørk chokolade, 300 ris, 100 creme fraiche
+Brun kødet med løg, hvidløg og krydderier. / Tilsæt peberfrugt, tomater og bønner, og simr 30 min. / Rør chokoladen i. / Server med ris og creme fraiche.
+Købt færdigt eller skåret: løg.
+
+@mx-fajitas
+20 p
+600 kyllingebryst, 3 peberfrugt, 2 løg, 12 majstortillas, 200 guacamole, 200 creme fraiche, 2 lime, 5 spidskommen, 5 røget paprika, 30 olie, 1 koriander
+Steg kyllingen i strimler i olie med krydderierne. / Kom peberfrugt og løg i skiver ved, og steg 5 min. / Varm tortillaerne. / Fyld dem med guacamole, creme fraiche, lime og koriander.
+Købt færdigt eller skåret: guacamole.
+
+@mx-enchiladas
+40 p
+500 kyllingebryst, 12 majstortillas, 800 hakkede tomater, 240 sorte bønner, 200 revet ost, 200 hakkede løg, 2 hvidløg, 5 chilipulver, 5 spidskommen, 100 creme fraiche, 200 salatblanding
+Steg kyllingen med løg, hvidløg og krydderier. / Vend bønner og lidt tomat i, og rul fyldet i tortillaer. / Hæld tomat og ost over, og bag ved 200 °C i 20 min. / Server med creme fraiche og salat.
+Købt færdigt eller skåret: løg og salat.
+
+@mx-huevos-rancheros
+20 m
+8 æg, 8 majstortillas, 800 hakkede tomater, 480 sorte bønner, 100 hakkede løg, 1 chili, 5 spidskommen, 200 guacamole, 100 feta, 1 koriander
+Svits løg, chili og spidskommen, og kog tomat og bønner 8 min. / Slå æggene ud i sovsen, og lad dem sætte sig under låg. / Lun tortillaerne. / Server med guacamole, feta og koriander.
+Købt færdigt eller skåret: løg og guacamole.
