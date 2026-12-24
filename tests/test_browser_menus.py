@@ -1,0 +1,109 @@
+"""The three menus in a real browser on a phone. Run by hand like ``test_browser.py``."""
+
+import pytest
+
+from madplan.api import create_app
+from madplan.catalogue import Catalogue, Product
+from madplan.config import Settings
+from madplan.demo import DemoGateway
+
+from .test_browser import broken_by, browser, fill, on_list, playwright, serving  # noqa: F401
+from .test_menus import GOODS
+
+expect = playwright.expect
+
+
+@pytest.fixture
+def page(tmp_path, browser):  # noqa: F811
+    goods = Catalogue(tmp_path / "catalogue.sqlite")
+    goods.replace("nemlig", GOODS)
+    goods.replace("bilkatogo", [
+        Product("bilkatogo", "9", "Fanta", "12.00", size="1.5 l", category="Drikkevarer > Sodavand",
+                offer_text="Skarp pris", before_price="20.00"),
+    ])  # fmt: skip
+    settings = Settings(store_mode="demo", data_dir=tmp_path, api_token="t")
+    with serving(create_app(settings, DemoGateway(), goods=goods)) as base:
+        fill(base)
+        context = browser.new_context(
+            service_workers="block", viewport={"width": 360, "height": 740}
+        )
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        page.set_default_timeout(10_000)
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(f"{base}/#indkob")
+        page.click(".menu-stores [data-store=nemlig]")
+        yield page
+        assert page.evaluate("document.documentElement.scrollWidth") <= 360
+        assert not broken_by(page)
+        context.close()
+
+
+def opened(page, key):
+    page.click(f"[data-section=menu-{key}] > summary")
+    return page.locator(f"[data-section=menu-{key}]")
+
+
+def test_tap_adds_tap_again_gives_one_more_and_the_bin_takes_all(page):
+    menu = opened(page, "drikkevarer")
+    expect(menu.locator(".item")).to_have_count(1)  # the offer
+    menu.locator("[data-key=sodavand]").click()
+    cola = menu.locator(".item", has_text="Coca-Cola Zero")
+    for n in (1, 2, 3):
+        cola.locator(".item-tap").click()
+        expect(cola.locator(".good-qty b")).to_have_text(str(n))
+    assert on_list(page)["Coca-Cola Zero 1,50 l"] == 3
+    cola.locator(".item-bin").click()
+    expect(cola.locator(".item-bin")).to_have_count(0)
+    assert "Coca-Cola Zero 1,50 l" not in on_list(page)
+
+
+def test_beer_with_gluten_stands_apart_and_stays_marked(page):
+    menu = opened(page, "drikkevarer")
+    menu.locator("[data-key=ol]").click()
+    expect(menu.locator(".item")).to_have_count(1)
+    expect(menu.locator(".chip.red")).to_have_count(0)
+    menu.locator("[data-key=ol-ipa]").click()
+    marked = menu.locator(".item", has_text="med gluten")
+    expect(marked).to_have_count(1)
+    expect(marked.locator(".heart")).to_have_count(0)
+    marked.locator(".item-tap").click()
+    row = page.locator("[data-section=daily] .good", has_text="Mosaic IPA")
+    expect(row.locator(".chip.red").first).to_have_text("med gluten")
+    assert "(med gluten)" in next(n for n in on_list(page) if "Mosaic" in n)
+
+
+def test_a_heart_stands_first_the_next_time(page):
+    menu = opened(page, "drikkevarer")
+    menu.locator("[data-key=sodavand]").click()
+    menu.locator(".item", has_text="Pepsi Max").locator(".heart").click()
+    expect(menu.locator(".heart.on")).to_have_count(1)
+    page.reload()
+    menu.locator("[data-key=sodavand]").click()
+    expect(menu.locator(".item").first).to_contain_text("Pepsi Max")
+
+
+def test_the_store_above_decides_what_all_three_show(page):
+    menu = opened(page, "drikkevarer")
+    page.click(".menu-stores [data-store=bilkatogo]")
+    expect(menu.locator(".item")).to_have_count(1)
+    expect(menu.locator(".item")).to_contain_text("Fanta")
+
+
+def test_a_staple_already_on_the_list_is_chosen_and_not_added_twice(page):
+    page.evaluate("addGood('rapsolie')")  # as "+" under a dish does
+    menu = opened(page, "dagligvarer")
+    menu.locator("[data-key=basisvarer]").click()
+    oil = menu.locator(".item", has_text="Rapsolie")
+    expect(oil.locator(".good-qty b")).to_have_text("1")
+    oil.locator(".item-tap").click()
+    expect(oil.locator(".good-qty b")).to_have_text("2")
+    assert [n for n in on_list(page) if n.lower() == "rapsolie"] == ["rapsolie"]
+
+
+def test_ready_meals_are_a_menu_of_their_own(page):
+    menu = opened(page, "faerdigretter")
+    menu.locator("[data-key=ret-middag]").click()
+    expect(menu.locator(".item")).to_have_count(1)
+    expect(menu.locator(".item")).to_contain_text("Glutenfri lasagne")

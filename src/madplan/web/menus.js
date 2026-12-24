@@ -1,0 +1,200 @@
+// The three menus on the shopping page: Drikkevarer, Dagligvarer and Færdigretter. They look and
+// work the same: turn on a field, tap a product to add it, and tap again for one more. Everything
+// is from the store chosen above them, from the night's catalogue. Loaded before app.js.
+"use strict";
+
+const MENUS = [
+  { key: "drikkevarer", name: "Drikkevarer", icon: "Sodavand" },
+  { key: "dagligvarer", name: "Dagligvarer", icon: "Mælk" },
+  { key: "faerdigretter", name: "Færdigretter", icon: "Pizza" },
+].map((m) => ({ ...m, on: new Set(), asked: null, answer: null, error: "", more: false }));
+const menu = { fields: null, asking: false, store: null };
+const menuOf = (section) => MENUS.find((m) => `menu-${m.key}` === section);
+
+/** The store they chose for this shopping, else the one they prefer. */
+function menuStore() {
+  const stores = state.profile?.stores || [];
+  return [state.plan ? chosenStore() : menu.store, state.profile?.home_store].find((s) => stores.includes(s)) || stores[0];
+}
+
+const menuFields = (m) => menu.fields?.[m.key] || [];
+
+/** The keys to ask for: a field, or only the kinds of it that are chosen. */
+const menuAsk = (m) => menuFields(m).filter((f) => m.on.has(f.key)).flatMap((f) => {
+  const kinds = f.kinds.filter((k) => m.on.has(k.key)).map((k) => k.key);
+  return kinds.length ? kinds : [f.key];
+});
+
+/** Ask when another field, store or setting is chosen. ``more``: the next ones too. */
+async function loadMenu(m, more = false) {
+  if (!state.me || state.offline || !goods.open[`menu-${m.key}`]) return;
+  if (!menu.fields) {
+    if (menu.asking) return;
+    menu.asking = true;
+    try {
+      menu.fields = await api("/menus");
+    } catch (err) {
+      m.error = err.message;
+    } finally { menu.asking = false; }
+    return redrawGoods();
+  }
+  const on = menuAsk(m);
+  const key = `${menuStore()}|${on}|${offersProfile()}`;
+  if (more ? m.more || m.asked !== key : m.asked === key) return;
+  Object.assign(m, more ? { more: true } : { asked: key, answer: null, error: "", more: false });
+  const asked = new URLSearchParams({ store: menuStore(), on: on.join(","), offset: more ? m.answer.next : 0 });
+  let answer = null, error = "";
+  try {
+    answer = await api(`/menus/${m.key}?${asked}`);
+  } catch (err) {
+    if (err.status === 401) return;
+    error = err.message;
+  }
+  if (m.asked !== key) return; // another field or store meanwhile
+  if (more && answer) answer = { ...m.answer, next: answer.next, products: [...m.answer.products, ...answer.products] };
+  Object.assign(m, { answer: answer || m.answer, error, more: false });
+  redrawGoods();
+}
+
+function menusHtml() {
+  if (state.offline || !state.profile || state.plan?.purchase && goodsHere()) return "";
+  const { stores } = state.profile;
+  const now = menuStore();
+  return `${stores.length > 1 ? `<div class="filters menu-stores" role="group" aria-label="Butik">${stores.map((s) =>
+    `<button data-good="menu-store" data-store="${esc(s)}" aria-pressed="${s === now}" class="${s === now ? "on" : ""}">${esc(storeName(s))}</button>`).join("")}</div>` : ""}
+    ${MENUS.map((m) => menuHtml(m)).join("")}`;
+}
+
+function menuHtml(m) {
+  const open = !!goods.open[`menu-${m.key}`];
+  const head = `<summary><span class="menu-name">${goodsIcon(m.icon, "", "", null)}${m.name}</span></summary>`;
+  if (!open) return `<details class="card goods" data-section="menu-${m.key}">${head}</details>`;
+  loadMenu(m); // not awaited: drawn again when they come
+  const toggle = (f, action, icon) => `<button data-good="${action}" data-id="${m.key}" data-key="${esc(f.key)}" aria-pressed="${m.on.has(f.key)}" class="${m.on.has(f.key) ? "on" : ""}">${icon ? goodsIcon(icon, "", "s", null) : ""}${esc(f.name)}</button>`;
+  const kinds = menuFields(m).filter((f) => m.on.has(f.key) && f.kinds.length);
+  return `<details class="card goods" data-section="menu-${m.key}" open>${head}
+    <div class="fields" role="group" aria-label="Vis">${menuFields(m).map((f) => toggle(f, "menu-field", f.icon)).join("")}</div>
+    ${kinds.map((f) => `<div class="fields kinds" role="group" aria-label="${esc(f.name)}">${f.kinds.map((k) => toggle(k, "menu-kind")).join("")}</div>`).join("")}
+    <div aria-live="polite">${menuFound(m)}</div></details>`;
+}
+
+function menuFound(m) {
+  if (m.error && !m.answer) return `<div class="note">${esc(m.error)}</div>`;
+  if (!m.answer) return `<div class="center"><div class="spinner"></div></div>`;
+  const { products, staples, with_gluten: gluten, hidden, next, updated, store } = m.answer;
+  if (!updated) return `<p class="muted">Varerne hos ${esc(storeName(store))} er ikke hentet endnu. Det sker om natten.</p>`;
+  const beer = gluten.length > 0;
+  const nothing = !products.length && !staples.length && !beer;
+  return `
+    ${!m.on.size && products.length ? `<h3 class="inner">På tilbud</h3>` : ""}
+    ${staples.length ? `<div class="items">${staples.map((s) => stapleTile(s, store)).join("")}</div>` : ""}
+    ${beer ? `<h3 class="inner">Glutenfri</h3>${products.length ? "" : `<p class="muted small">Ingen glutenfri af den slags hos ${esc(storeName(store))}.</p>`}` : ""}
+    ${products.length ? `<div class="items">${products.map((p) => itemTile(m, p)).join("")}</div>` : ""}
+    ${nothing ? `<p class="muted">${m.on.size ? "Ingen varer her lige nu." : "Intet på tilbud lige nu. Vælg et felt ovenfor."}</p>` : ""}
+    ${next ? `<button class="btn" data-good="menu-more" data-id="${m.key}" ${m.more ? "disabled" : ""}>${m.more ? "Henter…" : "Vis flere"}</button>` : ""}
+    ${beer ? `<h3 class="inner beer-gluten">Med gluten</h3><p class="muted small">Kun til jer, der tåler det.</p>
+      <div class="items">${gluten.map((p) => itemTile(m, p, true)).join("")}</div>` : ""}
+    ${hidden && m.on.size ? `<p class="muted small">${plural(hidden)} med ${ordinary() ? "jeres allergener" : `gluten${allergies().length ? " eller jeres allergener" : ""}`} er skjult.</p>` : ""}`;
+}
+
+const menuItem = (p) => goodsItems().find((g) => g.pins?.[p.store]?.id === p.id);
+
+const itemTools = (g) => `<span class="item-tools"><button class="item-bin" data-good="remove" data-id="${esc(g.id)}" aria-label="Fjern alle ${esc(g.name)}">🗑️</button>${goodStepper(g)}</span>`;
+
+function heartButton(m, p) {
+  return `<button class="heart ${p.favourite ? "on" : ""}" data-good="menu-heart" data-key="${m}" data-store="${esc(p.store)}" data-id="${esc(p.id)}"
+    aria-pressed="${!!p.favourite}" aria-label="Favorit: ${esc(calm(p.title))}">${p.favourite ? "♥" : "♡"}</button>`;
+}
+
+function itemOffer(p) {
+  const many = /^(?:Mix )?\d+ (?:stk\.?|for) [\d.,]+/i.exec(p.offer_text || "")?.[0];
+  const saved = savingText(p.offer_text, p.before_price, 1, p.price);
+  return `${p.offer ? `<span class="chip green">${saved || "tilbud"}</span>` : ""}${many ? `<span class="chip">${esc(many)}</span>` : ""}`;
+}
+
+/** One tap adds it, and the next adds one more. The bin takes all of them off. */
+function itemTile(m, p, gluten = false) {
+  const g = menuItem(p);
+  const title = calm(p.title);
+  const facts = `<b class="item-name">${esc(title)}</b><small>${esc([p.brand, p.size?.split(" / ")[0]].filter(Boolean).join(" · "))}</small>
+      <span class="price">${shelfPrice(p)}</span>`;
+  const add = p.available || g;
+  return `<div class="item ${g ? "on" : ""}">
+    <button class="item-tap" ${add ? `data-good="menu-tap" data-key="${m.key}" data-store="${esc(p.store)}" data-id="${esc(p.id)}"` : "disabled"}
+      aria-label="${g ? `Én mere ${esc(title)}, ${g.quantity} valgt` : `Tilføj ${esc(title)}, ${kr(p.price)}`}">
+      ${productPic(p.store, p, goodsIcon(p.name, p.category, "", p.drink))}${facts}</button>
+    ${gluten ? "" : heartButton(m.key, p)}
+    <span class="tags">${gluten ? withGlutenChip : ""}${itemOffer(p)}${p.available ? "" : `<span class="chip red">udsolgt</span>`}
+      ${!gluten && p.gluten?.status === "uncertain" ? `<button class="chip yellow" data-good="menu-info" data-key="${m.key}" data-store="${esc(p.store)}" data-id="${esc(p.id)}">Tjek etiketten ›</button>` : ""}</span>
+    ${g ? itemTools(g) : ""}
+  </div>`;
+}
+
+/** Salt, oil and spices from the recipes, by name: the same line as "+" under a dish gives. */
+function stapleTile(s, store) {
+  const g = onList(s.name);
+  const p = s.product;
+  return `<div class="item ${g ? "on" : ""}">
+    <button class="item-tap" data-good="staple" data-name="${esc(s.name)}" aria-label="${g ? `Én mere ${esc(s.name)}, ${g.quantity} valgt` : `Tilføj ${esc(s.name)}`}">
+      ${p ? productPic(store, p, goodsIcon(s.name)) : `<span class="pic">${goodsIcon(s.name)}</span>`}<b class="item-name">${esc(s.name)}</b>
+      <small>${p ? esc([p.brand, p.size?.split(" / ")[0]].filter(Boolean).join(" · ")) : "Vælges i kurven"}</small>${p ? `<span class="price">${shelfPrice(p)}</span>` : ""}</button>
+    ${g ? itemTools(g) : ""}</div>`;
+}
+
+const menuProduct = ({ key, store, id }) => {
+  const a = MENUS.find((m) => m.key === key)?.answer;
+  const found = (list) => list?.find((p) => p.store === store && p.id === id);
+  return { p: found(a?.products) || found(a?.with_gluten), gluten: !found(a?.products) };
+};
+
+async function onMenu(action, data) {
+  const m = MENUS.find((x) => x.key === data.id);
+  switch (action) {
+    case "menu-store":
+      menu.store = data.store;
+      pickStore(data.store);
+      return state.tab === "indkob" && state.plan ? renderShop() : redrawGoods();
+    case "menu-field": case "menu-kind": {
+      const { key } = data;
+      if (!m.on.delete(key)) m.on.add(key);
+      else menuFields(m).find((f) => f.key === key)?.kinds.forEach((k) => m.on.delete(k.key));
+      return redrawGoods();
+    }
+    case "menu-more": loadMenu(m, true); return redrawGoods();
+    case "menu-info": return openProduct(menuProduct(data).p);
+    case "menu-heart": return await toggleHeart(menuProduct(data).p);
+    case "staple": {
+      const g = onList(data.name);
+      if (g) return await oneMore(g);
+      const s = MENUS.flatMap((x) => x.answer?.staples || []).find((x) => x.name === data.name);
+      return await addGood(data.name, 1, null, { query: s?.query });
+    }
+    case "menu-tap": {
+      const { p, gluten } = menuProduct(data);
+      if (!p) return; // another field meanwhile
+      const g = menuItem(p);
+      if (g) return await oneMore(g);
+      pickStore(p.store); // the shopping is where they chose it
+      return await addGood(p.good, 1, { ...chosenGood(p), category: p.category }, { query: p.query, withGluten: gluten, drink: p.drink, apart: true });
+    }
+  }
+}
+
+async function oneMore(g) {
+  if (g.quantity >= 20) return toast("Højst 20 stk.", true);
+  await patchGood(g.id, { quantity: g.quantity + 1 });
+}
+
+/** Shown at once. It stands first the next time the list is fetched, and not under their finger. */
+async function toggleHeart(p) {
+  const had = p.favourite;
+  if (had) takeFavourites((await api(`/profile/favourite-products/${encodeURIComponent(had)}`, { method: "DELETE" })).favourite_products);
+  else {
+    const { store, id, name, brand, size } = p;
+    takeFavourites((await api("/profile/favourite-products", { method: "POST", body: { good: p.good, heart: true,
+      product: { store, id, name, brand: brand?.slice(0, 100), size: size?.slice(0, 200) } } })).favourite_products);
+  }
+  p.favourite = had ? null : wished().find((f) => f.pins[p.store]?.id === p.id)?.id;
+  redrawGoods();
+  toast(had ? "Ikke længere favorit" : "Favorit ♥ Står øverst næste gang");
+}

@@ -1,0 +1,241 @@
+"""Drikkevarer, Dagligvarer and Færdigretter from the night's catalogue. Never a real store."""
+
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from madplan import fields, menus
+from madplan.api import create_app
+from madplan.catalogue import Catalogue, Product, from_nemlig
+from madplan.config import Settings
+from madplan.demo import DemoGateway
+from madplan.profile import Member, Profile
+
+DRINK = "Drikkevarer"
+SHELF = {
+    "ipa": f"{DRINK} > Oel > Lyse-ale-ipa", "pils": f"{DRINK} > Oel > Pilsner-og-lager",
+    "soda": f"{DRINK} > Sodavand > Cola",
+}  # fmt: skip
+
+
+def product(pid, name, price="20.00", **more):
+    return Product("nemlig", pid, name, price, **{"size": "0,50 l", "category": DRINK, **more})
+
+
+GOODS = [
+    product("1", "Mosaic IPA (dåse)", place=SHELF["ipa"]),
+    product("2", "American Ale glutenfri IPA", place=SHELF["ipa"], labels=("Glutenfri",)),
+    product("3", "Carlsberg Pilsner", place=SHELF["pils"], before_price="30.00", offer_text="Tilbud"),
+    product("4", "Peach & Harmony", place=SHELF["ipa"]),  # nothing says that it is beer but the shelf
+    product("5", "Coca-Cola", place=SHELF["soda"], size="1,50 l"),
+    product("6", "Coca-Cola Zero", "10.00", place=SHELF["soda"], size="1,50 l", before_price="20.00",
+            offer_text="Tilbud, før 20 kr"),
+    product("7", "Pepsi Max", "10.00", place=SHELF["soda"], offer_text="2 stk. 18,-"),
+    product("8", "Gave-cola", "0.00", place=SHELF["soda"], before_price="9.00", offer_text="Tilbud"),
+    product("20", "Rapsolie", size="1 l", category="Ris, pasta og konserves"),
+    product("21", "Lasagne", size="400 g", category="Færdig mad", place="Færdig mad > Middagsretter"),
+    product("22", "Glutenfri lasagne", size="400 g", category="Færdig mad",
+            place="Færdig mad > Middagsretter", labels=("Glutenfri",)),
+]  # fmt: skip
+
+
+@pytest.fixture
+def goods(tmp_path):
+    found = Catalogue(tmp_path / "c.sqlite")
+    found.replace("nemlig", GOODS)
+    found.put_lists("nemlig", {"21": ("Vand, HVEDEMEL, oksekød", False)})
+    return found
+
+
+@pytest.fixture
+def client(tmp_path, goods):
+    app = create_app(
+        Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway(), goods=goods
+    )
+    with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
+        yield c
+
+
+def ok(res):
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def show(goods, menu, *on, profile=None):
+    return menus.show(goods, profile or Profile(), menu, "nemlig", on)
+
+
+def names(products):
+    return [p.name for p in products]
+
+
+ORDINARY = Profile(members=[Member(name="A")], ordinary_goods=True)
+
+
+# Gluten -------------------------------------------------------------------------------------
+
+
+def test_beer_alone_shows_only_what_they_can_drink(goods):
+    for on in ("ol", "ol-glutenfri"):
+        found = show(goods, "drikkevarer", on)
+        assert names(found.products) == ["American Ale glutenfri IPA"]
+        assert found.with_gluten == [] and found.hidden == 3
+
+
+def test_a_kind_of_beer_shows_the_ordinary_ones_apart(goods):
+    found = show(goods, "drikkevarer", "ol-ipa")
+    assert names(found.products) == ["American Ale glutenfri IPA"]
+    assert names(found.with_gluten) == ["Mosaic IPA (dåse)"]
+    # The unknown one is neither called gluten-free nor beer with gluten.
+    assert found.hidden == 1
+
+
+def test_offers_never_show_beer_with_gluten(goods):
+    found = show(goods, "drikkevarer")
+    assert names(found.products) == ["Coca-Cola Zero"] and found.with_gluten == []
+
+
+def test_a_household_that_eats_gluten_sees_all_beer(goods):
+    found = show(goods, "drikkevarer", "ol", profile=ORDINARY)
+    assert len(found.products) == 4 and found.with_gluten == []
+    assert names(show(goods, "drikkevarer", "ol-glutenfri", profile=ORDINARY).products) == [
+        "American Ale glutenfri IPA"
+    ]
+
+
+def test_a_ready_meal_with_gluten_is_never_shown(goods):
+    found = show(goods, "faerdigretter", "ret-middag")
+    assert names(found.products) == ["Glutenfri lasagne"]
+    assert found.hidden == 1 and found.with_gluten == []
+
+
+def test_another_allergy_hides_the_product(goods):
+    asked = Profile(members=[Member(name="A", celiac=True, allergies=["sulfitter"])])
+    goods.put_lists("nemlig", {"5": ("Vand, sukker, SULFIT", False)})
+    assert "Coca-Cola" not in names(show(goods, "drikkevarer", "sodavand", profile=asked).products)
+
+
+# The order, and hearts ----------------------------------------------------------------------
+
+
+def test_offers_first_and_nothing_that_costs_nothing(goods):
+    # "2 stk. 18,-" at nemlig is a price for buying more, not an offer.
+    assert names(show(goods, "drikkevarer", "sodavand").products) == [
+        "Coca-Cola Zero", "Coca-Cola", "Pepsi Max",
+    ]  # fmt: skip
+
+
+def heart(client, pid, name, good):
+    return client.post("/profile/favourite-products", json={
+        "good": good, "heart": True, "product": {"store": "nemlig", "id": pid, "name": name},
+    })  # fmt: skip
+
+
+def test_a_heart_puts_exactly_that_product_first(client):
+    ask = "/menus/drikkevarer?store=nemlig&on=sodavand"
+    ok(heart(client, "7", "Pepsi Max", "Pepsi Max 0,50 l"))
+    ok(heart(client, "5", "Coca-Cola", "Coca-Cola 1,50 l"))
+    twice = ok(heart(client, "5", "Coca-Cola", "Coca-Cola 1,50 l"))
+    assert len(twice["favourite_products"]) == 2
+    products = ok(client.get(ask))["products"]
+    assert [bool(p["favourite"]) for p in products] == [True, True, False]
+    client.delete(f"/profile/favourite-products/{products[0]['favourite']}")
+    assert [bool(p["favourite"]) for p in ok(client.get(ask))["products"]] == [True, False, False]
+
+
+def test_beer_with_gluten_cannot_be_a_favourite(client):
+    assert heart(client, "1", "Mosaic IPA (dåse)", "Mosaic IPA").status_code == 422
+
+
+def test_two_products_with_one_name_are_two_lines(client):
+    def add(pid):
+        return ok(client.post("/groceries", json={
+            "name": "Cola 1,5 l", "apart": True,
+            "product": {"store": "nemlig", "id": pid, "name": "Cola"},
+        }))["items"]  # fmt: skip
+
+    add("5"), add("6")
+    assert [(i["name"], i["quantity"]) for i in add("6")] == [
+        ("Cola 1,5 l", 1),
+        ("Cola 1,5 l 2", 2),
+    ]
+
+
+# The staples of the recipes -----------------------------------------------------------------
+
+
+def test_staples_are_the_names_from_the_recipes_and_their_own(goods):
+    profile = Profile(pantry=["salt", "Trøffelolie"], never_buy=["kanel"])
+    found = {
+        s.name: s.product for s in show(goods, "dagligvarer", "basisvarer", profile=profile).staples
+    }
+    assert {"Salt", "Rapsolie", "Spidskommen", "Trøffelolie"} <= set(found)
+    assert found["Rapsolie"].id == "20" and found["Salt"] is None
+    assert "Kanel" not in found and "Karry (ren krydderiblanding)" not in found
+
+
+# The API ------------------------------------------------------------------------------------
+
+
+def test_only_known_menus_stores_and_fields(client):
+    assert client.get("/menus/alt?store=nemlig").status_code == 422
+    assert client.get("/menus/drikkevarer?store=rema1000").status_code == 422  # not one of theirs
+    odd = ok(client.get("/menus/drikkevarer", params={"store": "nemlig", "on": "x,' OR 1=1"}))
+    assert [p["name"] for p in odd["products"]] == ["Coca-Cola Zero"]  # as with none turned on
+    shown = ok(client.get("/menus"))
+    assert list(shown) == ["drikkevarer", "dagligvarer", "faerdigretter"]
+    assert [k["name"] for k in shown["drikkevarer"][0]["kinds"]][:3] == [
+        "Glutenfri øl",
+        "Pilsner",
+        "IPA",
+    ]
+
+
+# Sorting ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "details", "category", "place", "expected"),
+    [
+        ("Guinness (dåse)", "0,44 l", DRINK, "Drikkevarer > Oel > Porter-og-stout", {"ol", "ol-stout"}),
+        ("Tuborg Classic", "0.33 l", "Drikkevarer > Øl > Pilsnere", None, {"ol", "ol-pilsner"}),
+        ("TUBORG NUL 0,0%", "33 CL", DRINK, None, {"ol", "ol-alkoholfri"}),
+        ("COCA COLA ZERO", "1.5 LTR", DRINK, None, {"sodavand", "sodavand-cola", "sodavand-sukkerfri"}),
+        ("THE ZIN 12%", "75 CL. PRIMITIVO", DRINK, None, {"vin"}),
+        ("Kaffebønner", "400 g", DRINK, "Drikkevarer > Kaffe > Kaffeboenner", {"kaffe"}),
+        ("LASAGNE", "400 GR.", "Frost", None, {"ret-middag"}),
+        ("LASAGNEPLADER", "250 GR.", "Køl", None, {"palaeg"}),
+        ("PEPPERONI PIZZA", "340 GR.", "Frost", None, {"ret-pizza"}),
+        ("ÆRTER", "450 GR.", "Frost", None, {"frost"}),
+        ("OPVASKETABS", "40 STK", "Husholdning", None, {"vask"}),
+        ("KARKLUDE", "3 STK", "Husholdning", None, {"rengoring"}),
+        ("TOILETPAPIR", "8 RL", "Husholdning", None, {"husholdning"}),
+        ("HUNDEMAD M/OKSE", "1 KG", "Husholdning", None, {"dyr"}),
+        ("PRINCE RØD", "20 STK", "Kiosk", None, set()),
+        ("Vodka", "70 cl", "Drikkevarer > Spiritus & likør > Vodka", None, set()),
+    ],
+)  # fmt: skip
+def test_where_a_product_stands(name, details, category, place, expected):
+    assert set(fields.fields_of(name, details, category, place)) == expected
+
+
+def test_nemligs_own_shelves_are_kept():
+    p = from_nemlig(
+        {"id": 1, "title": "Royal Stout", "price": 1000,
+         "tracking": {"item_category2": "Oel", "item_category3": "Porter-og-stout"}}, DRINK,
+    )  # fmt: skip
+    assert (p.category, p.place) == (DRINK, "Drikkevarer > Oel > Porter-og-stout")
+
+
+def test_a_catalogue_from_before_is_sorted_when_it_opens(tmp_path, goods):
+    with sqlite3.connect(goods.path) as db:
+        db.execute("ALTER TABLE products DROP COLUMN fields")
+        db.execute("ALTER TABLE products DROP COLUMN place")
+        db.execute("PRAGMA user_version=0")
+    again = Catalogue(goods.path)
+    assert again.without_places()
+    assert names(show(again, "drikkevarer", "sodavand").products)[0] == "Coca-Cola Zero"
+    again.replace("nemlig", GOODS)
+    assert not again.without_places()
+    assert names(show(again, "drikkevarer", "ol-ipa").with_gluten) == ["Mosaic IPA (dåse)"]

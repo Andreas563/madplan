@@ -413,7 +413,7 @@ function forgetHousehold() {
   if (pushSupported()) thisPhone().then((p) => p?.unsubscribe()).catch(() => {}); // else they still get the old one's
   Object.assign(state, { profile: null, savedProfile: null, plan: null, periods: [], recipes: null, order: null });
   goods.list = null;
-  goods.shown = goods.offersFor = undefined;
+  goods.shown = undefined;
   forgetFood();
 }
 
@@ -1806,7 +1806,6 @@ function setOfferStatus({ stores, marks }) {
   const now = JSON.stringify(marks);
   if (now === offers.marks) return false;
   offers.marks = now;
-  goods.offersFor = undefined; // new everyday goods on offer too
   if (state.tab === "indkob" && $("#goods")) loadGoodsOffers();
   return true;
 }
@@ -1978,8 +1977,8 @@ function offerRow(o) {
   </button>`;
 }
 
-/** Every offer fetched so far: the offers tab's and the everyday goods'. */
-const knownOffers = () => [...(state.offers || []), ...(state.homeOffers || []), ...(goods.offers || [])];
+/** Every offer fetched so far. */
+const knownOffers = () => [...(state.offers || []), ...(state.homeOffers || [])];
 
 function openOffer(store, id) {
   const o = knownOffers().find((x) => x.store === store && x.id === id);
@@ -2952,7 +2951,7 @@ const settingsPart = {
       ${Object.keys(STORE_NAMES).filter((s) => !isGuest() || sealed() || GUEST_STORES[s]).map((s) => `<label class="toggle"><span>${STORE_NAMES[s]}<small>${STORE_NOTES[s]}</small></span>
         <input type="checkbox" data-store-toggle="${s}" ${p.stores.includes(s) ? "checked" : ""}></label>
         <div data-login-row="${s}"></div>`).join("")}
-      ${p.stores.length > 1 ? choices("home_store", "Foretrukken butik, når priserne er næsten ens",
+      ${p.stores.length > 1 ? choices("home_store", "Foretrukken butik",
         p.stores.map((s) => [s, STORE_NAMES[s]]), p.home_store, { attrs: `data-root="home_store"` }) : ""}
     </div>`;
   },

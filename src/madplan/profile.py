@@ -142,6 +142,9 @@ class Favourite(BaseModel):
         False,
         description="Valgt på en linje i indkøbet: gælder kun den. Løg er ikke også rødløg.",
     )
+    heart: bool = Field(
+        False, description="Hjerte på netop den vare: står øverst på listerne under Indkøb."
+    )
 
 
 class PlanRules(BaseModel):

@@ -25,6 +25,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, NamedTuple
 
+from . import fields
 from .gluten import list_finding
 from .ingredients import Finding
 from .matching import NameIndex
@@ -78,6 +79,8 @@ class Product(NamedTuple):
     image: str | None = None
     available: bool = True
     labels: tuple[str, ...] = ()
+    # The store's own shelves, finer than the category. For the menus only (fields.py).
+    place: str | None = None
 
 
 class List(NamedTuple):
@@ -99,7 +102,7 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS products (
   store TEXT, id TEXT, name TEXT, price TEXT, brand TEXT, size TEXT, before_price TEXT,
   offer_text TEXT, offer_until TEXT, category TEXT, image TEXT, available INTEGER, labels TEXT,
-  section TEXT, words TEXT, PRIMARY KEY (store, id)) WITHOUT ROWID;
+  section TEXT, words TEXT, place TEXT, fields TEXT, PRIMARY KEY (store, id)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS by_section ON products (section, store);
 CREATE TABLE IF NOT EXISTS lists (
   store TEXT, id TEXT, text TEXT, gluten_free INTEGER, read INTEGER,
@@ -109,7 +112,8 @@ CREATE TABLE IF NOT EXISTS nights (
   store TEXT, what TEXT, started INTEGER, ended INTEGER, ok INTEGER, done INTEGER,
   PRIMARY KEY (store, what)) WITHOUT ROWID;
 """
-_COLUMNS = ", ".join(f"p.{c}" for c in Product._fields)
+_SHOWN = Product._fields[:-1]  # all but the place
+_COLUMNS = ", ".join(f"p.{c}" for c in _SHOWN)
 _FORGET_LISTS = 60 * 24 * 3600  # of products no store sells any more
 
 
@@ -145,6 +149,7 @@ class Catalogue:
         with self._open() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(_SCHEMA)
+            self._sort_again(db)
         path.chmod(0o600)
 
     @contextmanager
@@ -155,6 +160,31 @@ class Catalogue:
                 yield db
         finally:
             db.close()
+
+    @staticmethod
+    def _sort_again(db: sqlite3.Connection) -> None:
+        """Put what we have in the menus' fields, when the file is older than their rules."""
+        if db.execute("PRAGMA user_version").fetchone()[0] == fields.VERSION:
+            return
+        have = {row[1] for row in db.execute("PRAGMA table_info(products)")}
+        for column in (c for c in ("place", "fields") if c not in have):  # in the schema's order
+            db.execute(f"ALTER TABLE products ADD COLUMN {column} TEXT")
+        rows = db.execute(
+            "SELECT name, size, brand, category, place, store, id FROM products"
+        ).fetchall()
+        db.executemany(
+            "UPDATE products SET fields=? WHERE store=? AND id=?",
+            [(_fields(*r[:5]), *r[5:]) for r in rows],
+        )
+        db.execute(f"PRAGMA user_version={int(fields.VERSION)}")
+
+    def without_places(self) -> bool:
+        """Whether nemlig's products were fetched before we kept its shelves."""
+        with self._open() as db:
+            had, places = db.execute(
+                "SELECT count(*), count(place) FROM products WHERE store='nemlig'"
+            ).fetchone()
+        return bool(had and not places)
 
     # Writing: the night's work --------------------------------------------------------------
 
@@ -168,10 +198,11 @@ class Catalogue:
                 raise ValueError(f"{store}: only {len(rows)} products, had {had}")
             db.execute("DELETE FROM products WHERE store=?", (store,))
             db.executemany(
-                f"INSERT INTO products VALUES ({', '.join('?' * 15)})",
+                f"INSERT INTO products VALUES ({', '.join('?' * 17)})",
                 [
-                    (*p[:-1], json.dumps(p.labels, ensure_ascii=False), section_of(p.category),
-                     _searched(p.name, p.brand, p.size, p.category, *p.labels))
+                    (*p[: len(_SHOWN) - 1], json.dumps(p.labels, ensure_ascii=False), section_of(p.category),
+                     _searched(p.name, p.brand, p.size, p.category, *p.labels), p.place,
+                     _fields(p.name, p.size, p.brand, p.category, p.place))
                     for p in rows.values()
                 ],
             )  # fmt: skip
@@ -338,6 +369,20 @@ class Catalogue:
         )
         return {p["id"]: p for p in found}
 
+    def in_fields(self, store: str, wanted: Iterable[str], most: int = 4000) -> list[dict]:
+        """The products of one store that stand under any of these fields, offers first."""
+        wanted = list(wanted)
+        if not wanted or time.time() - self.fetched().get(store, 0) >= SHOWN:
+            return []
+        under = " OR ".join(["instr(p.fields, ?)"] * len(wanted))
+        found = self._products(
+            f"p.store=? AND ({under})", [store, *(f" {f} " for f in wanted)],
+            f"NOT {_OFFER}, p.available DESC, p.name, p.id", most,
+        )  # fmt: skip
+        with self._open() as db:
+            told = dict(db.execute("SELECT id, fields FROM products WHERE store=?", (store,)))
+        return [{**p, "fields": told.get(p["id"]) or " "} for p in found]
+
     def find(
         self,
         stores: list[str],
@@ -383,14 +428,25 @@ class Catalogue:
         return self._products(" AND ".join(where), [*values, first], order, most)
 
 
+def _fields(*product: str | None) -> str:
+    name, size, brand, category, place = product
+    found = fields.fields_of(name or "", f"{size or ''} {brand or ''}", category, place)
+    return f" {' '.join(found)} "
+
+
+def on_offer(p: dict[str, Any]) -> bool:
+    """The same as ``_OFFER``: a lower price for buying more is no offer."""
+    return bool(p["offer_text"] and not (p["store"] == "nemlig" and p["before_price"] is None))
+
+
 def _as_product(row: tuple) -> dict[str, Any]:
-    p = dict(zip(Product._fields, row, strict=False))
+    p = dict(zip(_SHOWN, row, strict=False))
     p["available"] = bool(p["available"])
     p["labels"] = json.loads(p["labels"])
     if p["offer_until"] and p["offer_until"][:10] < _day():  # the offer ended since last night
         p.update(offer_text=None, offer_until=None, price=p["before_price"] or p["price"])
         p["before_price"] = None
-    text, free, read = row[len(Product._fields) :]
+    text, free, read = row[len(_SHOWN) :]
     return p if read is None else _with_list(p, List(text, bool(free), read))
 
 
@@ -477,12 +533,15 @@ def from_nemlig(p: dict[str, Any], aisle: str) -> Product | None:
     if text and p.get("labelMaxQuantity"):
         text += f" (max {int(p['labelMaxQuantity'])} stk.)"
     # Dried fruit and nuts lie under fresh fruit. They are not fresh, also for the gluten check.
-    dried = "toerret" in str((p.get("tracking") or {}).get("item_category2") or "").lower()
+    told = p.get("tracking") or {}
+    shelves = [str(told.get(k) or "") for k in ("item_category2", "item_category3")]
+    dried = "toerret" in shelves[0].lower()
     return Product(
         "nemlig", str(p["id"]), str(p["title"]), price, None, p.get("description") or None, before,
         text, None, _NUTS if dried else aisle, _https((p.get("image") or {}).get("source")),
         (p.get("availability") or {}).get("type") == "Available",
         tuple(str(c["text"]) for c in p.get("certificates") or [] if c.get("text")),
+        " > ".join(filter(None, [aisle, *shelves])),
     )  # fmt: skip
 
 

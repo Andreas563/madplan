@@ -509,62 +509,6 @@ def test_a_tap_turns_a_good_on_and_off_and_undo_brings_it_back(site, page):
     assert asked == [] and not broken_by(page)
 
 
-def test_drinks_come_from_the_chosen_store(site, page):
-    page.goto(f"{site}/")
-    shopping(page)
-    page.click("[data-section=drinks] > summary")
-    page.click("label:has([value=glutenfri-ol])")
-    page.wait_for_selector(".good-name[data-good=drink]")
-    page.click(".good-name[data-good=drink] >> nth=0")
-    page.wait_for_selector("[data-section=drinks] .good.on")
-    page.click("[data-section=drinks] .good.on .good-name")
-    page.wait_for_selector("[data-section=drinks] .good.on", state="detached")
-    # Before there are prices, the store is chosen in the section itself.
-    page.click("[data-action=pick-store]:not(.sel), [data-good=drink-store]:not(.on)")
-    wait_true(
-        page,
-        "() => [...document.querySelectorAll('.good-name[data-good=drink]')]"
-        ".some((e) => e.dataset.store === drinkStore())",
-    )
-    assert not broken_by(page)
-
-
-def test_a_wine_has_the_icon_of_its_colour_also_on_the_list(site, page):
-    page.set_viewport_size({"width": 390, "height": 844})
-    page.goto(f"{site}/")
-    shopping(page)
-    page.click("[data-section=drinks] > summary")
-    # Where on the picture an icon is.
-    at = (
-        "(icon) => { const e = document.createElement('div');"
-        " e.innerHTML = goodsIcon('x', '', '', icon); return e.firstChild.style.backgroundPosition; }"
-    )
-    spot = "(e) => e.querySelector('.goods-pic').style.backgroundPosition"
-    seen = set()
-    for group, drink in [("rodvin", "red"), ("hvidvin", "white"), ("rose", "rose")]:
-        page.click(f"label:has([value={group}])")
-        page.wait_for_selector(".good-name[data-good=drink]")
-        rows = page.locator("[data-section=drinks] .good")
-        icon = page.evaluate(at, drink)
-        assert {rows.nth(i).evaluate(spot) for i in range(rows.count())} == {icon}
-        page.click(".good-name[data-good=drink] >> nth=0")
-        page.wait_for_selector("[data-section=drinks] .good.on")
-        name = page.inner_text("[data-section=drinks] .good.on .good-name b").removeprefix("✓ ")
-        known = page.evaluate("(n) => goodsItems().find((g) => g.name.includes(n)).name", name)
-        assert page.evaluate("(n) => knownDrink(n)", known) == drink
-        listed = page.locator("[data-section=daily] .good", has_text=known).first
-        assert listed.evaluate(spot) == icon
-        if shots := os.environ.get("SHOTS"):
-            page.evaluate("document.querySelector('[data-section=drinks]').scrollIntoView()")
-            page.screenshot(path=f"{shots}/{group}.png")
-            page.evaluate("document.querySelector('[data-section=daily]').scrollIntoView()")
-            page.screenshot(path=f"{shots}/{group}-liste.png")
-        page.click("[data-section=drinks] .good.on .good-name")
-        page.wait_for_selector("[data-section=drinks] .good.on", state="detached")
-        seen.add(icon)
-    assert len(seen) == 3 and not broken_by(page)
-
-
 def test_a_saving_is_a_percentage_or_whole_kroner(site, page):
     page.goto(f"{site}/")
     press(page, "indkob")
@@ -578,31 +522,6 @@ def test_a_saving_is_a_percentage_or_whole_kroner(site, page):
         (["Tilbud", "15", 1, "15"], ""),
     ]:
         assert page.evaluate(say, args) == text
-
-
-def test_beer_with_gluten_is_shown_when_asked_for_and_marked(site, page):
-    page.goto(f"{site}/")
-    shopping(page)
-    page.click("[data-section=drinks] > summary")
-    page.click("label:has([value=glutenfri-ol])")
-    page.click("[data-good=beer-gluten]")
-    page.wait_for_selector("[data-section=drinks] .good .chip.red")
-    rows = page.locator("[data-section=drinks] .good")
-    assert rows.count() == page.locator("[data-section=drinks] .good .chip.red").count()
-    page.click(".good-name[data-good=drink] >> nth=0")
-    page.wait_for_selector("[data-section=daily] .good .chip.red")
-    assert any("(med gluten)" in name for name in on_list(page))
-    if shots := os.environ.get("SHOTS"):
-        page.evaluate("document.querySelector('[data-section=drinks]').scrollIntoView()")
-        page.screenshot(path=f"{shots}/a.png")
-        page.evaluate("document.querySelector('[data-section=daily]').scrollIntoView()")
-        page.screenshot(path=f"{shots}/b.png")
-    page.click("[data-section=drinks] .good.on .good-name")
-    page.wait_for_selector("[data-section=daily] .good .chip.red", state="detached")
-    page.click("[data-good=beer-gluten]")  # back: none of them among the gluten-free
-    page.wait_for_selector("[data-section=drinks] .good .chip.green")
-    assert page.locator("[data-section=drinks] .good .chip.red").count() == 0
-    assert not broken_by(page)
 
 
 def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monkeypatch):
