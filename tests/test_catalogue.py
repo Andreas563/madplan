@@ -336,6 +336,48 @@ async def test_a_store_that_says_stop_keeps_what_we_had(goods):
     assert sum("nemlig" in r.url.host for r in stores.asked) <= 2  # it did not go on asking
 
 
+def states(goods):
+    return {s.store: s.state for s in night.report(goods)}
+
+
+async def test_the_administrator_can_see_how_the_night_went(goods, caplog):
+    assert set(states(goods).values()) == {"warn"}  # nothing fetched yet
+    caplog.set_level("INFO", "madplan.night")
+    await fetcher(goods, Stores()).all()
+    assert set(states(goods).values()) == {"ok"}
+    assert "nemlig: 3 products" in caplog.text
+    assert "nemlig: 3 ingredient lists, all" in caplog.text
+    [nemlig] = [s for s in night.report(goods) if s.store == "nemlig"]
+    assert (nemlig.products, nemlig.missing) == (3, 0) and nemlig.lists_at
+
+    # The next night nemlig says stop: seen at once, and when it last went well is still there.
+    age_lists(goods, night.REREAD + 60)
+    await fetcher(goods, Stores(broken=("nemlig",))).all()
+    after = {s.store: s for s in night.report(goods)}
+    assert after["nemlig"].state == "warn" and after["rema1000"].state == "ok"
+    assert not after["nemlig"].products_ok and not after["nemlig"].lists_ok
+    assert after["nemlig"].products_at == nemlig.products_at
+    assert after["nemlig"].lists_at == nemlig.lists_at
+    age_lists(goods, cat.FRESH)
+    assert {s.store: s.missing for s in night.report(goods)}["nemlig"] == 3
+
+
+async def test_a_night_cut_short_or_long_ago_is_not_in_order(goods):
+    await fetcher(goods, Stores()).all()
+    goods.started("nemlig", "lists")
+    assert states(goods)["nemlig"] == "running"
+    goods.interrupted()  # the server was started again
+    assert states(goods)["nemlig"] == "warn"
+    await fetcher(goods, Stores()).all()
+    assert states(goods)["nemlig"] == "ok"
+    age_lists(goods, night.REREAD + 60)
+    assert await fetcher(goods, Stores()).lists(until=0) == 0  # out of time
+    assert states(goods)["nemlig"] == "warn"
+    with goods._open() as db:
+        db.execute("UPDATE stores SET fetched = fetched - ?", (night.LATE,))
+    assert set(states(goods).values()) == {"warn"}
+
+
 def test_the_night_starts_after_midnight_in_denmark():
     from datetime import UTC, datetime
 

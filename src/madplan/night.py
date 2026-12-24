@@ -20,9 +20,10 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
+from pydantic import BaseModel, Field
 
 from . import catalogue as cat
 from .declarations import (
@@ -44,6 +45,7 @@ START = dtime(1, 30)  # Danish time: the day's prices are out, and the offers ar
 SPREAD = 20 * 60
 LASTS = 3 * 3600.0  # the longest the ingredient lists may take
 OLD = 26 * 3600  # when the server starts with older products than this, it fetches at once
+LATE = 30 * 3600  # a night's work that last succeeded longer ago than this did not go well
 REREAD = 18 * 3600  # a list read this recently is not read again tonight
 MAX_BYTES = 30_000_000  # one answer, unpacked
 MAX_PAGES = 40  # of one aisle
@@ -75,6 +77,7 @@ _BILKA_FIELDS = [
     "images", "storeData", "infos",
 ]  # fmt: skip
 
+STORES = ("nemlig", "bilkatogo", "rema1000")
 Lists = dict[str, tuple[str, bool]]
 
 
@@ -212,16 +215,29 @@ class NightFetch:
 
     async def lists(self, store: str = "nemlig", until: float | None = None) -> int:
         """One page for each product. Returns how many were read."""
+        await asyncio.to_thread(self._catalogue.started, store, "lists")
+        read, finished = 0, False
+        try:
+            read, finished = await self._read_lists(store, until)
+        except Exception:
+            log.warning("%s: the ingredient lists failed", store, exc_info=True)
+        await asyncio.to_thread(self._catalogue.ended, store, "lists", finished)
+        log.info("%s: %d ingredient lists, %s", store, read, "all" if finished else "not all")
+        return read
+
+    async def _read_lists(self, store: str, until: float | None) -> tuple[int, bool]:
+        """How many were read, and whether it came to the end."""
         until = time.monotonic() + LASTS if until is None else until
         first = (await asyncio.to_thread(self._first)).get(store, [])
         waiting = await asyncio.to_thread(
             self._catalogue.to_read, store, first, time.time() - REREAD
         )
-        read, failed, found = 0, 0, {}
+        read, failed, found, finished = 0, 0, {}, True
         for p in waiting:
             if time.monotonic() >= until or failed >= FAILS:
+                finished = False
                 break
-            if not_food(p["name"], p["category"]) or cat.section_of(p["category"]) in _NO_FOOD:
+            if not is_food(p["name"], p["category"]):
                 continue
             await self._pause(self._list_pause)
             try:
@@ -231,6 +247,7 @@ class NightFetch:
                 read, failed = read + 1, 0
             except Stop:
                 log.warning("%s: asked to stop", store)
+                finished = False
                 break
             except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
                 gone = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 404
@@ -240,23 +257,82 @@ class NightFetch:
                 found = {}
         if found:
             await asyncio.to_thread(self._catalogue.put_lists, store, found)
-        return read
+        return read, finished and failed < FAILS
 
     async def all(self) -> None:
         """One store that fails does not cost the others theirs, or what we had from it."""
 
         async def one(store: str) -> None:
+            await asyncio.to_thread(self._catalogue.started, store, "products")
+            ok = False
             try:
                 n = await self.products(store)
+                ok = True
                 log.info("%s: %d products", store, n)
             except Exception:
                 log.warning("%s: the night's products failed", store, exc_info=True)
+            await asyncio.to_thread(self._catalogue.ended, store, "products", ok)
 
-        await asyncio.gather(*map(one, ("rema1000", "nemlig", "bilkatogo")))
-        log.info("nemlig: %d ingredient lists", await self.lists())
+        await asyncio.gather(*map(one, STORES))
+        await self.lists()
 
 
 _NO_FOOD = {"Husholdning", "Pleje", "Dyr"}
+
+
+def is_food(name: str, category: str | None) -> bool:
+    return not (not_food(name, category) or cat.section_of(category) in _NO_FOOD)
+
+
+class StoreNight(BaseModel):
+    """How the last night went in one store. Numbers only, and nothing about the households."""
+
+    store: str
+    state: Literal["ok", "running", "warn"]
+    products: int
+    products_at: datetime | None = Field(None, description="Hvornår alle varer sidst blev hentet.")
+    products_ok: bool
+    missing: int = Field(description="Madvarer, hvis varedeklaration ikke er læst for nylig.")
+    empty: int = Field(description="Madvarer, som ingen varedeklaration har hos butikken.")
+    lists_at: datetime | None = Field(None, description="Hvornår de sidst blev læst til ende.")
+    lists_ok: bool
+
+
+def report(catalogue: cat.Catalogue) -> list[StoreNight]:
+    """For the administrator: the gluten answers are only as good as the night was."""
+    now, fetched, runs = time.time(), catalogue.fetched(), catalogue.nights()
+
+    def at(seconds: int | None) -> datetime | None:
+        return datetime.fromtimestamp(seconds, UTC) if seconds else None
+
+    def running(run: cat.Run | None) -> bool:
+        return bool(run and run.ended is None)
+
+    def went_well(run: cat.Run | None, last: int | None) -> bool:
+        """Not when it was too long ago, or when the newest try failed."""
+        return bool(last and now - last < LATE and (run is None or run.ok or running(run)))
+
+    answer = []
+    for store in STORES:
+        goods, lists = runs.get((store, "products")), runs.get((store, "lists"))
+        last = fetched.get(store)
+        count, rows = catalogue.without_a_list(store, now - cat.FRESH)
+        rows = [r for r in rows if is_food(r[0], r[1])]
+        empty = sum(bool(r[2]) for r in rows)
+        missing = len(rows) - empty
+        # nemlig's are read one by one. The other two stores send them along with the products.
+        lists_last = (lists.done if lists else None) if store == "nemlig" else last
+        products_ok = went_well(goods, last)
+        # A few pages that fail do not matter. Before the first night there is only the count.
+        ended = products_ok if store != "nemlig" else lists is None or went_well(lists, lists.done)
+        lists_ok = bool(count) and ended and missing * 50 <= count
+        busy = running(goods) or running(lists)
+        answer.append(StoreNight(
+            store=store, products=count, products_at=at(last), products_ok=products_ok,
+            state="running" if busy else "ok" if products_ok and lists_ok else "warn",
+            missing=missing, empty=empty, lists_at=at(lists_last), lists_ok=lists_ok,
+        ))  # fmt: skip
+    return answer
 
 
 def next_night(now: datetime) -> datetime:
@@ -269,6 +345,7 @@ async def every_night(
     fetch: NightFetch, catalogue: cat.Catalogue, after: Callable[[], Any]
 ) -> None:
     """At once when what we have is old, and then every night. ``after``: tidying up."""
+    await asyncio.to_thread(catalogue.interrupted)
     had = await asyncio.to_thread(catalogue.fetched)
     now = len(had) < 3 or time.time() - min(had.values()) > OLD
     while True:

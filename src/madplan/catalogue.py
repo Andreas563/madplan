@@ -84,6 +84,15 @@ class List(NamedTuple):
     read: int  # seconds since 1970
 
 
+class Run(NamedTuple):
+    """The last time the night fetched something from a store."""
+
+    started: int
+    ended: int | None  # None: still at it
+    ok: bool
+    done: int | None  # the last time all of it succeeded
+
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS products (
   store TEXT, id TEXT, name TEXT, price TEXT, brand TEXT, size TEXT, before_price TEXT,
@@ -94,6 +103,9 @@ CREATE TABLE IF NOT EXISTS lists (
   store TEXT, id TEXT, text TEXT, gluten_free INTEGER, read INTEGER,
   PRIMARY KEY (store, id)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS stores (store TEXT PRIMARY KEY, fetched INTEGER);
+CREATE TABLE IF NOT EXISTS nights (
+  store TEXT, what TEXT, started INTEGER, ended INTEGER, ok INTEGER, done INTEGER,
+  PRIMARY KEY (store, what)) WITHOUT ROWID;
 """
 _COLUMNS = ", ".join(f"p.{c}" for c in Product._fields)
 _FORGET_LISTS = 60 * 24 * 3600  # of products no store sells any more
@@ -185,11 +197,51 @@ class Catalogue:
         with self._open() as db:
             db.executemany("INSERT OR REPLACE INTO lists VALUES (?, ?, ?, ?, ?)", rows)
 
+    def started(self, store: str, what: str) -> None:
+        """``what``: "products" or "lists". Remembers when it last succeeded."""
+        with self._open() as db:
+            db.execute(
+                "INSERT INTO nights VALUES (?, ?, ?, NULL, 0, NULL) ON CONFLICT (store, what) "
+                "DO UPDATE SET started=excluded.started, ended=NULL, ok=0",
+                (store, what, int(time.time())),
+            )
+
+    def ended(self, store: str, what: str, ok: bool) -> None:
+        now = int(time.time())
+        with self._open() as db:
+            db.execute(
+                "UPDATE nights SET ended=?, ok=?, done=CASE WHEN ? THEN ? ELSE done END "
+                "WHERE store=? AND what=?", (now, ok, ok, now, store, what),
+            )  # fmt: skip
+
+    def interrupted(self) -> None:
+        """The server starts: what was going on when it stopped did not finish."""
+        with self._open() as db:
+            db.execute("UPDATE nights SET ended=started, ok=0 WHERE ended IS NULL")
+
     # Reading --------------------------------------------------------------------------------
 
     def fetched(self) -> dict[str, int]:
         with self._open() as db:
             return dict(db.execute("SELECT store, fetched FROM stores"))
+
+    def nights(self) -> dict[tuple[str, str], Run]:
+        with self._open() as db:
+            rows = db.execute("SELECT store, what, started, ended, ok, done FROM nights").fetchall()
+        return {(r[0], r[1]): Run(r[2], r[3], bool(r[4]), r[5]) for r in rows}
+
+    def without_a_list(self, store: str, older_than: float) -> tuple[int, list[tuple]]:
+        """How many products a store has, and (name, category, read) of those with no ingredient
+        list, an empty one, or one that is older. ``read``: it was looked up, and was empty."""
+        with self._open() as db:
+            n = db.execute("SELECT count(*) FROM products WHERE store=?", (store,)).fetchone()[0]
+            rows = db.execute(
+                "SELECT p.name, p.category, coalesce(l.read, 0)>=? FROM products p "
+                "LEFT JOIN lists l USING (store, id) "
+                "WHERE p.store=? AND (coalesce(l.read, 0)<? OR trim(l.text)='')",
+                (older_than, store, older_than),
+            ).fetchall()
+        return n, rows
 
     def lists(self, store: str, ids: Iterable[str]) -> dict[str, List]:
         ids, found = list(ids), {}

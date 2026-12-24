@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from madplan import cli
 from madplan.api import create_app
 from madplan.auth import AuthError, Invite, Passkey, PasskeyAuth, Session, _hash, _now
+from madplan.catalogue import Catalogue
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.storage import remove_household
@@ -48,7 +49,8 @@ def world(tmp_path):
     store._save(data)
     store.set_admin("adminA", True)
     settings = Settings(data_dir=tmp_path, api_token="t", public_url="https://madplan.example.dk")
-    with TestClient(create_app(settings, DemoGateway(), DemoGateway())) as c:
+    goods = Catalogue(tmp_path / "catalogue.sqlite")
+    with TestClient(create_app(settings, DemoGateway(), DemoGateway(), goods=goods)) as c:
         c.store, c.dir = store, tmp_path
         c.admin, c.partner, c.guest, c.guest2 = map(bearer, (admin, partner, guest, guest2))
         yield c
@@ -152,6 +154,7 @@ def test_the_overview_shows_access_and_nothing_private(world):
     res = world.get("/admin/overview", headers=world.admin)
     assert res.headers["cache-control"] == "no-store" and "noindex" in res.headers["x-robots-tag"]
     assert not any(w in res.text for w in ("Hemmelig", "mælk", code, "hash", "public_key"))
+    assert {s["store"] for s in res.json()["stores"]} == {"nemlig", "bilkatogo", "rema1000"}
     own, other = res.json()["households"]
     assert own["own"] and [u["you"] for u in own["users"]] == [True, False]
     assert set(other) == {"id", "name", "created", "own", "users", "limit"}

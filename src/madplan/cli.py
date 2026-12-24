@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 
 from .auth import MAIN, PasskeyAuth, one_line
@@ -82,6 +83,13 @@ def main() -> None:
         import uvicorn
 
         from .api import create_app
+
+        # The night's numbers in the container's log. Only this part of the app: other lines at
+        # this level could one day name something about a household.
+        shown = logging.StreamHandler()
+        shown.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logging.getLogger("madplan.night").addHandler(shown)
+        logging.getLogger("madplan.night").setLevel(logging.INFO)
 
         uvicorn.run(create_app(), host=args.host, port=args.port)
     elif args.cmd == "admin":

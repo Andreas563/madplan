@@ -87,7 +87,28 @@ def test_the_administrator_invites_and_deletes(site, phone):  # noqa: F811
     card = f"[data-household='{home}']"
     andreas.wait_for_selector(f"{card} :text('Ida')")
     assert andreas.locator(f"{card} b b").count() == 0  # the name is text, not HTML
+    assert andreas.locator("#admin-night").count() == 0  # the demo fetches nothing
     shot(andreas, "administrator")
+    fine = {
+        "products_ok": True, "lists_ok": True, "missing": 0, "empty": 640, "state": "ok",
+        "products": 9127, "products_at": "2026-12-24T02:39:00Z", "lists_at": "2026-12-24T05:35:00Z",
+    }  # fmt: skip
+    bad = {"products_ok": False, "lists_ok": False, "missing": 1200, "state": "warn"}
+    stores = [
+        {**fine, "store": "nemlig"},
+        {**fine, **bad, "store": "bilkatogo"},
+        {**fine, "store": "rema1000", "state": "running", "empty": 0},
+    ]
+    add = """(s) => $('#admin-invites').previousElementSibling
+        .insertAdjacentHTML('beforebegin', adminNight(s))"""
+    andreas.evaluate(add, stores)
+    lines = andreas.locator("#admin-night .line").all_inner_texts()
+    assert "I orden" in lines[0] and "9.127 varer" in lines[0]
+    assert "Ikke i orden" in lines[1] and "1.200" in lines[1]
+    assert "Henter nu" in lines[2]
+    assert andreas.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    andreas.locator("#admin-night").scroll_into_view_if_needed()
+    shot(andreas, "natten")
 
     andreas.click(f"{card} [data-action=admin-limit][aria-label='Færre pladser']")
     andreas.wait_for_selector(f"{card} .stepper b:has-text('5')")
