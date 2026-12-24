@@ -147,6 +147,12 @@ def test_carrots_are_a_bag_and_not_one_loose_carrot():
     assert pick("gulerødder", [loose]).product.id == "1"  # better than nothing
 
 
+def test_one_loose_apple_before_a_jar_with_apple_in_its_name():
+    jar = product("HYBEN ÆBLE", "1", "15.95", size="400 g", category="Kolonial")
+    apple = product("ROYAL GALA ÆBLER", "2", "2.50", size="1 STK", category="Frugt & grønt")
+    assert pick("æbler", [jar, apple]).product.id == "2"
+
+
 def test_multi_buy_counts():
     line = pick("smør", [product("Smør", price="20", offer_text="2 for 30")], quantity=3)
     assert line.product.line_total == Decimal("50.00")

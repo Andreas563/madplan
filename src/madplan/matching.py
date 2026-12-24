@@ -597,16 +597,16 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
 _BY_THE_BAG = {_stem(w) for w in ["gulerødder", "kartofler", "løg", "rødløg", "æbler"]}
 
 
-def one_loose(wanted: str, size: str | None) -> bool:
-    """Whether the product is a single loose piece of something they buy a bag of."""
-    pack = parse_size(size, "g")
+def not_a_bag(wanted: str, size: str | None, category: str | None) -> int:
+    """For what they buy a bag of. 0: a bag of it. 1: a single loose piece. 2: from another aisle,
+    so perhaps "HYBEN ÆBLE" on a jar."""
     words = _wanted(wanted)
-    return (
-        len(words) == 1
-        and _stem(words[0]) in _BY_THE_BAG
-        and pack is not None
-        and (pack[0] <= 1 if pack[1] == "stk" else pack[0] < 250)
-    )
+    if len(words) != 1 or _stem(words[0]) not in _BY_THE_BAG:
+        return 0
+    if category and not is_fresh(category):
+        return 2
+    pack = parse_size(size, "g")
+    return int(pack is not None and (pack[0] <= 1 if pack[1] == "stk" else pack[0] < 250))
 
 
 def other_searches(wanted: str) -> tuple[str, ...]:
