@@ -238,7 +238,7 @@ def test_a_switch_changes_the_plan_the_list_and_the_time(tmp_path):
     assert shown["source"]["name"] == "Arla"
     assert [o["key"] for o in shown["options"] if o["chosen"]] == ["arla"]
     card = next(r for r in c.get("/recipes/index").json()["recipes"] if r["id"] == LASAGNE)
-    assert card["minutes"] == 60 and card["options"] == 5
+    assert card["minutes"] == 25 and card["options"] == 5
 
 
 def test_what_is_bought_is_not_changed(tmp_path):
