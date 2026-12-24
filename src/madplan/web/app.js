@@ -2519,8 +2519,8 @@ async function renderShoppingList(plan) {
 }
 
 /** The plan's own lines, to tick off. */
-const listLines = (ticked, lineFor = () => null, unsure = (i) => i.gluten?.status === "uncertain") => state.list.items.map((i) => `<label class="line buy"><span>${tickBox(i.line, i.name, ticked)}
-      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}</span>
+const listLines = (ticked, lineFor = () => null, unsure = (i) => i.gluten?.status === "uncertain", link = () => "") => state.list.items.map((i) => `<label class="line buy"><span>${tickBox(i.line, i.name, ticked)}
+      ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` <span class="chip yellow">tjek etiketten</span>` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}${link(lineFor(i))}</span>
       <span class="muted small">${esc(shownAmount(i.line))}</span></label>`).join("");
 
 function listHtml(plan, stores) {
@@ -2539,9 +2539,16 @@ function listHtml(plan, stores) {
     ${pantryNote()}
     <h3>Til madplanen</h3>
     <p class="muted small" data-ticks role="status"></p>
-    <div class="card">${listLines(ticked, lineFor, unsure) || `<p class="muted">Intet at købe.</p>`}</div>
+    <div class="card">${listLines(ticked, lineFor, unsure, (l) => remaLink(quote, l)) || `<p class="muted">Intet at købe.</p>`}</div>
     <div id="goods-list">${goodsTicks(plan, stores)}</div>
     <p class="muted small">${ordinary() ? "" : "Tjek altid, at brød, mel, bagværk og havre er mærket glutenfri."}${allergies().length ? ` Læs alle etiketter for ${esc(listed(allergies()))}.` : ""}</p>`;
+}
+
+/** Straight to the product at REMA 1000, whose cart the app cannot fill. */
+function remaLink(quote, l) {
+  const p = l?.product;
+  if (quote?.store !== "rema1000" || !p || !["ok", "tjek"].includes(l.status) || !/^\d+$/.test(p.id)) return "";
+  return `<a class="made open" href="${STORE_URLS.rema1000}/varer/${p.id}" target="_blank" rel="noopener noreferrer">Åbn varen${p.quantity > 1 ? ` (${Number(p.quantity)} stk.)` : ""} ↗</a>`;
 }
 
 /** The list for a store whose cart the app cannot fill. */
@@ -2550,8 +2557,8 @@ async function storeListSheet(store) {
   await busy("Henter indkøbslisten…", () => ensureList(plan));
   openSheet(`
     <h2>Indkøbsliste til ${esc(storeName(store))}</h2>
-    <p class="muted" style="margin-top:0">${store === "rema1000" ? "REMA 1000 blokerer lige nu login fra apps, så appen kan ikke fylde kurven." : `Appen er ikke logget ind på ${esc(storeName(store))}. Log ind under <b>Indstillinger → Butikker</b>, hvis appen skal fylde kurven.`}
-      Åbn butikken, og læg varerne i kurven dér.</p>
+    <p class="muted" style="margin-top:0">${store === "rema1000" ? "REMA 1000 spærrer for login fra andre apps, så appen kan ikke fylde kurven." : `Appen er ikke logget ind på ${esc(storeName(store))}. Log ind under <b>Indstillinger → Butikker</b>, hvis appen skal fylde kurven.`}
+      ${store === "rema1000" && state.comparison?.stores.some((q) => q.store === store && q.ok) ? "Tryk på <b>Åbn varen</b> ved hver vare, og læg den i kurven dér." : "Åbn butikken, og læg varerne i kurven dér."}</p>
     ${listHtml(plan, [store])}
     ${plan.purchase ? "" : `<button class="btn" data-action="bought" data-store="${esc(store)}">✓ Jeg har købt hos ${esc(storeName(store))}</button>`}`);
   syncTicks();
@@ -3245,8 +3252,13 @@ async function renderStoreLogins() {
   for (const [store, l] of Object.entries(logins)) {
     const el = document.querySelector(`[data-login-row="${store}"]`);
     if (!el) continue;
+    if (l.blocked && !l.logged_in) { // no login button: it would only ask for a password in vain
+      el.innerHTML = `<div class="login-row"><span class="muted">Login er spærret af REMA 1000<small>De lukker kun deres egen app og
+        hjemmeside ind. Priser og tilbud virker, og fra Indkøb kan I åbne hver vare hos REMA 1000.</small></span></div>`;
+      continue;
+    }
     el.innerHTML = `<div class="login-row"><span class="${l.logged_in ? "ok" : "muted"}">${l.logged_in
-        ? `✓ Logget ind${l.email ? `<small>${esc(l.email)}</small>` : ""}` : `Ikke logget ind${store === "rema1000" ? "<small>REMA 1000 blokerer lige nu login fra apps, så kurven kan ikke fyldes.</small>" : ""}`}</span>
+        ? `✓ Logget ind${l.email ? `<small>${esc(l.email)}</small>` : ""}` : `Ikke logget ind${store === "rema1000" ? "<small>REMA 1000 plejer at spærre for login fra andre apps. Priser virker uden.</small>" : ""}`}</span>
       <button class="btn small ${l.logged_in || store === "rema1000" ? "" : "primary"}" data-action="store-login" data-store="${esc(store)}">${l.logged_in ? "Skift login" : store === "rema1000" ? "Prøv login" : "Log ind"}</button>
       ${l.logged_in ? `<button class="btn small danger" data-action="store-logout" data-store="${esc(store)}">Log ud</button>` : ""}
       ${store === "rema1000" && l.logged_in ? `<button class="btn small" data-action="rema-pick">${l.pickup_id ? "Skift butik" : "Vælg butik"}</button>` : ""}</div>`;
@@ -3285,6 +3297,7 @@ function storeLoginSheet(store) {
     } catch (err) {
       form.password.value = "";
       if (err.status !== 401) $("#store-login-error").innerHTML = `<div class="note red">${esc(err.message)}</div>`;
+      if (err.status === 409) renderStoreLogins(); // blocked by the store: the button goes away
       return;
     } finally {
       $("#busy").hidden = true;

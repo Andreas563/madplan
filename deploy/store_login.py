@@ -32,8 +32,18 @@ COMMAND = os.environ.get("HANDLE_LOGIN_COMMAND", "uvx handle-mcp@latest").split(
 REMA = "https://api.digital.rema1000.dk/api/v3/stores"
 MAX_FAILED, WINDOW = 5, 900  # stop before the store locks the account
 
+# Since December 2026 REMA's firewall wants a bot check solved in a real browser before a login. We
+# never work around it. After one refusal the password is not asked for again for a day.
+REMA_REST = 24 * 3600
+REMA_BLOCKED = (
+    "REMA 1000 spærrer for login fra andet end deres egen app og hjemmeside. "
+    "Der er ikke noget galt med jeres kodeord."
+)
+NOT_YOU = "Fejlen er hos butikken, ikke jeres kodeord. Prøv igen om lidt."
+
 _busy = threading.Lock()
 _failed: dict[str, list[float]] = {}
+_rema: dict[str, float | None] = {"seen": None}
 
 
 class Refused(Exception):
@@ -50,13 +60,22 @@ def _saved(store: str) -> dict | None:
     return data if isinstance(data, dict) and data.get("session") else None
 
 
+def rema_blocked() -> bool:
+    """Did REMA's bot check stop a login within the last day? Learned from a real attempt only:
+    we never call REMA by ourselves to find out."""
+    seen = _rema["seen"]
+    return seen is not None and time.monotonic() - seen < REMA_REST
+
+
 def logins() -> dict:
     out = {}
     for store in STORES:
         saved = _saved(store)
         out[store] = {"logged_in": bool(saved), "email": (saved or {}).get("email")}
-        if store == "rema1000" and saved:
-            out[store]["pickup_id"] = saved["session"].get("store_ids") or None
+        if store == "rema1000":
+            out[store]["blocked"] = rema_blocked()
+            if saved:
+                out[store]["pickup_id"] = saved["session"].get("store_ids") or None
     return out
 
 
@@ -82,20 +101,26 @@ def run_login(store: str, email: str, password: str, config: Path, who: str) -> 
     except subprocess.TimeoutExpired:
         raise Refused(504, "Butikken svarede ikke. Prøv igen om lidt.") from None
     if done.returncode != 0:
-        recent.append(now)
         reason = next(
             (ln.split(":", 1)[1].strip() for ln in done.stderr.splitlines()
              if ln.startswith("Login blev ikke gemt:")), "",
         )  # fmt: skip
         if reason == "nemlig.com afviste kaldet (400).":  # its answer to a wrong login
             reason = "nemlig.com afviser login. Tjek e-mail og kodeord."
-        if "bot-tjek" in reason:  # REMA's own protection. We never work around it.
-            reason = "REMA 1000 blokerer login fra apps lige nu. Priserne virker uden login."
-        raise Refused(400, reason.replace(password, "***") or "Login fejlede. Prøv igen om lidt.")
+        if "bot-tjek på login" in reason:  # stopped before REMA looked at the login
+            _rema["seen"] = now
+            raise Refused(409, REMA_BLOCKED)
+        recent.append(now)  # the store may have counted it too
+        reason = reason.replace(password, "***").replace("Tjek email", "Tjek e-mail")
+        if reason and "afviser login" not in reason:
+            reason = f"{reason} {NOT_YOU}"
+        raise Refused(400, reason or "Login fejlede. Prøv igen om lidt.")
     recent.clear()
 
 
 def login(store: str, email: str, password: str) -> dict:
+    if store == "rema1000" and rema_blocked():
+        raise Refused(409, REMA_BLOCKED)  # the password goes no further than this
     before = _saved(store) if store in STORES else None
     run_login(store, email, password, CONFIG, store)
     # The running handle-mcp keeps an old login in memory, so a changed one needs a restart.

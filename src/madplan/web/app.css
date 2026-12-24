@@ -398,6 +398,7 @@ ul.ing .made { padding-left: 36px; }
 .stepper.portions h3 { margin: 0; }
 .made { display: block; font-size: 13px; color: var(--muted); }
 .line.buy .made { padding-left: 38px; }
+.made.open { width: fit-content; padding: 8px 12px 8px 0; color: var(--green); }
 ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .pick { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; width: 100%; text-align: left; border: 0; background: var(--bg); border-radius: 14px; padding: 10px 12px; margin-bottom: 6px; cursor: pointer; }
 .pick .pill { width: 44px; height: 44px; font-size: 22px; }

@@ -49,8 +49,8 @@ def for_the_app(text: str) -> str:
         return text
     if m[1] == "rema1000":
         return (
-            "REMA 1000 blokerer login fra apps lige nu, så kurven kan ikke fyldes herfra. "
-            "Priserne virker stadig."
+            "REMA 1000 spærrer for login fra andre apps, så kurven kan ikke fyldes herfra. "
+            "Priserne virker stadig, og I kan åbne hver vare fra indkøbslisten."
         )
     name = {"nemlig": "nemlig.com", "bilkatogo": "BilkaToGo"}.get(m[1], m[1])
     return f"Log ind på {name} under Indstillinger → Butikker, og prøv igen."

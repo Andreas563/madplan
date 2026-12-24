@@ -61,7 +61,9 @@ dette ene login og gemmes ikke. Kun den "session", butikken giver tilbage, gemme
 Docker-volume). `server/madplan-login <butik>` gør det samme fra en terminal.
 
 REMA 1000 har siden december 2026 et bot-tjek på login, som vi ikke omgår. Priser og tilbud virker
-uden login, men kurven kan ikke fyldes. BilkaToGo kræver en dansk IP-adresse, se "Hvis noget driller".
+uden login, men kurven kan ikke fyldes. Indkøbslisten linker i stedet til hver vare hos REMA 1000.
+Afviser REMA et login på den måde, skjuler appen loginknappen et døgn, så ingen taster
+kodeord forgæves. BilkaToGo kræver en dansk IP-adresse, se "Hvis noget driller".
 
 På bilkatogo.dk skal I én gang have valgt **hjemmelevering** (ikke
 afhentning), så læser handle-mcp leveringsprisen derfra.
