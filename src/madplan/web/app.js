@@ -999,7 +999,8 @@ function cartNote() {
     return card(yellow("Ikke tjekket"), "Butikken svarer ikke lige nu. Se kurven efter, før I betaler.", cartAct("cart-check", store, "Prøv igen", "primary"));
   }
   const pay = below ? "" : `<a class="btn small primary" data-action="pay" href="${esc(storeUrl(store, done.url))}" target="_blank" rel="noopener noreferrer">Gå til betaling</a>`;
-  return card(`<span class="chip green">Klar</span>`, `${inCartText(c)} i kurven.`, pay);
+  const account = storeAccount(store);
+  return card(`<span class="chip green">Klar</span>`, `${inCartText(c)} i kurven${account ? ` på kontoen ${esc(account)}` : ""}.`, pay);
 }
 
 // To the store and back --------------------------------------------------------------------
@@ -2373,6 +2374,7 @@ async function payCheck() {
       <div class="stack">${link}</div>`);
   } else {
     openSheet(`<h2>Kurven er klar</h2><p class="muted">Alle ${c.expected} varer ligger i kurven${c.total ? ` · <b>${esc(kr(c.total))}</b>` : ""}.</p>
+      ${accountHtml(done.store)}
       <div class="stack">${link}</div>`);
   }
 }
@@ -2456,6 +2458,37 @@ function orderSheet() {
   </div>`);
 }
 
+/** The account at the store that the cart is filled on, with most of the address hidden. */
+function storeAccount(store) {
+  const [who, domain] = (state.storeLogins?.[store]?.email || "").split("@");
+  return who && domain ? `${who[0]}•••@${domain}` : "";
+}
+/** The app and the phone's browser log in to the store on their own. On another account, or on none,
+    the cart looks empty there although it is full. */
+function accountHtml(store) {
+  const name = esc(storeName(store));
+  const account = storeAccount(store);
+  return `<div class="note" data-account><b>Ser kurven tom ud?</b> Varerne ligger på ${account ? `kontoen <b>${esc(account)}</b>` : `den ${name}-konto, I bruger i appen`}. Log ind på den hos ${name}.</div>`;
+}
+const ACCOUNT_KEY = "madplan.konto.";
+/** Has this phone been told which account it is? Then the store opens by itself from now on. */
+function knowsAccount(store) {
+  const now = storeAccount(store) || "1";
+  const known = localStorage.getItem(ACCOUNT_KEY + store) === now;
+  localStorage.setItem(ACCOUNT_KEY + store, now);
+  return known;
+}
+
+/** Nothing came in, or we cannot tell. It stays until they have read it, and never sends them on to
+    an empty cart. Trying again looks in the cart first, and warns before anything is bought twice. */
+function notFilledSheet(store, title, why) {
+  const name = esc(storeName(store));
+  openSheet(`<div role="alert"><h2>${esc(title)}</h2><div class="note red">${esc(why)}</div></div>
+    <p class="muted">Prøver I igen, ser appen først i kurven og advarer, hvis noget ville blive købt dobbelt.</p>
+    <div class="stack"><button class="btn primary" data-action="fill-again">Prøv igen</button>
+      <a class="btn" href="${CART_URLS[store]}" target="_blank" rel="noopener noreferrer">Se kurven hos ${name}</a></div>`);
+}
+
 async function fillCart() {
   if (findingPrices()) return toast("Appen tjekker stadig priser og lager. Vent, til knappen er klar.");
   if (!(await unlockStores())) return;
@@ -2469,8 +2502,10 @@ async function fillCart() {
         await planChanged(await api(`/plans/${state.plan.id}`));
         render();
       }
-      throw err;
+      if ([401, 409, 423].includes(err.status)) throw err;
+      return { error: err.message || String(err) };
     }));
+  if (res.error) return notFilledSheet(store, `Kurven hos ${storeName(store)} blev ikke klar`, res.error);
   const n = Object.values(res.added || {}).filter(Boolean).length;
   pickStore(store);
   state.carts = {};
@@ -2484,7 +2519,9 @@ async function fillCart() {
   if (stop) checkCart();
   renderCta();
   if (state.tab === "indkob") renderShop();
+  if (!n) return notFilledSheet(store, `Der kom ingen varer i kurven hos ${storeName(store)}`, `Butikken tog ikke imod nogen af varerne.${res.kept?.length ? ` Ligger der stadig fra sidst: ${res.kept.map(calm).join(", ")}.` : ""}`);
   const name = esc(storeName(res.store));
+  const wait = !knowsAccount(res.store) || stop; // the first time they read it, and go on themselves
   openSheet(`
     <div class="done-hero"><div class="emo">${stop ? "🛒" : "✅"}</div><h2 style="padding:0">${stop ? "Se dette, før I går videre" : "Kurven er klar"}</h2>
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
@@ -2492,10 +2529,11 @@ async function fillCart() {
     ${res.kept?.length ? `<div class="note red">⚠️ Ligger der stadig fra sidst og kunne ikke fjernes: <b>${esc(res.kept.map(calm).join(", "))}</b>. Fjern det selv hos ${name}, før I betaler.</div>` : ""}
     ${res.failed?.length ? `<div class="note red"><b>Butikken tog ikke imod:</b> ${esc(res.failed.map(calm).join(", "))}. Læg det selv i, eller vælg en anden vare.</div>` : ""}
     ${res.skipped?.length ? `<div class="note"><b>Ikke lagt i kurven:</b> ${esc(res.skipped.map(lineName).join(", "))}. Årsagen står under Indkøb.</div>` : ""}
-    ${stop ? "" : `<p class="muted center">Åbner ${name}…</p>`}
-    <div class="stack">${storeLink(res.store, res.url, `${stop ? "Fortsæt til" : "Åbn"} ${name}`)}</div>
-    <p class="muted small center" style="padding:8px 0 0">Vælg leveringstid og betal dér. Log ind med den samme ${name}-konto som i appen.</p>`);
-  if (stop) return;
+    ${accountHtml(res.store)}
+    ${wait ? "" : `<p class="muted center">Åbner ${name}…</p>`}
+    <div class="stack">${storeLink(res.store, res.url, `${wait ? "Fortsæt til" : "Åbn"} ${name}`)}</div>
+    <p class="muted small center" style="padding:8px 0 0">Vælg leveringstid og betal dér.</p>`);
+  if (wait) return;
   // In the same window: a new one is blocked when it does not open right at the tap.
   await rememberSent(res.store, true);
   location.assign(storeUrl(res.store, res.url));
@@ -3730,6 +3768,7 @@ document.addEventListener("click", async (e) => {
       case "block": return await block(el.dataset.store, el.dataset.item, el.dataset.id);
       case "order": return await order();
       case "fill": return await fillCart();
+      case "fill-again": return await order(true);
       case "refill":
         e.preventDefault();
         // Without prices nothing is filled yet: they are found first, and then they press again.

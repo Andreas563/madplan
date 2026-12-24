@@ -1071,8 +1071,8 @@ async def _set_all(
     gw: st.StoreGateway, store: str, quantities: dict[str, int]
 ) -> tuple[dict[str, Any], set[str]]:
     """Set all quantities, at most MAX_LINES at a time. Returns the cart afterwards and the ids the
-    store refused. If a later part fails, the first is in the cart already: then the rest counts
-    as refused, so we still remember what we added and never add it twice."""
+    store refused. If a part fails, what came in anyway is found in the cart and the rest counts as
+    refused, so we still remember what we added and never add it twice."""
     cart: dict[str, Any] = {}
     refused: set[str] = set()
     order = sorted(quantities, key=lambda pid: quantities[pid] > 0)  # first what must go
@@ -1081,9 +1081,19 @@ async def _set_all(
         try:
             result = await st.set_cart_quantities(gw, store, {p: quantities[p] for p in part})
         except st.StoreError:
-            if start == 0:
+            # The answer may be lost after the store took some of it. Look, or those would be taken
+            # for the household's own next time, and bought twice.
+            try:
+                now = await read_cart(gw, store)
+            except st.StoreError:
+                now = None
+            here = {ln.product_id: ln.quantity for ln in now.lines} if now else {}
+            came = {p for p in part if now and here.get(p, 0) == quantities[p]}
+            if start == 0 and not any(quantities[p] for p in came):
                 raise
-            refused.update(order[start:])
+            refused.update(p for p in order[start:] if p not in came)
+            if now:
+                cart = {"url": now.url or cart.get("url"), "total": now.total}
             break
         cart = result.get("cart") or {}
         refused.update(
