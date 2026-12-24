@@ -327,3 +327,20 @@ def test_our_carts_have_their_own_connection():
     offers_gw, reads_gw = api.make_readers(url)
     assert isinstance(reads_gw, stores.PooledGateway) and offers_gw not in reads_gw._all
     assert api.make_readers(Settings(store_mode="stdio")) is None  # no extra programs
+
+
+def test_a_plan_is_made_from_offers_in_the_store_they_shop_in(client):
+    """Never from another store's offers. A change of store leaves the dishes alone."""
+
+    def used(plan):
+        return {o["store"] for d in plan["dinners"] for o in d["offers"]}
+
+    client.put("/profile", json={**client.get("/profile").json(), "home_store": "nemlig"})
+    plan = client.post("/plans", json={"seed": 1}).json()
+    assert used(plan) == {"nemlig"}
+
+    client.put(f"/plans/{plan['id']}/store", json={"store": "bilkatogo"})
+    same = client.get(f"/plans/{plan['id']}").json()
+    assert same["store"] == "bilkatogo" and same["dinners"] == plan["dinners"]
+    again = client.post("/plans", json={"seed": 1}).json()  # made again: the store they chose
+    assert used(again) == {"bilkatogo"}

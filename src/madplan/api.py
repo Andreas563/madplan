@@ -1853,9 +1853,10 @@ def create_app(
         profile = home.load_profile()
         products: list[offers_mod.OfferProduct] = []
         errors: list[str] = []
-        if profile.rules.offers_only:
-            products, errors = await home.offers.get(home.offer_profile())
         start, days, keep = req.week_start or planner.next_monday(), req.days, req.keep
+        store = shop_store(home, newest_from(home, start))
+        if profile.rules.offers_only:
+            products, errors = await home.offers.get(offers_from(home, store))
         refuse_unseen(home, req, start)
         old = newest_from(home, start)
         # Begun already: only the days that are left are made. A period that is over stays whole.
@@ -1896,11 +1897,10 @@ def create_app(
         bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
         heat = profile.rules.ready_dinners if req.ready_dinners is None else req.ready_dinners
         heat = max(0, heat - sum(ready.is_ready(d.recipe_id) for d in had))
-        home_store = profile.home_store or next(iter(profile.stores), None)
         meals = []
-        if heat and goods and home_store:
-            meals = await asyncio.to_thread(menus.meals, goods, profile, home_store)
-        cold, failed = await topping_offers(home, products) if bread else (None, [])
+        if heat and goods and store:
+            meals = await asyncio.to_thread(menus.meals, goods, profile, store)
+        cold, failed = await topping_offers(home, store, products) if bread else (None, [])
         if bread and old:  # changed while the stores answered? Then what they added is kept
             refuse_unseen(home, req, req.week_start or planner.next_monday())
             old = newest_from(home, old.week_start)
@@ -1953,12 +1953,23 @@ def create_app(
         home.storage.save_groceries(book)
         return plan
 
+    def shop_store(home: Home, plan: planner.WeekPlan | None) -> str | None:
+        """The one store a plan is shopped in: the one they chose for it, else their preferred."""
+        profile = home.load_profile()
+        wanted = (plan.store if plan else None, profile.home_store)
+        return next((s for s in wanted if s in profile.stores), next(iter(profile.stores), None))
+
+    def offers_from(home: Home, store: str | None) -> Profile:
+        """For the offers a plan is made from: they must be in the store they shop in."""
+        profile = home.offer_profile()
+        return profile.model_copy(update={"stores": [s for s in profile.stores if s == store]})
+
     async def topping_offers(
-        home: Home, had: Sequence[offers_mod.OfferProduct] = ()
+        home: Home, store: str | None, had: Sequence[offers_mod.OfferProduct] = ()
     ) -> tuple[list[offers_mod.OfferProduct], list[str]]:
         """What pålæg can be chosen from, with the ingredient lists read. ``had``: the plan's own
         offers, when they are at hand."""
-        asked = home.offer_profile()
+        asked = offers_from(home, store)
         found = list(had)
         errors: list[str] = []
         for cats in (rye.CATEGORIES,) if had else (offers_mod.PLAN_CATEGORIES, rye.CATEGORIES):
@@ -2156,7 +2167,7 @@ def create_app(
         cold = None
         if bread:
             was = plan.dinners[day].recipe_id
-            cold = (await topping_offers(home))[0]
+            cold = (await topping_offers(home, shop_store(home, plan)))[0]
             # The stores took a while, so the change goes into the plan as it is now.
             plan = plan_to_change(home, plan_id, day, was)
             refuse_skipped(plan.dinners[day])
