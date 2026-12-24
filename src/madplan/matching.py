@@ -14,6 +14,8 @@ from functools import lru_cache
 from itertools import pairwise
 from typing import Any, NamedTuple
 
+from .units import parse_size
+
 _TOKEN = re.compile(r"[^\W\d_]+")
 _IGNORED = {
     "glutenfri", "glutenfrit", "frisk", "friske", "dåse", "frost", "frosne", "naturel", "pillede",
@@ -43,6 +45,7 @@ _ALSO = {
     "rasp": ("majsrasp",),
     "kik": ("digestiv",),
     "miso": ("misopasta",),
+    "balsamico": ("balsamicoeddik",),
     "wasabi": ("wasabipasta",),
     "nori": ("tang",),
     "stegeflæsk": ("flæsk",),
@@ -58,6 +61,13 @@ _ALSO_NAMED = {
     "kyllingevinger": re.compile(r"\bhot wings\b"),
     # The ordinary ones are thickened with wheat, and this is sold for the same use without it.
     "madlavningsfløde": re.compile(r"\bcremefine\b(?!.*pisk)"),
+    # Names from the stores' whole range, December 2026.
+    "parmesan": re.compile(r"\bparmigiano\b|\bgrana padano\b"),
+    "hjertesalat": re.compile(r"\bromaine ?salat\b"),
+    "oksekød tern": re.compile(r"\bgullasch\b(?!.*(?:gris|svin|kalv|suppe|krydder|sauce))"),
+    "brune ris": re.compile(r"\bbrune fuldkornsris\b"),
+    "babyspinat": re.compile(r"^(?:øko\.? )?spinat\b"),
+    "knoldselleri": re.compile(r"^(?:øko\.? |danske? )*selleri\b"),
 }
 # The ordinary kind, for a list without "glutenfri" (see ``ordinary.py``). A gluten-free list asks
 # for less here, as few of these are sold gluten-free.
@@ -108,6 +118,7 @@ _OTHER_FORM = re.compile(
 _SAME_ANIMAL = {"svine": "grise"}
 # Set phrases that only look like a mix of two foods.
 _ONE_PHRASE = re.compile(r"heat & eat|saltet og tørret")
+_MINCED = re.compile(r"\bhk\.? ?(?=\w)")  # REMA 1000 writes "HK. OKSEKØD 8-12%"
 
 
 # The singular of these is another stem than the plural: "kartoffel" and "kartofler".
@@ -138,6 +149,10 @@ _NOT_WITH = {
         "barbecuesauce": r"honey|chipotle",
         "dadler": r"bacon|lakrids",
         "granatæble": r"lakrids|pastil",
+        "honning": r"melon|chili",
+        "oksekød": r"\bgrønt\b",  # "HK. OKSEKØD, 35% GRØNT"
+        "svinekød": r"\bgrønt\b",
+        "linser": r"pariser|havre",
         "jordnødder": r"chili|jalape|wasabi|honning|chokolade",
         "kalkunbryst": r"stegt|røget",
         "ketchup": r"hotdog|karry|curry|krydret",
@@ -151,7 +166,7 @@ _NOT_WITH = {
         "sriracha": r"mayo",
         "wasabi": r"mayo|nødder",
         "yoghurt": r"bær|vanilje|fersken|pære|frugt|banan",
-        "ærter": r"\bgule\b",
+        "ærter": r"\bgule\b|aubergine",
     }.items()
 }
 # Wanted plain: "Græsk yoghurt m. jordbær" is not yoghurt for a dinner. Bones, stones and salt
@@ -233,7 +248,7 @@ class _Sold(NamedTuple):
 
 @lru_cache(maxsize=12_000)  # a plan holds every offer up against every ingredient
 def _sold(product: str, lies_in: bool) -> _Sold:
-    name = _ONE_PHRASE.sub(" ", product.lower())
+    name = _MINCED.sub("hakket ", _ONE_PHRASE.sub(" ", product.lower()))
     # "Oliventapanade m. feta" is not feta: what comes after "med" is only an extra.
     head = _EXTRA.sub("", name)
     if not lies_in:  # "Makrelfilet i tomat" is not tomatoes
@@ -415,6 +430,8 @@ def right_aisle(wanted: str, product: str, category: str | None) -> bool:
     aisle, name = (category or "").lower(), product.lower()
     if aisle and stems & _RAW_MEAT:
         return bool(_MEAT_AISLE.search(aisle.split(">")[0]))
+    if _stem("babyspinat") in stems and aisle.startswith("frost"):
+        return False  # "Spinat" there is chopped, and no salad
     if "færdigret" in aisle and "flækært" in stems:
         return False  # "Gule ærter" there is the soup
     if not stems & (_PRODUCE | _NOT_READY) or is_fresh(category):
@@ -498,6 +515,11 @@ _NOT_THE_SAME = {
     "olie": r"sesam|trøffel|chili|hud|baby|massage|kokos|fisk|lampe|bade|hvidløg|æterisk|møbel|"
     r"motor|krop|hår|citron|basilikum|\bspray",
     "ost": r"fløde|hytte|smøre|\bkage",
+    "linser": r"pariser|havre",  # sweets, and food for babies
+    "honning": r"melon|chili",
+    "æble": r"\d ?[mc]l\b|juice|most|saft|smoothie|\blime\b|mynte|grød|chips|tørre",
+    "æbler": r"\d ?[mc]l\b|juice|most|saft|smoothie|\blime\b|mynte|grød|chips|tørre",
+    "ærter": r"aubergine",
 }
 # The same good under another name. nemlig sells "Maskinopvask (tabs)", and has what the coffee is
 # in the size text: "Qualita Rossa" is "340 g / malet kaffe / Lavazza".
@@ -569,6 +591,22 @@ def special(wanted: str, product: str, details: str | None = None) -> bool:
     """A variant they did not ask for, such as a refill or shampoo for babies."""
     found = set(_SPECIAL.findall(f"{product} {details or ''}".lower()))
     return bool(found - set(_SPECIAL.findall(wanted.lower())))
+
+
+# Bought by the bag. The stores also sell them loose: "Gulerødder" for 1,13 is one carrot.
+_BY_THE_BAG = {_stem(w) for w in ["gulerødder", "kartofler", "løg", "rødløg", "æbler"]}
+
+
+def not_a_bag(wanted: str, size: str | None, category: str | None) -> int:
+    """For what they buy a bag of. 0: a bag of it. 1: a single loose piece. 2: from another aisle,
+    so perhaps "HYBEN ÆBLE" on a jar."""
+    words = _wanted(wanted)
+    if len(words) != 1 or _stem(words[0]) not in _BY_THE_BAG:
+        return 0
+    if category and not is_fresh(category):
+        return 2
+    pack = parse_size(size, "g")
+    return int(pack is not None and (pack[0] <= 1 if pack[1] == "stk" else pack[0] < 250))
 
 
 def other_searches(wanted: str) -> tuple[str, ...]:

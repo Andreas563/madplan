@@ -38,7 +38,7 @@ from .basket import (
 from .brands import maker
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify_product, product_key
-from .matching import other_searches, right_aisle, same_grocery, special
+from .matching import not_a_bag, other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, multi_price, normal_of, short_title
 from .omit import found_in
 from .profile import Pin, Profile, StoreName
@@ -384,7 +384,7 @@ def _key(item: Good, store: str, profile: Profile) -> str:
 def _line_key(item: Good, store: str, profile: Profile) -> str:
     """Change the number when the choice gets better, so saved lines are chosen again."""
     omit = ",".join(profile.omitted())
-    return f"9|{_key(item, store, profile)}" + (f"|uden {omit}" if omit else "")
+    return f"10|{_key(item, store, profile)}" + (f"|uden {omit}" if omit else "")
 
 
 def _details(c: dict[str, Any]) -> str:
@@ -522,6 +522,7 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
             stands(c),
             ours and favourites.closeness(item.query, c),
             not ours and special(item.query, c["name"], _details(c)),
+            0 if ours else not_a_bag(item.query, c.get("size"), c.get("category")),
             v is not None and allergy.second_best(item.query, c, v, profile),
             v is None and not labelled,  # for the home they prefer allergy-friendly
             price > usual * Decimal("1.5"),

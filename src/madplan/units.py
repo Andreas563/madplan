@@ -17,7 +17,7 @@ PIECE_GRAMS: dict[str, float] = {
     "rødkål": 1000, "porrer": 200, "bladselleri": 400, "forårsløg": 100, "æble": 150,
     "æbler": 150, "citron": 100, "lime": 60, "appelsiner": 200, "banan": 120, "pære": 150,
     "klementin": 70, "hvidløg": 10, "chili": 10, "dild": 20, "persille": 20, "rosmarin": 10,
-    "purløg": 20,
+    "purløg": 20, "søde kartofler": 250,
 }  # fmt: skip
 
 _SIZE = re.compile(
@@ -71,12 +71,17 @@ def round_amount(amount: float, unit: str, tolerance: float) -> float:
     return float(math.ceil(amount / step) * step)
 
 
+def piece_grams(name: str) -> float | None:
+    """What one piece weighs, roughly. The whole name first: "søde kartofler" are no "søde"."""
+    name = name.lower()
+    return PIECE_GRAMS.get(name) or PIECE_GRAMS.get(name.split()[0].rstrip(","))
+
+
 def grams(name: str, amount: float, unit: str) -> float:
     """An ingredient's rough weight in grams (ml counts as g)."""
     if unit in ("g", "ml"):
         return amount
-    key = name.split()[0].lower().rstrip(",")
-    return amount * PIECE_GRAMS.get(key, 100)
+    return amount * (piece_grams(name) or 100)
 
 
 def format_line(name: str, amount: float, unit: str) -> str:

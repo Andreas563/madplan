@@ -38,14 +38,14 @@ from .offers_tab import normal_of
 from .omit import found_in
 from .profile import Profile
 from .shopping import ShoppingList
-from .units import PIECE_GRAMS, packs_needed, parse_size
+from .units import packs_needed, parse_size, piece_grams
 
 LineStatus = Literal["ok", "tjek", "ikke_glutenfri", "mangler"]
 CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 14
+CHECK = 15
 MAX_LINES = 50  # handle-mcp's limit for one call
 PARTS = 3  # price a list in this many parts at once: as many as we have connections
 MIN_PART = 5
@@ -279,10 +279,15 @@ def _packs(item: str, c: dict[str, Any], tolerance: float) -> int | None:
     if not size:
         return None
     if unit == "stk" and size[1] == "g":  # 2 tomatoes against a 400 g tray
-        weight = PIECE_GRAMS.get(item_name(item).split()[0].lower(), 0)
+        weight = piece_grams(item_name(item)) or 0
         if weight < 50:  # herbs and the like: one is one pack
             return None
         amount, unit = amount * weight, "g"
+    elif unit == "g" and size[1] == "stk":  # 800 g of apples, sold by the piece
+        weight = piece_grams(item_name(item)) or 0
+        if weight < 50:
+            return None
+        amount, unit = amount / weight, "stk"
     if {unit, size[1]} == {"g", "ml"}:  # yoghurt and cream are sold by both
         unit = size[1]
     return packs_needed(amount, size[0], tolerance) if unit == size[1] else None
