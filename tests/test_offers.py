@@ -5,17 +5,20 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from madplan import offers
-from madplan.gluten import classify
+from madplan import offers, rye
+from madplan.gluten import GlutenVerdict, classify
 from madplan.matching import same_food
 from madplan.offers import (
+    COLD_CATEGORIES,
     DENMARK,
     DRINK_CATEGORIES,
     HOME_CATEGORIES,
     PAGE,
     PLAN_CATEGORIES,
     OfferCache,
+    OfferProduct,
     fetch_plan_offers,
+    matching_offers,
     offers_for,
     parse_offers,
     price_per_unit,
@@ -221,7 +224,7 @@ async def test_the_tab_never_waits_and_says_when_new_offers_come():
     assert all(s.updating and s.updated is None for s in stores.values())
     gw.answer.set()
     await _rest(cache)
-    groups = PLAN_CATEGORIES + HOME_CATEGORIES + DRINK_CATEGORIES
+    groups = PLAN_CATEGORIES + HOME_CATEGORIES + DRINK_CATEGORIES + COLD_CATEGORIES
     assert gw.calls == len(groups)
     stores, after = cache.status(profile)
     assert all(not s.updating and s.updated and not s.error for s in stores.values())
@@ -333,3 +336,29 @@ async def test_a_plan_in_the_evening_does_not_wait_for_the_stores():
         assert (await cache.get(profile))[0]
     gw.answer.set()
     await cache.aclose()
+
+
+async def test_a_plan_with_rye_bread_finds_its_offers_ready():
+    """The offers on pålæg were asked for when the plan was made, and that took up to a minute."""
+    gw = _CountingGateway()
+    cache, profile = OfferCache(gw), Profile(stores=["nemlig", "rema1000"], home_store="nemlig")
+    cache.warm(profile)
+    await _rest(cache)
+    asked = gw.calls
+    for cats in (PLAN_CATEGORIES, rye.CATEGORIES):
+        assert (await cache.get(profile, cats))[0]
+    assert gw.calls == asked
+    await cache.aclose()
+
+
+def test_only_sure_offers_for_plain_food():
+    """An offer that must be checked never counts for plain food, whatever its name says."""
+    offers = [_offer("Kartofler", status) for status in ("safe", "uncertain", "contains")]
+    assert matching_offers("kartofler", offers) == offers[:1]
+    offers = [_offer("Bouillon", status) for status in ("safe", "uncertain", "contains")]
+    assert matching_offers("bouillon", offers) == offers[:2]
+
+
+def _offer(name, status):
+    verdict = GlutenVerdict(status=status, reason="")
+    return OfferProduct(store="nemlig", id=status, name=name, price=10, gluten=verdict)

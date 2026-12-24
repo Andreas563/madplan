@@ -25,6 +25,7 @@ import re
 import time
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -1788,7 +1789,7 @@ def create_app(
         ]  # fmt: skip
         bread = profile.rules.rye_dinners if req.rye_dinners is None else req.rye_dinners
         bread = max(0, bread - sum(rye.is_rye(d.recipe_id) for d in had))
-        cold, failed = await topping_offers(home) if bread else (None, [])
+        cold, failed = await topping_offers(home, products) if bread else (None, [])
         errors = list(dict.fromkeys([*errors, *failed]))
         try:
             plan = planner.make_plan(
@@ -1828,13 +1829,15 @@ def create_app(
         home.storage.save_groceries(book)
         return plan
 
-    async def topping_offers(home: Home) -> tuple[list[offers_mod.OfferProduct], list[str]]:
-        """What pålæg can be chosen from, with the ingredient lists read. Cold cuts are asked for
-        on their own, and only by those who want days with rye bread."""
+    async def topping_offers(
+        home: Home, had: Sequence[offers_mod.OfferProduct] = ()
+    ) -> tuple[list[offers_mod.OfferProduct], list[str]]:
+        """What pålæg can be chosen from, with the ingredient lists read. ``had``: the plan's own
+        offers, when they are at hand."""
         asked = home.offer_profile()
-        found: list[offers_mod.OfferProduct] = []
+        found = list(had)
         errors: list[str] = []
-        for cats in (offers_mod.PLAN_CATEGORIES, rye.CATEGORIES):
+        for cats in (rye.CATEGORIES,) if had else (offers_mod.PLAN_CATEGORIES, rye.CATEGORIES):
             products, failed = await home.offers.get(asked, cats)
             found += products
             errors += failed
