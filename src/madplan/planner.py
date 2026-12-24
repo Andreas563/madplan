@@ -51,7 +51,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel, Field, model_validator
 
-from . import foodwords, rye, season
+from . import foodwords, ready, rye, season
 from .allergens import conflicts
 from .allergy import words as listed
 from .brands import maker
@@ -66,6 +66,7 @@ from .recipes import (
     MADPAKKER,
     WORLD,
     Ingredient,
+    ReadyMeal,
     Recipe,
     is_gluten_free,
     not_variants,
@@ -205,6 +206,9 @@ class WeekPlan(BaseModel):
     picks: dict[str, dict[StoreName, Pin]] = Field(
         default_factory=dict,
         description="Varer, de selv har valgt kun til denne plan: {varen på listen: {butik: vare}}.",
+    )
+    ready: dict[str, ReadyMeal] = Field(
+        default_factory=dict, description="Planens færdigretter: {opskrift-id: varen i butikken}."
     )
     store: StoreName | None = Field(None, description="Butikken, husstanden har valgt til planen.")
     emptied: bool = Field(
@@ -417,6 +421,7 @@ def dinner_pool(
     the big collection. ``whole_collection``: also the ones they have not chosen."""
     dislikes = profile.all_dislikes()
     world = [r for r in WORLD if whole_collection or r.id in profile.favourite_recipes]
+    own = [r for r in own or [] if not r.ready]  # those are asked for by the day
     dishes = with_variants([*DINNERS, *not_variants(own), *world], own)
     mine = [dish(r, profile) for r in dishes]
     return [r for r in mine if _allowed(r, profile, dislikes)]
@@ -545,6 +550,8 @@ def make_plan(
     usual: set[str] | None = None,
     served: list[Served] | None = None,
     away: set[date] | None = None,
+    ready_dinners: int = 0,
+    meals: list[ReadyMeal] | None = None,
 ) -> WeekPlan:
     """``eaten_before``: {-1: recipe id of the dinner the day before the plan, -2: ...}.
     ``eaten``: {recipe id: when it was last eaten} for ``rules.repeat_after_days``.
@@ -553,7 +560,8 @@ def make_plan(
     ``leftover_dinners``: cook double this many times, so the next day's dinner is leftovers.
     ``rye_dinners``: so many days of bread. ``rye_offers``: the offers its pålæg is chosen from
     (else ``offers``). ``usual``: the pålæg they usually buy, see ``rye.usual``.
-    ``served``: the dinners of the plans before, for the wishes. ``away``: skipped days."""
+    ``served``: the dinners of the plans before, for the wishes. ``away``: skipped days.
+    ``ready_dinners``: so many days with a ready meal, the first of ``meals`` that fit."""
     rules = profile.rules
     days = max(1, min(14, days or rules.plan_days))
     per_week = days / 7  # the kostråd targets are per week
@@ -733,8 +741,13 @@ def make_plan(
         planned = max((s.date for s in fits), default=date.min)
         due.append(_Due(wish, wd, candidates, latest, planned))
 
-    # Rye bread keeps its days, as long as every wish still can come once in ``WISH_DAYS`` days.
-    room = max(len(home_days) - wanted_rye, math.ceil(len(profile.wishes) * days / WISH_DAYS))
+    # Rye bread and ready meals keep their days, as long as every wish still can come once in
+    # ``WISH_DAYS`` days.
+    wanted_ready = min(days, ready_dinners)
+    room = max(
+        len(home_days) - wanted_rye - wanted_ready,
+        math.ceil(len(profile.wishes) * days / WISH_DAYS),
+    )
     due.sort(key=lambda w: w.planned)  # those that have waited longest
     late: list[str] = []
     placed = 0
@@ -808,6 +821,35 @@ def make_plan(
             look_up([choice.recipe])
             spread.update(t.key for t in rye.toppings_of(choice.recipe.id))
             have.append(day)
+    # A ready meal: on the busy weekdays first, and spread like the bread.
+    ready_days: dict[int, str] = {}
+    fitting = [
+        r for m in (meals or [] if wanted_ready else [])
+        if _allowed(r := dish(ready.recipe_of(m), profile), profile, profile.all_dislikes())
+    ]  # fmt: skip
+    for _ in range(wanted_ready):
+        free = [d for d in home_days if d not in chosen]
+        taken = {r.name.lower() for r in chosen.values()}
+        options = [r for r in fitting if r.name.lower() not in taken]
+        if not free or not options:
+            n = len(ready_days)
+            why = ("resten af dagene er taget" if not free
+                   else "butikken ikke har flere, der passer sikkert til jer")  # fmt: skip
+            warnings.append(f"Der er {n or 'ingen'} færdigretter i planen, fordi {why}.")
+            break
+        day = max(free, key=lambda d: (
+            weekday(d) < 5, min([3, *(abs(d - h) for h in ready_days)]), slots[d] == "fri", -d
+        ))  # fmt: skip
+        kinds = {chosen[d].dish for d in ready_days}
+        # Offers and favourites stand first, so only skip one when it is like another.
+        meal = min(options, key=lambda r: (r.id in avoided, r.dish in kinds))
+        chosen[day] = meal
+        if hit := ready.offer_of(meal):
+            hits[meal.id] = [OfferHit(**hit)]
+            on_offer.add(meal.id)
+        else:
+            hits[meal.id] = []
+        ready_days[day] = "Færdigret på tilbud." if hit else "Færdigret: den skal kun varmes."
     used = {r.id for r in chosen.values()}
     # A little pålæg is no dinner of red meat. It does count in the kostråd's grams.
     red_meat = sum(1 for r in chosen.values() if r.protein == "rødt kød" and not rye.is_rye(r.id))
@@ -908,7 +950,7 @@ def make_plan(
 
     if use_offers and free_picks:
         warnings.append(
-            f"Kun {days - len(leftover_days) - len(rye_days) - free_picks} retter passede til ugens tilbud. "
+            f"Kun {days - len(leftover_days) - len(rye_days) - len(ready_days) - free_picks} retter passede til ugens tilbud. "
             f"{free_picks} er valgt uden tilbud."
         )
 
@@ -974,6 +1016,8 @@ def make_plan(
             reason = "Rester fra i går."
         elif day in rye_days:
             reason = rye_days[day]
+        elif day in ready_days:
+            reason = ready_days[day]
         elif day in kept:
             reason = "I beholdt den fra sidste plan."
         elif day in pinned:
@@ -1086,7 +1130,8 @@ def swap_dinner(
     bread = not recipe_id and (
         rye.is_rye(plan.dinners[day].recipe_id) if to_rye is None else to_rye
     )
-    if bread and day + 1 < len(plan.dinners) and plan.dinners[day + 1].leftover:
+    no_rest = bread or ready.is_ready(recipe_id or "")  # nothing is left for tomorrow
+    if no_rest and day + 1 < len(plan.dinners) and plan.dinners[day + 1].leftover:
         plan = swap_dinner(
             plan, day + 1, profile, extra_recipes=extra_recipes, seed=seed, eaten=eaten
         )  # fmt: skip
@@ -1150,6 +1195,8 @@ def swap_dinner(
 
         new = max(options, key=score)
     hits = _offer_hits(new, offers or [], profile.omitted())
+    if hit := ready.offer_of(new):
+        hits = [OfferHit(**hit)]
     dinners = list(plan.dinners)
     update: dict = {
         "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
@@ -1170,7 +1217,7 @@ def swap_dinner(
             "recipe_id": new.id, "name": new.name, "minutes": new.minutes, "protein": new.protein,
         })  # fmt: skip
     next_day = old.date + timedelta(days=1)
-    if bread:
+    if bread or new.ready:
         plan = _madpakke_without(plan, old.recipe_id, next_day, profile)
     madpakker = [
         m.model_copy(update={"leftovers_from": new.id, "name": f"Rester: {new.name}"})
@@ -1204,6 +1251,8 @@ def set_leftovers(
         raise ValueError("Den dag er selv rester. Vælg dagen før.")
     if rye.is_rye(plan.dinners[day].recipe_id):
         raise ValueError("Rugbrød smøres samme dag, så der bliver ingen rester at varme.")
+    if ready.is_ready(plan.dinners[day].recipe_id):
+        raise ValueError("En færdigret er til én aften. Vælg en ret, I selv laver.")
     if plan.dinners[day].skipped or plan.dinners[day + 1].skipped:
         raise ValueError("Den ene af dagene er fravalgt. Vælg den til først.")
     if plan.dinners[day + 1].leftover:
