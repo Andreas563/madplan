@@ -15,7 +15,10 @@ CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cache
 # The tests in a real browser: `docker build --target browser -t madplan-browser . && docker run --rm madplan-browser`
 FROM test AS browser
 ENV BROWSER_REQUIRED=1
-RUN uv sync --frozen --no-cache --group browser && playwright install --with-deps --only-shell chromium
+# libatomic1: Playwright's own node cannot start without it here.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && uv sync --frozen --no-cache --group browser \
+    && playwright install --with-deps --only-shell chromium
 CMD ["sh", "-c", "pytest -q -p no:cacheprovider --durations=5 tests/test_browser*.py"]
 
 FROM base AS app
