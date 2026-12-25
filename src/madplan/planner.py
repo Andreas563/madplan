@@ -222,6 +222,9 @@ class WeekPlan(BaseModel):
         default_factory=dict, description="Planens færdigretter: {opskrift-id: varen i butikken}."
     )
     store: StoreName | None = Field(None, description="Butikken, husstanden har valgt til planen.")
+    offers_store: StoreName | None = Field(
+        None, description="Butikken, hvis tilbud retterne er valgt ud fra. Tom: ikke ud fra tilbud."
+    )
     emptied: bool = Field(
         False, description="De har tømt kurven: retterne bliver, men der købes intet til dem."
     )

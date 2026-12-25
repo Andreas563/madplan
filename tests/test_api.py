@@ -7,6 +7,7 @@ from madplan import api, stores
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.recipes import Ingredient
 
 
 @pytest.fixture
@@ -344,3 +345,28 @@ def test_a_plan_is_made_from_offers_in_the_store_they_shop_in(client):
     assert same["store"] == "bilkatogo" and same["dinners"] == plan["dinners"]
     again = client.post("/plans", json={"seed": 1}).json()  # made again: the store they chose
     assert used(again) == {"bilkatogo"}
+
+
+def test_the_store_is_chosen_with_the_plan_and_the_plan_says_whose_offers_it_uses(client):
+    client.put("/profile", json={**client.get("/profile").json(), "home_store": "nemlig"})
+    first = client.post("/plans", json={"seed": 1}).json()
+    assert first["offers_store"] == "nemlig"
+    plan = client.post("/plans", json={"seed": 1, "store": "bilkatogo"}).json()
+    assert plan["store"] == plan["offers_store"] == "bilkatogo"
+    assert {o["store"] for d in plan["dinners"] for o in d["offers"]} <= {"bilkatogo"}
+    # Shopping elsewhere later does not change whose offers the dishes were chosen from.
+    client.put(f"/plans/{plan['id']}/store", json={"store": "nemlig"})
+    assert client.get(f"/plans/{plan['id']}").json()["offers_store"] == "bilkatogo"
+
+    client.put("/profile", json={**client.get("/profile").json(), "stores": ["nemlig"]})
+    assert client.post("/plans", json={"store": "rema1000"}).status_code == 422
+
+
+def test_stock_cubes_and_sugar_are_basics_and_not_bought_by_themselves():
+    def basic(name):
+        return Ingredient(name=name, amount=1, unit="stk", group="smag").pantry
+
+    assert all(
+        map(basic, ["glutenfri bouillon", "hønsebouillon", "sukker", "glutenfri bagepulver"])
+    )
+    assert not any(map(basic, ["hvidløg", "tamari glutenfri", "sukkerærter", "smør"]))

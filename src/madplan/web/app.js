@@ -673,7 +673,7 @@ function renderWeek() {
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
           ${d.offers?.some((o) => o.store === shopStore()) ? `<span class="chip green">Tilbud</span>` : ""}
-          ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbruger</span>` : ""}
+          ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbrug</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}`}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}
         ${(plan.extras || []).filter((e) => e.date === d.date).map((e) => `<button class="extra" data-action="open-extra" data-id="${esc(e.id)}">${extraEmoji(e)} ${esc(e.name)} <span aria-hidden="true">›</span></button>`).join("")}</div>
@@ -688,7 +688,8 @@ function renderWeek() {
       <p class="sub">${esc(fmtDate(plan.week_start))} til ${esc(fmtDate(lastDay(plan)))} · ${plan.dinners.some((d) => d.skipped && !d.had) ? `${plan.dinners.filter((d) => !d.skipped || d.had).length} af ` : ""}${plan.dinners.length} dage · ${portionsText(plan.portions)} · ${goodsKind(plan)}</p></div>
       <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
     ${weekOver(plan) ? "" : boughtOrdinary(plan) + conflictNote() + avoidedNote()}
-    ${purchaseNote(plan)}
+    ${offersFrom(plan)}
+    ${plan.purchase ? purchaseNote(plan) : weekOver(plan) ? "" : cartMayHaveGluten() ? cartNote() : askNote()}
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
       ${currentPeriod() && currentPeriod() !== plan ? `<a href="#" data-action="week-go" data-id="${esc(currentPeriod().id)}"><b>Gå til denne uge</b></a>` : ""}</div>` : ""}
@@ -866,6 +867,19 @@ function cartCard({ store, title = storeName(store), chip = "", text = "", more 
 }
 const cartAct = (action, store, text, cls = "") => `<button class="btn small ${cls}" data-action="${action}" data-store="${esc(store)}">${text}</button>`;
 
+/** Which store's offers the dishes were chosen from, and that they no longer fit when they shop elsewhere. */
+function offersFrom(plan) {
+  const from = plan.offers_store;
+  if (!from || plan.purchase || weekOver(plan)) return "";
+  const now = shopStore();
+  if (now === from) return `<p class="muted small offers-from">🏷️ Valgt ud fra tilbud hos <b>${esc(storeName(from))}</b></p>`;
+  return `<div class="note offers-from">🏷️ Retterne passer til tilbud hos <b>${esc(storeName(from))}</b>, men I handler hos <b>${esc(storeName(now))}</b>.
+    ${state.offline ? "" : `<a href="#" data-action="new-plan"><b>Lav planen om</b></a>`}</div>`;
+}
+
+/** Filled with ordinary goods before somebody here had to avoid gluten: that must be seen everywhere. */
+const cartMayHaveGluten = () => { const done = savedCheckout(); return !!done?.outdated && done.ordinary && !ordinary(); };
+
 function purchaseNote(plan) {
   if (plan.purchase) {
     return cartCard({
@@ -985,7 +999,7 @@ function cartNote() {
   if (c.status === "empty" && c.count) { // they use the cart for something else now
     return card("", `${inCartText(c)} i kurven, men ikke madplanens. Appen lader varerne ligge.`);
   }
-  if (done.outdated && done.ordinary && !ordinary()) return card(yellow("Kan have gluten"), `<b>Kurven er fyldt med almindelige varer.</b> Betal ikke, før I har fyldt den igen.`, refill("Fyld igen"));
+  if (cartMayHaveGluten()) return card(yellow("Kan have gluten"), `<b>Kurven er fyldt med almindelige varer.</b> Betal ikke, før I har fyldt den igen.`, refill("Fyld igen"));
   if (done.outdated) return card(yellow("Ændret"), `Madplanen er ændret, siden kurven blev fyldt.`, refill("Fyld igen"));
   if (c.status === "empty") {
     return card(yellow("Tom"), "Madplanens varer ligger ikke i den mere.", refill("Fyld igen"), cartAct("empty-show", store, "Nulstil"));
@@ -1167,6 +1181,7 @@ function newPlanSheet(start = null, maxDays = null) {
     ${prev?.purchase && (prev.left_after || []).length ? `<div class="note green">♻️ Planen bruger det, der er til overs fra ugen før.</div>` : ""}
     ${plan ? `<p class="muted" style="margin-top:0">Alle dage, der er tilbage, får nye retter. Fravalgte dage bliver ved med at være fravalgte.</p>`
       : `<p class="muted" style="margin-top:0">Vi henter ugens tilbud og laver ${ordinary() ? "" : "glutenfri "}aftensmåltider til det antal dage, I vælger.</p>`}
+    ${(state.profile?.stores || []).length > 1 ? choices("np-store", "Foretrukken butik", state.profile.stores.map((s) => [s, storeName(s)]), shopStore()) : ""}
     <label class="toggle"><span>Madpakker på hverdage<small>Rester fra aftensmaden eller ${ordinary() ? "" : "glutenfrit "}rugbrød.</small></span>
       <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
@@ -1200,11 +1215,13 @@ async function makePlan() {
   const leftoverDinners = Math.min(Math.floor(days / 2), Number($("#np-leftovers").textContent) || 0);
   const rye = Math.min(days, Number($("#np-rye").textContent) || 0);
   const ready = Math.min(days, Number($("#np-ready").textContent) || 0);
+  const store = $("input[name=np-store]:checked")?.value;
   const start = state.npStart;
   const old = !start && state.plan && !weekOver(state.plan) ? state.plan : null;
   const avoid = old ? old.dinners.map((d) => d.recipe_id) : [];
   closeSheet();
   await busy("Laver planen ud fra ugens tilbud…", async () => {
+    if (store) state.profile.home_store = store;
     const r = state.profile?.rules;
     if (r && (r.offers_only !== offersOnly || (r.seasonal !== false) !== seasonal || r.plan_days !== days || (r.leftover_dinners || 0) !== leftoverDinners || (r.rye_dinners || 0) !== rye || (r.ready_dinners || 0) !== ready || (r.easy ?? false) !== easy)) {
       r.offers_only = offersOnly;
@@ -1216,7 +1233,7 @@ async function makePlan() {
       r.easy = easy;
     }
     if (!(await saveProfile())) throw new Error("Indstillingerne kunne ikke gemmes. Prøv igen.");
-    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, ready_dinners: ready, easy };
+    const body = { madpakke, avoid, days, leftover_dinners: leftoverDinners, rye_dinners: rye, ready_dinners: ready, easy, ...(store ? { store } : {}) };
     if (old) body.week_start = old.week_start;
     if (start) body.week_start = start;
     // Null: this phone shows none. Then a plan somebody else just made is not replaced unseen.
@@ -1357,10 +1374,10 @@ async function toggleBasis(el) {
 function buyText(i, offers) {
   const line = chosenLine(i);
   const mine = offers.filter((o) => o.ingredient === i.name);
-  const o = mine.find((x) => x.store === selectedStore()) || mine[0];
-  const same = o && line?.product && o.store === selectedStore() && calm(o.product) === calm(line.product.name);
+  const o = mine.find((x) => x.store === shopStore()); // never another store's: they shop in one
+  const same = o && line?.product && calm(o.product) === calm(line.product.name);
   return `${same ? ` <span class="chip green">Tilbud ${kr(o.price)}</span>` : ""}${glutenChip(i)}${productLine(line)}
-    ${o && !same ? `<small class="made"><span class="chip green">Tilbud ${kr(o.price)}</span> ${esc([storeName(o.store), calm(o.product)].join(" · "))}</small>` : ""}`;
+    ${o && !same ? `<small class="made"><span class="chip green">Tilbud ${kr(o.price)}</span> ${esc(calm(o.product))}</small>` : ""}`;
 }
 
 /** The work, and the oven for itself: "20 min + 45 min i ovn". */
@@ -2825,14 +2842,13 @@ async function renderShop() {
       ${favouritesMissing(sel)}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
         <div class="card">${missing.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
-          <div class="p">${esc([shownAmount(l.item), l.note || "Ikke på lager lige nu"].filter(Boolean).join(" · "))}</div></div>${swapButton(sel.store, l, "Vælg selv")}</div>${insteadHtml(sel.store, l)}`).join("")}
-          <p class="muted small">Vælg en anden vare, eller byt retten ud.</p></div>` : ""}
+          <div class="p">${esc([shownAmount(l.item), l.note || "Ikke på lager lige nu"].filter(Boolean).join(" · "))}</div></div>${swapButton(sel.store, l, "Vælg selv")}</div>${insteadHtml(sel.store, l)}`).join("")}</div>` : ""}
       ${notGf.length ? `<h3>${allergies().length ? "Passer ikke til jer" : "Ikke glutenfri"}</h3>
         <div class="card">${notGf.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
       ${emptiedCard()}
-      ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}${plan.purchase ? "" : `<small class="made">Se varerne, og skift dem, I vil have anderledes</small>`}<span class="chip" data-ticks></span></span></summary>
+      ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}<span class="chip" data-ticks></span></span></summary>
         ${emptyAllButton()}
         ${ok.map((l) => `<div class="line bought">${tickBox(l.grocery ? `daglig:${l.grocery}` : l.item, calm(l.product?.name) || lineName(l.item), ticked)}${productPic(sel.store, l.product, goodsIcon(lineName(l.item)))}<div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
           ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(l.product)}

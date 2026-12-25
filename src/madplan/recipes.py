@@ -13,10 +13,11 @@ The household can add its own recipes through the API (stored with the profile d
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from . import oven
 from .desserts import DESSERTS_DATA
@@ -42,6 +43,13 @@ CUISINES = {
 }  # fmt: skip
 
 
+_STAPLE = re.compile(
+    r"(?:glutenfri )?(?:\w*bouillon(?:terninger?)?|bagepulver)|sukker|brun farin|flormelis"
+    r"|vaniljesukker|natron|dijonsennep|ketchup|honning",
+    re.IGNORECASE,
+)
+
+
 class Ingredient(BaseModel):
     name: str
     amount: float
@@ -50,6 +58,13 @@ class Ingredient(BaseModel):
     shop_as: str | None = Field(None, description="Søgeord i butikken, hvis det ikke er navnet.")
     pantry: bool = Field(False, description="Har de fleste hjemme (krydderier o.l.).")
     to_taste: bool = Field(False, description="Uden mængde i opskriften: efter smag.")
+
+    @model_validator(mode="after")
+    def _at_home(self) -> Ingredient:
+        """A jar or a box that lasts for many dinners is not bought for each of them."""
+        if _STAPLE.fullmatch(self.shop_name):
+            self.pantry = True
+        return self
 
     @property
     def shop_name(self) -> str:
