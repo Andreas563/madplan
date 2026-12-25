@@ -170,7 +170,7 @@ function chosenCard() {
   return dinners ? `<div class="card"><b>❤️ ${dinners} ${dinners === 1 ? "ret" : "retter"} tilvalgt til aftensmad</b>
       <p class="muted small" style="margin:4px 0 10px">De kommer først i en ny madplan, også uden tilbud. Fisk, kødfri dage og højst så meget rødt kød gælder stadig.</p>
       <button class="btn primary" data-action="new-plan" ${state.offline ? "disabled" : ""}>Lav ny madplan</button></div>`
-    : `<div class="note green">Tryk ❤️ på de retter, I vil have i næste madplan, og 🚫 på dem, I aldrig vil se. Tryk på navnet for ingredienser og opskrift.</div>`;
+    : "";
 }
 
 function retMatches() {

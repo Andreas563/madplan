@@ -350,6 +350,9 @@ class PlanRequest(BaseModel):
     easy: bool = Field(
         False, description="Nem mad: køb mere færdigt, hvor retten har en nem udgave."
     )
+    store: StoreName | None = Field(
+        None, description="Butikken, planen skal passe til. Standard: den foretrukne."
+    )
     replaces: str | None = Field(
         None,
         description="Planen, telefonen viser for perioden, eller null for ingen. Er der kommet en "
@@ -1869,7 +1872,9 @@ def create_app(
         products: list[offers_mod.OfferProduct] = []
         errors: list[str] = []
         start, days, keep = req.week_start or planner.next_monday(), req.days, req.keep
-        store = shop_store(home, newest_from(home, start))
+        if req.store and req.store not in profile.stores:
+            raise HTTPException(422, "Butikken er ikke en af jeres.")
+        store = req.store or shop_store(home, newest_from(home, start))
         if profile.rules.offers_only:
             products, errors = await home.offers.get(offers_from(home, store))
         refuse_unseen(home, req, start)
@@ -1961,7 +1966,8 @@ def create_app(
         week = start.isoformat()
         bought = any(i.bought for i in home.storage.plan_infos() if i.week_start == start)
         plan = choices.remember(plan, recipes)
-        plan.store = old.store if old else None
+        plan.store = req.store or (old.store if old else None)
+        plan.offers_store = store if products else None
         home.storage.save_plan(plan)
         book = home.storage.load_groceries()
         book.begin(week, len(plan.dinners), bought)
