@@ -1,4 +1,5 @@
 # The same check as `docker compose run --rm --build test`: lint, formatting and tests.
+# And beside it the tests that press the buttons in a real browser.
 # Runs on every pull request, so a mistake is found before it is merged and not at the release.
 name: test
 on:
@@ -20,3 +21,12 @@ jobs:
           persist-credentials: false
       - run: docker build --target test -t madplan-test .
       - run: docker run --rm madplan-test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --target browser -t madplan-browser .
+      - run: docker run --rm --init --ipc=host madplan-browser
