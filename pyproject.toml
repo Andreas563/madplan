@@ -23,6 +23,7 @@ madplan = "madplan.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+browser = ["playwright>=1.56"]  # only for tests/test_browser*.py
 
 [build-system]
 requires = ["hatchling"]

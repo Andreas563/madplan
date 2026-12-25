@@ -12,6 +12,12 @@ COPY tests ./tests
 COPY deploy/store_login.py deploy/guest_stores.py ./deploy/
 CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider"]
 
+# The tests in a real browser: `docker build --target browser -t madplan-browser . && docker run --rm madplan-browser`
+FROM test AS browser
+ENV BROWSER_REQUIRED=1
+RUN uv sync --frozen --no-cache --group browser && playwright install --with-deps --only-shell chromium
+CMD ["sh", "-c", "pytest -q -p no:cacheprovider --durations=5 tests/test_browser*.py"]
+
 FROM base AS app
 RUN uv sync --frozen --no-dev --no-cache
 ENV MADPLAN_DATA_DIR=/data MADPLAN_HOST=0.0.0.0 MADPLAN_PORT=8000

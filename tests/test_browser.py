@@ -1,5 +1,5 @@
 """Press every button in the menu in a real browser, with data like a household's. Needs a browser,
-so it is skipped where there is none: ``uv run --with playwright pytest tests/test_browser.py``."""
+so it is skipped where there is none: ``uv run --group browser pytest tests/test_browser*.py``."""
 
 import asyncio
 import io
@@ -85,6 +85,8 @@ def browser():
         try:
             b = p.chromium.launch(executable_path=path)
         except playwright.Error as exc:
+            if os.environ.get("BROWSER_REQUIRED"):  # on GitHub: a skipped test would look fine
+                raise
             pytest.skip(f"no browser: {exc}")
         yield b
         b.close()
