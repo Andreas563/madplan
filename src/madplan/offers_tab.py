@@ -29,6 +29,7 @@ from . import drink_words, favourites
 from .brands import maker
 from .catalogue import Catalogue
 from .offers import OfferProduct, matching_offers, parse_offers, price_per_unit
+from .omit import found_in
 from .profile import Profile
 from .shopping import ShoppingItem
 
@@ -346,9 +347,12 @@ def food(
                 cheapest[o.store] = o
         best |= {(o.store, o.id) for o in cheapest.values()}
 
+    unwanted = [*profile.omitted(), *profile.all_dislikes()] if profile else []
     shown = []
     for o in offers:
         key = (o.store, o.id)
+        if key not in dishes and found_in(o.name, unwanted):
+            continue  # what the plan needs is still shown
         if key in dishes:
             shown.append(view(o, Section.PLAN, dishes=dishes[key], best_in_store=key in best))
         elif o.available and (kind := staple_kind(o)):
