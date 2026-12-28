@@ -104,6 +104,8 @@ _SAFE_COMPOUNDS = [
     "rugeæg",  # not rye
     "musling",  # not "musli"
     "byggeri",
+    "malteserkors",  # a brand of yeast
+    "isomalt",  # a sugar
 ]
 
 # Words that mean gluten. Short words only match at the start of a word or compound part.
@@ -153,6 +155,11 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
 ]
 _CONTAINS = [(re.compile(p), why) for p, why in _CONTAINS_PATTERNS]
 
+# These words name the grain itself, so no list can make "Hvedemel" or "Müslibar" fine.
+_GRAIN_ITSELF = frozenset({
+    "hvede", "rug", "byg", "spelt", "hvedesort", "havre", "seitan (hvedegluten)", "hvedeprodukt",
+    "mel", "malt/øl", "gluten",
+})  # fmt: skip
 # What a product goes with, tastes of or looks like, and not what it is: sauce for pasta, spice for
 # pizza, marzipan "bread". Only the whole ingredient list can clear one of these, never the name.
 _ONLY_NAMED_SO = re.compile(
@@ -600,6 +607,7 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
     if (
         verdict.status == GlutenStatus.CONTAINS
         and verdict.reason != BEER
+        and verdict.reason.removeprefix("Indeholder ").removesuffix(".") not in _GRAIN_ITSELF
         and found.finding == Finding.CLEAN
         and not labelled
     ):
