@@ -2464,7 +2464,7 @@ function orderSheet() {
     <h2>Næsten klar</h2>
     ${ownGoodsHtml(q.store)}
     ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde ${esc(listed([...(ordinary() ? [] : ["gluten"]), ...allergies().filter((a) => a !== "gluten")]).replace(/ og ([^ ]+)$/, " eller $1"))}.
-      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden. " : ""}Mel, brød, bagværk og havre skal være mærket glutenfri. `}${allergies().some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
+      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden. " : ""}Mel, brød, bagværk og havre skal være mærket glutenfri. `}${allergensOnly(allergies()).some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle madplanens varer er godkendt.</div>`}
     ${withdrawnHtml(q)}
@@ -3261,7 +3261,7 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
     ${m.age_group === "baby" ? `<p class="muted small" style="margin:6px 0 0">Spiser med: en lille portion. ${BABY_FOOD} Vælg <b>Småbarn</b>, når barnet fylder 1 år.</p>` : ""}
     ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
     : `<b>${esc(m.name)}</b>`}
-    ${food ? allergyPicker(m, i, !!guide.kind) : ""}
+    ${food ? dietPicker(m, i) + allergyPicker(m, i, !!guide.kind) : ""}
   </div>`;
 }
 
@@ -3307,11 +3307,11 @@ const settingsPart = {
         <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("ready_dinners", "🍕 Dage med færdigret")}
-      <details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
+      ${diet() ? "" : `<details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
         ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
         ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
         ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
-      </details>
+      </details>`}
       <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
         <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
       <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>
@@ -3608,6 +3608,13 @@ function bindSettingsInputs() {
         else if (lunchBeforeBaby.has(who)) { m.madpakke = lunchBeforeBaby.get(who); lunchBeforeBaby.delete(who); }
       }
       if (f === "age_group") m.age_checked = m.age_group === "baby" ? todayIso() : null;
+      if (f === "diet") { // checked like an allergy: nothing made for the old answer may stay
+        $("#allergy-box").innerHTML = allergyNote();
+        guideLabel();
+        forgetFood();
+        saveProfile().then(forgetFood);
+        return;
+      }
       saveSoon();
       if (f === "age_group") {
         renderSettings();

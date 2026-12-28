@@ -10,6 +10,7 @@ import pytest
 
 from madplan import ai, allergens, allergy, basket, groceries, offers, planner, shopping
 from madplan.allergens import ALLERGENS
+from madplan.diet import DIETS
 from madplan.gluten import GlutenStatus, rate_product
 from madplan.profile import ApprovedProduct, Member, PlanRules, Profile, merge_profile
 from madplan.recipes import DINNERS, MADPAKKER, WORLD, all_recipes, find
@@ -146,7 +147,7 @@ def test_the_list_shows_older_dishes_and_what_is_at_home():
 def test_words_that_only_look_like_an_allergen():
     for text in ("kokosmælk", "granatæble", "frost", "æblemost", "muskatnød", "østershatte",
                  "kakaosmør", "mælkesyrekultur", "pålæg", "hakket svin", "persille"):  # fmt: skip
-        assert allergens.named(text) == set(), text
+        assert allergens.named(text) - set(DIETS) == set(), text
 
 
 # Products ------------------------------------------------------------------------------------

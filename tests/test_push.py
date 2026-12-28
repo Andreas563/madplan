@@ -1,7 +1,7 @@
 """Reminders: what they say, who gets them, and that only the phone can read them."""
 
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -23,7 +23,8 @@ from .test_auth import logged_in
 KEY = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
 AUTH = "BTBZMqHH6r4Tts7J_aSIgg"
 URL = "https://fcm.googleapis.com/fcm/send/abc"
-FRIDAY = date(2026, 12, 25)
+# Always ahead of the clock: the server makes no plan for days that have gone.
+FRIDAY = date.today() + timedelta(days=(4 - date.today().weekday()) % 7 or 7)
 
 
 def phone(**changes):
@@ -148,7 +149,8 @@ async def test_each_phone_gets_one_a_day_at_its_hour(tmp_path, plan, sender, ser
     book.put(phone(endpoint=URL + "2", passkey_id="gone"))
     book.put(phone(endpoint=URL + "3", passkey_id="a", kinds=["thaw"]))
     book.put(phone(endpoint=URL + "4", passkey_id="a", hour=8))
-    at = datetime(2026, 12, 23, 17, 3, tzinfo=UTC)  # 18:03 in Denmark, two days before
+    two = FRIDAY - timedelta(days=2)
+    at = datetime(two.year, two.month, two.day, 18, 3, tzinfo=push.DENMARK)
 
     async def look(when=at):
         await push.remind(sender, lambda: [(storage, {"a"}, False)], when)
