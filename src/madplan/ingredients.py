@@ -104,7 +104,7 @@ _VAGUE = re.compile(
     r"granola|øl|beer|rasp|panko|kiks|nudler|noodles|brød\w*|surdej|dej|tortilla\w*|(?<!sesam )(?<!tomat )pasta|makaroni|"
     r"spaghetti|(?:soja\s?sauce|sojasovs|soy sauce|shoyu)(?!\s*\((?:[^()]*,[^()]*so[jy]a|[^()]*so[jy]a[^()]*,))|teriyaki\w*|hoisin\w*|østers(?:sauce|sovs)|"
     r"panering|batter|tempura|\w*(?:vaffel|vafler)\w*|wafers?|waffles?|biscuits?|"
-    r"(?!majs|ris)\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso|"
+    r"(?!majs|ris)\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso|koji|"
     # Bread, dough and cake inside other words. "Johannesbrødkernemel" is a gum from a tree
     r"(?!johannes|marcipan)\w+brød\w*|\w*\w*krutoner?|crouton\w*|crackers?|digestives?|grissini|naan|"
     r"tvebakker?|kammerjunkere?|mat[sz]o\w*|\w*panering\w*|\w*paneret|\w+dej|surdejs\w*|(?:burger|pita)?boller?|"
@@ -123,7 +123,7 @@ _OFTEN_MISTYPED = (
     "hvede", "hvedemel", "hvedegluten", "hvedestivelse", "hvedeklid", "hvedeprotein", "rugmel", "rugkerner",
     "bygmel", "bygmalt", "byggryn", "maltekstrakt", "havregryn", "havremel", "fuldkornshvede",
 )  # fmt: skip
-_REAL_WORDS = {"hvide", "hvidemel", "saltekstrakt"}
+_REAL_WORDS = {"hede", "hvide", "hvidemel", "saltekstrakt"}
 
 
 @lru_cache(maxsize=20_000)
@@ -345,8 +345,8 @@ def says_too_little(raw: object, name: str) -> bool:
     text = re.sub(r"\*\s*=.*", "", "\n".join(lines))  # "* = økologisk" is not an ingredient
     if _MILK_ONLY.search(name) and re.match(r"\W*(?:\w+ )?mælk\b", text):
         return bool(_MORE_IN_IT.search(name) or _MADE_WITH_MORE.search(name))
-    if re.search(r"\btahina?\b", name) and "sesam" in text:
-        return bool(_MORE_IN_IT.search(name))
+    if re.search(r"\btahina?\b", name) and "sesam" in text and not _MORE_IN_IT.search(name):
+        return False
     if only_allergens(text) and not any(w[:4] in name for w in re.findall(r"[^\W\d_]{2,}", text)):
         return not (re.search(r"nød|peanut", name) and re.search(r"nød|mandel|mandler", text))
     items = len(_items(text.replace("\n", ", ").replace(" og ", ", ")))
