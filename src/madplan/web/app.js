@@ -647,7 +647,8 @@ function renderWeek() {
   for (const mp of plan.madpakker || []) mpByDate[mp.date] = mp;
   const todayIdx = plan.dinners.findIndex((d) => d.date === today);
   const tonight = todayIdx >= 0 && !plan.dinners[todayIdx].skipped ? plan.dinners[todayIdx] : null;
-  const canSkip = !weekOver(plan) && !state.offline;
+  const done = !!plan.purchase; // bought: the page is about cooking, not shopping
+  const canSkip = !done && !weekOver(plan) && !state.offline;
   const tomorrowMp = tonight ? mpByDate[addDays(today, 1)] : null;
   const favs = new Set(state.profile?.favourite_recipes || []);
   // The list tells which dishes were planned before an allergy was set.
@@ -673,8 +674,8 @@ function renderWeek() {
           ${kcalSlot(d.recipe_id)}
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
-          ${d.offers?.some((o) => o.store === shopStore()) ? `<span class="chip green">Tilbud</span>` : ""}
-          ${d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbrug</span>` : ""}
+          ${!done && d.offers?.some((o) => o.store === shopStore()) ? `<span class="chip green">Tilbud</span>` : ""}
+          ${!done && d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbrug</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}`}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}
         ${(plan.extras || []).filter((e) => e.date === d.date).map((e) => `<button class="extra" data-action="open-extra" data-id="${esc(e.id)}">${extraEmoji(e)} ${esc(e.name)} <span aria-hidden="true">›</span></button>`).join("")}</div>
@@ -690,14 +691,13 @@ function renderWeek() {
       <button class="icon-btn nav" data-action="week-step" data-d="1" aria-label="Ugen efter">›</button></div>
     ${weekOver(plan) ? "" : boughtOrdinary(plan) + conflictNote() + avoidedNote()}
     ${offersFrom(plan)}
-    ${plan.purchase ? purchaseNote(plan) : weekOver(plan) ? "" : cartMayHaveGluten() ? cartNote() : askNote()}
+    ${done ? "" : weekOver(plan) ? "" : cartMayHaveGluten() ? cartNote() : askNote()}
     ${state.offline ? `<div class="note">Ingen forbindelse. Viser den senest hentede plan.</div>` : ""}
     ${weekOver(plan) ? `<div class="note">Den her uge er slut. Du kan se den, men ikke ændre den.
       ${currentPeriod() && currentPeriod() !== plan ? `<a href="#" data-action="week-go" data-id="${esc(currentPeriod().id)}"><b>Gå til denne uge</b></a>` : ""}</div>` : ""}
-    ${guideCard()}
+    ${done ? "" : guideCard()}
     ${babyCard()}
-    ${shareHint()}
-    ${installHint()}
+    ${done ? "" : shareHint() + installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
       <div class="label">I aften</div><div class="name">${tonight.leftover ? "Rester: " : ""}${esc(tonight.name)}</div>
       <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${timeText(tonight)} · ${portionsText(tonight.cook_portions)}`} ${kcalSlot(tonight.recipe_id)}</div>
@@ -706,10 +706,13 @@ function renderWeek() {
         : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
     </div>` : ""}
     <div class="card days" style="padding:0">${rows.join("")}</div>
-    ${weekOver(plan) || state.offline ? "" : `<button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>`}
+    ${done || weekOver(plan) || state.offline ? "" : `<button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>`}
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${nextWeekCard(plan)}
-    ${weekOver(plan) || state.offline ? "" : `<button class="btn ghost" data-action="new-plan">↻ Ikke tilfreds? Lav planen om</button>`}`;
+    ${done ? `${purchaseNote(plan)}${weekOver(plan) || state.offline ? "" : `<details class="fold"><summary>Ret i planen</summary>
+      <button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>
+      <button class="btn ghost" data-action="new-plan">↻ Lav planen om</button></details>`}`
+      : weekOver(plan) || state.offline ? "" : `<button class="btn ghost" data-action="new-plan">↻ Ikke tilfreds? Lav planen om</button>`}`;
   fillKcal(plan);
 }
 
@@ -1459,6 +1462,81 @@ function timeText(r) {
   return `${Number(r.minutes)} min${oven ? ` + ${long} i ovn` : ""}`;
 }
 
+/** Cooking what is bought: what each step uses and the products that came home. Null until the
+    server has answered, and then the recipe is shown as before. */
+let cooking = null;
+async function findCooking(recipe) {
+  const { plan } = state;
+  if (!plan?.purchase || state.offline) return;
+  const key = `${plan.id}:${recipe}`;
+  if (cooking?.key !== key) cooking = { key, data: null, open: new Set(), done: new Set() };
+  const mine = cooking;
+  try {
+    const data = await api(`/plans/${plan.id}/cooking/${encodeURIComponent(recipe)}`);
+    if (cooking !== mine) return;
+    mine.data = data;
+    drawRecipe();
+  } catch { /* the recipe can be read without it */ }
+}
+
+/** The steps, each with its ingredients folded under it. */
+function cookingHtml(recipe, { amount, rest, freeze }) {
+  const { steps, lines, store } = cooking.data;
+  const byName = new Map(recipe.ingredients.map((i) => [i.name, i]));
+  const firstIn = new Map(); // so an amount is not read as "once more" in a later step
+  steps.forEach((names, n) => names.forEach((name) => firstIn.has(name) || firstIn.set(name, n)));
+  const info = (i) => {
+    const line = isBasis(i) ? null : lines.find((l) => lineName(l.item) === (i.shop_as || i.name));
+    const out = (recipe.left_out || []).includes(i.name);
+    const checked = line?.status === "tjek" && line.product && isApproved(store, line.product);
+    let warning = line && !checked ? glutenChip(i, line) : "";
+    if (!line && !out && lines.length && !isBasis(i) && !rest.includes(i.name)) warning = ` <span class="chip yellow">ikke købt</span>`;
+    return { line, out, warning };
+  };
+  const row = (name, n) => {
+    const i = byName.get(name);
+    const { line, out, warning } = info(i);
+    const p = line?.product;
+    const icon = goodsIcon(i.name, "", "s");
+    const again = firstIn.has(name) && firstIn.get(name) !== n;
+    const marks = `${warning}${rest.includes(name) ? ` <span class="chip green">Rest</span>` : ""}${freeze.includes(name) ? ` <span class="chip">❄️ Frys</span>` : ""}`;
+    return `<li class="${out ? "without" : ""}">${p ? productPic(store, p, goodsIcon(i.name), "s") : icon}
+      <span class="what"><b>${esc(capital(name))}</b>${p ? `<small>${esc(calm(p.name))}</small>` : ""}${marks}</span>
+      <span class="qty">${out ? "udelades" : esc(amount(i))}${again ? `<small>i alt · også trin ${firstIn.get(name) + 1}</small>` : ""}</span></li>`;
+  };
+  const loose = recipe.ingredients.filter((i) => !firstIn.has(i.name));
+  return `
+    ${loose.length ? `<h3>${steps.length ? "Øvrige ingredienser" : "Ingredienser"}</h3><ul class="cook-ing">${loose.map((i) => row(i.name, -1)).join("")}</ul>` : ""}
+    <h3>Sådan gør du</h3>
+    <ol class="steps cook">${recipe.steps.map((text, n) => {
+      const names = steps[n] || [];
+      const open = cooking.open.has(n);
+      const done = cooking.done.has(n);
+      const g = recipe.guides?.[n];
+      const warn = names.some((name) => info(byName.get(name)).warning);
+      const body = `${names.length ? `<ul class="cook-ing">${names.map((name) => row(name, n)).join("")}</ul>` : ""}
+        ${g ? `<button type="button" class="more" data-action="more" aria-expanded="false">💡 Mere vejledning ▾</button>
+        <div class="guide" data-action="more" hidden>${guideHtml(g)}</div>` : ""}
+        <button type="button" class="btn small step-done" data-action="cook-done" data-n="${n}" aria-pressed="${done}">${done ? "↺ Ikke færdig" : "✓ Færdig"}</button>`;
+      return `<li class="${done ? "done" : ""}">
+        <button type="button" class="step-head" data-action="cook-step" data-n="${n}" aria-expanded="${open}">${esc(text)}
+          <span class="step-more">${names.length ? `${names.length} ${names.length === 1 ? "ingrediens" : "ingredienser"}` : "Vis"} ${open ? "▴" : "▾"}${warn ? ` <span class="chip yellow">⚠️ tjek</span>` : ""}</span></button>
+        <div class="step-body" ${open ? "" : "hidden"}>${body}</div></li>`;
+    }).join("")}</ol>`;
+}
+
+function cookTap(el) {
+  const n = Number(el.dataset.n);
+  const { action } = el.dataset;
+  if (action === "cook-step") {
+    if (!cooking.open.delete(n)) cooking.open.add(n);
+  } else {
+    if (!cooking.done.delete(n)) { cooking.done.add(n); cooking.open.delete(n); }
+  }
+  drawRecipe();
+  $(`#recipe-body [data-action="cook-step"][data-n="${n}"]`)?.focus({ preventScroll: true });
+}
+
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products.
     ``offers``, ``rest`` and ``freeze`` are the plan's notes on the ingredients. ``pick``: the
     attributes of the plus and minus that change the number, when it can be changed. */
@@ -1491,6 +1569,19 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
   };
   const step = (d, text) => `<button data-action="portions" data-d="${d}" ${pick} aria-label="${text}">${d < 0 ? "−" : "+"}</button>`;
   const ingredients = [...recipe.ingredients].sort((a, b) => rest.includes(b.name) - rest.includes(a.name));
+  const tail = `
+    ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
+    ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}`;
+  const baby = babies().length ? `<div class="note">👶 <b>Til ${esc(babyNames())}:</b> ${BABY_FOOD}</div>` : "";
+  if (bought && state.plan?.purchase && cooking?.data && cooking.key === `${state.plan.id}:${recipe.id}` && recipe.steps?.length) {
+    return `
+      ${pick ? `<div class="stepper portions"><h3>Portioner</h3><div class="ctl">${step(-1, "Færre portioner")}<b aria-live="polite">${portionsText(portions)}</b>${step(1, "Flere portioner")}</div></div>`
+        : `<p class="muted">${portionsText(portions)}</p>`}
+      ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
+      ${tail}
+      ${cookingHtml(recipe, { amount, rest, freeze })}
+      ${baby}`;
+  }
   return `
     ${optionsHtml(recipe)}
     ${pick ? `<div class="stepper portions"><h3>Ingredienser</h3><div class="ctl">${step(-1, "Færre portioner")}<b aria-live="polite">${portionsText(portions)}</b>${step(1, "Flere portioner")}</div></div>`
@@ -1501,8 +1592,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     ${change && recipe.sides?.length ? `<h3>Forslag til tilbehør</h3>
       ${recipe.ready?.needs ? `<p class="muted small ing-note">Der er ikke ${esc(recipe.ready.needs)} i pakken.</p>` : ""}
       <ul class="ing">${recipe.sides.map((name) => row({ name, side: true, pantry: true })).join("")}</ul>` : ""}
-    ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
-    ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}
+    ${tail}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3>
       <ol class="steps">${recipe.steps.map((step, n) => {
       const g = recipe.guides?.[n];
@@ -1510,7 +1600,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
         <button type="button" class="more" data-action="more" aria-expanded="false">💡 Mere vejledning ▾</button>
         <div class="guide" data-action="more" hidden>${guideHtml(g)}</div>` : ""}</li>`;
     }).join("")}</ol>` : ""}
-    ${babies().length ? `<div class="note">👶 <b>Til ${esc(babyNames())}:</b> ${BABY_FOOD}</div>` : ""}`;
+    ${baby}`;
 }
 
 /** Changed at once on the screen. The plan is saved when they stop tapping. */
@@ -1627,12 +1717,15 @@ async function openDinner(day) {
         <button class="btn" data-action="leftovers" data-day="${day - 1}" data-on="0">🔀 Lav en ny ret i stedet</button>`}`);
   }
   const canChange = !state.offline && !d.had && !weekOver(state.plan);
+  const boughtIt = !!state.plan.purchase; // then the food comes first, and changing it is folded away
   openSheet(`
     <h2>${esc(d.name)}</h2>
     <p class="muted" style="margin-top:0">${when} · ${timeText(d)}</p>
     ${/^Har /.test(d.reason || "") ? `<div class="note">${esc(d.reason)}</div>` : ""}
-    ${tasteHtml(day)}
+    ${boughtIt ? "" : tasteHtml(day)}
     ${recipe ? `<div id="recipe-body"></div>${doubled ? reheat : ""}` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
+    ${boughtIt ? tasteHtml(day) : ""}
+    ${boughtIt && (canChange || next) ? `<details class="fold"><summary>Skift eller del retten</summary>` : ""}
     ${canChange ? `<h3>Skift retten</h3>
     <div class="sheet-actions">
       ${isRye(d) ? `<button class="btn" data-action="swap" data-day="${day}">🔀 Andet pålæg</button>` : ""}
@@ -1643,7 +1736,8 @@ async function openDinner(day) {
       <button class="btn" data-action="ready" data-day="${day}">${isReady(d) ? "🍕 Anden færdigret" : "🍕 Færdigret i stedet"}</button>
     </div>` : ""}
     ${next && !next.skipped && !d.had && !state.offline && !isRye(d) && !isReady(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen${!doubled && !recipeKeeps(recipe) ? "<small>Retten er bedst frisk</small>" : ""}</span>
-      <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}`);
+      <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}
+    ${boughtIt && (canChange || next) ? `</details>` : ""}`);
   if (!recipe) return;
   dishOpen = () => openDinner(day);
   putRecipe(() => {
@@ -1655,6 +1749,7 @@ async function openDinner(day) {
       change: canChange && !state.plan.purchase, pick: canChange ? `data-day="${day}"` : "", note: more > 0 && to ? `Heraf ${portionsText(more)} til ${esc(to)}` : "",
     });
   });
+  findCooking(recipe.id);
 }
 
 function recipeKeeps(recipe) {
@@ -1713,8 +1808,7 @@ document.addEventListener("toggle", async (e) => { // does not bubble, so it is 
 
 // What the gluten check found for an ingredient, from the latest price comparison. Says
 // "glutenfri" only when the chosen product passed the check (labelled or approved by you).
-function glutenChip(i) {
-  const line = chosenLine(i);
+function glutenChip(i, line = chosenLine(i)) {
   if (!line) return "";
   if (line.anyway) return ` ${anywayChip(line)}`;
   if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
@@ -1951,6 +2045,7 @@ async function openExtra(id) {
     change: !state.offline && !weekOver(state.plan) && !state.plan.purchase,
     pick: state.offline || weekOver(state.plan) ? "" : `data-extra="${esc(id)}"`,
   }));
+  findCooking(recipe.id);
 }
 
 async function removeExtra(id) {
@@ -3949,6 +4044,7 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "open-offer": return openOffer(el.dataset.store, el.dataset.id);
+      case "cook-step": case "cook-done": return cookTap(el);
       case "compare": return await compare(!!state.comparison); // with prices in sight, they want new ones
       case "pick-store": pickStore(el.dataset.store); return render();
       case "empty-show": e.preventDefault(); return await emptyShowSheet(el.dataset.store);

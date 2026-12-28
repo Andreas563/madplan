@@ -135,6 +135,22 @@ def test_a_doubtful_product_is_only_bought_once_they_have_read_the_label(phone):
     assert len(cart) > 5 and pid not in cart
 
 
+def test_after_the_purchase_the_ingredients_stand_under_the_steps(phone):
+    page, _ = phone
+    make_a_plan(page)
+    page.evaluate("markBought(state.plan.id, true, 'nemlig')")
+    page.click("[data-tab=uge]")
+    expect(page.locator("#main [data-action=skip-day]")).to_have_count(0)
+    page.locator("#main [data-action=open-dinner][data-day='0']").first.click()
+    head = page.locator("#recipe-body [data-action=cook-step]").first
+    expect(head).to_have_attribute("aria-expanded", "false")
+    head.click()
+    expect(head).to_have_attribute("aria-expanded", "true")
+    expect(page.locator("#recipe-body .step-body:visible .qty").first).to_be_visible()
+    expect(page.locator("#recipe-body .step-body:visible .pic").first).to_be_visible()
+    shot(page, "madlavning")
+
+
 def order(page):
     page.click("#cta [data-action=order]")
     finish(page)
