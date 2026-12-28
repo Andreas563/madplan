@@ -2924,7 +2924,7 @@ async function renderShop() {
   }
   if (!c) {
     const early = nightPricesHtml(looking);
-    keepCartField(() => { $("#main").innerHTML = `${askNote()}${early || `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
+    keepSearchField(() => { $("#main").innerHTML = `${askNote()}${early || `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
       <p class="sub">${looking ? "Det kan tage et minut. I kan bruge siden og ændre listen imens." : "Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt."}</p></div>`}
       ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Finder priser…" : "Find priser"}</button>` : ""}
       <div id="goods">${goodsHtml()}</div>
@@ -2984,7 +2984,7 @@ async function renderShop() {
   }
 
   setTimeout(() => { showTicks(); findInstead(sel); });
-  keepCartField(() => { $("#main").innerHTML = `
+  keepSearchField(() => { $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
     ${withdrawnHtml(sel)}
     <div class="card total-card">

@@ -281,6 +281,9 @@ def test_a_menu_searches_only_its_own_goods(page):
     items.locator(".item-tap").click()  # the page is drawn again, and the words stay
     expect(items.locator(".good-qty b")).to_have_text("1")
     expect(field).to_have_value("glutenfri")
+    field.focus()
+    page.evaluate("renderShop()")  # new prices while they type: the keyboard stays
+    expect(field).to_be_focused()
     field.fill("lasagne")
     expect(menu).to_contain_text('Ingen drikkevarer passer til "lasagne"')
     expect(menu.locator(".fields button")).to_have_count(0)  # room for what was found

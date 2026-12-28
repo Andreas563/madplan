@@ -609,7 +609,7 @@ def test_a_good_no_store_has_is_added_by_name_and_undo_brings_it_back(site, page
     shopping(page)
     page.click("[data-good=menu-search][data-id=dagligvarer]")
     page.keyboard.type("Skummetmælk")
-    page.click("[data-good=menu-name]")
+    page.click("[data-good=menu-name][data-name='Skummetmælk']")  # the whole word is read
     wait_list(page, "Skummetmælk", 1)
     more = ".good:has([aria-label='Fjern Skummetmælk']) [data-good=more]"
     page.click(more)
@@ -1337,7 +1337,7 @@ def test_the_shop_can_be_used_while_the_stores_answer(phone):
     # Everything else still answers: a good is put on the list, and another tab is opened.
     page.click("[data-good=menu-search][data-id=dagligvarer]")
     page.keyboard.type("kaffefiltre")
-    page.click("[data-good=menu-name]")
+    page.click("[data-good=menu-name][data-name='kaffefiltre']")  # the whole word is read
     wait_list(page, "kaffefiltre", 1)
     press(page, "tilbud")
     press(page, "indkob")

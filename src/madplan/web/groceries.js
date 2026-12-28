@@ -157,7 +157,7 @@ function redrawGoods() {
   if (list) list.innerHTML = goodsTicks(state.plan);
   const cart = $("#plain-cart");
   if (cart && state.plan?.emptied) return void renderShop(); // the first good, or the last one gone
-  if (cart && state.plan) { keepCartField(() => { cart.innerHTML = plainCart(state.plan); }); showTicks(); }
+  if (cart && state.plan) { keepSearchField(() => { cart.innerHTML = plainCart(state.plan); }); showTicks(); }
 }
 
 // What an offer saves ------------------------------------------------------------------------

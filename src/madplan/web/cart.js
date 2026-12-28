@@ -126,15 +126,17 @@ function showCartFound() {
   if (none) none.hidden = !words.length || lines.some(fits);
 }
 
-/** The page is drawn again while they type: the words and the place in them stay. */
-function keepCartField(draw) {
-  const at = document.activeElement?.id === "cart-q" ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+/** The page is drawn again while they type, here or in a menu: the words and the place in them stay,
+    and so does the phone's keyboard. */
+function keepSearchField(draw) {
+  const typing = document.activeElement?.matches("#cart-q, [data-menu-q]") ? document.activeElement : null;
+  const at = typing && [typing.id, typing.selectionStart, typing.selectionEnd];
   draw();
   showCartFound();
-  const field = at && $("#cart-q");
-  if (!field) return;
+  const field = at && document.getElementById(at[0]);
+  if (!field || field === document.activeElement) return;
   field.focus({ preventScroll: true });
-  field.setSelectionRange(...at);
+  field.setSelectionRange(at[1], at[2]);
 }
 
 document.addEventListener("click", (e) => {
