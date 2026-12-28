@@ -129,8 +129,27 @@ def test_flour_and_groats_must_still_be_labelled():
     assert stock("Majsmel", name="Majsmel", labels=["Glutenfri"]).status == "safe"
     assert stock("Majsstivelse", name="Maizena").status == "safe"
     assert stock("Majsstivelse. Kan indeholde spor af hvede.", name="Maizena").status == (
-        "uncertain"
+        "safe"  # traces are ignored
     )
+
+
+@pytest.mark.parametrize(
+    "word",
+    ["krutoner", "paneringsmel", "øllebrød", "matzo", "surdejspulver", "udonnudler", "filodej",
+     "fuldkornsmel", "tvebakker", "crackers", "penne", "lagkagebunde", "småkager", "hvidtøl"],
+)  # fmt: skip
+def test_a_food_mostly_made_of_wheat_in_the_list_is_asked_about(word):
+    text = f"Vand, svinekød 40%, {word}, løg, salt, peber, rapsolie."
+    assert stock(text, name="Gryde").status == "uncertain"
+    assert stock(text.replace(word, "tritikale"), name="Gryde").status == "contains"
+
+
+@pytest.mark.parametrize(
+    "word", ["johannesbrødkernemel", "risnudler", "glasnudler", "majskiks", "riskager", "majsmel"]
+)
+def test_what_only_sounds_like_it_is_not_asked_about(word):
+    text = f"Vand, svinekød 40%, {word}, løg, salt, peber, rapsolie."
+    assert stock(text, name="Gryde").status == "safe"
 
 
 def test_the_stores_mark():

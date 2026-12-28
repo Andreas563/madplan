@@ -137,11 +137,10 @@ def test_trace_warning_does_not_make_an_unknown_product_safe():
     assert classify("Grissini", None, "kan indeholde spor af nødder").status != GlutenStatus.SAFE
 
 
-def test_flour_bread_and_oats_with_a_trace_must_say_gluten_free():
-    for name in ("Majsmel", "Rismel", "Kartoffelmel", "Majstortillas", "Boghvedeflager"):
-        v = classify(name, None, "kan indeholde spor af hvede")
-        assert v.status == GlutenStatus.UNCERTAIN, name
-        assert "mærket glutenfri" in v.reason
+def test_a_trace_changes_nothing_for_flour_and_bread_either():
+    for name in ("Majsmel", "Rismel", "Kartoffelmel", "Majstortillas", "Boghvedeflager", "Rugbrød"):
+        with_trace = classify(name, None, "kan indeholde spor af hvede")
+        assert with_trace.status == classify(name).status, name
     assert classify("Majsmel glutenfri", None, "kan indeholde spor af hvede").status == (
         GlutenStatus.SAFE
     )

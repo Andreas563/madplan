@@ -71,11 +71,11 @@ _GRAIN = [
     (r"(?<!bo)(?<!boh)(?<!bokh)vete", "hvede"),
     (r"(?<!buck)wheat|(?<!buch)weizen|\btarwe|\bfroment|\bfrumento|\btrigo\b|\bbl[ée]\b", "hvede"),
     (r"spelt|spelta|\bdinkel|\bfarro\b|[ée]peautre|espelta", "spelt"),
-    (r"\bemmer|\benkorn|\beinkorn|kamut|khorasan|\bdurum|semulje|semolina|triticale", "hvedesort"),
-    (r"grahams|couscous|bulgur|freekeh|seitan", "hvede"),
+    (r"\bemmer|\benkorn|\beinkorn|kamut|khorasan|\bdurum|semulje|semolina|semule\b|triti[ck]ale", "hvedesort"),
+    (r"\bgraham|couscous|bulgur|freekeh|seitan", "hvede"),
     # "frugt", "brug" and "rugeæg" are not rye
     (r"(?<![a-zæøå])rug(?!e|by)|rug(?=mel|sigte|kerne|flage|klid|brød|stivelse|malt|gryn|skår)", "rug"),
-    (r"(?:fuldkorns|svedje|vinter)rug\b|\bråg|\brye\b|\broggen|\brogge\b|\bseigle|\bsegale", "rug"),
+    (r"(?:fuldkorns|svedje|vinter|sammals)rug\b|\bråg|\brye\b|\broggen|\brogge\b|\bseigle|\bsegale", "rug"),
     (r"\bcenteno|\bsecale\b", "rug"),
     (r"\btriticum", "hvede"),
     (r"\bhordeum", "byg"),
@@ -103,7 +103,16 @@ _VAGUE = re.compile(
     r"granola|øl|beer|rasp|panko|kiks|nudler|noodles|brød\w*|surdej|dej|tortilla\w*|(?<!sesam )(?<!tomat )pasta|makaroni|"
     r"spaghetti|soja\s?sauce|sojasovs|soy sauce|shoyu|teriyaki\w*|hoisin\w*|østers(?:sauce|sovs)|"
     r"panering|batter|tempura|\w*(?:vaffel|vafler)\w*|wafers?|waffles?|biscuits?|"
-    r"(?!majs|ris)\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso)(?![a-zæøå])"
+    r"(?!majs|ris)\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso|"
+    # Bread, dough and cake inside other words. "Johannesbrødkernemel" is a gum from a tree
+    r"(?!johannes)\w+brød\w*|\w*\w*krutoner?|crouton\w*|crackers?|digestives?|grissini|naan|"
+    r"tvebakker?|kammerjunkere?|mat[sz]o\w*|\w*panering\w*|\w*paneret|\w+dej|surdejs\w*|(?:burger|pita)?boller?|"
+    r"(?!ris|majs)\w*kage(?:r|krummer?)?|(?:pizza|tærte|lagkage)bunde?|muffins?|croissants?|bagværk|"
+    # Flour, pasta and noodles
+    r"(?:fuldkorns|sigte|damp|bage)mel|tipo ?00|(?:hvidt|skibs)øl|ølgær|pilsner|"
+    r"(?!ris|glas|majs|konjac|bønne|mungbønne)\w+nudler|(?!ris|glas)\w*nudel\w*|udon|ramen|somen|soba|sp(?:ae|ä)tzle|gnocchi|"
+    r"pasta(?:skruer|rør|plader)|(?:fuldkorns|ægge|frisk )pasta|lasagne\w*|penne|fusilli|tagliatelle|farfalle|"
+    r"ravioli|tortellini|cannelloni|rigatoni|linguine|fettuccine|fregola|ebly|tarhana|wonton\w*)(?![a-zæøå])"
 )
 
 _MAY = re.compile(
