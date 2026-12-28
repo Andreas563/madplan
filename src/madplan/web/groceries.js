@@ -242,7 +242,7 @@ function favouritesMissing(quote) {
   return lines.length ? `<h3>Ikke jeres valg</h3>
     <div class="card">${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(capital(lineName(l.item)))}
       <div class="p">${esc(l.favourite_note)} ${["ok", "tjek"].includes(l.status) && l.product
-        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div>${doubtButton(quote.store, l)}${swapButton(quote.store, l)}</div>`).join("")}</div>` : "";
+        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div><div class="line-side">${doubtButton(quote.store, l)}${swapButton(quote.store, l)}</div></div>`).join("")}</div>` : "";
 }
 
 /** The product they chose was stopped: why, and what they want to do. */
@@ -379,7 +379,7 @@ function swapNow(pick) {
   const own = line?.picked || !!item?.pins[pick.store];
   if (!p && !own) return "";
   return `<div class="line"><div>${p ? `${productPic(pick.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.name))}</b> ${own ? pickedChip : choiceChip(line)}
-      <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
+      <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>${declarationHtml(p, pick.store)}` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
     ${own || line?.favourite ? `<button class="btn small" data-good="swap-back">${own ? "Lad appen vælge" : "Glem favorit"}</button>` : ""}</div>`;
 }
 
@@ -407,7 +407,7 @@ function insteadRows(key) {
   const found = instead.get(key) || [];
   return (found.length ? `<div class="muted small">Køb i stedet</div>` : "") + found.map((p, i) => `<div class="line"><div>${productPic(p.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.title))}</b>
       ${p.gluten?.status === "uncertain" ? checkMark(p.gluten.allergens, glutenReason(p.gluten)) : ""}
-      <div class="p">${esc([p.brand, shownSize(p.size), kr(p.price)].filter(Boolean).join(" · "))}</div></div>
+      <div class="p">${esc([p.brand, shownSize(p.size), kr(p.price)].filter(Boolean).join(" · "))}</div>${declarationHtml(p)}</div>
     <button class="btn small primary" data-good="instead" data-key="${esc(key)}" data-i="${i}" aria-label="Køb ${esc(calm(p.title))} i stedet">Tag den</button></div>`).join("");
 }
 const insteadHtml = (store, l) => { const key = insteadKey(store, l); return `<div class="instead" data-instead="${esc(key)}">${insteadRows(key)}</div>`; };
@@ -432,6 +432,7 @@ function askRemember(p) {
   $("#swap-now").hidden = $("#goods-form").hidden = true;
   $("#goods-found").innerHTML = `<div class="line"><div>${productPic(store, p, goodsIcon(p.name, p.category, "", p.drink), "s")}<b>${esc(calm(p.title))}</b>
       <div class="p">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div></div><div class="price">${kr(p.price)}</div></div>
+    ${declarationHtml(p)}
     ${p.gluten?.status === "uncertain" ? `<div class="note">Den skal godkendes på etiketten, før den kommer i kurven.</div>` : ""}
     <h3>Skal appen huske det?</h3>
     <div class="stack"><button class="btn primary" data-good="swap-yes" data-remember="1">♥ Ja, vælg den altid</button>
@@ -517,7 +518,7 @@ function goodSheet(id) {
     return `<div class="line"><div>${p ? productPic(s, p, goodsIcon(g.name), "s") : ""}<b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
       ${doubtButton(s, line)}${anywayChip(line)}${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-      ${line?.status === "tjek" && !isApproved(s, p) ? lineCheck(line) : ""}${declarationHtml(p)}</div>
+      ${line?.status === "tjek" && !isApproved(s, p) ? lineCheck(line) : ""}${declarationHtml(p, s)}</div>
       ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   };
   openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${goodsIcon(g.name)}${esc(capital(g.name))}</h2>

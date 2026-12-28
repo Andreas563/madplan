@@ -84,3 +84,14 @@ def test_marking_it_gluten_free_asks_again_when_the_list_names_gluten(page):
     expect(page.locator("[data-good=doubt]")).to_have_count(0)
     [saved] = page.evaluate("state.profile.approved_products")
     assert saved["despite"] and saved["known_gluten"] == "rug" and saved["list_seen"]
+
+
+def test_every_product_shows_its_declaration(page):
+    page.evaluate("goods.open.cart = true; renderShop()")
+    lines = page.locator(".line.bought")
+    expect(lines.locator("details.decl")).to_have_count(lines.count())
+    page.locator("[data-fold]", has=lines).first.locator("> summary").click()
+    first = lines.first.locator("details.decl")
+    first.locator("summary").click()
+    expect(first).to_contain_text("Butikken viser ingen varedeklaration. Se på pakken.")
+    shot(page, "varedeklaration")

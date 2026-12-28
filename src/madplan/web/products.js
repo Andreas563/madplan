@@ -190,7 +190,7 @@ const shelfSheetHtml = (p, i) => `<div id="shelf-sheet"><div class="shelf-top">$
   ${p.gluten && !ordinary() ? `<p class="small">${esc(p.gluten.reason)}</p>` : ""}
   ${p.waiting ? `<p class="muted small">Henter varedeklarationen…</p>` : p.declaration
     ? `<h3>Varedeklaration</h3><p class="small">${esc(p.declaration)}</p><p class="muted small">Læst hos butikken ${p.checked ? when(p.checked) : "tidligere"}. Pakken gælder, hvis den siger noget andet.</p>`
-    : p.gluten ? `<p class="muted small">Butikken viser ingen varedeklaration. Se på pakken.</p>` : ""}
+    : `<p class="muted small">Butikken viser ingen varedeklaration. Se på pakken.</p>`}
   <div class="spacer"></div>
   ${shelfItem(p) ? `<div class="note">✓ På jeres indkøbsliste</div>`
     : i === null || p.gluten?.status === "contains" ? "" : `<button class="btn primary" data-shelf="add" data-i="${i}">＋ Læg på indkøbslisten</button>`}</div>`;

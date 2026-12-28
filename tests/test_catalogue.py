@@ -511,3 +511,11 @@ def test_unused_pictures_are_removed(tmp_path, goods):
     assert kept.tidy() == 100
     assert kept.tidy(room=250) == 100
     assert len(list((tmp_path / "p").glob("*.webp"))) == 2 and (tmp_path / "p" / "key").exists()
+
+
+def test_any_product_has_its_ingredient_list_or_none(shop):
+    client, _, stranger = shop
+    assert stranger.get("/products/rema1000/1/declaration").status_code == 401
+    for pid, text in (("1", "Kartofler, vand, salt"), ("999", None), ("demo-x", None)):
+        assert client.get(f"/products/rema1000/{pid}/declaration").json() == {"declaration": text}
+    assert client.get("/products/nemlig/1/declaration").status_code == 422

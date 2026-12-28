@@ -2896,6 +2896,23 @@ def create_app(
         with_pictures([found])
         return ProductPage(**found.model_dump(), declaration=p.get("declaration") or None)
 
+    @app.get("/products/{store}/{product_id}/declaration")
+    async def product_declaration(
+        home: InHome, store: StoreName, product_id: Annotated[str, PathParam(max_length=80)]
+    ) -> dict[str, str | None]:
+        """Only the ingredient list, for a product anywhere in the app. The store is only asked
+        when the night has not read it."""
+        if store not in home.load_profile().stores:
+            raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        if not re.fullmatch(r"[0-9]{1,12}", product_id):  # only the demo has others
+            return {"declaration": None}
+        p = goods and (await asyncio.to_thread(goods.get, store, [product_id])).get(product_id)
+        p = p or {"id": product_id}
+        if not p.get("checked"):
+            p.pop("declaration", None)
+            await add_to(declarations, store, [p])
+        return {"declaration": p.get("declaration") or None}
+
     @app.get("/product-pictures")
     async def product_pictures(
         home: InHome, keys: Annotated[str, Query(max_length=4000)]

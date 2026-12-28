@@ -63,7 +63,7 @@ function cartRow(store, l, ticked) {
     <div>${esc(name)} ${!stepper && p?.quantity > 1 ? `<b>× ${p.quantity}</b>` : ""}
       ${l.with_gluten ? withGlutenChip : ""}${anywayChip(l)}${choiceChip(l)} ${productSaving(p)}
       ${traceChip(l.gluten)}
-      <div class="p">${esc([p?.brand, shownSize(p?.size), p?.planned && `appen foreslog ${p.planned.quantity}`].filter(Boolean).join(" · "))}</div>${declarationHtml(p)}</div>
+      <div class="p">${esc([p?.brand, shownSize(p?.size), p?.planned && `appen foreslog ${p.planned.quantity}`].filter(Boolean).join(" · "))}</div>${declarationHtml(p, store)}</div>
     <span class="price">${kr(p?.line_total)}</span>
     ${stepper || swap ? `<div class="line-tools">${stepper || "<span></span>"}${swap}</div>` : ""}</div>` };
 }

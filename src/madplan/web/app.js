@@ -1686,11 +1686,30 @@ function productLine(l) {
   return text ? `<small class="made">${esc(text)}</small>` : "";
 }
 
-/** What the store writes is in the product, folded together. Only when the check rests on it. */
-function declarationHtml(p) {
-  return p?.declaration ? `<details class="decl"><summary>Se varedeklarationen</summary><p>${esc(p.declaration)}</p>
-    <p>Fra butikkens hjemmeside. Pakken gælder, hvis den siger noget andet.</p></details>` : "";
+/** What the store writes is in the product, folded together. Fetched when it is opened, if the
+    prices did not come with it. */
+const declared = new Map(); // "store:id": the text, or "" when the store has none
+const declText = (text) => (text ? `<p>${esc(text)}</p><p>Fra butikkens hjemmeside. Pakken gælder, hvis den siger noget andet.</p>`
+  : `<p>Butikken viser ingen varedeklaration. Se på pakken.</p>`);
+function declarationHtml(p, store = p?.store) {
+  if (!p?.id) return "";
+  const key = `${store}:${p.id}`;
+  if (p.declaration) declared.set(key, p.declaration);
+  return `<details class="decl" data-decl="${esc(key)}"><summary>Varedeklaration</summary><div>${declared.has(key) ? declText(declared.get(key)) : ""}</div></details>`;
 }
+document.addEventListener("toggle", async (e) => { // does not bubble, so it is caught on the way down
+  const key = e.target.open && e.target.dataset?.decl;
+  if (!key || declared.has(key)) return;
+  const show = (html) => { e.target.querySelector("div").innerHTML = html; };
+  show(`<p>Henter…</p>`);
+  const [store, ...id] = key.split(":");
+  try {
+    declared.set(key, (await api(`/products/${encodeURIComponent(store)}/${encodeURIComponent(id.join(":"))}/declaration`)).declaration || "");
+    show(declText(declared.get(key)));
+  } catch (err) {
+    if (err.status !== 401) show(`<p>${esc(err.message)}</p>`);
+  }
+}, true);
 
 // What the gluten check found for an ingredient, from the latest price comparison. Says
 // "glutenfri" only when the chosen product passed the check (labelled or approved by you).
@@ -2312,7 +2331,7 @@ function openOffer(store, id) {
   ];
   openSheet(`<h2>${goodsIcon(o.name, o.aisle, "", o.drink)}${esc(o.name)}</h2>
     ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}
-    ${offerBuyHtml(o)}`);
+    ${declarationHtml(o)}${offerBuyHtml(o)}`);
 }
 
 // Indkøb ------------------------------------------------------------------------------------
@@ -3061,7 +3080,7 @@ function withdrawnHtml(q) {
     const oldCart = inFilledCart(q.store, w.id);
     const other = l.product && `${[l.product.brand, calm(l.product.name)].filter(Boolean).join(" · ")}`;
     return `<div class="check"><div>${goodsIcon(w.name, "", "s")}<b>${esc([w.brand, calm(w.name)].filter(Boolean).join(" · "))}</b> <span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>
-      <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w)}
+      <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w, q.store)}
       ${oldCart}
       <div class="small">${other ? `Til ${esc(lineName(l.item))} har appen valgt <b>${esc(other)}</b> i stedet.${l.status === "tjek" ? " Tjek dens etiket." : ""}`
         : `${oldCart ? "" : "Den kommer ikke i kurven. "}${l.grocery ? "Vælg en anden vare." : "Appen fandt ingen anden her. Vælg selv en vare, eller byt retten ud."}`}</div>
@@ -3090,7 +3109,7 @@ function checkLine(store, l) {
     ${l.withdrawn?.id === p?.id && !approved
       ? `<div class="note red" style="margin:8px 0">⚠️ ${esc(l.gluten?.reason || l.note || "")}</div>${inFilledCart(store, p.id)}`
       : `<div class="muted small">${boughtFor(l.item, p) ? `Til ${esc(lineName(l.item))}. ` : ""}${esc(glutenReason(l.gluten) || l.note || "")}</div>`}
-    ${declarationHtml(p)}
+    ${declarationHtml(p, store)}
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
       : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ ${allergies().length ? "Etiketten er i orden" : "Glutenfri"}</button>
@@ -3197,7 +3216,7 @@ async function approve(store, item, id) {
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
     takeChecked(await api("/profile/approved-products", {
-      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies(), declaration: l.product.declaration || null },
+      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies(), declaration: l.product.declaration || declared.get(`${store}:${l.product.id}`) || null },
     }));
   });
   toast("Godkendt. Appen husker varen.");
