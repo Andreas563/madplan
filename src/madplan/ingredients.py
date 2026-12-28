@@ -257,9 +257,22 @@ def _long(lines: list[str]) -> bool:
     return any(len(_items(ln)) >= 3 and _LIST_SIGN.search(ln) for ln in listed)
 
 
+_SHARE = re.compile(r"(\d{1,3}(?:[.,]\d{1,2})?)\s*%")
+
+
+def adds_up(text: str) -> bool:
+    """Whether the shares outside the brackets are 100 % together, so nothing can be left out."""
+    while (outer := re.sub(r"[(\[][^()\[\]]*[)\]]", " ", text)) != text:
+        text = outer
+    shares = [float(n.replace(",", ".")) for n in _SHARE.findall(text)]
+    return len(shares) > 1 and abs(sum(shares) - 100) <= 0.5
+
+
 def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
     lines = _lines(body)
     kept = "\n".join(lines)
+    if adds_up(kept):  # a comma at the end is then no sign of more
+        kept = kept.rstrip(" ,;")
     if not lines or not _nothing_missing(kept) or _CUT_OFF.search(kept) or _only_additives(kept):
         return False
     if _long(lines):

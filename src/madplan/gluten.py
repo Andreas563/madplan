@@ -104,6 +104,8 @@ _SAFE_COMPOUNDS = [
     "rugeæg",  # not rye
     "musling",  # not "musli"
     "byggeri",
+    "malteserkors",  # a brand of yeast
+    "isomalt",  # a sugar
 ]
 
 # Words that mean gluten. Short words only match at the start of a word or compound part.
@@ -125,15 +127,15 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
     ),
     (r"nudler|(?<!ris)(?<!glas)nudel|ramen|udon", "nudler"),
     (
-        r"brød|bolle|rundstykke|baguette|ciabatta|flute|toast|pita|naan|wrap|tortilla|burgerbolle",
+        r"brød|bolle|rundstykke|baguette|ciabatta|flute|toast|pita(?!haya)|naan|wrap|tortilla|burgerbolle",
         "brød",
     ),
-    (r"rasp|panko|paneret|paneer?ing", "rasp/panering"),
+    (r"rasp(?!berr)|panko|paneret|paneer?ing", "rasp/panering"),
     (r"(?:^|[\s\-])mel(?:et)?(?:$|[\s\-,])|hvedemel|fuldkornsmel|grahamsmel", "mel"),
     (
         (
             r"æbleskive|honninghjerte|peber\s?nød(?!\w* krydderi)|vaniljekrans|klejne|"
-            r"kiks|digestive|knækbrød|kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte"
+            r"kiks|digestive|knækbrød|(?<!\bs)kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte"
         ),
         "bagværk",
     ),
@@ -152,6 +154,23 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
     ),
 ]
 _CONTAINS = [(re.compile(p), why) for p, why in _CONTAINS_PATTERNS]
+
+# These words name the grain itself, so no list can make "Hvedemel" or "Müslibar" fine.
+_GRAIN_ITSELF = frozenset({
+    "hvede", "rug", "byg", "spelt", "hvedesort", "havre", "seitan (hvedegluten)", "hvedeprodukt",
+    "mel", "malt/øl", "gluten",
+})  # fmt: skip
+# What a product goes with, tastes of or looks like, and not what it is: sauce for pasta, spice for
+# pizza, marzipan "bread". Only the whole ingredient list can clear one of these, never the name.
+_ONLY_NAMED_SO = re.compile(
+    r"(?:pizza|pasta|nudel|lasagne|burger|pita|bruschetta|toast)(?:-? og (?:pita|burger))?[\s-]*"
+    r"(?:sauce|sovs|topping|krydderi|ost(?=\b|er)|dressing|farve|pesto)\w*"
+    r"|\btil (?:for[åa]rsruller|pasta|pizza|nudler|burgere?|toast)\b|krydderiblanding pasta"
+    r"|(?:karry|chili|ansjos|reje|vanilje|peber|peberrods|suppe)[\s-]?pasta"
+    r"|tortilla[\s-]*(?:chips|strips)|marcipanbrød|krymmel|islagkage"
+    r"|(?:fiske|fløde|kød|køds)bolle\w*|(?:pebernød|kage)(?:krydderi|creme|mousse|glaze)\w*"
+    r"|teriyaki|hoisin|østers(?:sauce|sovs)"
+)
 
 # Signs of processing: a product with one of these is never safe on a guess.
 _PROCESSED = re.compile(
@@ -585,6 +604,14 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
         return because(
             GlutenStatus.CONTAINS, f"Indeholder {found.word} ifølge butikkens varedeklaration."
         )
+    if (
+        verdict.status == GlutenStatus.CONTAINS
+        and verdict.reason != BEER
+        and verdict.reason.removeprefix("Indeholder ").removesuffix(".") not in _GRAIN_ITSELF
+        and found.finding == Finding.CLEAN
+        and not labelled
+    ):
+        return because(*_list_against_name(product, trace))
     if verdict.status == GlutenStatus.CONTAINS or labelled:
         return verdict.model_copy(update={"trace": trace})
     if found.finding == Finding.UNSURE:
@@ -626,6 +653,30 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
         )
     note = " Kan indeholde spor: det er i orden ifølge Sundhedsstyrelsen." if trace else ""
     return because(GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}")
+
+
+def _list_against_name(product: dict[str, Any], trace: bool) -> tuple[GlutenStatus, str]:
+    """The name has a word for a food with gluten, but the whole ingredient list has none. Sauce
+    for pasta is then fine. A pizza, bread or biscuit is still asked about: the list may be
+    for only a part of it, and such food must be labelled."""
+    name = _NOT_MILLED.sub(" ", str(product.get("name") or "").lower())
+    rest = {k: _ONLY_NAMED_SO.sub(" ", str(product.get(k) or "").lower()) for k in ("name", "size")}
+    if (
+        _contains(_normalise(f"{rest['name']} / {rest['size']}"))
+        or _MUST_BE_LABELLED.search(name)
+        or trace
+        and TRACE_NEEDS_LABEL.search(name)
+        or says_too_little(
+            product.get("declaration"),
+            " ".join(str(product.get(k) or "").lower() for k in ("name", "size", "brand")),
+        )
+    ):
+        return (
+            GlutenStatus.UNCERTAIN,
+            "Varedeklarationen nævner ikke gluten, men den slags har ofte hvede: tjek etiketten.",
+        )
+    note = " Kan indeholde spor: det er i orden ifølge Sundhedsstyrelsen." if trace else ""
+    return GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}"
 
 
 def needs_the_list(product: dict[str, Any]) -> bool:
@@ -799,6 +850,11 @@ def is_plain_food(product: dict[str, Any]) -> bool:
     if labelled_gluten_free(product):
         product = {**product, "labels": []}
     return _from_the_name(product).reason == PLAIN
+
+
+def plain_list(text: str) -> bool:
+    """Only plain foods, with nothing that is made: "broccoli, spidskål, gulerod"."""
+    return _plain_list(text)
 
 
 def whole_list(declaration: object) -> bool:
