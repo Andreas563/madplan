@@ -64,6 +64,11 @@ _NOT_FOOD = re.compile(r"drikke|kiosk|pleje|husholdning", re.IGNORECASE)
 _FLOUR = re.compile(r"^tapiokamel\b", re.IGNORECASE)  # BilkaToGo keeps it with the supplements
 
 
+class Planned(BaseModel):
+    quantity: int
+    line_total: Decimal
+
+
 class ChosenProduct(BaseModel):
     id: str
     name: str
@@ -71,6 +76,9 @@ class ChosenProduct(BaseModel):
     price: Decimal | None = None
     quantity: int
     line_total: Decimal
+    planned: Planned | None = Field(
+        None, description="Appens eget antal, når husstanden selv har valgt et andet."
+    )
     offer_text: str | None = None
     normal_price: Decimal | None = Field(
         None, description="Prisen for én uden tilbuddet, når butikken oplyser den."
@@ -924,6 +932,12 @@ def wishes(lines: list[str], profile: Profile) -> dict[str, str]:
     return {i: key for i, key in keys.items() if key}
 
 
+def counts_in(lines: list[str], counts: dict[str, dict[str, int]], store: str) -> dict[str, int]:
+    """The numbers they have chosen in a store for what is on the list. As with ``wishes``."""
+    names = {item_name(i).lower() for i in lines}
+    return {n: c[store] for n, c in sorted(counts.items()) if n in names and store in c}
+
+
 async def check_approved(
     source: DeclarationSource | None, comparison: Comparison, store: str, profile: Profile
 ) -> Comparison:
@@ -1013,6 +1027,9 @@ class CartOrder(BaseModel):
     wishes: dict[str, str] | None = Field(
         None, description="Valgte varer, da kurven blev fyldt. None: fra før, det blev gemt."
     )
+    counts: dict[str, int] = Field(
+        default_factory=dict, description="Antal, de selv havde valgt, da kurven blev fyldt."
+    )
 
     def ours(self) -> dict[str, int]:
         """Everything of the app's that may be in the cart."""
@@ -1052,6 +1069,9 @@ class StoreCart(BaseModel):
     foreign: list[ForeignLine] = Field(
         default_factory=list,
         description="Alt, der ikke er planens. Kun når der spørges med en plan.",
+    )
+    changing_order: bool = Field(
+        False, description="En bestilt ordre er ved at blive ændret, så noget kan være ordrens."
     )
 
 
@@ -1106,6 +1126,47 @@ def foreign(cart: StoreCart, ours: dict[str, int], this_week: dict[str, int]) ->
     return found
 
 
+def cost(price: Decimal, offer_text: str | None, quantity: int) -> Decimal:
+    """With "3 for 30" when they buy enough. The store's own cart shows the final price."""
+    multi = multi_price(offer_text, price)
+    sets = quantity // multi.count if multi else 0
+    total = (
+        price * (quantity - sets * multi.count) + sets * multi.total if multi else price * quantity
+    )
+    return total.quantize(CENT, ROUND_HALF_UP)
+
+
+def with_counts(quotes: list[StoreQuote], counts: dict[str, dict[str, int]]) -> list[StoreQuote]:
+    """The number of packs they have chosen themselves for the plan's goods, else the app's own.
+    Can be done again and again: the app's number is kept beside theirs."""
+    for quote in quotes:
+        for ln in quote.lines:
+            if ln.grocery:
+                continue
+            mine = counts.get(item_name(ln.item).lower(), {}).get(quote.store)
+            for p in filter(None, [ln.product, *ln.alternatives]):
+                if p.planned:
+                    p.quantity, p.line_total, p.planned = (
+                        p.planned.quantity,
+                        p.planned.line_total,
+                        None,
+                    )
+                if mine and mine != p.quantity and p.price is not None:
+                    p.planned = Planned(quantity=p.quantity, line_total=p.line_total)
+                    p.quantity, p.line_total = mine, cost(p.price, p.offer_text, mine)
+    return quotes
+
+
+def recount(
+    comparison: Comparison, counts: dict[str, dict[str, int]], profile: Profile
+) -> Comparison:
+    """The saved prices with the numbers they have chosen now. ``profile``: as in ``for_days``."""
+    quotes = with_counts([q.model_copy(deep=True) for q in comparison.stores], counts)
+    settled = settle(quotes, profile, comparison.plan_id)
+    keep = ("lines", "check", "allergies", "ordinary")
+    return settled.model_copy(update={k: getattr(comparison, k) for k in keep})
+
+
 def sold_out(
     comparison: Comparison, store: str, ids: set[str], profile: Profile
 ) -> Comparison | None:
@@ -1145,7 +1206,7 @@ def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None)
     )
     return CartCheck(
         store=order.store, status=status, expected=len(order.added), total=cart.total,
-        count=len(cart.lines), own=cart.own,
+        count=sum(max(1, ln.quantity) for ln in cart.lines), own=cart.own,
         short=[ln for ln in cart.lines if ln.left is not None],
         missing=[names.get(pid, "en vare") for pid in gone] if status == "partial" else [],
     )  # fmt: skip

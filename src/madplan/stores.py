@@ -239,6 +239,16 @@ async def cart_short(gw: StoreGateway, store: str) -> dict[str, int]:
     return {str(x["product_id"]): int(x.get("left") or 0) for x in found or []}
 
 
+async def changing_order(gw: StoreGateway, store: str) -> bool:
+    """Is a placed order open in the cart? Then its goods are there too. Only nemlig says so."""
+    if store != "nemlig":
+        return False
+    try:
+        return bool((await gw.call("get_cart_short", {})).get("order"))
+    except StoreError:
+        return False
+
+
 async def clear_cart(gw: StoreGateway, store: str) -> bool:
     """Everything out at once. False: the store cannot, so take the products out one by one."""
     if store != "nemlig":

@@ -18,7 +18,7 @@ import secrets
 import statistics
 import time
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
@@ -26,10 +26,10 @@ from pydantic import BaseModel, Field, field_validator
 from . import allergy, drink_words, favourites
 from . import stores as st
 from .basket import (
-    CENT,
     ChosenProduct,
     Comparison,
     LineChoice,
+    cost,
     evidence,
     find_favourite,
     settle,
@@ -40,7 +40,7 @@ from .brands import maker
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify_product, product_key
 from .matching import not_a_bag, other_searches, right_aisle, same_grocery, special
-from .offers_tab import allergy_text, kind_of, multi_price, normal_of, short_title
+from .offers_tab import allergy_text, kind_of, normal_of, short_title
 from .omit import found_in
 from .profile import Pin, Profile, StoreName
 from .stock import FRESH
@@ -350,22 +350,12 @@ def store_query(query: str, profile: Profile) -> str:
 # Finding and pricing -----------------------------------------------------------------------
 
 
-def _cost(price: Decimal, offer_text: str | None, quantity: int) -> Decimal:
-    """With "3 for 30" when they buy enough. The store's own cart shows the final price."""
-    multi = multi_price(offer_text, price)
-    sets = quantity // multi.count if multi else 0
-    total = (
-        price * (quantity - sets * multi.count) + sets * multi.total if multi else price * quantity
-    )
-    return total.quantize(CENT, ROUND_HALF_UP)
-
-
 def _product(store: str, c: dict[str, Any], quantity: int, profile: Profile) -> ChosenProduct:
     name, price = c.get("name") or "", Decimal(str(c.get("price") or 0))
     home = not_food(name, c.get("category"))
     return ChosenProduct(
         id=str(c.get("id")), name=name, size=c.get("size"), price=price, quantity=quantity,
-        line_total=_cost(price, c.get("offer_text"), quantity), offer_text=c.get("offer_text"),
+        line_total=cost(price, c.get("offer_text"), quantity), offer_text=c.get("offer_text"),
         normal_price=normal_of(c), brand=maker(store, c.get("brand"), c.get("size")),
         **({} if home else evidence(c, store, profile)),
         allergy=allergy_text(store, name, c.get("brand"), c.get("size")) if home else None,
@@ -701,7 +691,7 @@ async def price_in(
             if line.product:
                 p = line.product
                 p.quantity = item.quantity
-                p.line_total = _cost(p.price or Decimal(0), p.offer_text, item.quantity)
+                p.line_total = cost(p.price or Decimal(0), p.offer_text, item.quantity)
             fresh[quote.store] = line
         if ask:
             found = await _find(gw, item, ask, profile, source)

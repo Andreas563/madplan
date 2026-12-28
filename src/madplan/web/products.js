@@ -56,10 +56,10 @@ const AISLES = {
 };
 const shelf = { q: "", section: "", offers: false, bulk: false, sure: false, products: [], more: false, next: 0, hidden: 0, updated: null, error: "", loading: false };
 let shelfNo = 0;
-/** The small magnifier: in the cart for all products, and in each menu for what stands in it. */
+/** The small magnifier in the cart and in each menu, for what stands in it. */
 const searchIcon = (name, attrs) => `<button class="search-btn" ${attrs} aria-label="Søg ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>`;
 /** Beside a folded card, not in its summary: one button inside another is not for screen readers. */
-const withSearch = (card, name, attrs = `data-shelf="page"`) => `<div class="searchable">${card}${state.offline ? "" : searchIcon(name, attrs)}</div>`;
+const withSearch = (card, name, attrs) => `<div class="searchable">${card}${state.offline ? "" : searchIcon(name, attrs)}</div>`;
 
 /** Back from the search: at the cart, where they came from. */
 function backFromSearch() {
@@ -214,7 +214,7 @@ document.addEventListener("click", async (e) => {
   const i = Number(el.dataset.i);
   switch (action) {
     case "page":
-      Object.assign(shelf, { q: "", section: "", offers: false, bulk: false });
+      Object.assign(shelf, { q: cartFind.open ? cartFind.q : "", section: "", offers: false, bulk: false });
       show("varer");
       return $("#shelf-q")?.focus(); // ready to type
     case "close": return show("indkob");

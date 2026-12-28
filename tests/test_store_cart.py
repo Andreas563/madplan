@@ -142,6 +142,16 @@ def test_only_what_they_choose_is_removed(world):  # noqa: F811
     assert world.post(f"/plans/{plan}/checkout", json=bad).status_code == 422
 
 
+def test_goods_from_an_order_they_are_changing_come_with_a_warning(world):  # noqa: F811
+    plan = fill(world)
+    world.gw.changing = True
+    assert not world.get(f"/carts/nemlig?plan_id={plan}").json()["changing_order"]
+    world.gw.carts["nemlig"]["ordrens"] = 1
+    assert world.get(f"/carts/nemlig?plan_id={plan}").json()["changing_order"]
+    world.gw.changing = False
+    assert not world.get(f"/carts/nemlig?plan_id={plan}").json()["changing_order"]
+
+
 # Sold out ------------------------------------------------------------------------------------
 
 

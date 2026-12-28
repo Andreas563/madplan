@@ -25,6 +25,7 @@ from .basket import (
     item_name,
     settle,
     usual_queries,
+    with_counts,
 )
 from .catalogue import FRESH, Catalogue
 from .matching import BOTTLES
@@ -101,7 +102,12 @@ def _quote(goods: Catalogue, store: str, lines: list[str], profile: Profile) -> 
 
 
 def prices(
-    goods: Catalogue, shopping: ShoppingList, profile: Profile, days: int, only: str | None = None
+    goods: Catalogue,
+    shopping: ShoppingList,
+    profile: Profile,
+    days: int,
+    only: str | None = None,
+    counts: dict[str, dict[str, int]] | None = None,
 ) -> NightPrices:
     """The stores we have products from last night, or ``only`` one. Slow enough to run in a thread."""
     now, fetched = time.time(), goods.fetched()
@@ -110,6 +116,7 @@ def prices(
     if not ready:
         return NightPrices()
     quotes = [_quote(goods, s, shopping.lines, profile) for s in ready]
+    with_counts(quotes, counts or {})
     settle(quotes, for_days(profile, days), None)
     return NightPrices(stores=[
         NightQuote(

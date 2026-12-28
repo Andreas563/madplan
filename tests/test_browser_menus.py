@@ -180,6 +180,7 @@ def test_a_shopping_is_only_from_one_store(page):
     asked = []
     page.on("request", lambda r: asked.append(r.url))
     picked = lambda: page.evaluate("[shopStore(), state.plan.store]")
+    page.click("[data-cart-search]")
     page.click("[data-shelf=page]")
     expect(page.locator("[data-shelf=store].on")).to_have_text("nemlig.com")
     expect(page.locator("[data-shelf=store][data-value='']")).to_have_count(0)
@@ -259,8 +260,10 @@ def test_the_cart_and_every_menu_have_a_search(page):
     for icon in icons.all():
         box = icon.bounding_box()
         assert box["width"] >= 44 and box["height"] >= 44
-    page.click("[data-shelf=page]")  # in the cart: everything the store has
-    page.fill("#shelf-q", "glutenfri")
+    page.click("[data-cart-search]")
+    page.keyboard.type("glutenfri")
+    page.click("[data-shelf=page]")  # everything the store has, with the same word
+    expect(page.locator("#shelf-q")).to_have_value("glutenfri")
     expect(page.locator(".shelf-row")).to_have_count(2)
 
 

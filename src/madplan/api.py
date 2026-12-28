@@ -445,6 +445,12 @@ class IngredientRequest(BaseModel):
     on: bool = Field(description="true: køb den. false: den er hjemme, så køb den ikke.")
 
 
+class CountRequest(BaseModel):
+    line: str = Field(max_length=300, description="Linjen på indkøbslisten.")
+    store: StoreName
+    quantity: int = Field(ge=1, le=20)
+
+
 class LeftoversRequest(BaseModel):
     on: bool = Field(description="true: lav dobbelt, så næste dag er rester. false: ny ret.")
     was: str | None = Field(None, description=WAS)
@@ -2363,6 +2369,40 @@ def create_app(
         home.storage.save_plan(plan)
         return plan
 
+    @app.put("/plans/{plan_id}/counts")
+    async def choose_count(home: InHome, plan_id: str, req: CountRequest) -> basket.Comparison:
+        """Buy this many of a product for the plan. It holds when the prices are fetched again.
+        The app's own number takes the choice away, and the app counts again."""
+        async with grocery_locks[home.id]:
+            plan = plan_to_change(home, plan_id)
+            if plan.purchase:
+                raise HTTPException(422, "Indkøbet er allerede købt.")
+            comparison = current_comparison(home, plan)
+            quote = (
+                next((q for q in comparison.stores if q.store == req.store), None)
+                if comparison
+                else None
+            )
+            line = (
+                next((x for x in quote.lines if x.item == req.line and not x.grocery), None)
+                if quote
+                else None
+            )
+            if comparison is None or line is None or line.product is None:
+                raise HTTPException(409, "Indkøbslisten er ændret. Hent priserne igen først.")
+            p, name = line.product, basket.item_name(req.line).lower()
+            counts = {n: dict(c) for n, c in plan.counts.items()}
+            mine = counts.setdefault(name, {})
+            mine[req.store] = req.quantity
+            if req.quantity == (p.planned.quantity if p.planned else p.quantity):
+                del mine[req.store]
+            counts = {n: c for n, c in counts.items() if c}
+            profile = basket.for_days(home.load_profile(), len(plan.dinners))
+            comparison = basket.recount(comparison, counts, profile)
+            home.storage.save_plan(plan.model_copy(update={"counts": counts}))
+            home.storage.save_comparison(comparison)
+            return comparison
+
     @app.put("/plans/{plan_id}/dinners/{day}/skipped")
     async def skip(home: InHome, plan_id: str, day: int, req: SkipRequest) -> SkipAnswer:
         """Leave a day out of the plan and the shopping, or take it in again. Never touches a cart
@@ -2516,7 +2556,13 @@ def create_app(
         plan, profile = get_plan(home, plan_id), home.load_profile()
         items = shopping.build(plan, profile, home.recipes(plan))
         return await asyncio.to_thread(
-            night_prices.prices, goods, items, priced_for(profile, plan), len(plan.dinners), store
+            night_prices.prices,
+            goods,
+            items,
+            priced_for(profile, plan),
+            len(plan.dinners),
+            store,
+            plan.counts,
         )
 
     def outdated_look(home: Home, plan_id: str, asked: Profile, found: basket.Comparison) -> bool:
@@ -2544,6 +2590,9 @@ def create_app(
         profile = basket.for_days(home.load_profile(), len(plan.dinners))
         items = home.storage.load_groceries().items(plan.week_start.isoformat())
         comparison = await groceries.price_in(gw, comparison, items, profile, declarations)
+        # Read now: they may have changed a number while the stores were asked.
+        counts = (home.storage.load_plan(plan.id) or plan).counts
+        comparison = basket.recount(comparison, counts, profile)
         home.storage.save_comparison(comparison)
         return comparison
 
@@ -3038,6 +3087,7 @@ def create_app(
                 ordinary=comparison.ordinary,
                 groceries=groceries.signature(goods, store, home.load_profile()),
                 wishes=basket.wishes(comparison.lines or [], priced_for(home.load_profile(), plan)),
+                counts=basket.counts_in(comparison.lines or [], plan.counts, store),
             ))  # fmt: skip
         return result
 
@@ -3050,15 +3100,16 @@ def create_app(
         plan = get_plan(home, plan_id) if plan_id else None
         async with stores_for(home, key, need=store) as gw:
             cart = with_own(home, await store_call(basket.read_cart(gw, store)))
-        if plan is None:
-            return cart
-        order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
-        mine = order.ours() if order and not home.storage.is_paid(order.plan_id) else {}
-        ours = home.storage.put_in_cart(store)
-        return cart.model_copy(update={
-            "other_weeks": basket.other_weeks(cart, ours, mine),
-            "foreign": basket.foreign(cart, ours, mine),
-        })  # fmt: skip
+            if plan is None:
+                return cart
+            order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
+            mine = order.ours() if order and not home.storage.is_paid(order.plan_id) else {}
+            ours = home.storage.put_in_cart(store)
+            foreign = basket.foreign(cart, ours, mine)
+            return cart.model_copy(update={
+                "other_weeks": basket.other_weeks(cart, ours, mine), "foreign": foreign,
+                "changing_order": bool(foreign) and await st.changing_order(gw, store),
+            })  # fmt: skip
 
     def with_own(home: Home, cart: basket.StoreCart) -> basket.StoreCart:
         """Every look at a store's cart goes here, so what they removed themselves is noted."""
@@ -3109,6 +3160,7 @@ def create_app(
         changed = order.lines is not None and order.lines != now
         if order.wishes is not None:  # the same list, but another product was chosen
             changed |= order.wishes != basket.wishes(now, priced_for(profile, plan))
+        changed |= order.counts != basket.counts_in(now, plan.counts, order.store)
         # The list can be the same, but the products were chosen without a thought for gluten.
         return order.model_copy(
             update={"outdated": changed or order.ordinary and profile.gluten_free}

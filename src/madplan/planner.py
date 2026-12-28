@@ -228,6 +228,10 @@ class WeekPlan(BaseModel):
         default_factory=dict,
         description="Ingredienser, de har slået fra, så de ikke købes: {opskrift-id: [navn]}.",
     )
+    counts: dict[str, dict[StoreName, int]] = Field(
+        default_factory=dict,
+        description="Antal, de selv har valgt: {varen på listen: {butik: antal}}. Ellers regner appen det ud.",
+    )
     offers_store: StoreName | None = Field(
         None, description="Butikken, hvis tilbud retterne er valgt ud fra. Tom: ikke ud fra tilbud."
     )

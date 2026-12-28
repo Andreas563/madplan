@@ -158,6 +158,7 @@ class DemoGateway:
     def __init__(self) -> None:
         self.carts: dict[str, dict[str, int]] = {s: {} for s in STORES}
         self.products: dict[str, dict[str, Any]] = {}
+        self.changing = False  # an order placed at nemlig is being changed
         self.short: dict[str, int] = {}  # sold out in the cart at nemlig: {id: how many are left}
         self.orders: dict[str, list[dict[str, Any]]] = {s: [] for s in STORES}  # tests add some
 
@@ -266,7 +267,7 @@ class DemoGateway:
             for pid, left in self.short.items()
             if self.carts["nemlig"].get(pid, 0) > left
         ]
-        return {"lines": lines}
+        return {"lines": lines, "order": self.changing}
 
     def _clear_nemlig_cart(self):
         self.carts["nemlig"] = {}

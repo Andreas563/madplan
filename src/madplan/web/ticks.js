@@ -35,10 +35,11 @@ function showTicks() {
   for (const box of boxes) box.checked = done.has(box.dataset.buy);
   const waits = Object.keys(savedTicks(state.plan.id).waiting).length > 0;
   for (const el of document.querySelectorAll("[data-ticks]")) {
-    const lines = new Set(boxes.map((b) => b.dataset.buy));
-    const count = [...lines].filter((l) => done.has(l)).length;
+    const lines = new Map(boxes.map((b) => [b.dataset.buy, Number(b.dataset.n) || 1]));
+    const sum = (some) => some.reduce((n, l) => n + lines.get(l), 0);
+    const count = sum([...lines.keys()].filter((l) => done.has(l)));
     el.hidden = !count && !waits;
-    const text = `${count} af ${lines.size} taget${waits && ticks.failed ? " · sendes, når der er internet" : ""}`;
+    const text = `${count} af ${sum([...lines.keys()])} taget${waits && ticks.failed ? " · sendes, når der er internet" : ""}`;
     if (el.textContent !== text) el.textContent = text;
   }
 }
