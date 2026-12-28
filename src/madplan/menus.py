@@ -182,8 +182,13 @@ def show(
         ):
             continue
         # Not offered to them. What they search for or have a heart on is their own choice.
-        if not words and not favourite and found_in(
-            f"{p['name']} {p.get('declaration') or ''}" if menu == fields.READY else p["name"], dislikes
+        if (
+            not words
+            and not favourite
+            and found_in(
+                f"{p['name']} {p.get('declaration') or ''}" if menu == fields.READY else p["name"],
+                dislikes,
+            )
         ):
             continue
         verdict = rate(store, p, profile)
