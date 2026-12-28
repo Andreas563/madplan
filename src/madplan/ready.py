@@ -16,6 +16,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from . import sides
 from .gluten import GlutenStatus, classify
 from .recipes import Ingredient, Protein, ReadyMeal, Recipe
 from .units import parse_size
@@ -74,7 +75,7 @@ def meal_of(product: Mapping[str, Any], title: str, brand: str | None, offer: bo
         store=product["store"], id=str(product["id"]), name=title[:100], brand=(brand or "")[:60] or None,
         size=(product["size"] or "")[:200] or None, price=str(product["price"]),
         offer_text=((product["offer_text"] or "")[:200] or None) if offer else None,
-        protein=_protein(product),
+        protein=_protein(product), needs=sides.needed(product["name"], product.get("declaration")),
     )  # fmt: skip
 
 

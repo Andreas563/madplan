@@ -75,7 +75,7 @@ def test_a_wish_had_last_week_waits_and_then_goes_before_the_month():
 
 def test_more_wishes_for_a_day_than_there_are_take_turns():
     who = profile("tacos fredag", "suppe fredag")
-    first, second = weeks(who, 2)
+    first, second = weeks(who, 2, seed=2)  # no other soup by chance the first week
     names = [find(p.dinners[4].recipe_id) for p in (first, second)]
     assert {fits("tacos", r) for r in names} == {True, False}
     assert {fits("suppe", r) for r in names} == {True, False}

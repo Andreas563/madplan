@@ -1464,7 +1464,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
   const chips = (i) => [
     rest.includes(i.name) ? ` <span class="chip green">Rest</span>` : "",
     freeze.includes(i.name) ? ` <span class="chip">❄️ Frys</span>` : "",
-    isBasis(i) ? ` <span class="chip">Basisvare</span>` : "",
+    isBasis(i) && !i.side ? ` <span class="chip">Basisvare</span>` : "",
   ].join("");
   const row = (i) => {
     if (without(i)) return `<li class="without"><span>${goodsIcon(i.name, "", "s")}<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span></span><span class="muted ing-side">købes ikke</span></li>`;
@@ -1472,7 +1472,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     const b = buyRow(i, offers, recipe.id, change);
     const off = !isBasis(i) && isOff(recipe.id, i);
     return `<li class="buy ${change ? "" : "fixed"} ${off ? "off" : ""}" data-action="tick">${change ? buyBox(recipe.id, i) : ""}${b.pic}
-      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
+      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${i.side ? "" : esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
       <span class="ing-side">${off ? "" : b.side}</span></li>`;
   };
   const step = (d, text) => `<button data-action="portions" data-d="${d}" ${pick} aria-label="${text}">${d < 0 ? "−" : "+"}</button>`;
@@ -1483,6 +1483,9 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
     <ul class="ing">${ingredients.map(row).join("")}</ul>
+    ${change && recipe.sides?.length ? `<h3>Forslag til tilbehør</h3>
+      ${recipe.ready?.needs ? `<p class="muted small ing-note">Der er ikke ${esc(recipe.ready.needs)} i pakken.</p>` : ""}
+      <ul class="ing">${recipe.sides.map((name) => row({ name, side: true, pantry: true })).join("")}</ul>` : ""}
     ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
     ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3>
@@ -3389,6 +3392,8 @@ const settingsPart = {
       ${time("weekend_max_cook_minutes", "Arbejde i køkkenet i weekenden, højst (uden ovntid)")}
       <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret.</small></span>
         <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
+      <label class="toggle"><span>Aldrig suppe<small>Appen foreslår ikke supper.</small></span>
+        <input type="checkbox" data-rule="no_soup" ${r.no_soup ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("ready_dinners", "🍕 Dage med færdigret")}
       <details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
