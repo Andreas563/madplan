@@ -1180,12 +1180,24 @@ async def empty_cart(gw: st.StoreGateway, store: str) -> StoreCart:
     return await read_cart(gw, store)  # read again: the store may have kept something
 
 
+def _quantities(cart: dict[str, Any]) -> dict[str, int]:
+    here: dict[str, int] = {}
+    for x in cart.get("lines") or []:
+        pid = str(x.get("product_id"))
+        here[pid] = here.get(pid, 0) + int(x.get("quantity") or 0)
+    return here
+
+
 async def _set_all(
-    gw: st.StoreGateway, store: str, quantities: dict[str, int]
+    gw: st.StoreGateway,
+    store: str,
+    quantities: dict[str, int],
+    lowered: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[dict[str, Any], set[str]]:
     """Set all quantities, at most MAX_LINES at a time. Returns the cart afterwards and the ids the
     store refused. If a part fails, what came in anyway is found in the cart and the rest counts as
-    refused, so we still remember what we added and never add it twice."""
+    refused, so we still remember what we added and never add it twice. ``lowered``: some of these
+    should go, so one that is still there in a larger number was refused too."""
     cart: dict[str, Any] = {}
     refused: set[str] = set()
     order = sorted(quantities, key=lambda pid: quantities[pid] > 0)  # first what must go
@@ -1214,8 +1226,9 @@ async def _set_all(
             str(r.get("product_id")) for r in result.get("results", []) if not r.get("ok", True)
         )
     if isinstance(cart.get("lines"), list):  # a store may say yes and not do it
-        here = {str(x.get("product_id")) for x in cart["lines"]}
+        here = _quantities(cart)
         refused.update(pid for pid, qty in quantities.items() if (qty > 0) != (pid in here))
+        refused.update(pid for pid in lowered if here.get(pid, 0) > quantities.get(pid, 0))
     return cart, refused
 
 
@@ -1304,23 +1317,25 @@ async def fill_cart(
     for pid in [*previous, *(remove or {})]:  # not in this plan: take them out
         if pid not in absolute and pid in current:
             absolute[pid] = base[pid]
-    after, refused = await _set_all(gw, store, absolute)
+    old = set(absolute) - set(wanted)
+    after, refused = await _set_all(gw, store, absolute, old)
     if again := {pid: absolute[pid] for pid in absolute if pid in refused and pid not in wanted}:
         try:  # what should be gone must not be paid for, so try once more
-            after, still = await _set_all(gw, store, again)
+            after, still = await _set_all(gw, store, again, old & set(again))
             refused = {pid for pid in refused if pid not in again} | still
         except st.StoreError:
             pass
     failed = [pid for pid in wanted if pid in refused]
     kept = [pid for pid in absolute if pid in refused and pid not in wanted]
-    here: dict[str, int] = {}
-    for x in after.get("lines") or []:
-        pid = str(x.get("product_id"))
-        here[pid] = here.get(pid, 0) + int(x.get("quantity") or 0)
+    here = _quantities(after)
 
     def came(pid: str) -> int:
         """The store may take fewer than asked. Those are ours too, or they would never go again."""
         return min(wanted[pid], max(0, here.get(pid, 0) - base.get(pid, 0)))
+
+    def still_ours(pid: str) -> int:
+        """Never more than what is there besides their own, or theirs would go with it later."""
+        return min(previous.get(pid, 0), max(0, here.get(pid, 0) - base.get(pid, 0)))
 
     message = "Kurven er klar. Åbn linket, vælg leveringstid og betal."
     if failed:
@@ -1332,7 +1347,7 @@ async def fill_cart(
     return CheckoutResult(
         store=store, url=after.get("url"), skipped=skipped,
         added={pid: came(pid) if pid in failed else qty for pid, qty in wanted.items()},
-        stuck={pid: previous[pid] for pid in kept if pid in previous},
+        stuck={pid: n for pid in kept if (n := still_ours(pid))},
         failed=[names[pid] for pid in failed], kept=[names[pid] for pid in kept],
         withdrawn=[ln.withdrawn.name for ln in quote.lines if ln.withdrawn and ln.item in skipped],
         cart_total=_dec(after.get("total")), message=message, before=before,

@@ -19,10 +19,10 @@ Raw = dict[str, Any]
 
 
 def _question(item: str, name: str, profile: Profile) -> tuple:
-    """What an answer depends on. Other wishes or allergies: look again."""
+    """What an answer depends on. Other wishes, allergies or diet: look again."""
     return (
         item, favourites.key_for(name, profile), profile.ordinary, profile.gluten_free,
-        *profile.allergies(), "|", *sorted(profile.blocked_products), "|", *profile.omitted(),
+        *profile.allergies(), "|", *profile.avoids(), "|", *sorted(profile.blocked_products), "|", *profile.omitted(),
     )  # fmt: skip
 
 

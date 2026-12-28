@@ -87,6 +87,39 @@ def test_what_could_not_be_taken_out_is_tried_again_next_time(world):  # noqa: F
     assert "gammel" not in world.gw.carts["nemlig"]
 
 
+@pytest.mark.parametrize("by", ["check", "cart"])
+def test_what_they_took_out_themselves_and_put_in_again_is_theirs(world, by):  # noqa: F811
+    plan = fill(world)
+    home = world.app.state.open_home("Bearer t").storage
+    week = world.get(f"/plans/{plan}").json()["week_start"]
+    order = home.load_orders(week)["nemlig"]
+    home.save_order(order.model_copy(update={"added": {**order.added, "p": 2}}))
+    cart = world.gw.carts["nemlig"]
+    cart["p"] = 3  # one of them is theirs
+    real = world.gw._set_cart_quantities
+    world.gw._set_cart_quantities = lambda store, items: real(
+        store, {p: n for p, n in items.items() if p != "p"}
+    )
+    assert len(refill(world, plan).json()["kept"]) == 1
+    assert home.load_orders(week)["nemlig"].stuck == {"p": 2}
+    world.gw._set_cart_quantities = real
+
+    def read():
+        return look(world, plan) if by == "check" else world.get("/carts/nemlig").json()
+
+    cart["p"] = 1
+    read()
+    assert home.load_orders(week)["nemlig"].stuck == {"p": 1}
+    del cart["p"]
+    read()
+    assert home.load_orders(week)["nemlig"].stuck == {}
+    cart["p"] = 1  # their own now
+    seen = world.get(f"/carts/nemlig?plan_id={plan}").json()["foreign"]
+    assert [(f["product_id"], f["quantity"]) for f in seen] == [("p", 1)]
+    refill(world, plan)
+    assert world.gw.carts["nemlig"]["p"] == 1
+
+
 # What is not the plan's ----------------------------------------------------------------------
 
 
@@ -166,6 +199,21 @@ def test_only_new_lines_are_asked_about_within_half_an_hour(world, monkeypatch):
     monkeypatch.setattr(stock.time, "monotonic", lambda: later)
     world.post(f"/plans/{plan}/compare")
     assert {i for _, i in asked} == now
+
+
+@pytest.mark.parametrize(
+    "change", [{"diet": "vegetar"}, {"allergies": ["mælk"]}, {"avoids": ["mælk"]}]
+)
+def test_a_new_diet_or_allergy_asks_the_stores_again(world, change):  # noqa: F811
+    plan = fill(world)
+    asked = calls(world)
+    world.post(f"/plans/{plan}/compare")
+    assert not asked
+    profile = world.get("/profile").json()
+    profile["members"][0] |= change
+    assert world.put("/profile", json=profile).status_code == 200
+    assert world.post(f"/plans/{plan}/compare").status_code == 200
+    assert asked
 
 
 def test_everyday_goods_are_not_asked_about_again_either(world):  # noqa: F811

@@ -3043,6 +3043,8 @@ def create_app(
         })  # fmt: skip
 
     def with_own(home: Home, cart: basket.StoreCart) -> basket.StoreCart:
+        """Every look at a store's cart goes here, so what they removed themselves is noted."""
+        home.storage.trim_stuck(cart.store, {ln.product_id: ln.quantity for ln in cart.lines})
         own = basket.own_products(cart, home.storage.put_in_cart(cart.store))
         return cart.model_copy(update={"own": own})
 
