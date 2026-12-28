@@ -62,6 +62,63 @@ def test_a_version_never_has_gluten_and_is_never_less_sure(goods):
     assert other(goods, "1") is None
 
 
+@pytest.mark.parametrize(
+    ("now", "øko", "item"),
+    [
+        ("Laktosefri letmælk", "Letmælk øko.", "letmælk 1 l"),
+        ("Instant kaffe koffeinfri", "Instant kaffe øko.", "instant kaffe 100 g"),
+        ("Tomatketchup uden tilsat sukker", "Tomatketchup øko.", None),
+        ("Nudler", "Konjac nudler øko.", None),
+        ("Kakao", "Kakao sojadrik øko.", None),
+        ("Blanc 0,0%", "Sauvignon Blanc øko.", None),
+        ("Yoghurt naturel 10%", "Yoghurt naturel 0,5% øko.", "yoghurt naturel 1 l"),
+        ("Salatost 3%", "Salatost 21% øko.", None),
+        ("Salatost 13%", "Salatost 45+ øko.", None),
+        ("Easis marmelade", "Marmelade øko.", None),
+    ],
+)
+def test_another_thing_is_no_version(tmp_path, now, øko, item):
+    goods = Catalogue(tmp_path / "other.sqlite")
+    goods.replace("nemlig", [product("1", now), product("2", øko)])
+    assert other(goods, "1", item=item) is None
+
+
+def test_the_same_with_another_brand_or_a_little_less_fat_is_a_version(tmp_path):
+    goods = Catalogue(tmp_path / "other.sqlite")
+    goods.replace("nemlig", [
+        product("1", "Letmælk 1,5%"), product("2", "Grøn Balance letmælk 1,2% øko.", brand="Grøn Balance"),
+        product("3", "LactoFREE sødmælk", brand="Arla"), product("4", "Sødmælk laktosefri øko.", brand="Arla LactoFREE"),
+        product("5", "Citron", category="Frugt og grønt"), product("6", "Citron øko.", category="Kolonial > Krydderier"),
+    ])  # fmt: skip
+    goods.put_lists("nemlig", {"2": ("Økologisk mælk, mælkesyrekultur, salt.", False)})
+    assert other(goods, "1") == "2" and other(goods, "1", item="letmælk 1 l") == "2"
+    assert other(goods, "5", item="citron 1 stk") is None
+
+
+@pytest.mark.parametrize(
+    ("now", "øko", "brand"),
+    [
+        ("Røget laks", "Røget laks i skiver øko.", None),
+        ("Paprika", "Paprika hel øko.", None),
+        ("Banan", "Bananer fairtrade øko.", None),
+        ("Crunchy peanutbutter", "Crunchy peanutbutter øko.", "Peanutbutter Pusheren"),
+    ],
+)
+def test_how_it_is_cut_or_who_makes_it_does_not_make_it_another_food(tmp_path, now, øko, brand):
+    goods = Catalogue(tmp_path / "other.sqlite")
+    goods.replace("nemlig", [product("1", now), product("2", øko, brand=brand)])
+    goods.put_lists("nemlig", {i: ("Paprika, salt.", False) for i in ("1", "2")})
+    assert other(goods, "1") == "2"
+
+
+def test_an_answer_that_is_kept_is_for_that_household_only(goods):
+    lines = compared(line(goods, "1")).stores[0]
+    assert organic.cart(goods, lines, PROFILE).lines[0].other.id == "2"
+    blocked = PROFILE.model_copy(update={"blocked_products": ["nemlig:2"]})
+    found = organic.cart(goods, lines, blocked).lines[0].other
+    assert found is None or found.id != "2"
+
+
 def line(goods, pid, item=None, qty=1, **more):
     c = goods.get("nemlig", [pid])[pid]
     return basket.LineChoice(
@@ -120,6 +177,9 @@ def test_organic_is_preferred_only_when_they_want_it(goods):
     assert ids(line(goods, "1", picked=True)) == ["1"]  # their own choice
     mine = g.Grocery(id="x", name="T", query="t", pins={"nemlig": Pin(id="1", name="T")})
     assert ids(line(goods, "1", grocery="x"), items=[mine]) == ["1"]
+    dear = line(goods, "1")
+    dear.product.line_total = dear.product.price = Decimal(4)
+    assert ids(dear) == ["1"]  # more than twice the price is for them to choose
     offer = line(goods, "1")
     offer.product.offer_text, offer.product.normal_price = "Tilbud", Decimal(11)
     assert ids(offer) == ["1"]  # the ordinary one is on offer
