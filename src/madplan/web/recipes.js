@@ -128,6 +128,7 @@ function forgetFood() {
 
 /** Which recipe a dish gets follows the allergies, what is left out and the preferred source. */
 function forgetRecipes() {
+  kcalKnown.clear();
   state.recipes = state.taste = null;
   state.fullRecipes = {};
   if (state.tab === "retter") renderRecipes();
@@ -529,5 +530,51 @@ async function recipeAction(el) {
     case "ret-choose": pickRet(id, "favourite_recipes"); return;
     case "ret-exclude": pickRet(id, "excluded_recipes"); return;
     case "ret-plan": newFind(); await dishSheet(id); return;
+  }
+}
+
+// Calories and nutrients. Unknown is said to be unknown, never shown as nothing. ------------------
+
+const NUTRIENTS = [["fat", "Fedt"], ["sat", "heraf mættet"], ["carbs", "Kulhydrat"], ["sugar", "heraf sukker"],
+  ["fibre", "Kostfibre"], ["protein", "Protein"], ["salt", "Salt"]];
+
+function kcalText(n) {
+  if (!n || n.kcal === null) return "kcal ukendt";
+  return `${n.complete ? "ca." : "mindst"} ${n.kcal.toLocaleString("da-DK")} kcal`;
+}
+
+function nutritionHtml(n) {
+  if (!n) return "";
+  const grams = (v) => (v === null || v === undefined ? "ukendt" : `${v.toLocaleString("da-DK")} g`);
+  return `<details class="card nutrition"><summary><span>🔥 ${kcalText(n)} pr. person</span></summary>
+    <table><thead><tr><th></th><th>Pr. person</th><th>Pr. 100 g råvarer</th></tr></thead><tbody>
+    ${NUTRIENTS.map(([key, name]) => `<tr><th scope="row">${name}</th><td>${grams(n.nutrients[key]?.person)}</td><td>${grams(n.nutrients[key]?.per_100g)}</td></tr>`).join("")}
+    </tbody></table>
+    ${n.unknown.length ? `<p class="small">Tal mangler for ${esc(listed(n.unknown))}.</p>` : ""}
+    <p class="muted small">Beregnet ud fra butikkernes varer og Livsmedelsverkets tal for råvarer. Salt efter smag er ikke med.</p></details>`;
+}
+
+/** The calories of one ingredient, per person. Spices that do not count are left empty. */
+function ingredientKcal(n, name) {
+  if (!n || !(name in n.ingredients)) return "";
+  const kcal = n.ingredients[name];
+  return `<small class="kcal">${kcal === null ? "kcal ukendt" : `${kcal} kcal`}</small>`;
+}
+
+const kcalKnown = new Map(); // "plan:dish:recipe chosen" -> the dish's numbers
+const kcalKey = (id) => `${state.plan?.id}:${id}:${state.plan?.variants?.[id] || ""}`;
+const kcalSlot = (id) => `<span class="kcal" data-kcal="${esc(id)}">${kcalKnown.has(kcalKey(id)) ? `${kcalText(kcalKnown.get(kcalKey(id)))} pr. person` : ""}</span>`;
+
+/** Put the calories on the dishes of the week, when they are fetched. */
+async function fillKcal(plan) {
+  const ids = [...new Set(plan.dinners.map((d) => d.recipe_id))].filter((id) => !kcalKnown.has(kcalKey(id)));
+  if (!ids.length || state.offline) return;
+  try {
+    const found = await api(`/nutrition?plan_id=${encodeURIComponent(plan.id)}&ids=${encodeURIComponent(ids.join(","))}`);
+    for (const id of ids) if (found[id]) kcalKnown.set(kcalKey(id), found[id]);
+  } catch { return; } // the plan is shown without them
+  for (const el of document.querySelectorAll("[data-kcal]")) {
+    const n = kcalKnown.get(kcalKey(el.dataset.kcal));
+    if (n) el.textContent = `${kcalText(n)} pr. person`;
   }
 }

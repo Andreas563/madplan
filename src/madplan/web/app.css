@@ -388,6 +388,11 @@ ol.steps li { font-size: 19px; line-height: 1.45; }
 ul.ing { padding-left: 0; list-style: none; margin: 0; }
 ul.ing li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; cursor: pointer; }
 .ing-side { display: flex; flex: none; align-items: center; gap: 8px; }
+.ing-side small.kcal { min-width: 56px; text-align: right; }
+.nutrition table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.nutrition th, .nutrition td { padding: 4px 0; text-align: right; border-bottom: 1px solid var(--line); font-weight: 400; }
+.nutrition tbody th { text-align: left; }
+.nutrition thead th { color: var(--muted); }
 ul.ing .made { padding-left: 36px; }
 .ing-note { margin: 4px 0; }
 ul.ing li.buy { display: grid; grid-template-columns: 34px 44px 1fr auto; align-items: center; gap: 10px; }

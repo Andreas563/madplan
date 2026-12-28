@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from . import sides
 from .allergens import conflicts
 from .easy import READY
+from .nutrition import Nutrition
 from .omit import left_out, spoils
 from .ordinary import term
 from .planner import WeekPlan, is_disliked
@@ -37,6 +38,7 @@ class Option(BaseModel):
 
 
 class RecipeView(Recipe):
+    nutrition: Nutrition | None = Field(None, description="Kalorier og næring pr. person.")
     origin: str = Field("", description="Hvad opskriften er: fra en kilde, tilpasset eller vores.")
     left_out: list[str] = Field(
         default_factory=list, description="Ingredienser, husstanden aldrig køber: laves uden."

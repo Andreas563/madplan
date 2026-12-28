@@ -55,6 +55,7 @@ from . import (
     menus,
     night,
     night_prices,
+    nutrition,
     offers_tab,
     omit,
     own_recipes,
@@ -771,6 +772,7 @@ def create_app(
     # Every product, fetched at night. Public facts, so all households share it. Not in demo mode.
     if goods is None and settings.store_mode != "demo":
         goods = Catalogue(settings.data_dir / "catalogue.sqlite")
+    table = nutrition.Table(goods)
     main_offers = offers_mod.OfferCache(
         offers_gw, offers_dir and offers_dir / "offers.json.gz", note_in(main_prices), goods
     )
@@ -1664,7 +1666,23 @@ def create_app(
         recipe = find_dish(recipe_id, home.recipes(plan), home.load_profile())
         if recipe is None:
             raise HTTPException(404, "Opskriften findes ikke.")
-        return choices.view(recipe, home.load_profile())
+        view = choices.view(recipe, home.load_profile())
+        view.nutrition = await asyncio.to_thread(table.of, view, view.left_out)
+        return view
+
+    @app.get("/nutrition")
+    async def read_nutrition(
+        home: InHome, ids: str = Query("", max_length=2000), plan_id: str | None = None
+    ) -> dict[str, nutrition.Nutrition]:
+        """Calories per person for the dishes on the screen, at most 40."""
+        plan = get_plan(home, plan_id) if plan_id else None
+        profile, recipes = home.load_profile(), home.recipes(plan)
+        wanted = [
+            choices.view(r, profile)
+            for i in list(dict.fromkeys(ids.split(",")))[:40]
+            if (r := find_dish(i, recipes, profile))
+        ]
+        return await asyncio.to_thread(lambda: {r.id: table.of(r, r.left_out) for r in wanted})
 
     @app.put("/recipes/{recipe_id}/choice")
     async def choose_recipe(home: InHome, recipe_id: str, req: ChoiceRequest) -> ChoiceAnswer:

@@ -94,6 +94,9 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 
 ## Hvad den kan
 
+- **Kalorier og næring pr. person** på hver ret og ingrediens, ud fra butikkernes næringstabeller
+  (hentet om natten) og Livsmedelsverkets tal for råvarer (CC BY 4.0). Mangler et tal, står der
+  "ukendt" eller "mindst", aldrig 0.
 - **Familien**: 2 voksne + baby som standard. En baby under 1 år spiser altid med,
   en kvart portion. Appen gemmer ingen fødselsdato og spørger efter et halvt år, om barnet er fyldt 1.
   Flere personer og børn kan tilføjes.

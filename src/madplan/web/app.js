@@ -670,6 +670,7 @@ function renderWeek() {
       <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
       <div><div class="name">${d.leftover ? "🍲 Rester: " : favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
         <div class="meta">${off ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${timeText(d)}</span>`}
+          ${kcalSlot(d.recipe_id)}
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
           ${d.offers?.some((o) => o.store === shopStore()) ? `<span class="chip green">Tilbud</span>` : ""}
@@ -699,7 +700,7 @@ function renderWeek() {
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
       <div class="label">I aften</div><div class="name">${tonight.leftover ? "Rester: " : ""}${esc(tonight.name)}</div>
-      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${timeText(tonight)} · ${portionsText(tonight.cook_portions)}`}</div>
+      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${timeText(tonight)} · ${portionsText(tonight.cook_portions)}`} ${kcalSlot(tonight.recipe_id)}</div>
       <div class="big-emo">${PROTEIN_EMOJI[tonight.protein] || "🍽️"}</div>
       ${eatsLeftovers(plan.dinners[todayIdx + 1]) ? `<div class="mp-note">Lav dobbelt: i morgen er der rester til aftensmaden.</div>`
         : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
@@ -709,6 +710,7 @@ function renderWeek() {
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${nextWeekCard(plan)}
     ${weekOver(plan) || state.offline ? "" : `<button class="btn ghost" data-action="new-plan">↻ Ikke tilfreds? Lav planen om</button>`}`;
+  fillKcal(plan);
 }
 
 // Weeks -------------------------------------------------------------------------------------
@@ -1468,11 +1470,11 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
   ].join("");
   const row = (i) => {
     if (without(i)) return `<li class="without"><span>${goodsIcon(i.name, "", "s")}<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span></span><span class="muted ing-side">købes ikke</span></li>`;
-    if (!bought) return `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}${chips(i)}</span><span class="muted ing-side">${esc(amount(i))}</span></li>`;
+    if (!bought) return `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}${chips(i)}</span><span class="muted ing-side">${esc(amount(i))}${ingredientKcal(recipe.nutrition, i.name)}</span></li>`;
     const b = buyRow(i, offers, recipe.id, change);
     const off = !isBasis(i) && isOff(recipe.id, i);
     return `<li class="buy ${change ? "" : "fixed"} ${off ? "off" : ""}" data-action="tick">${change ? buyBox(recipe.id, i) : ""}${b.pic}
-      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${i.side ? "" : esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
+      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${i.side ? "" : esc(amount(i))}</span> <span class="muted">${i.side ? "" : ingredientKcal(recipe.nutrition, i.name)}</span>${chips(i)}${off ? "" : b.text}</span>
       <span class="ing-side">${off ? "" : b.side}</span></li>`;
   };
   const step = (d, text) => `<button data-action="portions" data-d="${d}" ${pick} aria-label="${text}">${d < 0 ? "−" : "+"}</button>`;
@@ -1482,6 +1484,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     ${pick ? `<div class="stepper portions"><h3>Ingredienser</h3><div class="ctl">${step(-1, "Færre portioner")}<b aria-live="polite">${portionsText(portions)}</b>${step(1, "Flere portioner")}</div></div>`
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
+    ${nutritionHtml(recipe.nutrition)}
     <ul class="ing">${ingredients.map(row).join("")}</ul>
     ${change && recipe.sides?.length ? `<h3>Forslag til tilbehør</h3>
       ${recipe.ready?.needs ? `<p class="muted small ing-note">Der er ikke ${esc(recipe.ready.needs)} i pakken.</p>` : ""}
