@@ -76,3 +76,15 @@ def test_shares_in_brackets_do_not_count():
     assert not adds_up("60 % ris (40 % vand)")
     assert status("Wokblanding", "50 % porre, 40 % hvidkål, 10 % edamamebønner (SOJA),") == "safe"
     assert status("Wokblanding", "50 % porre, 40 % hvidkål, edamamebønner (SOJA),") == "uncertain"
+
+
+@pytest.mark.parametrize("name, declaration", [
+    ("Flødeboller", "Sukker, glukosesirup, kakaosmør, æggehvide, vafler, salt."),
+    ("Flødeboller", "Sukker, glukosesirup, kakaosmør, æggehvide, kakaomasse, vanilje, bund."),
+    ("Islagkage", "Fløde, sukker, mælk, jordbær, chokolade, biscuit."),
+    ("Islagkage", "Fløde, sukker, mælk, jordbær, chokolade, sprøde stykker."),
+    ("Chokoladebar", "Sukker, kakaosmør, mælkepulver, kakaomasse, isvafler, salt."),
+    ("Is med chokolade", "Fløde, sukker, mælk, kakao, cookies, salt."),
+])  # fmt: skip
+def test_a_baked_part_without_a_grain_is_never_called_safe(name, declaration):
+    assert status(name, declaration) != "safe"

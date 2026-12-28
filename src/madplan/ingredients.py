@@ -102,7 +102,8 @@ _VAGUE = re.compile(
     r"(?<![a-zæøå])(?:mel|flour|korn|cereal\w*|kornprodukt\w*|fuldkorn|klid|gryn|müsli|musli|"
     r"granola|øl|beer|rasp|panko|kiks|nudler|noodles|brød\w*|surdej|dej|tortilla\w*|(?<!sesam )(?<!tomat )pasta|makaroni|"
     r"spaghetti|soja\s?sauce|sojasovs|soy sauce|shoyu|teriyaki\w*|hoisin\w*|østers(?:sauce|sovs)|"
-    r"panering|batter|tempura|vaffel\w*|cornflakes|krymmel|miso)(?![a-zæøå])"
+    r"panering|batter|tempura|\w*(?:vaffel|vafler)\w*|wafers?|waffles?|biscuits?|"
+    r"\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso)(?![a-zæøå])"
 )
 
 _MAY = re.compile(

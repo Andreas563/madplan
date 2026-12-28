@@ -135,7 +135,8 @@ _CONTAINS_PATTERNS: list[tuple[str, str]] = [
     (
         (
             r"æbleskive|honninghjerte|peber\s?nød(?!\w* krydderi)|vaniljekrans|klejne|"
-            r"kiks|digestive|knækbrød|(?<!\bs)kage|kringle|wienerbrød|croissant|vaffel|pandekage|pizza|tærte"
+            r"kiks|digestive|knækbrød|(?<!\bs)kage|kringle|wienerbrød|croissant|vaffel|vafler|"
+            r"pandekage|pizza|tærte"
         ),
         "bagværk",
     ),
@@ -655,6 +656,12 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
     return because(GlutenStatus.SAFE, f"Ingen gluten ifølge butikkens varedeklaration.{note}")
 
 
+# In the list of a cake or a "flødebolle" this is what it stands on, mostly baked with wheat.
+_BAKED_PART = re.compile(
+    r"\bbunde?n?\b|\b\w*bunde?\b|krumme|crumble|crisp|sprød|\bdej\w*|\w+dej\b|bagt"
+)
+
+
 def _list_against_name(product: dict[str, Any], trace: bool) -> tuple[GlutenStatus, str]:
     """The name has a word for a food with gluten, but the whole ingredient list has none. Sauce
     for pasta is then fine. A pizza, bread or biscuit is still asked about: the list may be
@@ -664,6 +671,7 @@ def _list_against_name(product: dict[str, Any], trace: bool) -> tuple[GlutenStat
     if (
         _contains(_normalise(f"{rest['name']} / {rest['size']}"))
         or _MUST_BE_LABELLED.search(name)
+        or _BAKED_PART.search(str(product.get("declaration") or "").lower())
         or trace
         and TRACE_NEEDS_LABEL.search(name)
         or says_too_little(
