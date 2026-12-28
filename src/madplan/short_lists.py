@@ -72,7 +72,9 @@ _FOOD = frozenset(
     lynghonning kaffeekstrakt kammusling kammuslinger blæksprutte sardiner ansjosfileter
     rødspætte kuller pighvar ørredfilet torskefilet sejfilet inderlår lammebov lammekrone
     lammekølle vildsvinekød hjortekød andebryst andebrystfilet andelår vagtel oksemørbrad
-    kalvemørbrad entrecote
+    kalvemørbrad entrecote krondyrfilet hummer fava natron natriumhydrogencarbonat
+    natriumbikarbonat sesam sennepsmel sojabønneolie sojaolie majsolie vin grapes druebrændevin
+    sukkerroer sukkerrør
     """.split()  # noqa: SIM905
 )
 # What it is for, where it is from and how it is treated.
@@ -110,12 +112,14 @@ _OTHER = frozenset(
     supersweet løsfrosne rehydreret udstenede nordøstlige stillehav californiske thompson
     fremstillet valgt oprindelses certified dyrket trawl fanget afpudset strimler grisen
     kalv lam okse kylling uden ridset bourbon upasteuriseret uht behandlet syrnet kapsler
-    ristningsgrad hævemiddel natriumhydrogencarbonat natriumbikarbonat kaliumcarbonat
+    ristningsgrad hævemiddel kaliumcarbonat
     ammoniumhydrogencarbonat konsistensmiddel rosa stærk fransk italiensk spansk rester
     nøddeskaller verum cinnamomum max klasse melanogrammus aeglefinus pleuronectes platessa
     merluccius hubbsi capensis thunnus albacares scomber scombrus scophthalmus maximus
     pecten placopecten magellanicus dosidicus gigas nephrops norvegicus clupea harengus
-    sardina pilchardus engraulis encrasicolus kisutch gorbuscha
+    sardina pilchardus engraulis encrasicolus kisutch gorbuscha kultur kulturer
+    mælkekultur jasmin arom bergamotsmag amerikansk grape brandy gum arabic tartaric acid
+    sulfites gummi arabicum vinsyre
     """.split()  # noqa: SIM905
 )
 # The allergens. A text with nothing else can be the store's allergen line, not its list.
@@ -144,6 +148,7 @@ def understood(text: str, known: Callable[[str], bool]) -> bool:
     plain food (the gluten check's own)."""
     if _ALLERGEN_LINE.search(text):
         return False
+    text = re.sub(r"\be\s?500\b", " natron ", text)  # "Hævemiddel (E 500)"
     text = _NUMBER.sub(" ", _CONTAINS_NOTE.sub(" ", _ALL_OF_IT.sub("", text)))
     words = _WORDS.findall(text)
     return any(w in _FOOD or known(w) for w in words) and all(

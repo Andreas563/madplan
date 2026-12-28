@@ -155,6 +155,44 @@ def test_a_slip_of_the_keyboard_does_not_hide_the_wheat():
         assert stock(text, name="Gryde").status == "safe", word
 
 
+@pytest.mark.parametrize(
+    "name, text",
+    [
+        ("Usaltet smør", "Mælk, kultur"),
+        ("Lurpak smør", "Mælk, mælkesyrekultur"),
+        ("Tahin", "Sesamfrø"),
+        ("Mandelmel", "Mandler. Kan indeholde spor af hvede"),
+        ("Chilipeber flager", "Chilipeber"),
+        ("Natron", "Hævemiddel (E 500)"),
+        ("Natron", "Natriumhydrogencarbonat (E500)"),
+        ("Riskiks m. havsalt", "99,3% brune ris, havsalt"),
+        ("Krymmel pink", "Sukker, kokosolie, sirup, E120"),
+        ("Mild karry", "Gurkemeje, koriander, sennepsmel, fennikel"),
+        ("Mayo", "Rapsolie 60%, vand, sojasauce (vand, sojabønne, salt, eddike), salt"),
+    ],
+)
+def test_what_the_list_settles_is_not_asked_about(name, text):
+    assert stock(text, name=name, category=None).status == "safe"
+
+
+@pytest.mark.parametrize(
+    "name, text",
+    [
+        ("Smør m. hvidløg", "Mælk"),
+        ("Halehængt koldrøget laks", "FISK"),
+        ("Rullesteg m. svesker", "Allergener: Ingen"),
+        ("Rismel", "Ris 100%"),
+        ("Majsmel", "Majs. Kan indeholde spor af hvede"),
+        ("Saltkiks", "Majsstivelse, salt, rapsolie"),
+        ("Mayo", "Rapsolie 60%, vand, sojasauce, salt"),
+        ("Mayo", "Rapsolie 60%, vand, sojasauce (vand, sojabønne, HVEDE, salt), salt"),
+        ("Krymmel", "Sukker, kokosolie, hvedmel, E120"),
+    ],
+)
+def test_what_the_list_does_not_settle_is_still_asked_about(name, text):
+    assert stock(text, name=name, category=None).status != "safe"
+
+
 def test_worcester_sauce_and_the_base_of_a_floedebolle_are_asked_about():
     text = "Tomatjuice 80%, {}, salt, peber, citronsyre."
     assert stock(text.format("worcestershire sauce"), name="Mixer").status == "uncertain"
