@@ -3004,7 +3004,7 @@ async function renderShop() {
       </details>`, "i kurven", cartSearchAttrs())}`;
   }
 
-  setTimeout(() => { showTicks(); findInstead(sel); });
+  setTimeout(() => { showTicks(); findInstead(sel); loadOrganic(sel); });
   keepSearchField(() => { $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
     ${withdrawnHtml(sel)}
@@ -3012,6 +3012,7 @@ async function renderShop() {
       <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
       <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
       ${goodsShare(sel)}
+      <div id="organic">${organicHtml(sel)}</div>
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
@@ -3773,6 +3774,11 @@ function bindSettingsInputs() {
   });
   $("#show-treats")?.addEventListener("change", (e) => {
     state.profile.hide_treats = !e.target.checked;
+    saveSoon();
+  });
+  $("#want-organic")?.addEventListener("change", (e) => {
+    state.profile.organic = e.target.checked;
+    state.comparisonLoaded = false; // the prices are found again
     saveSoon();
   });
   main.querySelectorAll("[data-rule]").forEach((el) => {

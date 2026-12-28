@@ -58,6 +58,7 @@ from . import (
     nutrition,
     offers_tab,
     omit,
+    organic,
     own_recipes,
     pictures,
     planner,
@@ -616,6 +617,11 @@ class GroceriesAnswer(BaseModel):
     items: list[GroceryView]
     regulars: list[groceries.Regular]
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
+
+
+class OrganicRequest(BaseModel):
+    store: StoreName
+    organic: bool = Field(description="Skift alt til øko. Nej: tilbage til almindelige varer.")
 
 
 class PickAnswer(BaseModel):
@@ -2581,6 +2587,68 @@ def create_app(
                     groceries.still_fresh(comparison, home.storage.load_comparison(plan_id))
                 return await price_groceries(home, plan, comparison, gw)
 
+    @app.get("/plans/{plan_id}/organic")
+    async def organic_price(
+        home: InHome, plan_id: str, store: StoreName
+    ) -> organic.OrganicCart | None:
+        """The cart's price in one store with and without øko, and the other version of each
+        product. Asks no store."""
+        plan = get_plan(home, plan_id)
+        comparison = current_comparison(home, plan)
+        quote = next(
+            (q for q in (comparison.stores if comparison else []) if q.store == store), None
+        )
+        if goods is None or quote is None or not quote.ok or store not in goods.fetched():
+            return None
+        profile = priced_for(home.load_profile(), plan)
+        return await asyncio.to_thread(organic.cart, goods, quote, profile)
+
+    @app.post("/plans/{plan_id}/organic")
+    async def choose_organic(home: InHome, plan_id: str, req: OrganicRequest) -> PickAnswer:
+        """Change every product to its organic version, or back, for this shopping only. The stock
+        is checked the next time the prices are fetched, and by the store when the cart is filled."""
+        plan = plan_to_change(home, plan_id)
+        if goods is None:
+            raise HTTPException(422, "Varerne er ikke hentet endnu. Det sker om natten.")
+        async with grocery_locks[home.id]:
+            comparison = current_comparison(home, plan)
+            if comparison is None or not any(
+                q.store == req.store and q.ok for q in comparison.stores
+            ):
+                raise HTTPException(409, "Hent priserne igen først.")
+            profile = priced_for(home.load_profile(), plan)
+            chosen = await asyncio.to_thread(
+                organic.switch, goods, comparison, req.store, profile, req.organic
+            )
+            plan = get_plan(home, plan_id)  # the newest, as this took a moment
+            picks = {n: dict(pins) for n, pins in plan.picks.items()}
+            book = home.storage.load_groceries()
+            items = {g.id: g for g in book.items(week_of(plan))}
+            for item, (grocery, pin) in chosen.items():
+                if grocery is None:
+                    picks.setdefault(basket.item_name(item).lower(), {})[req.store] = pin
+                elif grocery in items:
+                    items[grocery].pins[req.store] = pin
+            plan = plan.model_copy(update={"picks": picks})
+            home.storage.save_plan(plan)
+            home.storage.save_groceries(book)
+            profile = basket.for_days(priced_for(home.load_profile(), plan), len(plan.dinners))
+            for quote in comparison.stores:
+                for ln in quote.lines:
+                    if ln.item in chosen and not ln.grocery:
+                        name = basket.item_name(ln.item)
+                        ln.favourite_key = favourites.key_for(name, profile)
+                    elif ln.grocery in items and quote.store == req.store:
+                        ln.grocery_key = groceries._line_key(
+                            items[ln.grocery], quote.store, profile
+                        )
+            settled = basket.recount(comparison, plan.counts, profile)
+            home.storage.save_comparison(settled)
+        return PickAnswer(
+            comparison=settled, favourite_products=profile.favourite_products,
+            groceries=groceries_answer(home, plan),
+        )  # fmt: skip
+
     @app.get("/plans/{plan_id}/night-prices")
     async def read_night_prices(
         home: InHome, plan_id: str, store: StoreName | None = None
@@ -2626,6 +2694,8 @@ def create_app(
         profile = basket.for_days(home.load_profile(), len(plan.dinners))
         items = home.storage.load_groceries().items(plan.week_start.isoformat())
         comparison = await groceries.price_in(gw, comparison, items, profile, declarations)
+        if goods and profile.organic:
+            comparison = await asyncio.to_thread(organic.prefer, goods, comparison, items, profile)
         # Read now: they may have changed a number while the stores were asked.
         counts = (home.storage.load_plan(plan.id) or plan).counts
         comparison = basket.recount(comparison, counts, profile)

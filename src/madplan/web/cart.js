@@ -65,7 +65,7 @@ function cartRow(store, l, ticked) {
       ${traceChip(l.gluten)}
       <div class="p">${esc([p?.brand, shownSize(p?.size), p?.planned && `appen foreslog ${p.planned.quantity}`].filter(Boolean).join(" · "))}</div>${declarationHtml(p, store)}</div>
     <span class="price">${kr(p?.line_total)}</span>
-    ${stepper || swap ? `<div class="line-tools">${stepper || "<span></span>"}${swap}</div>` : ""}</div>` };
+    ${stepper || swap ? `<div class="line-tools">${stepper || "<span></span>"}<span><span data-organic="${esc(l.item)}">${organicButton(l)}</span> ${swap}</span></div>` : ""}</div>` };
 }
 
 // The number ------------------------------------------------------------------------------------

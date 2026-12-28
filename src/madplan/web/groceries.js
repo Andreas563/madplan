@@ -288,7 +288,9 @@ function favouritesHtml(short = false) {
     ${Object.entries(f.pins).map(([s, p]) => `<div class="p">${esc(storeName(s))}: ${esc(calm(p.name))}</div>`).join("")}</div>
     <button class="btn small" data-good="unfavourite" data-id="${esc(f.id)}" aria-label="Fjern ${esc(f.name)}">Fjern</button></div>`;
   return `<div class="card"><label class="toggle"><span>Vis "Sødt og salt"<small>Slik, chips, is og kager. Slået fra foreslår appen dem ikke, men I kan stadig søge</small></span>
-      <input type="checkbox" id="show-treats" ${state.profile.hide_treats ? "" : "checked"}></label></div>
+      <input type="checkbox" id="show-treats" ${state.profile.hide_treats ? "" : "checked"}></label>
+      <label class="toggle"><span>Vælg øko<small>Når butikken har det, undtagen når den almindelige er på tilbud. Slået fra vælges altid den billigste</small></span>
+      <input type="checkbox" id="want-organic" ${state.profile.organic ? "checked" : ""}></label></div>
     ${short ? "" : "<h3>Faste favoritter</h3>"}
     <div class="card">
       ${[...list, ...other].map(row).join("") || (short ? "" : `<p class="muted small">Ingen endnu.</p>`)}
@@ -351,6 +353,68 @@ function doublesHtml() {
       <div class="muted small">Madplanen køber ${esc(g.in_plan.name)} ${esc(lineAmount(g.in_plan.line))}.</div>
       <div class="btns"><button class="btn small primary" data-good="double-yes" data-id="${esc(g.id)}">Køb ekstra</button>
         <button class="btn small danger" data-good="double-no" data-id="${esc(g.id)}">Fjern den ekstra</button></div></div>`).join("")}</div>` : "";
+}
+
+// Øko ----------------------------------------------------------------------------------------
+
+/** The cart with and without øko: {key: the cart it is for, answer}. */
+const organic = { key: "", answer: null, asking: "" };
+const organicKey = (q) => [state.plan?.id, q.store, q.total, ...q.lines.map((l) => l.product?.id || "")].join("|");
+
+async function loadOrganic(quote) {
+  if (!quote || state.offline || state.plan?.purchase || !quote.lines.length) return;
+  const key = organicKey(quote);
+  if (organic.key === key || organic.asking === key) return;
+  organic.asking = key;
+  try {
+    const answer = await api(`/plans/${state.plan.id}/organic?store=${encodeURIComponent(quote.store)}`);
+    if (organic.asking !== key) return; // changed meanwhile
+    Object.assign(organic, { key, answer });
+  } catch { return; } finally { if (organic.asking === key) organic.asking = ""; }
+  if ($("#organic")) $("#organic").innerHTML = organicHtml(selectedQuote());
+  document.querySelectorAll("[data-organic]").forEach((el) => {
+    el.innerHTML = organicButton(selectedQuote()?.lines.find((l) => l.item === el.dataset.organic));
+  });
+}
+
+const organicNow = (quote) => (quote && organic.key === organicKey(quote) ? organic.answer : null);
+
+/** Two prices to tap. The one that is like the cart now is marked. */
+function organicHtml(quote) {
+  const o = organicNow(quote);
+  if (!o || !o.lines.some((l) => l.other || l.organic)) return "";
+  const left = (yes) => o.lines.some((l) => l.organic !== yes && l.other);
+  const button = (yes, text, price) => `<button data-good="organic" data-on="${yes ? 1 : ""}" class="${left(yes) ? "" : "on"}" aria-pressed="${!left(yes)}">${text}<b>ca. ${kr(price)}</b></button>`;
+  return `<div class="organic" role="group" aria-label="Kurvens pris med og uden øko">${button(false, "Uden øko", o.without)}${button(true, "Med øko", o.with_organic)}</div>`;
+}
+
+/** They want øko, but the ordinary one is on offer. */
+function organicButton(l) {
+  const other = l && state.profile?.organic && organicNow(selectedQuote())?.lines.find((x) => x.item === l.item && !x.organic)?.other;
+  return other ? `<button class="btn small" data-good="organic-one" data-line="${esc(l.item)}">Øko ${kr(other.line_total)}</button>` : "";
+}
+
+async function switchOrganic(on) {
+  const quote = selectedQuote();
+  const o = organicNow(quote);
+  if (!o) return;
+  if (o.lines.some((l) => l.organic !== on && l.other)) {
+    const res = await busy(on ? "Skifter til øko…" : "Skifter tilbage…", () => api(`/plans/${state.plan.id}/organic`, { method: "POST", body: { store: quote.store, organic: on } }));
+    takeGoods(res.groceries);
+    state.comparison = res.comparison;
+    await loadOrder(); // a filled cart may be out of date now
+    await renderShop();
+    renderCta();
+    toast(on ? "Skiftet til øko" : "Skiftet til almindelige varer");
+  }
+  if (on && o.missing.length) organicMissing(quote.store, o.missing);
+}
+
+function organicMissing(store, lines) {
+  openSheet(`<div id="organic-missing"><h2>Ingen øko fundet</h2>
+    <p class="muted small">Søg selv hos ${esc(storeName(store))}, eller behold varen.</p>
+    ${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.name))}</div>
+      <button class="btn small" data-good="organic-find" data-store="${esc(store)}" data-line="${esc(l.item)}" ${l.grocery ? `data-id="${esc(l.grocery)}"` : ""} aria-label="Søg efter øko ${esc(calm(l.name))}">Søg</button></div>`).join("")}</div>`);
 }
 
 // Sheets -------------------------------------------------------------------------------------
@@ -623,6 +687,19 @@ async function onGood(el) {
     case "doubt-back": return doubtSheet(goods.doubt);
     case "doubt-anyway": return await swapTo({ ...goods.doubt, store: goods.pick.store }, false, true);
     case "doubt-other": return swapSheet(goods.pick);
+    case "organic": return await switchOrganic(!!el.dataset.on);
+    case "organic-one": {
+      const { store, lines } = selectedQuote();
+      const line = lines.find((l) => l.item === el.dataset.line);
+      const p = organicNow(selectedQuote()).lines.find((l) => l.item === line.item).other;
+      goods.pick = { id: line.grocery || null, line: line.item, store, query: lineName(line.item) };
+      return await swapTo({ ...p, store });
+    }
+    case "organic-find": {
+      if (!(await unlockStores())) return;
+      const { store, line } = el.dataset;
+      return swapSheet({ ...(id ? { id } : { line }), store, query: `øko ${id ? item.query : lineName(line)}` });
+    }
     case "swap-yes": return await swapTo(goods.pick.product, !!el.dataset.remember);
     case "swap-back": return await swapTo(null);
     case "swap-again":

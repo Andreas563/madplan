@@ -194,6 +194,7 @@ class Comparison(BaseModel):
         default_factory=list, description="Allergenerne, som varerne er tjekket for."
     )
     ordinary: bool = Field(False, description="Almindelige varer: ikke tjekket for gluten.")
+    organic: bool = Field(False, description="Fundet for en husstand, der helst vil have øko.")
     check: int = Field(0, description="Udgaven af glutentjekket, som priserne er fundet med.")
 
 
@@ -276,6 +277,7 @@ def rules_changed(comparison: Comparison, profile: Profile) -> bool:
         comparison.check < CHECK
         or comparison.allergies != profile.allergies()
         or comparison.ordinary != profile.ordinary
+        or comparison.organic != profile.organic
         or any(
             ln.product and found_in(ln.product.name, profile.omitted())
             for q in comparison.stores
@@ -628,7 +630,7 @@ def only_goods(comparison: Comparison, profile: Profile, goods: bool = True) -> 
         for q in comparison.stores
     ]
     settled = settle(quotes, profile, comparison.plan_id)
-    keep = ("check", "allergies", "ordinary")
+    keep = ("check", "allergies", "ordinary", "organic")
     return settled.model_copy(update={"lines": [], **{k: getattr(comparison, k) for k in keep}})
 
 
@@ -680,7 +682,7 @@ def _recommend(quotes: list[StoreQuote], profile: Profile, plan_id: str | None) 
     return Comparison(
         plan_id=plan_id, stores=quotes, recommended=best.store, summary=" ".join(parts),
         budget_per_week=budget, within_budget=within, allergies=profile.allergies(),
-        ordinary=profile.ordinary,
+        ordinary=profile.ordinary, organic=profile.organic,
     )  # fmt: skip
 
 
@@ -1215,7 +1217,7 @@ def recount(
     """The saved prices with the numbers they have chosen now. ``profile``: as in ``for_days``."""
     quotes = with_counts([q.model_copy(deep=True) for q in comparison.stores], counts)
     settled = settle(quotes, profile, comparison.plan_id)
-    keep = ("lines", "check", "allergies", "ordinary")
+    keep = ("lines", "check", "allergies", "ordinary", "organic")
     return settled.model_copy(update={k: getattr(comparison, k) for k in keep})
 
 
@@ -1236,7 +1238,7 @@ def sold_out(
         ln.favourite = ln.picked = False
         ln.alternatives = [a for a in ln.alternatives if a.id not in ids]
     settled = settle(quotes, profile, comparison.plan_id)
-    keep = ("lines", "check", "allergies", "ordinary")
+    keep = ("lines", "check", "allergies", "ordinary", "organic")
     return settled.model_copy(update={k: getattr(comparison, k) for k in keep})
 
 

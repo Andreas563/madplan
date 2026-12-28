@@ -256,6 +256,11 @@ class Profile(BaseModel):
         description='Menuen "Sødt og salt" er skjult, og slik, is, chips og kager foreslås ikke. '
         "De kan stadig søges frem.",
     )
+    organic: bool = Field(
+        False,
+        description="Vælg øko, når butikken har det, undtagen når den almindelige er på tilbud. "
+        "Ellers vælges altid den billigste.",
+    )
     likes: Words = Field(default_factory=list, description='Fx "kylling", "mexicansk", "laks".')
     dislikes: Words = Field(default_factory=list, description='Fx "rosenkål", "lever".')
     never_buy: list[Annotated[str, Field(max_length=80)]] = Field(
