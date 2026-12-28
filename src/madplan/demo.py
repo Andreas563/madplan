@@ -158,6 +158,7 @@ class DemoGateway:
     def __init__(self) -> None:
         self.carts: dict[str, dict[str, int]] = {s: {} for s in STORES}
         self.products: dict[str, dict[str, Any]] = {}
+        self.short: dict[str, int] = {}  # sold out in the cart at nemlig: {id: how many are left}
         self.orders: dict[str, list[dict[str, Any]]] = {s: [] for s in STORES}  # tests add some
 
     async def aclose(self) -> None:
@@ -258,6 +259,18 @@ class DemoGateway:
                 self.carts[store][pid] = qty
             results.append({"product_id": pid, "requested": qty, "applied": qty, "ok": True})
         return {"results": results, "cart": self._cart(store)}
+
+    def _get_cart_short(self):
+        lines = [
+            {"product_id": pid, "left": left}
+            for pid, left in self.short.items()
+            if self.carts["nemlig"].get(pid, 0) > left
+        ]
+        return {"lines": lines}
+
+    def _clear_nemlig_cart(self):
+        self.carts["nemlig"] = {}
+        return {"cleared": True}
 
     def _get_delivery_info(self, store):
         return {"store": store, "delivery_mode": "pickup" if store == "rema1000" else "home"}

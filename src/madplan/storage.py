@@ -214,7 +214,7 @@ class Storage:
             order = self.load_orders(path.stem).get(store)
             if order is None or self.is_paid(order.plan_id):
                 continue
-            for pid, n in order.added.items():
+            for pid, n in order.ours().items():
                 ours[pid] = ours.get(pid, 0) + n
         return ours
 
@@ -285,8 +285,9 @@ class Storage:
                 continue
             # Kept with 0, so the check of that week still knows they are missing.
             kept = {p: min(n, cart.get(p, 0)) for p, n in order.added.items()}
-            if kept != order.added:
-                self.save_order(order.model_copy(update={"added": kept}))
+            stuck = {p: min(n, cart[p]) for p, n in order.stuck.items() if cart.get(p)}
+            if kept != order.added or stuck != order.stuck:
+                self.save_order(order.model_copy(update={"added": kept, "stuck": stuck}))
 
     def forget_orders(self, store: str) -> None:
         """The store's cart was emptied: no week has it filled any more."""

@@ -222,3 +222,34 @@ async def set_cart_quantities(
     gw: StoreGateway, store: str, items: dict[str, int]
 ) -> dict[str, Any]:
     return await gw.call("set_cart_quantities", {"store": store, "items": items})
+
+
+# Two tools of our own, only for nemlig: see deploy/handle_madplan.py. A handle-mcp without them
+# answers with an error, and then we do without.
+
+
+async def cart_short(gw: StoreGateway, store: str) -> dict[str, int]:
+    """{product: how many can be delivered} for what is sold out in the cart, or nearly."""
+    if store != "nemlig":
+        return {}
+    try:
+        found = (await gw.call("get_cart_short", {})).get("lines")
+    except StoreError:
+        return {}
+    return {str(x["product_id"]): int(x.get("left") or 0) for x in found or []}
+
+
+async def clear_cart(gw: StoreGateway, store: str) -> bool:
+    """Everything out at once. False: the store cannot, so take the products out one by one."""
+    if store != "nemlig":
+        return False
+    try:
+        done = await gw.call("clear_nemlig_cart", {})
+    except StoreError:
+        return False
+    if done.get("order"):
+        raise StoreError(
+            "I er ved at ændre en bestilt ordre hos nemlig.com. Gør den færdig dér, "
+            "før kurven tømmes."
+        )
+    return bool(done.get("cleared"))

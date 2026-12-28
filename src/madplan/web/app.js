@@ -933,7 +933,13 @@ function checkCart() {
     if (state.plan?.id !== plan.id) return;
     if (seen.plan_changed) return ["uge", "indkob"].includes(state.tab) ? render() : renderCta();
     renderCta();
-    const same = (c) => JSON.stringify([c?.status, c?.missing]);
+    const same = (c) => JSON.stringify([c?.status, c?.missing, c?.short]);
+    if (seen.prices_changed) { // something is sold out: it is not in the app's cart any more either
+      state.comparisonLoaded = false;
+      await loadComparison();
+      if (state.plan?.id !== plan.id) return;
+      renderCta();
+    }
     if (seen.status !== "bought" && same(before) === same(seen)) return; // do not redraw for nothing
     if (state.tab === "uge") renderWeek();
     if (state.tab === "indkob" && state.comparisonLoaded) renderShop();
@@ -979,6 +985,9 @@ document.addEventListener("visibilitychange", () => { // they may have been at t
 
 const inCartText = (c) => `${plural(c.count)}${c.total ? ` · ${esc(kr(c.total))}` : ""}`;
 
+/** "Hindbær, Mælk (kun 1)": what the store's own cart says it cannot deliver. */
+const shortText = (lines) => lines.map((l) => calm(l.name) + (l.left ? ` (kun ${l.left})` : "")).join(", ");
+
 /** The cart the app has filled for this plan. */
 function cartNote() {
   const done = savedCheckout();
@@ -1011,6 +1020,9 @@ function cartNote() {
   }
   if (c.status === "unknown") {
     return card(yellow("Ikke tjekket"), "Butikken svarer ikke lige nu. Se kurven efter, før I betaler.", cartAct("cart-check", store, "Prøv igen", "primary"));
+  }
+  if (c.short?.length) {
+    return card(yellow("Udsolgt"), `${esc(shortText(c.short))}. Vælg en anden, og fyld kurven igen.`, below ? "" : cartAct("refill", store, "Fyld igen"));
   }
   const pay = below ? "" : `<a class="btn small primary" data-action="pay" href="${esc(storeUrl(store, done.url))}" target="_blank" rel="noopener noreferrer">Gå til betaling</a>`;
   const account = storeAccount(store);
@@ -2425,7 +2437,7 @@ function renderCta() {
       return;
     }
     const total = c?.total ?? done.cart_total;
-    const text = !c ? "Tjekker kurven" : c.status === "unknown" ? "Kurven kunne ikke tjekkes"
+    const text = !c ? "Tjekker kurven" : c.short?.length ? `${plural(c.short.length)} er udsolgt` : c.status === "unknown" ? "Kurven kunne ikke tjekkes"
       : (c.status === "partial" ? `${c.missing.length} af ${c.expected} varer mangler` : "Kurven er fyldt") + (total ? " · " + kr(total) : "");
     el.innerHTML = `<a class="btn primary" data-action="pay" href="${esc(storeUrl(done.store, done.url))}" target="_blank" rel="noopener noreferrer">
       Gå til betaling hos ${esc(storeName(done.store))}<small>${esc(text)}. Vælg levering og betal.</small></a>`;
@@ -2476,6 +2488,9 @@ async function payCheck() {
   } else if (c.status === "unknown") {
     openSheet(`<h2>Kurven kunne ikke tjekkes</h2><p class="muted">${name} svarer ikke lige nu. Se efter, at varerne er i kurven, før I betaler.</p>
       <div class="stack">${link}</div>`);
+  } else if (c.short?.length) {
+    openSheet(`<h2>${plural(c.short.length)} er udsolgt</h2><p class="muted">Kommer ikke med fra ${name}: ${esc(shortText(c.short))}.</p>
+      <div class="stack">${link}<button class="btn" data-tab-link="indkob">Vælg en anden vare</button></div>`);
   } else {
     openSheet(`<h2>Kurven er klar</h2><p class="muted">Alle ${c.expected} varer ligger i kurven${c.total ? ` · <b>${esc(kr(c.total))}</b>` : ""}.</p>
       ${accountHtml(done.store)}
@@ -2525,23 +2540,41 @@ async function order(again = false) {
       <button class="btn primary" data-action="order">Prøv igen</button>`);
   }
   const planned = new Set(inCart(selectedQuote()).map((l) => l.product.id));
-  ownGoods = { store, names: cart.own, others: cart.other_weeks, twice: cart.lines.filter((l) => planned.has(l.product_id) && [...cart.own, ...cart.other_weeks].includes(l.name)).map((l) => l.name) };
-  if (cart.own.length || cart.other_weeks.length || pendingChecks(selectedQuote()).length || openDoubles().length) return orderSheet();
+  ownGoods = { store, lines: cart.foreign.map((l) => ({ ...l, twice: planned.has(l.product_id) })), remove: new Set() };
+  if (cart.foreign.length || pendingChecks(selectedQuote()).length || openDoubles().length) return orderSheet();
   await fillCart();
 }
 
-let ownGoods = null; // what was in the cart already when "Læg i kurv" was pressed
+// What was in the store's cart already when "Læg i kurv" was pressed, and is not from this plan:
+// {store, lines, remove: the ids they want out}. Nothing of it is removed unless they say so.
+let ownGoods = null;
 
-const hasOwnGoods = (store) => ownGoods?.store === store && ownGoods.names.length + ownGoods.others.length > 0;
+const hasOwnGoods = (store) => ownGoods?.store === store && ownGoods.lines.length > 0;
 function ownGoodsHtml(store) {
   if (!hasOwnGoods(store)) return "";
-  const { names, others, twice } = ownGoods;
-  const some = (list) => `${esc(list.slice(0, 8).map(calm).join(", "))}${list.length > 8 ? " m.fl." : ""}`;
+  const { lines, remove } = ownGoods;
   const unchecked = ordinary() ? (allergies().length ? " Ikke tjekket for allergier." : "") : ` Ikke tjekket for gluten${allergies().some((a) => a !== "gluten") ? " eller allergier" : ""}.`;
-  return `<div class="note red" role="alert" id="own-goods"><b>⚠️ Der ligger allerede varer i kurven hos ${esc(storeName(store))}</b>
-    ${names.length ? `<div style="margin-top:6px"><b>${plural(names.length)}, I selv har lagt i:</b> ${some(names)}.${unchecked}</div>` : ""}
-    ${others.length ? `<div style="margin-top:6px"><b>${plural(others.length)} fra en anden madplan:</b> ${some(others)}.</div>` : ""}
-    ${twice.length ? `<div style="margin-top:6px"><b>Købes dobbelt, hvis I lægger oveni:</b> ${some(twice)}.</div>` : ""}</div>`;
+  return `<div id="own-goods"><div class="note red" role="alert"><b>${plural(lines.length)} hos ${esc(storeName(store))} hører ikke til appens kurv.</b>${lines.some((l) => !l.other_week) ? unchecked : ""}</div>
+    <div class="card" style="box-shadow:none;background:var(--bg)">
+      ${lines.length > 1 ? `<div class="line"><b>Hvad skal væk?</b><button class="btn small ${remove.size === lines.length ? "" : "danger"}" data-action="own-all">${remove.size === lines.length ? "Behold alle" : "Fjern alle"}</button></div>` : ""}
+      ${lines.map((l) => {
+        const out = remove.has(l.product_id);
+        return `<div class="line ${out ? "going" : ""}"><div>${goodsIcon(l.name, "", "s")}<span class="name">${esc(calm(l.name))}</span>${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}
+          ${l.twice ? `<span class="chip yellow">købes dobbelt</span>` : ""}${l.other_week ? `<span class="chip">anden madplan</span>` : ""}</div>
+          <button class="btn small ${out ? "" : "danger"}" data-action="own-one" data-id="${esc(l.product_id)}" aria-pressed="${out}" aria-label="${out ? "Behold" : "Fjern"} ${esc(calm(l.name))}">${out ? "Behold" : "Fjern"}</button></div>`;
+      }).join("")}</div></div>`;
+}
+
+/** One of them, or all: out of the cart, or let it stay. Done when they press the big button. */
+function markOwn(id = null) {
+  const { lines, remove } = ownGoods;
+  if (id) remove.has(id) ? remove.delete(id) : remove.add(id);
+  else if (remove.size === lines.length) remove.clear();
+  else lines.forEach((l) => remove.add(l.product_id));
+  const top = $(".sheet-box").scrollTop;
+  orderSheet();
+  $(".sheet-box").scrollTop = top;
+  $(id ? `[data-action="own-one"][data-id="${CSS.escape(id)}"]` : `[data-action="own-all"]`)?.focus({ preventScroll: true });
 }
 
 function orderSheet() {
@@ -2556,8 +2589,8 @@ function orderSheet() {
       : `<div class="note green">Alle madplanens varer er godkendt.</div>`}
     ${withdrawnHtml(q)}
     ${doublesHtml()}
-    <div class="stack"><button class="btn primary" data-action="fill">${hasOwnGoods(q.store) ? "Læg varerne oveni" : `Læg i kurv hos ${esc(storeName(q.store))}`}</button>
-      ${hasOwnGoods(q.store) ? `<button class="btn" data-action="empty-show" data-fill="1" data-store="${esc(q.store)}">🗑️ Tøm kurven først</button>` : ""}</div>
+    <div class="stack"><button class="btn primary" data-action="fill">${!hasOwnGoods(q.store) ? `Læg i kurv hos ${esc(storeName(q.store))}`
+      : ownGoods.remove.size ? `Fjern ${plural(ownGoods.remove.size)}, og læg i kurv` : "Behold dem, og læg oveni"}</button></div>
     ${pending.length ? `<p class="muted small center" style="padding:6px 0 0">Varer I ikke godkender, kommer ikke med.</p>` : ""}
   </div>`);
 }
@@ -2598,9 +2631,11 @@ async function fillCart() {
   if (!(await unlockStores())) return;
   closeSheet();
   const { store } = selectedQuote();
+  const remove = Object.fromEntries((ownGoods?.store === store ? ownGoods.lines : []).filter((l) => ownGoods.remove.has(l.product_id)).map((l) => [l.product_id, l.quantity]));
+  ownGoods = null; // the answer is for this time only
   const res = await busy(`Lægger varer i kurven hos ${storeName(store)}…`, () =>
     api(`/plans/${state.plan.id}/checkout`, {
-      method: "POST", unlocked: true, body: { store, confirm: true },
+      method: "POST", unlocked: true, body: { store, confirm: true, remove },
     }).catch(async (err) => {
       if (err.status === 409) { // the list changed on the other phone, or a day passed
         await planChanged(await api(`/plans/${state.plan.id}`));
@@ -2618,9 +2653,11 @@ async function fillCart() {
     state.comparisonLoaded = false;
     await loadComparison();
   }
+  // nemlig takes what is sold out too, and only its cart says so.
+  if (n) await busy("Ser i kurven…", checkCart);
+  const short = seenCart()?.short || [];
   // Something is not as they expect: they see it first, and go on themselves.
-  const stop = [res.withdrawn, res.skipped, res.failed, res.kept].some((x) => x?.length);
-  if (stop) checkCart();
+  const stop = [res.withdrawn, res.skipped, res.failed, res.kept, short].some((x) => x?.length);
   renderCta();
   if (state.tab === "indkob") renderShop();
   if (!n) return notFilledSheet(store, `Der kom ingen varer i kurven hos ${storeName(store)}`, `Butikken tog ikke imod nogen af varerne.${res.kept?.length ? ` Ligger der stadig fra sidst: ${res.kept.map(calm).join(", ")}.` : ""}`);
@@ -2630,6 +2667,7 @@ async function fillCart() {
     <div class="done-hero"><div class="emo">${stop ? "🛒" : "✅"}</div><h2 style="padding:0">${stop ? "Se dette, før I går videre" : "Kurven er klar"}</h2>
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
     ${res.withdrawn?.length ? `<div class="note red">⚠️ I har godkendt ${esc(res.withdrawn.map(calm).join(", "))}, men butikkens varedeklaration nævner nu noget, I undgår. Appen har ikke lagt det i kurven. Se det under Indkøb.</div>` : ""}
+    ${short.length ? `<div class="note red"><b>Udsolgt hos ${name}:</b> ${esc(shortText(short))}. Vælg en anden under Indkøb.</div>` : ""}
     ${res.kept?.length ? `<div class="note red">⚠️ Ligger der stadig fra sidst og kunne ikke fjernes: <b>${esc(res.kept.map(calm).join(", "))}</b>. Fjern det selv hos ${name}, før I betaler.</div>` : ""}
     ${res.failed?.length ? `<div class="note red"><b>Butikken tog ikke imod:</b> ${esc(res.failed.map(calm).join(", "))}. Læg det selv i, eller vælg en anden vare.</div>` : ""}
     ${res.skipped?.length ? `<div class="note"><b>Ikke lagt i kurven:</b> ${esc(res.skipped.map(lineName).join(", "))}. Årsagen står under Indkøb.</div>` : ""}
@@ -2721,8 +2759,7 @@ async function cartBack(goodsIds = [], id = state.plan.id) {
   if (hasStoreLogin()) compare(); // not awaited: the page can be used meanwhile
 }
 
-/** ``fill``: the plan's goods go in right after. */
-async function emptyShowSheet(store, fill = false) {
+async function emptyShowSheet(store) {
   if (!(await unlockStores())) return;
   const name = esc(storeName(store));
   const cart = await busy(`Ser i kurven hos ${storeName(store)}…`, () => api(`/carts/${store}`, { unlocked: true }));
@@ -2733,13 +2770,13 @@ async function emptyShowSheet(store, fill = false) {
       Det kan ikke fortrydes.</div>
     ${storeCartLines(cart)}`
       : `<p class="muted">Der er intet at fjerne. Nulstil, så appen glemmer, at den har fyldt kurven.</p>`}
-    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}" ${n ? "" : `data-reset="1"`} ${fill ? `data-fill="1"` : ""}>${n ? (fill ? "Ja, tøm, og læg madplanens varer i" : `Ja, tøm kurven hos ${name}`) : "Nulstil"}</button>
+    <div class="stack"><button class="btn danger" data-action="empty-yes" data-store="${esc(store)}" ${n ? "" : `data-reset="1"`}>${n ? `Ja, tøm kurven hos ${name}` : "Nulstil"}</button>
       <button class="btn" data-action="close-sheet">Behold kurven</button></div>`
     : `<h2>Kurven er tom</h2><p class="muted">Der ligger ingen varer hos ${name}.</p>
       <button class="btn" data-action="close-sheet">Luk</button>`);
 }
 
-async function emptyCart(store, onlyIfEmpty = false, fill = false) {
+async function emptyCart(store, onlyIfEmpty = false) {
   if (!(await unlockStores())) return;
   closeSheet();
   try {
@@ -2748,7 +2785,6 @@ async function emptyCart(store, onlyIfEmpty = false, fill = false) {
   if (state.plan?.sent?.store === store) state.plan.sent = null; // as on the server
   state.carts[store] = { count: 0, own: [], at: Date.now() };
   await loadOrder();
-  if (fill) return await fillCart();
   toast(`Kurven hos ${storeName(store)} er tom ✓`);
   render();
 }
@@ -3059,7 +3095,8 @@ function checkLine(store, l) {
   </div>`;
 }
 
-async function compare() {
+/** ``again``: ask the stores about everything, also what they answered a moment ago. */
+async function compare(again = false) {
   if (!(await unlockStores())) return;
   if (!state.plan) return;
   if (findingPrices()) return priceLook.promise;
@@ -3071,7 +3108,7 @@ async function compare() {
   look.promise = (async () => {
     let error = null;
     try {
-      const fresh = await freshPrices(id, current);
+      const fresh = await freshPrices(id, current, again);
       if (current()) Object.assign(state, { comparison: fresh, comparisonLoaded: true, nightPrices: null });
     } catch (err) { error = err; }
     const shown = current();
@@ -3118,10 +3155,10 @@ const findingPrices = () => !!priceLook && priceLook.id === state.plan?.id;
 
 /** The server says 409 when they changed something the prices depend on meanwhile: ask again, so
     an old answer never replaces their change. */
-async function freshPrices(id, current) {
+async function freshPrices(id, current, again) {
   for (let left = 2; ; left--) {
     try {
-      return await api(`/plans/${id}/compare`, { method: "POST", unlocked: true, timeout: PRICE_WAIT });
+      return await api(`/plans/${id}/compare${again ? "?again=true" : ""}`, { method: "POST", unlocked: true, timeout: PRICE_WAIT });
     } catch (err) {
       if (err.status !== 409 || !left || !current()) throw err;
     }
@@ -3850,17 +3887,17 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "open-offer": return openOffer(el.dataset.store, el.dataset.id);
-      case "compare": return await compare();
+      case "compare": return await compare(!!state.comparison); // with prices in sight, they want new ones
       case "pick-store": pickStore(el.dataset.store); return render();
-      case "empty-show": e.preventDefault(); return await emptyShowSheet(el.dataset.store, !!el.dataset.fill);
+      case "empty-show": e.preventDefault(); return await emptyShowSheet(el.dataset.store);
       case "cart-check": e.preventDefault(); if (await unlockStores()) await busy("Ser i kurven…", checkCart); return;
       case "pay":
-        if (cartIsFresh() && seenCart().status === "filled") { // the link opens by itself
+        if (cartIsFresh() && seenCart().status === "filled" && !seenCart().short?.length) { // the link opens by itself
           return void rememberSent(savedCheckout().store);
         }
         e.preventDefault();
         return await payCheck();
-      case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset, !!el.dataset.fill);
+      case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
       case "empty-all": return await emptyAllSheet();
       case "empty-all-yes": return await emptyAll(el.dataset.stores);
       case "cart-back": return await cartBack();
@@ -3874,6 +3911,8 @@ document.addEventListener("click", async (e) => {
       case "block": return await block(el.dataset.store, el.dataset.item, el.dataset.id);
       case "order": return await order();
       case "fill": return await fillCart();
+      case "own-one": return markOwn(el.dataset.id);
+      case "own-all": return markOwn();
       case "fill-again": return await order(true);
       case "refill":
         e.preventDefault();
