@@ -26,6 +26,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from . import catalogue as cat
+from . import nutrition
 from .declarations import (
     BILKA,
     BILKA_HEADERS,
@@ -130,6 +131,9 @@ class NightFetch:
     async def _pause(self, seconds: float) -> None:
         await asyncio.sleep(random.uniform(0.7, 1.3) * seconds)
 
+    async def _keep_nutrition(self, store: str, found: dict[str, nutrition.Values]) -> None:
+        await asyncio.to_thread(self._catalogue.put_nutrition, store, found)
+
     # The products ---------------------------------------------------------------------------
 
     async def _rema(self) -> AsyncIterator[tuple[list[cat.Product], Lists]]:
@@ -139,10 +143,13 @@ class NightFetch:
                 await self._pause(self._page_pause)
                 data = await self._json(
                     self._danish, "GET", f"{REMA}/departments/{int(d['id'])}/products",
-                    params={"per_page": REMA_PAGE, "page": page, "include": "declaration"},
+                    params={"per_page": REMA_PAGE, "page": page, "include": "declaration,nutrition_info"},
                 )  # fmt: skip
                 hits = data["data"]
                 found = [p for h in hits if (p := cat.from_rema(h, str(d["name"])))]
+                await self._keep_nutrition(
+                    "rema1000", {str(h["id"]): nutrition.from_rema(h) for h in hits}
+                )
                 yield found, {str(h["id"]): tuple(from_rema({"data": h})) for h in hits}
                 if page >= data["meta"]["pagination"]["last_page"]:
                     break
@@ -196,6 +203,10 @@ class NightFetch:
                     p if p.category else p._replace(category=aisle)
                     for h in result["hits"] if (p := cat.from_bilka(h))
                 ]  # fmt: skip
+                await self._keep_nutrition(
+                    "bilkatogo",
+                    {str(h["objectID"]): nutrition.from_bilka(h) for h in result["hits"]},
+                )
                 lists = {pid: tuple(d) for pid, d in from_bilka(data).items()}
                 yield found, lists
                 if page + 1 >= result["nbPages"]:
@@ -237,6 +248,7 @@ class NightFetch:
         )
         waiting = [p for p in waiting if is_food(p["name"], p["category"])]
         read, failed, found, finished = 0, 0, {}, True
+        eaten: dict[str, nutrition.Values] = {}
         for n, p in enumerate(waiting):
             if time.monotonic() >= until or failed >= FAILS:
                 # Out of time with a few left: they are the first to be read tomorrow.
@@ -244,9 +256,9 @@ class NightFetch:
                 break
             await self._pause(self._list_pause)
             try:
-                found[p["id"]] = tuple(
-                    from_nemlig(await self._nemlig_get(NEMLIG.format(id=p["id"])))
-                )
+                page = await self._nemlig_get(NEMLIG.format(id=p["id"]))
+                found[p["id"]] = tuple(from_nemlig(page))
+                eaten[p["id"]] = nutrition.from_nemlig(page)
                 read, failed = read + 1, 0
             except Stop:
                 log.warning("%s: asked to stop", store)
@@ -257,9 +269,11 @@ class NightFetch:
                 failed += not gone
             if len(found) >= 50:
                 await asyncio.to_thread(self._catalogue.put_lists, store, found)
-                found = {}
+                await self._keep_nutrition(store, eaten)
+                found, eaten = {}, {}
         if found:
             await asyncio.to_thread(self._catalogue.put_lists, store, found)
+            await self._keep_nutrition(store, eaten)
         return read, finished and failed < FAILS
 
     async def all(self, lists: bool = True) -> None:

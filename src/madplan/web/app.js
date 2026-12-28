@@ -670,6 +670,7 @@ function renderWeek() {
       <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
       <div><div class="name">${d.leftover ? "🍲 Rester: " : favs.has(d.recipe_id) ? "❤️ " : ""}${esc(d.name)}</div>
         <div class="meta">${off ? `<span>Fravalgt, købes ikke</span>` : `${d.leftover ? `<span>Ingen madlavning i dag</span>` : `<span>${timeText(d)}</span>`}
+          ${kcalSlot(d.recipe_id)}
           ${d.moved ? `<span class="chip">Laves i dag</span>` : ""}
           ${eatsLeftovers(plan.dinners[i + 1]) ? `<span class="chip green">×2 Lav dobbelt</span>` : ""}
           ${d.offers?.some((o) => o.store === shopStore()) ? `<span class="chip green">Tilbud</span>` : ""}
@@ -699,7 +700,7 @@ function renderWeek() {
     ${installHint()}
     ${tonight ? `<div class="card tap tonight" data-action="open-dinner" data-day="${todayIdx}">
       <div class="label">I aften</div><div class="name">${tonight.leftover ? "Rester: " : ""}${esc(tonight.name)}</div>
-      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${timeText(tonight)} · ${portionsText(tonight.cook_portions)}`}</div>
+      <div class="meta">${tonight.leftover ? "Varm resterne fra i går" : `${timeText(tonight)} · ${portionsText(tonight.cook_portions)}`} ${kcalSlot(tonight.recipe_id)}</div>
       <div class="big-emo">${PROTEIN_EMOJI[tonight.protein] || "🍽️"}</div>
       ${eatsLeftovers(plan.dinners[todayIdx + 1]) ? `<div class="mp-note">Lav dobbelt: i morgen er der rester til aftensmaden.</div>`
         : tomorrowMp?.leftovers_from === tonight.recipe_id ? `<div class="mp-note">Lav ekstra: resten er madpakke i morgen.</div>` : ""}
@@ -709,6 +710,7 @@ function renderWeek() {
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${nextWeekCard(plan)}
     ${weekOver(plan) || state.offline ? "" : `<button class="btn ghost" data-action="new-plan">↻ Ikke tilfreds? Lav planen om</button>`}`;
+  fillKcal(plan);
 }
 
 // Weeks -------------------------------------------------------------------------------------
@@ -1415,8 +1417,9 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     ${pick ? `<div class="stepper portions"><h3>Ingredienser</h3><div class="ctl">${step(-1, "Færre portioner")}<b aria-live="polite">${portionsText(portions)}</b>${step(1, "Flere portioner")}</div></div>`
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
+    ${nutritionHtml(recipe.nutrition)}
     <ul class="ing">${ingredients.map((i) => `<li ${without(i) ? `class="without"` : `data-action="tick"`}><span>${goodsIcon(i.name, "", "s")}${without(i) ? `<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span>` : esc(i.name) + chips(i)}</span>
-      <span class="muted ing-side">${without(i) ? "købes ikke" : esc(amount(i))}${isBasis(i) && !without(i) ? basisHtml(i) : ""}</span></li>`).join("")}</ul>
+      <span class="muted ing-side">${without(i) ? "købes ikke" : esc(amount(i)) + ingredientKcal(recipe.nutrition, i.name)}${isBasis(i) && !without(i) ? basisHtml(i) : ""}</span></li>`).join("")}</ul>
     ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
     ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3>

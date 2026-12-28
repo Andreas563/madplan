@@ -107,6 +107,8 @@ CREATE INDEX IF NOT EXISTS by_section ON products (section, store);
 CREATE TABLE IF NOT EXISTS lists (
   store TEXT, id TEXT, text TEXT, gluten_free INTEGER, read INTEGER,
   PRIMARY KEY (store, id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS nutrition (
+  store TEXT, id TEXT, data TEXT, PRIMARY KEY (store, id)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS stores (store TEXT PRIMARY KEY, fetched INTEGER);
 CREATE TABLE IF NOT EXISTS nights (
   store TEXT, what TEXT, started INTEGER, ended INTEGER, ok INTEGER, done INTEGER,
@@ -212,7 +214,36 @@ class Catalogue:
                 "DELETE FROM lists WHERE store=? AND read<? AND id NOT IN "
                 "(SELECT id FROM products WHERE store=?)", (store, now - _FORGET_LISTS, store),
             )  # fmt: skip
+            db.execute(
+                "DELETE FROM nutrition WHERE store=? AND id NOT IN "
+                "(SELECT id FROM products WHERE store=?)", (store, store),
+            )  # fmt: skip
         return len(rows)
+
+    def put_nutrition(self, store: str, found: dict[str, dict[str, float]]) -> None:
+        """Nutrition tables just read. An unchanged one is not written again, and one the store
+        no longer prints is forgotten."""
+        rows = [
+            (store, pid, json.dumps(v, sort_keys=True)) for pid, v in found.items() if v
+        ]  # fmt: skip
+        gone = [(store, pid) for pid, v in found.items() if not v]
+        with self._open() as db:
+            db.executemany(
+                "INSERT INTO nutrition VALUES (?, ?, ?) ON CONFLICT (store, id) "
+                "DO UPDATE SET data=excluded.data WHERE data IS NOT excluded.data", rows,
+            )  # fmt: skip
+            db.executemany("DELETE FROM nutrition WHERE store=? AND id=?", gone)
+
+    def nutrition_of(self, wanted: str) -> list[dict[str, float]]:
+        """The nutrition tables of the products, in any store, that are this food."""
+        found = []
+        with self._open() as db:
+            for store in self.fetched():
+                ids = self.same_food(store, wanted)[:500]
+                marks = ", ".join("?" * len(ids))
+                query = f"SELECT data FROM nutrition WHERE store=? AND id IN ({marks})"
+                found += [json.loads(r[0]) for r in db.execute(query, (store, *ids))]
+        return found
 
     def put_lists(self, store: str, found: dict[str, tuple[str, bool]]) -> None:
         """Ingredient lists just read. One that named gluten stays until there is a new one that
