@@ -765,11 +765,11 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
         page = context.new_page()
         page.goto(f"{base}/#indkob")
         tap = page.locator("[data-good=instead]").first
-        tap.scroll_into_view_if_needed()
         shots = os.environ.get("SHOTS")
         if shots:
+            tap.scroll_into_view_if_needed()
             page.screenshot(path=f"{shots}/udsolgt.png")
-        tap.click()
+        tap.click()  # scrolls to it by itself, also when the page is drawn again meanwhile
         playwright.expect(page.locator("#toast")).to_contain_text("i stedet for")
         open_cart(page)
         line = page.locator(".line.bought", has_text="valgt af jer")

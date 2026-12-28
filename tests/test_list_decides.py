@@ -28,7 +28,7 @@ def test_a_sauce_for_pasta_is_judged_by_its_list(name):
     assert status(name, "Tomat (76%), vand, ...") == "contains"  # cut off
 
 
-@pytest.mark.parametrize("name", ["Pizza Margherita", "Cheesecake", "Riskiks", "Cornflakes"])
+@pytest.mark.parametrize("name", ["Pizza Margherita", "Cheesecake", "Saltkiks", "Cornflakes"])
 def test_food_that_is_made_of_wheat_is_only_asked_about(name):
     assert status(name, TOMATO) == "uncertain"
 

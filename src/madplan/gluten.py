@@ -168,7 +168,7 @@ _ONLY_NAMED_SO = re.compile(
     r"(?:sauce|sovs|topping|krydderi|ost(?=\b|er)|dressing|farve|pesto)\w*"
     r"|\btil (?:for[åa]rsruller|pasta|pizza|nudler|burgere?|toast)\b|krydderiblanding pasta"
     r"|(?:karry|chili|ansjos|reje|vanilje|peber|peberrods|suppe)[\s-]?pasta"
-    r"|tortilla[\s-]*(?:chips|strips)|marcipanbrød|krymmel|islagkage"
+    r"|tortilla[\s-]*(?:chips|strips)|marcipanbrød|krymmel|islagkage|(?:ris|majs)(?:- og majs)?\s?kiks|riskage"
     r"|(?:fiske|fløde|kød|køds)bolle\w*|(?:pebernød|kage)(?:krydderi|creme|mousse|glaze)\w*"
     r"|teriyaki|hoisin|østers(?:sauce|sovs)"
 )
@@ -527,7 +527,7 @@ def _plain_list(text: str) -> bool:
 # Starch is washed out of the corn or potato.
 # Only grain and the like: caramel, "Gammel Ingstrup", chili flakes and flaked salt are not milled.
 _NOT_MILLED = re.compile(
-    r"\w*[kc]aramel\b|\bactimel\b|\b(?:gam|ham)mel\b|(?:chili|kokos|salt|frugt)flager|\bsalt i flager|havsalt i flager"
+    r"\w*[kc]aramel\b|krymmel|\bactimel\b|\b(?:gam|ham)mel\b|(?:chili|chilipeber|kokos|salt|frugt|mandel|hasselnødde|gær)\s?flager|(?:mandel|kokos)mel\b|\(i flager\)|\bsalt i flager|havsalt i flager"
 )
 _MUST_BE_LABELLED = re.compile(
     r"(?<!kartoffel)mel(?:$|[\s\-,])|havre|gryn|flager|hirse|boghvede|quinoamel|bagemix|majsrasp|"
