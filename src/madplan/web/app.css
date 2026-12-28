@@ -390,8 +390,17 @@ ul.ing li { display: flex; justify-content: space-between; gap: 8px; padding: 8p
 .ing-side { display: flex; flex: none; align-items: center; gap: 8px; }
 ul.ing .made { padding-left: 36px; }
 .ing-note { margin: 4px 0; }
-.basis-add { width: 44px; height: 44px; margin: -8px -6px -8px 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--green); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
-.basis-add.on { background: var(--green-soft); }
+ul.ing li.buy { display: grid; grid-template-columns: 34px 44px 1fr auto; align-items: center; gap: 10px; }
+ul.ing li.buy.fixed { grid-template-columns: 44px 1fr auto; }
+ul.ing li.buy .pic, ul.ing li.buy .goods-pic { margin: 0; }
+ul.ing li.buy > .goods-pic.s { width: 44px; height: 44px; border-radius: 10px; }
+ul.ing li.buy .made { padding-left: 0; }
+ul.ing li.buy .ing-side { flex-direction: column; align-items: flex-end; gap: 4px; }
+ul.ing li.buy.off > :not(.buy-check) { opacity: .5; }
+.buy-check { width: 44px; height: 44px; margin: 0 -5px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.buy-check span { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--muted); display: grid; place-items: center; font-size: 15px; font-weight: 800; line-height: 1; color: transparent; }
+.buy-check[aria-checked="true"] span { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.buy-check:disabled { opacity: .5; }
 .stepper.portions { border-bottom: 0; }
 .stepper.portions h3 { margin: 0; }
 .made { display: block; font-size: 13px; color: var(--muted); }

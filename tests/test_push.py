@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from madplan import push
+from madplan import planner, push
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
@@ -57,7 +57,8 @@ def test_only_the_phone_makers_own_servers_are_called(url):
 
 
 @pytest.fixture
-def plan(tmp_path):
+def plan(tmp_path, monkeypatch):
+    monkeypatch.setattr(planner, "today", lambda: FRIDAY - timedelta(days=2))  # days still to come
     app = create_app(Settings(data_dir=tmp_path, api_token="t"), DemoGateway())
     with TestClient(app, headers={"Authorization": "Bearer t"}) as c:
         made = c.post("/plans", json={"seed": 1, "week_start": FRIDAY.isoformat()}).json()

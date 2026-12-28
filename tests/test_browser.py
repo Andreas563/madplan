@@ -451,7 +451,7 @@ def test_a_recipe_can_be_changed_from_the_plan(site, page):
     page.click("#sheet [data-action=ret-options]")
     page.click("#sheet [data-key=valdemarsro2]")
     page.wait_for_selector("#sheet [data-key=valdemarsro2][aria-pressed=true]", state="attached")
-    assert "piskefløde" in page.inner_text("#sheet")
+    assert "piskefløde" in page.inner_text("#sheet").lower()
     kept = httpx.get(f"{site}/plans/{plan}", headers=auth).json()
     assert kept["variants"]["it-spaghetti-carbonara"] == "valdemarsro2"
     assert broken_by(page) == []
@@ -1067,17 +1067,35 @@ def test_a_dish_shows_one_list_with_portions_and_basics(phone):
     assert saved.value.json()["dinners"][day]["cook_portions"] == cook + 2
     assert page.locator("#recipe-body li").all_inner_texts() != amounts
 
-    # Something they are expected to have is not bought, until they tap the plus.
-    basis = page.locator("#recipe-body li", has_text="Basisvare").locator(".basis-add").first
+    # Something they are expected to have is not bought, until they choose it.
+    basis = page.locator("#recipe-body li", has_text="Basisvare").locator(".buy-check").first
     name = basis.get_attribute("data-name")
+    expect(basis).to_have_attribute("aria-checked", "false")
     basis.click()
-    expect(basis).to_have_text("✓")
+    expect(basis).to_have_attribute("aria-checked", "true")
     assert page.evaluate("(n) => !!onList(n)", name)
     page.wait_for_timeout(300)
     shot(page, "ret")
     basis.click()
-    expect(basis).to_have_text("+")
+    expect(basis).to_have_attribute("aria-checked", "false")
     assert not page.evaluate("(n) => !!onList(n)", name)
+
+    # Everything else is chosen from the start, and can be left out when they have it.
+    bought = (
+        "() => api(`/plans/${state.plan.id}/shopping-list`).then((l) => l.items.map((i) => i.name))"
+    )
+    first = page.locator("#recipe-body li:not(:has-text('Basisvare')) .buy-check").first
+    name = first.get_attribute("data-name")
+    count = len(page.evaluate(bought))
+    expect(first).to_have_attribute("aria-checked", "true")
+    with page.expect_response(lambda r: r.url.endswith("/ingredients")):
+        first.click()
+    expect(page.locator("#recipe-body li.off")).to_contain_text(re.compile(name, re.IGNORECASE))
+    assert len(page.evaluate(bought)) <= count
+    with page.expect_response(lambda r: r.url.endswith("/ingredients")):
+        first.click()
+    expect(page.locator("#recipe-body li.off")).to_have_count(0)
+    assert len(page.evaluate(bought)) == count
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     assert broken_by(page) == []
 
