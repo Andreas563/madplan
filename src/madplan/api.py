@@ -2596,7 +2596,8 @@ def create_app(
             [said] = goods.with_lists(product.store, [said])
         verdict = groceries.rate(product.store, said, home.load_profile())
         if verdict and verdict.status == "contains":
-            raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en glutenfri vare.")
+            other = "anden" if verdict.allergens else "glutenfri"
+            raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en {other} vare.")
 
     @app.get("/groceries")
     async def read_groceries(home: InHome, plan_id: str | None = None) -> GroceriesAnswer:
