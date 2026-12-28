@@ -2191,6 +2191,19 @@ def create_app(
     async def read_plan(home: InHome, plan_id: str) -> planner.WeekPlan:
         return get_plan(home, plan_id)
 
+    @app.get("/plans/{plan_id}/dinners/{day}/suggestions")
+    async def suggestions(home: InHome, plan_id: str, day: int) -> list[planner.Suggestion]:
+        """Dishes to choose between instead of that day's, from offers in the store they shop in."""
+        plan = plan_to_change(home, plan_id, day)
+        refuse_skipped(plan.dinners[day])
+        found = (await home.offers.get(offers_from(home, shop_store(home, plan))))[0]
+        profile = home.load_profile()
+        before = planner.last_dinners(latest_before(home, plan.week_start), plan.week_start)
+        return planner.suggest_dinners(
+            plan, day, profile, found, extra_recipes=home.recipes(plan), eaten_before=before,
+            eaten=eaten_near(home, profile, plan.week_start),
+        )  # fmt: skip
+
     @app.post("/plans/{plan_id}/dinners/{day}/swap")
     async def swap(home: InHome, plan_id: str, day: int, req: SwapRequest) -> planner.WeekPlan:
         """Swap one dinner. ``day`` counts from the plan's first day (0)."""
@@ -2198,13 +2211,15 @@ def create_app(
         refuse_skipped(plan.dinners[day])
         bread = rye.is_rye(plan.dinners[day].recipe_id) if req.rye is None else req.rye
         bread = bread and not req.recipe_id and not req.ready
-        cold = None
+        was = plan.dinners[day].recipe_id
+        store = shop_store(home, plan)
         if bread:
-            was = plan.dinners[day].recipe_id
-            cold = (await topping_offers(home, shop_store(home, plan)))[0]
-            # The stores took a while, so the change goes into the plan as it is now.
-            plan = plan_to_change(home, plan_id, day, was)
-            refuse_skipped(plan.dinners[day])
+            found = (await topping_offers(home, store))[0]
+        else:
+            found = (await home.offers.get(offers_from(home, store)))[0]
+        # The stores took a while, so the change goes into the plan as it is now.
+        plan = plan_to_change(home, plan_id, day, was)
+        refuse_skipped(plan.dinners[day])
         profile = home.load_profile()
         recipes = home.recipes(plan)
         wanted = req.recipe_id
@@ -2216,7 +2231,7 @@ def create_app(
                 plan,
                 day,
                 profile,
-                cold,
+                found,
                 usual=usual_toppings(home) if bread else None,
                 to_rye=req.rye,
                 extra_recipes=recipes,
