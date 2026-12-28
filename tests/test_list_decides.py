@@ -88,3 +88,8 @@ def test_shares_in_brackets_do_not_count():
 ])  # fmt: skip
 def test_a_baked_part_without_a_grain_is_never_called_safe(name, declaration):
     assert status(name, declaration) != "safe"
+
+
+def test_chips_of_corn_are_fine_when_the_text_calls_them_crisp():
+    text = "Sprøde saltede majschips. Majsmel (78%), solsikkeolie, salt."
+    assert status("Tortilla chips m. salt", text) == "safe"

@@ -658,7 +658,7 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
 
 # In the list of a cake or a "flødebolle" this is what it stands on, mostly baked with wheat.
 _BAKED_PART = re.compile(
-    r"\bbunde?n?\b|\b\w*bunde?\b|krumme|crumble|crisp|sprød|\bdej\w*|\w+dej\b|bagt"
+    r"\bbunden?\b|\w*bunde?\b|krumme|crumble|sprøde? (?:stykker|kugler|perler|lag)|\bdej\w*|\w+dej\b|bagt"
 )
 
 
