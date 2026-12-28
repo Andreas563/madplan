@@ -7,9 +7,12 @@ product it is for. Asks no store. What goes in a cart is checked by the usual ru
 
 from __future__ import annotations
 
+import hashlib
 import re
+import time
 from decimal import Decimal
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from pydantic import BaseModel, Field
 
@@ -29,7 +32,7 @@ from .basket import (
 )
 from .catalogue import Catalogue
 from .gluten import GlutenStatus, needs_the_list, product_key
-from .matching import _stem, _tokens, special
+from .matching import _stem, _tokens, is_fresh, special
 from .night_prices import candidates
 from .omit import found_in
 from .profile import Pin, Profile
@@ -38,6 +41,18 @@ from .units import parse_size
 _ORGANIC = re.compile(r"\bøko(?:\b|log)")
 _WORDS = re.compile(r"\bøko(?:logisk\w*|logi)?\b\.?", re.IGNORECASE)
 _NUMBERS = re.compile(r"\d+(?:[.,]\d+)?")
+_FAT = re.compile(r"(\d+(?:[.,]\d+)?)\s*([%+])")
+_MEAT = re.compile(r"hakket|kød|fars")
+_KEEP = [
+    re.compile(r, re.IGNORECASE)
+    for r in (
+        r"la[kc]to(?:se)?[ -]?fr[ie]", r"koffeinfri|decaf", r"alkoholfri|\b0[.,]0\s*%",
+        r"sukkerfri|(?:uden|ingen|u\.)\s*(?:tilsat\s*)?sukker|zero|\blight\b|sugar ?free",
+        r"uden parfume|parfumefri", r"vegan|mælkefri", r"hele bønner|helbønne", r"kapsler|kapsel",
+    )
+]  # fmt: skip
+_SAYS_NOTHING = {_stem(w) for w in ("dansk", "danske", "klasse", "stk", "pose", "bakke", "løse")}
+MOST_TIMES = 2  # the app never chooses øko by itself when the line gets this many times dearer
 _SIZES = (0.4, 2.5)  # another pack than this times the size is not the same thing to buy
 
 
@@ -53,16 +68,38 @@ def _core(name: str) -> str:
     return " ".join(_WORDS.sub(" ", name).split())
 
 
-def _apart(a: dict[str, Any], b: dict[str, Any]) -> tuple[int, int]:
-    """How far two names are from each other, in words and in numbers such as "8-12%"."""
+def _numbers(p: dict[str, Any]) -> set[str]:
+    return set(_NUMBERS.findall(str(p.get("name") or "").replace(",", ".")))
 
-    def words(p: dict[str, Any]) -> set[str]:
-        return {_stem(t) for t in _tokens(_core(str(p.get("name") or "").lower())) if len(t) > 1}
 
-    def numbers(p: dict[str, Any]) -> set[str]:
-        return set(_NUMBERS.findall(str(p.get("name") or "").replace(",", ".")))
+def _kind(p: dict[str, Any]) -> set[str]:
+    """The words that say what it is, without the brand: "nudler" is not "konjac nudler"."""
+    brand = {_stem(t) for t in _tokens(str(p.get("brand") or "").lower())}
+    words = {_stem(t) for t in _tokens(_core(str(p.get("name") or "").lower())) if len(t) > 1}
+    return (words - brand - _SAYS_NOTHING) or words
 
-    return len(words(a) ^ words(b)), len(numbers(a) ^ numbers(b))
+
+def _text(p: dict[str, Any]) -> str:
+    return " ".join(str(p.get(k) or "") for k in ("name", "size", "brand")).lower()
+
+
+def _keeps(now: dict[str, Any], p: dict[str, Any]) -> bool:
+    """What they may have bought it for: no lactose, no caffeine, no sugar, no alcohol, whole beans."""
+    return all(bool(r.search(_text(now))) <= bool(r.search(_text(p))) for r in _KEEP)
+
+
+def _about_as_fat(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Yoghurt of 10 % is not yoghurt of 0,5 %. Cheese "45+" is not told in per cent. For meat it
+    does not matter to them."""
+    if _MEAT.search(_text(a)):
+        return True
+    one, other = (
+        [(float(n.replace(",", ".")), sign) for n, sign in _FAT.findall(_text(p))] for p in (a, b)
+    )
+    if not one or not other:
+        return True
+    (low, sign), (high, other_sign) = one[0], other[0]
+    return sign == other_sign and abs(low - high) <= max(1.5, 0.3 * max(low, high))
 
 
 def _size_ratio(a: dict[str, Any], b: dict[str, Any]) -> float | None:
@@ -98,17 +135,19 @@ def version(
 ) -> dict[str, Any] | None:
     """The product's organic (or ordinary) version in the same store. ``item``: the plan's line it
     is bought for, so another product that is right for the dish will do too."""
-    name = _core(str(product.get("name") or ""))
-    ids = [i for i in goods.same_food(store, name) if i != str(product.get("id"))]
-    found = goods.get(store, ids[:200])
-    near = [p for p in found.values() if _apart(product, p)[0] <= 1]
+    name, kind = _core(str(product.get("name") or "")), _kind(product)
+    found = goods.get(store, goods.same_food(store, name)[:200])
+    near = [p for p in found.values() if is_organic(p) == organic and _kind(p) == kind]
     if not item:  # fresh mango is not dried mango
         near = [p for p in near if _aisle(p) == _aisle(product)]
     else:
-        right = candidates(goods, store, item_name(item), profile)
-        ids_right = {p["id"] for p in usable_products(item, right, profile, store)}
-        near = [p for p in near if p["id"] in ids_right or not right]
-        near += [p for p in right if p["id"] in ids_right and p["id"] not in found]
+        right = [
+            p for p in candidates(goods, store, item_name(item), profile)
+            if is_organic(p) == organic and p["id"] not in {n["id"] for n in near}
+        ]  # fmt: skip
+        near = usable_products(item, near + right, profile, store)
+        if is_fresh(product.get("category")):  # nor is a lemon lemon pepper
+            near = [p for p in near if not p.get("category") or is_fresh(p["category"])]
     blocked, omit = set(profile.blocked_products), profile.omitted()
     limit = min(_worry(store, product, profile), 1)
     best: list[tuple[tuple, dict[str, Any]]] = []
@@ -116,11 +155,12 @@ def version(
         if (
             not p.get("available")
             or p["id"] == str(product.get("id"))
-            or is_organic(p) != organic
             or Decimal(str(p.get("price") or 0)) <= 0
             or product_key(store, p["id"]) in blocked
             or found_in(p["name"], omit)
             or special(name, p["name"], p.get("size"))
+            or not _keeps(product, p)
+            or not _about_as_fat(product, p)
         ):
             continue
         ratio = _size_ratio(product, p)
@@ -128,9 +168,9 @@ def version(
             continue
         if _worry(store, p, profile) > limit:
             continue
-        words, numbers = _apart(product, p)
+        apart = len(kind ^ _kind(p)) + len(_numbers(product) ^ _numbers(p))
         away = abs(ratio - 1) if ratio else 1.0
-        rank = (words + numbers, round(away, 1), Decimal(str(p.get("unit_price") or p["price"])))
+        rank = (apart, round(away, 1), Decimal(str(p.get("unit_price") or p["price"])))
         best.append((rank, p))
     return min(best, key=lambda b: b[0], default=(None, None))[1]
 
@@ -162,14 +202,30 @@ def _can_change(ln: LineChoice) -> bool:
     return bool(ln.status in ("ok", "tjek") and ln.product and not ln.with_gluten and not ln.anyway)
 
 
+# {catalogue: {(what was asked): (when, the version's id)}}. The cart is drawn again and again.
+_known: WeakKeyDictionary[Catalogue, dict[tuple, tuple[float, str | None]]] = WeakKeyDictionary()
+_KEEP_FOR, _MOST_KEPT = 600.0, 5000
+
+
 def _other(
     goods: Catalogue, store: str, ln: LineChoice, profile: Profile, organic: bool
 ) -> dict[str, Any] | None:
-    now = ln.product.model_dump() if ln.product else {}
-    known = goods.get(store, [ln.product.id]).get(ln.product.id, {}) if ln.product else {}
-    return version(
-        goods, store, {**known, **now}, profile, organic, None if ln.grocery else ln.item
-    )
+    if not ln.product:
+        return None
+    item = None if ln.grocery else ln.item
+    mine = hashlib.sha256(profile.model_dump_json(warnings=False).encode()).hexdigest()
+    key = (store, goods.fetched().get(store), ln.product.id, ln.product.name, item, organic, mine)
+    known = _known.setdefault(goods, {})
+    at, pid = known.get(key, (-_KEEP_FOR, None))
+    if time.monotonic() - at < _KEEP_FOR:
+        return goods.get(store, [pid]).get(pid) if pid else None
+    read = goods.get(store, [ln.product.id]).get(ln.product.id, {})
+    now = {k: v for k, v in ln.product.model_dump().items() if v is not None}
+    found = version(goods, store, {**read, **now}, profile, organic, item)
+    if len(known) >= _MOST_KEPT:
+        known.clear()
+    known[key] = time.monotonic(), found["id"] if found else None
+    return found
 
 
 def _organic_now(goods: Catalogue, store: str, ln: LineChoice) -> bool:
@@ -264,7 +320,12 @@ def prefer(
             if own or not _can_change(ln) or _organic_now(goods, quote.store, ln):
                 continue
             found = _other(goods, quote.store, ln, profile, organic=True)
-            if found and not _cheaper_offer(ln.product, _bought(quote.store, ln, found, profile)):
+            if not found:
+                continue
+            other = _bought(quote.store, ln, found, profile)
+            if other.line_total > MOST_TIMES * ln.product.line_total:
+                continue
+            if not _cheaper_offer(ln.product, other):
                 _put(quote.store, ln, found, profile)
     settled = settle(comparison.stores, profile, comparison.plan_id)
     settled.lines, settled.check = comparison.lines, comparison.check
