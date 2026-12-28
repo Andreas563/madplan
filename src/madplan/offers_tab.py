@@ -17,24 +17,32 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
+from functools import lru_cache
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from . import drink_words, favourites
 from .brands import maker
-from .offers import OfferProduct, matching_offers, price_per_unit
+from .catalogue import Catalogue
+from .offers import OfferProduct, matching_offers, parse_offers, price_per_unit
 from .profile import Profile
 from .shopping import ShoppingItem
 
 
 class Section(StrEnum):
     PLAN = "plan"
+    EXTRAS = "extras"  # dressing, dip, salsa, chutney ...
+    BREAKFAST = "breakfast"  # rolls, jam, cereals ...
     HOME = "home"  # oil, salt, soap, toilet paper ...
     SAVING = "saving"  # the store gives a normal price
     OTHER = "other"
+
+
+ALWAYS = (Section.PLAN, Section.EXTRAS, Section.BREAKFAST)  # also when sweets are hidden
 
 
 class MultiBuy(BaseModel):
@@ -224,6 +232,70 @@ def staple_kind(offer: OfferProduct) -> str | None:
     return next((kind for kind, end in _STAPLES if any(w.endswith(end) for w in ends)), None)
 
 
+# Extras and breakfast ----------------------------------------------------------------------
+
+_EXTRAS = re.compile(
+    r"dressing|\bdips?\b|\bdip ?mix|salsa|chutney|ketchup|sennep|mayonn?aise|\bmayo\b|remoulade|aioli|"
+    r"pesto(?!ost)|relish|guacamole|hummus|tzatziki|tapenade|sriracha|chilis(?:au|ov)|chili ?mayo|"
+    r"sweet chili|(?:bbq|barbecue|grill|burger|bearnaise|tzatziki|hotdog|taco)[ -]?(?:sauce|sovs)|"
+    r"bearnaise|tabasco"
+)
+_NOT_EXTRAS = re.compile(
+    r"chips|crackers?\b|kiks|peanut|nødder|doritos|krydderiblanding|krydderi$|gouda|\bost\b|pasta(?!sauce)|"
+    r"wrap|falafel|pizza|tærte|\bbøf|kylling|okse|skinke|sild|makrel|vådfoder"
+)
+_BREAKFAST = re.compile(
+    r"rundstykke|morgenbolle|morgenbrød|croissant|marmelade|syltetøj|pålægschoko|nutella|"
+    r"(?:nødde|chokolade|smøre)creme\b|honning\b|corn ?flakes|havregryn\b|havrefras|hvedefras|guldkorn|"
+    r"m[üuy]e?sli(?!nge)|granola|coco pops|frosties|rice krispies|special k\b|weetabix|cheerios|"
+    r"cini ?minis|kellogg|havregrød|morgenmad|ymerdrys|peanut ?butter|jordnøddesmør"
+)
+_NOT_BREAKFAST = re.compile(
+    r"müslibar|\bbar(?:er)?\b|kage|kiks|burger|chicken|kylling|skinke|\bis\b|sennep|sirup|likør|"
+    r"whiske?y|cookie|b-ready|smoothie|\bmdr\b|mandler|nødder\b|hjerter|bomber|vafler"
+)
+_MEAL = re.compile(r"\s(?:i|m|med|og)\b|\sm[./]|[(,/]")
+# The shelves the two are read from at night: the plan's own offers lack bread and jam.
+MORE_SHELVES = ("Kolonial", "Pålæg & ost", "Brød & kager", "Mejeri & æg", "Slik & snacks")
+
+
+def table_kind(name: str, brand: str | None = None) -> Section | None:
+    """Whether a product stands under Tilbehør or Morgenmad, by what it is. "Pasta m. pesto" is
+    neither."""
+    name = " ".join(name.lower().split())
+    head = _MEAL.split(name)[0]
+    if _EXTRAS.search(head) and not _NOT_EXTRAS.search(head):
+        return Section.EXTRAS
+    if _BREAKFAST.search(f"{head} {(brand or '').lower()}") and not _NOT_BREAKFAST.search(head):
+        return Section.BREAKFAST
+    return None
+
+
+@lru_cache(maxsize=8)  # once a night: it goes through every offer on the shelves
+def _table_ids(night: Catalogue, store: str, fetched: float, day: date) -> list[str]:
+    return [
+        p["id"] for shelf in MORE_SHELVES
+        for p in night.find([store], section=shelf, offers=True, most=2000)
+        if table_kind(p["name"], p["brand"])
+    ]  # fmt: skip
+
+
+def more_for_table(
+    night: Catalogue | None, offers: list[OfferProduct], profile: Profile
+) -> list[OfferProduct]:
+    """Tilbehør and Morgenmad on offer that the plan's offers lack, from the night's reading, so
+    the stores are not asked again. Only for stores whose offers we have."""
+    if not night:
+        return []
+    have, found = {(o.store, o.id) for o in offers}, []
+    for store in sorted({o.store for o in offers}):
+        ids = _table_ids(night, store, night.fetched().get(store, 0), date.today())
+        goods = night.get(store, [i for i in ids if (store, i) not in have])
+        raw = [p for p in goods.values() if p["available"] and p["offer_text"]]
+        found += parse_offers({store: raw}, profile, night)[0]
+    return [o for o in found if o.gluten.status != "contains"]
+
+
 # The tab -----------------------------------------------------------------------------------
 
 
@@ -288,6 +360,8 @@ def food(
                     allergy=None if profile and profile.ordinary else "Glutenfri",
                 )
             )
+        elif o.available and (table := table_kind(o.name, o.brand)):
+            shown.append(view(o, table))
         else:
             other = view(o, Section.OTHER)
             if other.percent and o.available:

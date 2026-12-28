@@ -1908,6 +1908,7 @@ def create_app(
             status = offer_status(home)
             products, errors = await home.offers.ready(profile)
         products = [p for p in products if p.gluten.status != "contains"]
+        products += await asyncio.to_thread(offers_tab.more_for_table, goods, products, profile)
         treats = (
             await asyncio.to_thread(menus.treats, goods, products) if profile.hide_treats else set()
         )
@@ -1916,7 +1917,7 @@ def create_app(
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
         shown = [
             o for o in with_history(home, offers_tab.food(products, items, profile))
-            if (o.store, o.id) not in treats or o.section == offers_tab.Section.PLAN
+            if (o.store, o.id) not in treats or o.section in offers_tab.ALWAYS
         ]  # fmt: skip
         offers = [p.model_dump(mode="json") for p in shown]
         return {"offers": offers, "errors": errors, **status}

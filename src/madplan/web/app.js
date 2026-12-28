@@ -2251,6 +2251,8 @@ function offerList() {
 
   const plan = food.filter((o) => o.section === "plan");
   const best = plan.filter((o) => o.best_in_store);
+  const extras = food.filter((o) => o.section === "extras");
+  const breakfast = food.filter((o) => o.section === "breakfast");
   const saving = food.filter((o) => o.section === "saving");
   const other = food.filter((o) => o.section === "other");
   const labelled = home.filter((o) => o.allergy).sort((a, b) => (b.percent || 0) - (a.percent || 0));
@@ -2259,6 +2261,8 @@ function offerList() {
     <h3>Til madplanen</h3>
     ${plan.length ? moreOffers("plan", [...best, ...plan.filter((o) => !o.best_in_store)], best.length)
       : `<p class="muted small offers-empty">${state.plan ? "Ingen af madplanens varer er på tilbud." : "Lav en madplan, så står dens varer her."}</p>`}
+    ${extras.length ? `<h3>Tilbehør</h3>${moreOffers("extras", extras, FIRST_OFFERS)}` : ""}
+    ${breakfast.length ? `<h3>Morgenmad</h3>${moreOffers("breakfast", breakfast, FIRST_OFFERS)}` : ""}
     ${saving.length ? `<h3>Største besparelser</h3>${moreOffers("saving", saving, FIRST_OFFERS)}` : ""}
     <h3>Til hjemmet</h3>
     ${labelled.length ? moreOffers("home", labelled, FIRST_OFFERS) : ""}
