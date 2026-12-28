@@ -8,7 +8,7 @@ from madplan.demo import DemoGateway
 from madplan.gluten import GlutenStatus
 from madplan.offers import parse_offers
 from madplan.profile import Member, PlanRules, Profile
-from madplan.recipes import DINNERS, find
+from madplan.recipes import DINNERS, VARIANTS, find
 
 MONDAY = date(2026, 12, 28)
 
@@ -421,3 +421,12 @@ def test_portions_are_whole_and_the_shopping_follows():
     )
     assert had != now
     assert planner.set_portions(more, day, 3, profile).dinners == plan.dinners
+
+
+def test_a_recipe_from_a_known_site_and_a_real_saving_count():
+    sourced = next(r for r in DINNERS if r.id in VARIANTS)
+    ours = next(r for r in DINNERS if r.id not in VARIANTS and not r.source)
+    assert planner._source_points(sourced) >= 0 > planner._source_points(ours)
+    hit = planner.OfferHit(ingredient="ris", store="nemlig", product="Ris", price="10")
+    cheaper = hit.model_copy(update={"saving": 20.0})
+    assert planner._offer_points(ours, [cheaper]) > planner._offer_points(ours, [hit])
