@@ -99,5 +99,5 @@ def test_a_vegan_with_coeliac_disease_has_two_weeks_without_soup():
 
 def test_dried_food_is_not_trout():
     assert not named("soltørrede tomater") and "fisk" not in named("tørrede abrikoser")
-    for trout in ["ørred", "røgede ørreder", "regnbueørredfilet"]:
+    for trout in ["ørred", "røgede ørreder", "regnbueørredfilet", "vend ørreden"]:
         assert "fisk" in named(trout), trout

@@ -42,7 +42,7 @@ _HAS: dict[str, str] = {
     "æg": r"\bæg\b|\bægge|\bæggul|(?:høns|hønse|hel|vagtel|frilands|skrabe|spejl|kyllinge|ande|gåse|påske)æg|mayonnaise|\bmayo|"
     r"remoulade|aioli|marengs|\beggs?\b|\bägg|\beier\b|\bvollei|\bægpulver|ovalbumin|lysozym|e1105",
     "fisk": r"laks|torsk|\bsej(?:en)?\b|sejfilet|rødspætte|\btun(?:en)?\b|tunfisk|tunbøf|makrel|sild|ansjos|klipfisk|"
-    r"fisk|ørred(?!e\b|e[^r])|\bkuller|kaviar|rogn\b|worcester|helleflynder|havtaske|pangasius|tilapia|sardin|"
+    r"fisk|(?<!t)ørred|\bkuller|kaviar|rogn\b|worcester|helleflynder|havtaske|pangasius|tilapia|sardin|"
     r"\bål(?:en)?\b|fish|salmon|tuna|anchov|\bcod\b",
     "jordnødder": r"jordnød|peanut|satay|jordnöt|erdn[uü]ss|arachi[ds]",
     "soja": r"soja|soya|\bsoy\b|tamari\b|tofu|\bmiso|edamame|gochujang|hoisin|teriyaki|tempeh",
