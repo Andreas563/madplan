@@ -5,6 +5,7 @@ import pytest
 from madplan import planner, sides
 from madplan.choices import recipes_of, view
 from madplan.gluten import GlutenStatus, classify
+from madplan.matching import same_food, same_grocery
 from madplan.ordinary import find_dish
 from madplan.profile import Member, Profile
 from madplan.recipes import DINNERS, Ingredient, ReadyMeal, Recipe, is_gluten_free
@@ -73,3 +74,14 @@ def test_the_potato_pizza_is_gluten_free_in_every_version():
     assert (
         shown.sides and view(versions["meny"], Profile()).origin == "Glutenfri opskrift fra MENY."
     )
+
+
+def test_what_is_made_from_a_food_is_not_the_food():
+    for food, product in [
+        ("mango", "Mango chutney"),
+        ("æble", "Æblejuice"),
+        ("basilikum", "Basilikum pesto"),
+    ]:
+        assert not same_food(food, product) and not same_grocery(food, product)
+    assert same_grocery("mango chutney", "Mango chutney")
+    assert same_grocery("æblejuice", "Æblejuice 1 l")

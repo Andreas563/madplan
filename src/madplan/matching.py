@@ -183,6 +183,14 @@ _PLAIN = {_stem(w) for w in ["yoghurt", "tahin", "oliven", "ketchup", "spareribs
 _FLAVOURED = re.compile(r"\s(?:m\.|m/|med\s)\s*(?!(?:skind|ben|sten|stilk|salt)\b)\w")
 
 
+# Made from the food, not the food: "Mango chutney" is no mango.
+_MADE_FROM = re.compile(r"chutney|marmelade|syltetøj|pesto|juice|sorbet|lassi|\bshot\b")
+
+
+def _made_from(asked: str, product: str) -> bool:
+    return any(word not in asked for word in _MADE_FROM.findall(product))
+
+
 def _another_product(words: Iterable[str], product: str) -> bool:
     stems = {_stem(w) for w in words}
     return any(s in _NOT_WITH and _NOT_WITH[s].search(product) for s in stems) or bool(
@@ -295,6 +303,8 @@ def same_food(wanted: str, product: str) -> bool:
             return False
         if not sold.forms <= asked.forms:
             return False
+    if _made_from(wanted.lower(), sold.name):
+        return False
     return asked.another or not _another_product(asked.words, sold.name)
 
 
@@ -505,6 +515,8 @@ def is_drink(wanted: str, product: dict[str, Any]) -> bool:
 # Another product that shares the word: moist toilet paper is not toilet paper, and "kokosmælk"
 # is not milk. Read in the name, size and brand text; the longest word that fits counts.
 _NOT_THE_SAME = {
+    "pasta": r"karrypasta|currypaste",
+    "hvedemel": r"boghvede",
     "toiletpapir": r"fugtig|våd|serviet|holder|wipes|moist",
     "køkkenrulle": r"holder|stativ",
     "opvasketabs": r"afspænding|\bsalt\b|rens|pulver|\bgel\b|duft",
@@ -576,6 +588,8 @@ def same_grocery(wanted: str, product: str, details: str | None = None) -> bool:
     if not words:
         return False
     text = f"{product} {details or ''}".lower()
+    if _made_from(asked, product.lower()):
+        return False
     for word in words:
         other = _rule(_NOT_THE_SAME, word)
         if other and re.search(other, text) and not re.search(other, asked):
