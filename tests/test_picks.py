@@ -195,6 +195,26 @@ def test_a_filled_cart_is_out_of_date_after_a_swap(world, gw):
     assert not ok(world.get(f"/plans/{plan}/checkout"))["outdated"]
 
 
+def test_a_filled_cart_is_out_of_date_when_a_product_is_approved_or_turned_down(world, gw):
+    plan, _, _, body = start(world)
+    ok(world.post("/picks", json=body))
+    fill = {"json": {"store": "nemlig", "confirm": True}}
+    outdated = lambda: ok(world.get(f"/plans/{plan}/checkout"))["outdated"]
+    pid, name = body["product"]["id"], body["product"]["name"]
+    ok(world.post(f"/plans/{plan}/checkout", **fill))
+    assert pid not in gw.carts["nemlig"] and not outdated()
+    ok(world.post(
+        "/profile/approved-products", json={"store": "nemlig", "product_id": pid, "name": name}
+    ))  # fmt: skip
+    assert outdated()
+    ok(world.post(f"/plans/{plan}/checkout", **fill))
+    assert pid in gw.carts["nemlig"] and not outdated()
+    ok(world.post(f"/profile/blocked-products/nemlig/{pid}"))
+    assert outdated()
+    ok(world.post(f"/plans/{plan}/checkout", **fill))
+    assert pid not in gw.carts["nemlig"] and not outdated()
+
+
 def test_nothing_is_saved_when_it_has_gluten_or_cannot_be_bought(world, gw):
     plan, before, item, body = start(world)
     wheat = {**body, "product": {**body["product"], "name": "Frisk pasta af hvede"}}

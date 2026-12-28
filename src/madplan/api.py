@@ -3213,6 +3213,7 @@ def create_app(
                 groceries=groceries.signature(goods, store, home.load_profile()),
                 wishes=basket.wishes(comparison.lines or [], priced_for(home.load_profile(), plan)),
                 counts=basket.counts_in(comparison.lines or [], plan.counts, store),
+                checked=req.include_checked,
             ))  # fmt: skip
         return result
 
@@ -3286,6 +3287,7 @@ def create_app(
         if order.wishes is not None:  # the same list, but another product was chosen
             changed |= order.wishes != basket.wishes(now, priced_for(profile, plan))
         changed |= order.counts != basket.counts_in(now, plan.counts, order.store)
+        changed |= basket.checks_changed(order, current_comparison(home, plan), profile)
         # The list can be the same, but the products were chosen without a thought for gluten.
         return order.model_copy(
             update={"outdated": changed or order.ordinary and profile.gluten_free}
