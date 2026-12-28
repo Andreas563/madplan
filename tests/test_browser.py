@@ -1100,6 +1100,15 @@ def test_a_dish_shows_one_list_with_portions_and_basics(phone):
     expect(basis).to_have_attribute("aria-checked", "false")
     assert not page.evaluate("(n) => !!onList(n)", name)
 
+    # What goes with it is only suggested, and one tap puts it on the list.
+    side = page.locator("#sheet h3:has-text('Forslag til tilbehør') + ul .buy-check").first
+    expect(side).to_have_attribute("aria-checked", "false")
+    side.click()
+    expect(side).to_have_attribute("aria-checked", "true")
+    assert page.evaluate("(n) => !!onList(n)", side.get_attribute("data-name"))
+    side.click()
+    expect(side).to_have_attribute("aria-checked", "false")
+
     # Everything else is chosen from the start, and can be left out when they have it.
     bought = (
         "() => api(`/plans/${state.plan.id}/shopping-list`).then((l) => l.items.map((i) => i.name))"

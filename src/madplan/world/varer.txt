@@ -4,7 +4,7 @@
 [grønt stk] løg, rødløg, forårsløg, porrer, agurk, aubergine, squash, peberfrugt, blomkål, broccoli, tomater, spidskål, hvidkål, rødkål, kinakål, pak choi, salat=hjertesalat, icebergsalat, bladselleri, knoldselleri, noriark=nori
 [frugt stk] citron, lime, appelsiner, æbler, pærer, mango, ananas, granatæble, bananer
 [frugt g] hindbær, jordbær, blåbær, rosiner, dadler, svesker, tranebær, kirsebærsauce
-[stivelse g] kartofler, bagekartofler, søde kartofler, ris, basmatiris=basmati ris, jasminris=jasmin ris, risottoris, sushiris, grødris, risnudler, glasnudler, glutenfri pasta, glutenfri spaghetti=glutenfri pasta, glutenfri lasagneplader, glutenfri melblanding, glutenfrit brød, glutenfri rasp, glutenfri kiks, rispapir, rismel, majsmel=glutenfri majsmel, polenta, glutenfri pizzadej, glutenfri tortillachips, tapiokamel, kartoffelmel*, majsstivelse*
+[stivelse g] kartofler, bagekartofler, søde kartofler, ris, basmatiris=basmati ris, jasminris=jasmin ris, risottoris, sushiris, grødris, risnudler, glasnudler, glutenfri pasta, glutenfri spaghetti=glutenfri pasta, glutenfri lasagneplader, glutenfri melblanding, glutenfrit brød, glutenfri rasp, glutenfri kiks, rispapir, rismel, majsmel=glutenfri majsmel, boghvedemel=glutenfrit boghvedemel, fiberhusk=glutenfri fiberhusk, polenta, glutenfri pizzadej, glutenfri tortillachips, tapiokamel, kartoffelmel*, majsstivelse*
 [stivelse stk] majstortillas=majstortillas glutenfri, glutenfri burgerboller
 [fuldkorn g] quinoa, glutenfrit rugbrød
 [fisk g] laksefilet, torskefilet, sejfilet, rødspættefilet, rejer, tun i vand, røget laks, blåmuslinger, ansjoser

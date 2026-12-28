@@ -115,7 +115,7 @@ def test_new_plan_keeps_chosen_days_and_avoids_the_rest():
 
 
 def test_plan_length_and_leftovers():
-    from madplan.leftovers import Stock
+    from madplan.leftovers import Stock, tinned
     from madplan.profile import Profile
     from madplan.recipes import DINNERS
 
@@ -129,7 +129,8 @@ def test_plan_length_and_leftovers():
     long = planner.make_plan(Profile(), [], seed=5, days=10)
     assert any(d.uses_leftovers for d in long.dinners)
     for n, d in enumerate(long.dinners):
-        if d.protein == "fisk" and n > 2:
+        fresh = [i for i in find(d.recipe_id).ingredients if i.group == "fisk" and not tinned(i)]
+        if fresh and n > 2:
             assert d.freeze, d
 
     # A potato dish after another potato dish uses the rest of the bag.
