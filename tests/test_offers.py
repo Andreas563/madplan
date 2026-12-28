@@ -211,6 +211,7 @@ def test_what_a_food_lies_in_or_is_flavoured_with_is_not_the_food():
 async def _rest(cache):
     while tasks := [*cache._warming.values(), *cache._running.values()]:
         await asyncio.gather(*tasks)
+        await asyncio.sleep(0)  # gather does not wait for tasks that are done, so they never left
 
 
 async def test_the_tab_never_waits_and_says_when_new_offers_come():
