@@ -86,3 +86,18 @@ def test_plans_hold_nothing_that_breaks_the_diet(kind):
     plan = make_plan(profile, seed=1)
     assert plan.dinners and not any("fisk" in w.lower() for w in plan.warnings)
     assert not any(conflicts(r, [kind]) for r in pool)
+
+
+def test_a_vegan_with_coeliac_disease_has_two_weeks_without_soup():
+    profile = household("vegansk", celiac=True)
+    pool = dinner_pool(profile)
+    assert len([r for r in pool if r.dish != "suppe"]) >= 20
+    sourced = [r for r in pool if r.source]
+    assert len(sourced) >= 11
+    assert all(r.source.url.startswith("https://www.valdemarsro.dk/") for r in sourced)
+
+
+def test_dried_food_is_not_trout():
+    assert not named("soltørrede tomater") and "fisk" not in named("tørrede abrikoser")
+    for trout in ["ørred", "røgede ørreder", "regnbueørredfilet"]:
+        assert "fisk" in named(trout), trout
