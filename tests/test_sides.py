@@ -83,5 +83,12 @@ def test_what_is_made_from_a_food_is_not_the_food():
         ("basilikum", "Basilikum pesto"),
     ]:
         assert not same_food(food, product) and not same_grocery(food, product)
+    for food, product in [
+        ("hakkede tomater", "Hakkede tomater i tomatjuice"),
+        ("ananas", "Ananas i egen juice"),
+        ("appelsiner", "Appelsiner til juice"),
+        ("appelsiner", "Juiceappelsiner"),
+    ]:
+        assert same_grocery(food, product)
     assert same_grocery("mango chutney", "Mango chutney")
     assert same_grocery("æblejuice", "Æblejuice 1 l")
