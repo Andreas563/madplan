@@ -99,7 +99,8 @@ async function loadShelf(more = false) {
   if (shopStore() !== "nemlig") shelf.bulk = false; // only nemlig has them
   $("#shelf-filters").innerHTML = shelfFilters();
   if (shelfStart() || shelf.q.length === 1) return drawShelf();
-  if (!more) Object.assign(shelf, { products: [], hidden: 0, next: 0, more: false, error: "", loading: true });
+  // The old rows stay on the screen, and can be tapped, until the answer or the spinner is there.
+  if (!more) Object.assign(shelf, { hidden: 0, next: 0, more: false, error: "", loading: true });
   const slow = setTimeout(() => no === shelfNo && !more && drawShelf(), 200);
   const asked = new URLSearchParams({ store: shopStore(), q: shelf.q, offers: shelf.offers, bulk: shelf.bulk, sure: shelf.sure, offset: shelf.next });
   if (shelf.section) asked.set("section", shelf.section);
@@ -107,7 +108,7 @@ async function loadShelf(more = false) {
   try {
     const found = await api(`/products?${asked}`);
     if (no !== shelfNo) return;
-    shelf.products = [...shelf.products, ...found.products];
+    shelf.products = more ? [...shelf.products, ...found.products] : found.products;
     shelf.hidden += found.hidden;
     Object.assign(shelf, { more: found.more, next: found.next, updated: found.updated });
   } catch (err) {
@@ -220,7 +221,8 @@ document.addEventListener("click", async (e) => {
     case "close": return show("indkob");
     case "store":
       moveShopping(value);
-      return loadShelf();
+      loadShelf();
+      return drawShelf(); // at once: the rows are from the other store
     case "section": shelf.section = value; window.scrollTo(0, 0); return loadShelf();
     case "sure": shelf.sure = !shelf.sure; return loadShelf();
     case "offers": case "bulk": {

@@ -445,3 +445,17 @@ def test_looks_for_ground_coffee_when_only_beans_are_found(world):
     assert line["product"]["name"] == "Qualita Rossa"
     names = [p["name"] for p in ok(world.get("/groceries/search?q=kaffe"))["products"]]
     assert names[0] == "Qualita Rossa" and "Kaffe øko." in names
+
+
+async def test_a_compound_the_store_does_not_know_is_asked_for_as_two_words():
+    asked = []
+
+    class Store:
+        async def call(self, tool, arguments):
+            asked.append(arguments["query"])
+            ham = {"id": "1", "name": "Kyllingebryst i skiver", "price": "20", "available": True}
+            return {"nemlig": [ham] if arguments["query"] == "kyllinge pålæg" else []}
+
+    found = await g.search(Store(), "kyllingepålæg", ["nemlig"], Profile())
+    assert asked == ["kyllingepålæg", "kyllinge pålæg"]
+    assert [p.name for p in found.products] == ["Kyllingebryst i skiver"]

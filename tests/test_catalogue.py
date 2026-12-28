@@ -519,3 +519,21 @@ def test_any_product_has_its_ingredient_list_or_none(shop):
     for pid, text in (("1", "Kartofler, vand, salt"), ("999", None), ("demo-x", None)):
         assert client.get(f"/products/rema1000/{pid}/declaration").json() == {"declaration": text}
     assert client.get("/products/nemlig/1/declaration").status_code == 422
+
+
+def test_a_compound_no_product_has_is_searched_as_two_words(goods):
+    goods.replace("nemlig", [
+        product("1", "Kyllingebryst i skiver", "nemlig", category="Pålæg"),
+        product("2", "Kyllingelår", "nemlig", category="Kød"),
+        product("3", "Ost i skiver", "nemlig", category="Mejeri"),
+        product("4", "Pasta med skruer", "nemlig", category="Kolonial"),
+    ])  # fmt: skip
+    goods.replace("rema1000", [product("5", "KYLLINGEFILET SKIVER", category="Køl")])
+    nemlig = ALL.model_copy(update={"stores": ["nemlig"]})
+    for word, found in (("kyllingepålæg", ["Kyllingebryst i skiver"]),
+                        ("Osteskiver", ["Ost i skiver"]), ("kyllinge pålæg", ["Kyllingebryst i skiver"]),
+                        ("enhjørningekød", [])):  # fmt: skip
+        assert names(shelves.browse(goods, nemlig, word)) == found, word
+    assert names(shelves.browse(goods, ALL, "kyllingepålæg", "rema1000")) == [
+        "KYLLINGEFILET SKIVER"
+    ]

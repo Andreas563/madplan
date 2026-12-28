@@ -40,7 +40,7 @@ from .basket import (
 from .brands import maker
 from .declarations import DeclarationSource, add_to
 from .gluten import GlutenStatus, GlutenVerdict, classify_product, product_key
-from .matching import not_a_bag, other_searches, right_aisle, same_grocery, special
+from .matching import divided, not_a_bag, other_searches, right_aisle, same_grocery, special
 from .offers_tab import allergy_text, kind_of, normal_of, short_title
 from .omit import found_in
 from .profile import Pin, Profile, StoreName
@@ -789,6 +789,9 @@ async def search(
             break
         more = await _search(gw, other, left)
         raw = {**raw, **{s: _join(raw[s], more[s] or []) for s in left}}
+    two = divided(query)  # nemlig has nothing called "kyllingepålæg"
+    if two and (left := [s for s in stores if raw.get(s) == []]):
+        raw = {**raw, **{s: found or [] for s, found in (await _search(gw, two, left)).items()}}
     blocked, omit = set(profile.blocked_products), profile.omitted()
     await asyncio.gather(*(_read_top(source, query, s, raw.get(s), profile) for s in stores))
     if favourites.is_paper(query) and source is not None:  # nemlig has the layers on another page
