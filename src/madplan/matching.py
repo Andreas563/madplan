@@ -184,11 +184,13 @@ _FLAVOURED = re.compile(r"\s(?:m\.|m/|med\s)\s*(?!(?:skind|ben|sten|stilk|salt)\
 
 
 # Made from the food, not the food: "Mango chutney" is no mango.
-_MADE_FROM = re.compile(r"chutney|marmelade|syltetøj|pesto|juice|sorbet|lassi|\bshot\b")
+_MADE_FROM = re.compile(r"chutney|marmelade|syltetøj|pesto|juice\b|sorbet|lassi|\bshot\b")
+# But "Hakkede tomater i tomatjuice" and "Appelsiner til juice" are still the food.
+_ONLY_WITH_JUICE = re.compile(r"\b(?:i|til)\s+(?:\w+\s+){0,2}?\w*juice\b")
 
 
 def _made_from(asked: str, product: str) -> bool:
-    return any(word not in asked for word in _MADE_FROM.findall(product))
+    return any(word not in asked for word in _MADE_FROM.findall(_ONLY_WITH_JUICE.sub("", product)))
 
 
 def _another_product(words: Iterable[str], product: str) -> bool:
