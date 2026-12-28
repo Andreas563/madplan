@@ -82,6 +82,7 @@ from .gluten import GlutenVerdict, classify
 from .ordinary import dish, find_dish
 from .profile import ApprovedProduct, Favourite, Need, Pin, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, ReadyMeal, Recipe, all_recipes, find
+from .stock import StockMemory
 from .storage import (
     PlanInfo,
     Storage,
@@ -491,6 +492,10 @@ class CheckoutRequest(BaseModel):
         description="Vare-id'er med status 'tjek', hvor I har tjekket etiketten. Varer, I har godkendt, er altid med.",
     )
     swaps: dict[str, str] = Field(default_factory=dict, description="{linje: alternativ vare-id}")
+    remove: dict[Annotated[str, Field(max_length=80)], Annotated[int, Field(ge=1, le=999)]] = Field(
+        default_factory=dict, max_length=300,
+        description="Varer i kurven, der ikke er planens, og som I vil have ud: {vare-id: antal}.",
+    )  # fmt: skip
 
 
 class ChosenGood(BaseModel):
@@ -2470,8 +2475,14 @@ def create_app(
         return Ticks(items=items, goods=home.storage.goods_mark())
 
     @app.post("/plans/{plan_id}/compare")
-    async def compare(home: InHome, plan_id: str, key: StoreKey = None) -> basket.Comparison:
-        """Price the list in every store. Respects stock and gluten. Saved for checkout."""
+    async def compare(
+        home: InHome, plan_id: str, key: StoreKey = None, again: bool = False
+    ) -> basket.Comparison:
+        """Price the list in every store. Respects stock and gluten. Saved for checkout. What the
+        stores answered within the last half hour is not asked for again, unless ``again``."""
+        memory = stock[home.id]
+        if again:
+            memory.forget()
         plan = get_plan(home, plan_id)
         profile = home.load_profile()
         # After "Tøm kurven" the dishes are still priced: the stores' fees come with the answer.
@@ -2480,7 +2491,7 @@ def create_app(
         async with stores_for(home, key) as gw:
             comparison = await store_call(
                 basket.compare(
-                    gw, items, priced_for(profile, plan), len(plan.dinners), declarations
+                    gw, items, priced_for(profile, plan), len(plan.dinners), declarations, memory
                 )
             )
             if plan.emptied:
@@ -2490,6 +2501,8 @@ def create_app(
             async with grocery_locks[home.id]:
                 if outdated_look(home, plan_id, profile, comparison):
                     raise HTTPException(409, "Listen blev ændret imens. Hent priserne igen.")
+                if not again:
+                    groceries.still_fresh(comparison, home.storage.load_comparison(plan_id))
                 return await price_groceries(home, plan, comparison, gw)
 
     @app.get("/plans/{plan_id}/night-prices")
@@ -2522,6 +2535,7 @@ def create_app(
         return profile.model_copy(update={"picks": plan.picks})
 
     grocery_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+    stock: dict[str, StockMemory] = defaultdict(StockMemory)  # one for each household
 
     async def price_groceries(
         home: Home, plan: planner.WeekPlan, comparison: basket.Comparison, gw: st.StoreGateway
@@ -3009,7 +3023,7 @@ def create_app(
                 result = await store_call(basket.fill_cart(
                     gw, comparison, store, home.load_profile(),
                     include_checked=req.include_checked, swaps=req.swaps,
-                    previous=previous.added if previous else None,
+                    previous=previous.ours() if previous else None, remove=req.remove,
                 ))  # fmt: skip
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
@@ -3017,7 +3031,7 @@ def create_app(
                 await note_purchases(home, store, but=plan_id)
                 home.storage.trim_orders(store, result.before, week)
             home.storage.save_order(basket.CartOrder(
-                week_start=week, store=store, plan_id=plan_id, added=result.added,
+                week_start=week, store=store, plan_id=plan_id, added=result.added, stuck=result.stuck,
                 url=result.url, cart_total=result.cart_total, skipped=result.skipped,
                 filled_at=datetime.now().astimezone().isoformat(timespec="seconds"),
                 known_orders=await order_ids(gw, store), lines=comparison.lines,
@@ -3039,11 +3053,16 @@ def create_app(
         if plan is None:
             return cart
         order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
-        mine = order.added if order and not home.storage.is_paid(order.plan_id) else {}
-        others = basket.other_weeks(cart, home.storage.put_in_cart(store), mine)
-        return cart.model_copy(update={"other_weeks": others})
+        mine = order.ours() if order and not home.storage.is_paid(order.plan_id) else {}
+        ours = home.storage.put_in_cart(store)
+        return cart.model_copy(update={
+            "other_weeks": basket.other_weeks(cart, ours, mine),
+            "foreign": basket.foreign(cart, ours, mine),
+        })  # fmt: skip
 
     def with_own(home: Home, cart: basket.StoreCart) -> basket.StoreCart:
+        """Every look at a store's cart goes here, so what they removed themselves is noted."""
+        home.storage.trim_stuck(cart.store, {ln.product_id: ln.quantity for ln in cart.lines})
         own = basket.own_products(cart, home.storage.put_in_cart(cart.store))
         return cart.model_copy(update={"own": own})
 
@@ -3095,6 +3114,18 @@ def create_app(
             update={"outdated": changed or order.ordinary and profile.gluten_free}
         )
 
+    async def note_sold_out(home: Home, plan_id: str, store: str, ids: set[str]) -> bool:
+        """The store's cart knows best: the prices must not say that these can be bought."""
+        stock[home.id].sold_out(store, ids)
+        async with grocery_locks[home.id]:
+            plan = get_plan(home, plan_id)
+            comparison = current_comparison(home, plan)
+            profile = basket.for_days(home.load_profile(), len(plan.dinners))
+            new = basket.sold_out(comparison, store, ids, profile) if comparison else None
+            if new:
+                home.storage.save_comparison(new)
+        return new is not None
+
     @app.post("/plans/{plan_id}/checkout/check")
     async def check_checkout(home: InHome, plan_id: str, key: StoreKey = None) -> basket.CartCheck:
         """Look in the store's real cart and order history (read only): is what we filled still
@@ -3108,10 +3139,12 @@ def create_app(
             return unknown.model_copy(update={"status": "bought"})
         try:
             async with cart_locks[home.id], stores_for(home, key, need=order.store) as gw:
-                cart = with_own(home, await basket.read_cart(gw, order.store))
+                cart = with_own(home, await basket.read_cart(gw, order.store, stock=True))
         except (st.StoreError, HTTPException):
             return unknown
         seen = basket.check_cart(order, cart, home.storage.load_comparison(plan_id))
+        if gone := {ln.product_id for ln in seen.short if not ln.left}:
+            seen.prices_changed = await note_sold_out(home, plan_id, order.store, gone)
         if seen.status == "filled":  # all of it is still there, so it was not ordered that day
             plan = get_plan(home, plan_id)  # it may have been changed while the store answered
             if is_open(plan) and (new := without_passed(home, plan, planner.today())) is not plan:

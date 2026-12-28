@@ -46,20 +46,21 @@ def test_empties_only_that_store_and_forgets_it(world):
 
 
 def test_a_large_cart_is_emptied_in_parts(world):
-    world.gw.carts["nemlig"] = {f"v{n}": 1 for n in range(130)}
+    world.gw.carts["bilkatogo"] = {f"v{n}": 1 for n in range(130)}
     sizes = []
     real = world.gw._set_cart_quantities
     world.gw._set_cart_quantities = lambda store, items: (
         sizes.append(len(items)) or real(store, items)
     )
-    assert world.post("/carts/nemlig/empty", json={"confirm": True}).status_code == 200
+    assert world.post("/carts/bilkatogo/empty", json={"confirm": True}).status_code == 200
     assert max(sizes) <= 50
-    assert world.gw.carts["nemlig"] == {}
+    assert world.gw.carts["bilkatogo"] == {}
 
 
 def test_still_filled_when_the_store_keeps_something(world):
     plan = fill(world)
     world.gw._set_cart_quantities = lambda store, items: {"results": [], "cart": {}}
+    world.gw._clear_nemlig_cart = lambda: {"cleared": False}
     answer = world.post("/carts/nemlig/empty", json={"confirm": True})
     assert answer.status_code == 502
     assert "kunne ikke fjernes" in answer.json()["detail"]

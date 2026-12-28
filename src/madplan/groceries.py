@@ -16,6 +16,7 @@ import itertools
 import re
 import secrets
 import statistics
+import time
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -42,6 +43,7 @@ from .matching import not_a_bag, other_searches, right_aisle, same_grocery, spec
 from .offers_tab import allergy_text, kind_of, multi_price, normal_of, short_title
 from .omit import found_in
 from .profile import Pin, Profile, StoreName
+from .stock import FRESH
 
 MAX_ITEMS = 100
 MAX_REGULARS = 60
@@ -649,6 +651,23 @@ async def _find(
     return lines
 
 
+def still_fresh(new: Comparison, old: Comparison | None) -> None:
+    """The goods the stores were asked about within the last half hour go along in ``new``, so
+    ``price_in`` does not ask about them again."""
+    if old is None or (old.allergies, old.ordinary, old.check) != (
+        new.allergies, new.ordinary, new.check,
+    ):  # fmt: skip
+        return
+    since = time.time() - FRESH
+    before = {q.store: q.lines for q in old.stores if q.ok}
+    for quote in new.stores:
+        if quote.ok:
+            quote.lines += [
+                ln.model_copy(deep=True) for ln in before.get(quote.store, [])
+                if ln.grocery and ln.grocery_key and (ln.looked or 0) > since
+            ]  # fmt: skip
+
+
 async def price_in(
     gw: st.StoreGateway,
     comparison: Comparison,
@@ -685,7 +704,10 @@ async def price_in(
                 p.line_total = _cost(p.price or Decimal(0), p.offer_text, item.quantity)
             fresh[quote.store] = line
         if ask:
-            fresh.update(await _find(gw, item, ask, profile, source))
+            found = await _find(gw, item, ask, profile, source)
+            for line in found.values():
+                line.looked = time.time()
+            fresh.update(found)
         return fresh
 
     for fresh in await asyncio.gather(*map(one, items)):

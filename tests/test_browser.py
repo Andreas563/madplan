@@ -273,13 +273,13 @@ def test_the_cart_can_be_emptied_from_its_card_after_a_question(site, page, gw):
     def broken(**_):
         raise StoreError("Butikken svarer ikke.")
 
-    gw._set_cart_quantities = broken
+    gw._set_cart_quantities = gw._clear_nemlig_cart = broken
     page.click("[data-action=empty-all]")
     page.wait_for_selector("text=Det kan ikke fortrydes")
     page.click("[data-action=empty-all-yes]")
     playwright.expect(page.locator("#toast")).to_contain_text("svarer ikke")
     assert not page.evaluate("state.plan.emptied")  # full at the store, so not empty here
-    del gw._set_cart_quantities, gw._real
+    del gw._set_cart_quantities, gw._clear_nemlig_cart, gw._real
     page.click("[data-action=empty-all]")
     page.wait_for_selector("text=Det kan ikke fortrydes")
     assert gw.carts["nemlig"]  # nothing is removed before they say yes
@@ -302,14 +302,13 @@ def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
     page.click("[data-action=order]")
     page.wait_for_selector("#order-sheet")
     warning = page.inner_text("#own-goods")
-    assert "Der ligger allerede varer" in warning and "Ikke tjekket for gluten" in warning
-    page.click("[data-action=empty-show]")  # says what goes, and does nothing yet
-    page.wait_for_selector("text=Ja, tøm, og læg madplanens varer i")
-    assert gw.carts["nemlig"] == {"egen-vare": 2}
-    page.click("#sheet [data-action=close-sheet]")
-    page.click("[data-action=order]")
-    page.wait_for_selector("#order-sheet")
-    playwright.expect(page.locator("[data-action=fill]")).to_have_text("Læg varerne oveni")
+    assert "hører ikke til appens kurv" in warning and "Ikke tjekket for gluten" in warning
+    fill_it = page.locator("[data-action=fill]")
+    playwright.expect(fill_it).to_have_text("Behold dem, og læg oveni")
+    page.click("[data-action=own-one]")
+    playwright.expect(fill_it).to_have_text("Fjern 1 vare, og læg i kurv")
+    page.click("[data-action=own-one]")  # they think again
+    playwright.expect(fill_it).to_have_text("Behold dem, og læg oveni")
     assert gw.carts["nemlig"] == {"egen-vare": 2}  # told before anything happens
     page.click("[data-action=fill]")
     page.wait_for_selector("text=Se dette, før I går videre")  # the demo store lacks their coffee
@@ -324,6 +323,39 @@ def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
     assert "ikke madplanens" in page.inner_text(".cart-card")
     assert "Fyld" not in page.inner_text(".cart-card") + page.inner_text("#cta")
     assert gw.carts["nemlig"] == {"egen-vare": 1}
+
+
+def test_goods_that_do_not_belong_are_removed_when_they_say_so(site, page, gw):
+    gw.carts["nemlig"] = {"egen-vare": 2, "anden": 1}
+    open_shop(site, page)
+    page.evaluate("order(true)")
+    page.click("[data-action=own-all]")
+    playwright.expect(page.locator("[data-action=fill]")).to_have_text(
+        "Fjern 2 varer, og læg i kurv"
+    )
+    shot(page, "ikke-i-kurven")
+    assert gw.carts["nemlig"] == {"egen-vare": 2, "anden": 1}
+    page.click("[data-action=fill]")
+    page.wait_for_selector("text=Se dette, før I går videre")
+    assert len(gw.carts["nemlig"]) > 10 and not {"egen-vare", "anden"} & set(gw.carts["nemlig"])
+
+
+def test_sold_out_at_the_store_is_sold_out_in_the_app(site, page, gw):
+    pid = next(iter(gw.carts["nemlig"]))
+    name = gw.products[pid]["name"]
+    gw.short = {pid: 0}
+    try:
+        open_shop(site, page)
+        card = page.locator(".cart-card")
+        playwright.expect(card).to_contain_text("Udsolgt")
+        playwright.expect(card).to_contain_text(name)
+        playwright.expect(page.locator("#main")).to_contain_text(f"{name} er udsolgt")
+        playwright.expect(page.locator("#cta")).to_contain_text("1 vare er udsolgt")
+        shot(page, "udsolgt-i-kurven")
+    finally:
+        gw.short = {}
+        page.evaluate("compare(true)")
+        wait_true(page, "() => !findingPrices()")
 
 
 def test_a_cart_that_is_not_filled_says_so_and_stays_in_the_app(site, page, gw):

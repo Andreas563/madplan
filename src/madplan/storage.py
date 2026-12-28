@@ -214,7 +214,7 @@ class Storage:
             order = self.load_orders(path.stem).get(store)
             if order is None or self.is_paid(order.plan_id):
                 continue
-            for pid, n in order.added.items():
+            for pid, n in order.ours().items():
                 ours[pid] = ours.get(pid, 0) + n
         return ours
 
@@ -285,8 +285,21 @@ class Storage:
                 continue
             # Kept with 0, so the check of that week still knows they are missing.
             kept = {p: min(n, cart.get(p, 0)) for p, n in order.added.items()}
-            if kept != order.added:
-                self.save_order(order.model_copy(update={"added": kept}))
+            stuck = {p: min(n, cart[p]) for p, n in order.stuck.items() if cart.get(p)}
+            if kept != order.added or stuck != order.stuck:
+                self.save_order(order.model_copy(update={"added": kept, "stuck": stuck}))
+
+    def trim_stuck(self, store: str, cart: dict[str, int]) -> None:
+        """What could not be removed, and is gone from the cart now, they took out themselves. Put in
+        again it is theirs. ``added`` stays, so the check still knows what is missing."""
+        for path in (self.root / "orders").glob("*.json"):
+            order = self.load_orders(path.stem).get(store)
+            if order is None or not order.stuck:
+                continue
+            left = {p: cart.get(p, 0) - order.added.get(p, 0) for p in order.stuck}
+            stuck = {p: min(n, left[p]) for p, n in order.stuck.items() if left[p] > 0}
+            if stuck != order.stuck:
+                self.save_order(order.model_copy(update={"stuck": stuck}))
 
     def forget_orders(self, store: str) -> None:
         """The store's cart was emptied: no week has it filled any more."""

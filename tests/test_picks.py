@@ -265,7 +265,7 @@ def test_an_old_price_look_never_replaces_what_they_chose_meanwhile(tmp_path, ch
         store.save_profile(profile)
 
     gw.during = during
-    res = client.post(f"/plans/{plan}/compare")
+    res = client.post(f"/plans/{plan}/compare?again=true")
     assert res.status_code == (200 if change == "none" else 409)
     if change == "blocked":
         assert ok(client.get(f"/plans/{plan}/compare")) == before

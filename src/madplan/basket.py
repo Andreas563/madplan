@@ -48,6 +48,7 @@ from .offers_tab import multi_price, normal_of
 from .omit import found_in
 from .profile import Profile
 from .shopping import ShoppingList
+from .stock import StockMemory
 from .units import packs_needed, parse_size, piece_grams
 
 LineStatus = Literal["ok", "tjek", "ikke_glutenfri", "mangler"]
@@ -127,6 +128,7 @@ class LineChoice(BaseModel):
         False, description="Øl med gluten, som husstanden selv har valgt. Aldrig godkendt."
     )
     grocery_key: str | None = Field(None, description="Det, varen blev fundet ud fra.")
+    looked: float | None = Field(None, description="Daglivarer: hvornår butikken blev spurgt.")
 
 
 class StoreQuote(BaseModel):
@@ -822,16 +824,54 @@ async def _look_up(
     return raw
 
 
+async def _look_up_new(
+    gw: st.StoreGateway,
+    lines: list[str],
+    profile: Profile,
+    source: DeclarationSource | None,
+    memory: StockMemory,
+) -> dict[str, Any]:
+    """As ``_look_up``, but each store is only asked about what it has not just answered."""
+    items = {i: item_name(i) for i in lines}
+    ask: dict[tuple[str, ...], list[str]] = {}
+    for store in profile.stores:
+        if new := memory.missing(store, items, profile):
+            ask.setdefault(new, []).append(store)
+    errors: dict[str, Any] = {}
+
+    async def one(new: tuple[str, ...], stores: list[str]) -> None:
+        asked = profile.model_copy(update={"stores": stores})
+        raw = await _look_up(gw, list(new), asked, source)
+        memory.keep(raw, items, profile)
+        errors.update({s: q for s, q in raw["stores"].items() if "error" in q})
+
+    await asyncio.gather(*(one(new, stores) for new, stores in ask.items()))
+    answers: dict[str, Any] = {}
+    for store in profile.stores:
+        if store in errors:
+            answers[store] = errors[store]
+        elif not memory.missing(store, items, profile):
+            answers[store] = memory.answer(store, items, profile)
+        else:
+            answers[store] = {"error": "Butikken svarede ikke på hele listen. Prøv igen."}
+    return {"stores": answers}
+
+
 async def compare(
     gw: st.StoreGateway,
     shopping: ShoppingList,
     profile: Profile,
     days: int = 7,
     source: DeclarationSource | None = None,
+    memory: StockMemory | None = None,
 ) -> Comparison:
-    """``days``: the plan's length (see ``for_days``). ``source``: where ingredient lists are."""
+    """``days``: the plan's length (see ``for_days``). ``source``: where ingredient lists are.
+    ``memory``: what the stores answered within the last half hour is not asked for again."""
     profile = for_days(profile, days)
-    raw = await _look_up(gw, shopping.lines, profile, source)
+    if memory is None or not shopping.lines:
+        raw = await _look_up(gw, shopping.lines, profile, source)
+    else:
+        raw = await _look_up_new(gw, shopping.lines, profile, source, memory)
     return analyse(raw, profile, shopping.plan_id).model_copy(
         update={
             "lines": shopping.lines,
@@ -935,6 +975,9 @@ class CheckoutResult(BaseModel):
     kept: list[str] = Field(
         default_factory=list, description="Varer fra sidst, der ikke kunne tages ud af kurven."
     )
+    stuck: dict[str, int] = Field(
+        default_factory=dict, exclude=True, description="De samme, {id: antal}."
+    )
     cart_total: Decimal | None = None
     message: str
     before: dict[str, int] | None = Field(
@@ -950,6 +993,10 @@ class CartOrder(BaseModel):
     store: str
     plan_id: str
     added: dict[str, int] = Field(default_factory=dict)
+    stuck: dict[str, int] = Field(
+        default_factory=dict,
+        description="Lagt i tidligere og ikke til at fjerne. De er stadig vores at tage ud.",
+    )
     url: str | None = None
     cart_total: Decimal | None = None
     skipped: list[str] = Field(default_factory=list)
@@ -967,12 +1014,26 @@ class CartOrder(BaseModel):
         None, description="Valgte varer, da kurven blev fyldt. None: fra før, det blev gemt."
     )
 
+    def ours(self) -> dict[str, int]:
+        """Everything of the app's that may be in the cart."""
+        return {**self.stuck, **{p: n + self.stuck.get(p, 0) for p, n in self.added.items()}}
+
 
 class CartLine(BaseModel):
     product_id: str
     name: str
     quantity: int
     line_total: Decimal | None = None
+    left: int | None = Field(None, description="Så mange kan butikken levere. Tom: dem alle.")
+
+
+class ForeignLine(BaseModel):
+    """Something in the store's cart that is not for the plan it is about to be filled for."""
+
+    product_id: str
+    name: str
+    quantity: int = Field(description="Så mange af dem er ikke planens.")
+    other_week: bool = Field(False, description="Appen lagde den i til en anden madplan.")
 
 
 class StoreCart(BaseModel):
@@ -988,6 +1049,10 @@ class StoreCart(BaseModel):
     other_weeks: list[str] = Field(
         default_factory=list, description="Varer, appen har lagt i til en anden madplan."
     )
+    foreign: list[ForeignLine] = Field(
+        default_factory=list,
+        description="Alt, der ikke er planens. Kun når der spørges med en plan.",
+    )
 
 
 class CartCheck(BaseModel):
@@ -1002,6 +1067,12 @@ class CartCheck(BaseModel):
     total: Decimal | None = None
     count: int = Field(0, description="Varer i kurven i alt.")
     own: list[str] = Field(default_factory=list, description="Som i StoreCart.")
+    short: list[CartLine] = Field(
+        default_factory=list, description="Udsolgt i butikkens kurv, eller færre end bestilt."
+    )
+    prices_changed: bool = Field(
+        False, description="En vare er lige meldt udsolgt, så priserne skal hentes igen herfra."
+    )
     plan_changed: bool = Field(
         False, description="Ikke betalt, så de dage, der er gået, er taget ud af planen."
     )
@@ -1020,6 +1091,40 @@ def other_weeks(cart: StoreCart, ours: dict[str, int], this_week: dict[str, int]
         ln.name or "en vare" for ln in cart.lines
         if min(ln.quantity, ours.get(ln.product_id, 0)) > this_week.get(ln.product_id, 0)
     ]  # fmt: skip
+
+
+def foreign(cart: StoreCart, ours: dict[str, int], this_week: dict[str, int]) -> list[ForeignLine]:
+    """All that is not this week's, as in ``own_products`` and ``other_weeks``."""
+    found = []
+    for ln in cart.lines:
+        theirs = max(0, ln.quantity - this_week.get(ln.product_id, 0))
+        if theirs:
+            found.append(ForeignLine(
+                product_id=ln.product_id, name=ln.name or "en vare", quantity=theirs,
+                other_week=ln.quantity <= ours.get(ln.product_id, 0),
+            ))  # fmt: skip
+    return found
+
+
+def sold_out(
+    comparison: Comparison, store: str, ids: set[str], profile: Profile
+) -> Comparison | None:
+    """The prices after the store's own cart said that these are sold out: they are missing now.
+    None: nothing changed. ``profile``: as in ``for_days``."""
+    quotes = [q.model_copy(deep=True) for q in comparison.stores]
+    hit = [
+        ln for q in quotes if q.store == store and q.ok
+        for ln in q.lines if ln.product and ln.product.id in ids
+    ]  # fmt: skip
+    if not hit:
+        return None
+    for ln in hit:
+        ln.status, ln.note, ln.product = "mangler", f"{ln.product.name} er udsolgt", None
+        ln.favourite = ln.picked = False
+        ln.alternatives = [a for a in ln.alternatives if a.id not in ids]
+    settled = settle(quotes, profile, comparison.plan_id)
+    keep = ("lines", "check", "allergies", "ordinary")
+    return settled.model_copy(update={k: getattr(comparison, k) for k in keep})
 
 
 def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None) -> CartCheck:
@@ -1041,11 +1146,13 @@ def check_cart(order: CartOrder, cart: StoreCart, comparison: Comparison | None)
     return CartCheck(
         store=order.store, status=status, expected=len(order.added), total=cart.total,
         count=len(cart.lines), own=cart.own,
+        short=[ln for ln in cart.lines if ln.left is not None],
         missing=[names.get(pid, "en vare") for pid in gone] if status == "partial" else [],
     )  # fmt: skip
 
 
-async def read_cart(gw: st.StoreGateway, store: str) -> StoreCart:
+async def read_cart(gw: st.StoreGateway, store: str, stock: bool = False) -> StoreCart:
+    """``stock``: also ask what is sold out. The store takes such products and only marks them."""
     raw = await st.get_cart(gw, store)
     if not isinstance(raw.get("lines"), list):  # never take a strange answer for an empty cart
         raise st.StoreError("Butikkens kurv kunne ikke læses.")
@@ -1054,6 +1161,10 @@ async def read_cart(gw: st.StoreGateway, store: str) -> StoreCart:
                  quantity=int(x.get("quantity") or 0), line_total=_dec(x.get("line_total")))
         for x in raw["lines"] if x.get("product_id") is not None
     ]  # fmt: skip
+    short = await st.cart_short(gw, store) if stock and lines else {}
+    for ln in lines:
+        if short.get(ln.product_id, ln.quantity) < ln.quantity:
+            ln.left = short[ln.product_id]
     return StoreCart(store=store, lines=[ln for ln in lines if ln.quantity > 0],
                      total=_dec(raw.get("total")), url=raw.get("url"))  # fmt: skip
 
@@ -1062,17 +1173,31 @@ async def empty_cart(gw: st.StoreGateway, store: str) -> StoreCart:
     """Take everything out of the store's cart, and return the cart as it is afterwards. Never
     touches an order that is already placed."""
     ids = list(dict.fromkeys(ln.product_id for ln in (await read_cart(gw, store)).lines))
+    if ids and await st.clear_cart(gw, store):
+        ids = [ln.product_id for ln in (await read_cart(gw, store)).lines]  # recipes may stay
     for start in range(0, len(ids), MAX_LINES):
         await st.set_cart_quantities(gw, store, dict.fromkeys(ids[start : start + MAX_LINES], 0))
     return await read_cart(gw, store)  # read again: the store may have kept something
 
 
+def _quantities(cart: dict[str, Any]) -> dict[str, int]:
+    here: dict[str, int] = {}
+    for x in cart.get("lines") or []:
+        pid = str(x.get("product_id"))
+        here[pid] = here.get(pid, 0) + int(x.get("quantity") or 0)
+    return here
+
+
 async def _set_all(
-    gw: st.StoreGateway, store: str, quantities: dict[str, int]
+    gw: st.StoreGateway,
+    store: str,
+    quantities: dict[str, int],
+    lowered: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[dict[str, Any], set[str]]:
     """Set all quantities, at most MAX_LINES at a time. Returns the cart afterwards and the ids the
     store refused. If a part fails, what came in anyway is found in the cart and the rest counts as
-    refused, so we still remember what we added and never add it twice."""
+    refused, so we still remember what we added and never add it twice. ``lowered``: some of these
+    should go, so one that is still there in a larger number was refused too."""
     cart: dict[str, Any] = {}
     refused: set[str] = set()
     order = sorted(quantities, key=lambda pid: quantities[pid] > 0)  # first what must go
@@ -1093,15 +1218,17 @@ async def _set_all(
                 raise
             refused.update(p for p in order[start:] if p not in came)
             if now:
-                cart = {"url": now.url or cart.get("url"), "total": now.total}
+                cart = {"url": now.url or cart.get("url"), "total": now.total,
+                        "lines": [ln.model_dump() for ln in now.lines]}  # fmt: skip
             break
         cart = result.get("cart") or {}
         refused.update(
             str(r.get("product_id")) for r in result.get("results", []) if not r.get("ok", True)
         )
     if isinstance(cart.get("lines"), list):  # a store may say yes and not do it
-        here = {str(x.get("product_id")) for x in cart["lines"]}
+        here = _quantities(cart)
         refused.update(pid for pid, qty in quantities.items() if (qty > 0) != (pid in here))
+        refused.update(pid for pid in lowered if here.get(pid, 0) > quantities.get(pid, 0))
     return cart, refused
 
 
@@ -1114,6 +1241,7 @@ async def fill_cart(
     include_checked: list[str] | None = None,
     swaps: dict[str, str] | None = None,
     previous: dict[str, int] | None = None,
+    remove: dict[str, int] | None = None,
 ) -> CheckoutResult:
     """Put the chosen products in the store's cart. Never orders or pays: handle-mcp cannot.
 
@@ -1124,6 +1252,8 @@ async def fill_cart(
     Products already in the cart keep their quantity; ours are added on top.
     ``previous``: what we added earlier this week. It is taken out first, so filling again (from
     any phone, or after a new plan for the same week) gives the cart this plan, not twice.
+    ``remove``: {id: how many} of what is not ours, that the household chose to have taken out.
+    Never more than that, also when they have put in more since.
     """
     quote = next((q for q in comparison.stores if q.store == store and q.ok), None)
     if quote is None:
@@ -1178,13 +1308,35 @@ async def fill_cart(
         names.setdefault(ln.product_id, ln.name or "en vare")
     previous = previous or {}
     base = {pid: max(0, current.get(pid, 0) - previous.get(pid, 0)) for pid in current}
+    for pid, qty in (remove or {}).items():
+        if pid in base:
+            gone = min(base[pid], max(0, qty))
+            base[pid] -= gone
+            before = {**before, pid: before[pid] - gone}
     absolute = {pid: base.get(pid, 0) + qty for pid, qty in wanted.items()}
-    for pid in previous:  # ours from before, not in this plan: take them out again
+    for pid in [*previous, *(remove or {})]:  # not in this plan: take them out
         if pid not in absolute and pid in current:
             absolute[pid] = base[pid]
-    after, refused = await _set_all(gw, store, absolute)
+    old = set(absolute) - set(wanted)
+    after, refused = await _set_all(gw, store, absolute, old)
+    if again := {pid: absolute[pid] for pid in absolute if pid in refused and pid not in wanted}:
+        try:  # what should be gone must not be paid for, so try once more
+            after, still = await _set_all(gw, store, again, old & set(again))
+            refused = {pid for pid in refused if pid not in again} | still
+        except st.StoreError:
+            pass
     failed = [pid for pid in wanted if pid in refused]
     kept = [pid for pid in absolute if pid in refused and pid not in wanted]
+    here = _quantities(after)
+
+    def came(pid: str) -> int:
+        """The store may take fewer than asked. Those are ours too, or they would never go again."""
+        return min(wanted[pid], max(0, here.get(pid, 0) - base.get(pid, 0)))
+
+    def still_ours(pid: str) -> int:
+        """Never more than what is there besides their own, or theirs would go with it later."""
+        return min(previous.get(pid, 0), max(0, here.get(pid, 0) - base.get(pid, 0)))
+
     message = "Kurven er klar. Åbn linket, vælg leveringstid og betal."
     if failed:
         message += f" {len(failed)} vare(r) kunne ikke lægges i kurven: se butikken."
@@ -1194,7 +1346,8 @@ async def fill_cart(
         message += f" Ikke lagt i kurven: {', '.join(skipped)}."
     return CheckoutResult(
         store=store, url=after.get("url"), skipped=skipped,
-        added={pid: 0 if pid in failed else qty for pid, qty in wanted.items()},
+        added={pid: came(pid) if pid in failed else qty for pid, qty in wanted.items()},
+        stuck={pid: n for pid in kept if (n := still_ours(pid))},
         failed=[names[pid] for pid in failed], kept=[names[pid] for pid in kept],
         withdrawn=[ln.withdrawn.name for ln in quote.lines if ln.withdrawn and ln.item in skipped],
         cart_total=_dec(after.get("total")), message=message, before=before,
