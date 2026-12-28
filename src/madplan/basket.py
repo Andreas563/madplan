@@ -1085,6 +1085,9 @@ class CartOrder(BaseModel):
     counts: dict[str, int] = Field(
         default_factory=dict, description="Antal, de selv havde valgt, da kurven blev fyldt."
     )
+    checked: list[str] = Field(
+        default_factory=list, description="Varer, hvis etiket de havde læst, kun til denne kurv."
+    )
 
     def ours(self) -> dict[str, int]:
         """Everything of the app's that may be in the cart."""
@@ -1349,6 +1352,82 @@ async def _set_all(
     return cart, refused
 
 
+def goes_in(
+    quote: StoreQuote,
+    profile: Profile,
+    include_checked: list[str] | None = None,
+    swaps: dict[str, str] | None = None,
+) -> tuple[dict[str, int], dict[str, str], list[str]]:
+    """What may be put in the cart: ({id: number}, {id: name}, the lines left out). The last look at
+    gluten, allergies and what they never buy."""
+    include = set(include_checked or [])
+    approvals, blocked = profile.approvals(), set(profile.blocked_products)
+    omit = profile.omitted()
+    swaps = swaps or {}
+    wanted: dict[str, int] = {}
+    names: dict[str, str] = {}
+    skipped: list[str] = []
+    for ln in quote.lines:
+        product = ln.product
+        if ln.item in swaps:
+            product = next(
+                (a for a in [ln.product, *ln.alternatives] if a and a.id == swaps[ln.item]), None
+            )
+        key = product_key(quote.store, product.id) if product else ""
+        chosen_by_us = ln.item in swaps and product is not None
+        if product is None or (ln.status in ("mangler", "ikke_glutenfri") and not chosen_by_us):
+            skipped.append(ln.item)
+            continue
+        # A comparison saved before products had their own check: the line's status counts.
+        safe = product.check == GlutenStatus.SAFE if product.check else ln.status == "ok"
+        approved = key in approvals and approval_holds(
+            product.check, product.names, approvals[key], product.list_mark
+        )
+        gluten = product.names and product.check == GlutenStatus.CONTAINS
+        checked = approved or (product.id in include and not gluten)
+        # Theirs in spite of the warning: that very product, for this time.
+        anyway = ln.anyway and ln.item not in swaps
+        label_read = (
+            anyway or product.id in include or set(product.allergens) <= profile.checked_for(key)
+        )
+        # Beer they picked themselves, knowing it has gluten: that very product, never a swap.
+        wished = anyway or (ln.with_gluten and bool(ln.grocery) and ln.item not in swaps)
+        if key in blocked or not (safe or checked or wished) or not label_read:
+            skipped.append(ln.item)
+            continue
+        if found_in(f"{item_name(ln.item)} {product.name}", omit):  # the last stop: never bought
+            skipped.append(ln.item)
+            continue
+        wanted[product.id] = wanted.get(product.id, 0) + product.quantity
+        names[product.id] = product.name
+    return wanted, names, skipped
+
+
+def checks_changed(order: CartOrder, comparison: Comparison | None, profile: Profile) -> bool:
+    """Is there something they have approved since the cart was filled, or something in it that they
+    have turned down, or that lost its approval?"""
+    quote = (
+        next((q for q in comparison.stores if q.store == order.store), None) if comparison else None
+    )
+    if quote is None or not quote.ok:
+        return False
+    wanted, _, left_out = goes_in(quote, profile, order.checked)
+    out, before, approved = set(left_out), set(order.skipped), profile.approvals()
+    # What could not be taken out the last time was told then: filling again would not help.
+    here = {pid for pid, n in order.added.items() if n}
+    for ln in quote.lines:
+        if ln.withdrawn and ln.withdrawn.id in here:
+            return True
+        if ln.product is None or ln.status == "mangler":  # sold out has its own words
+            continue
+        if ln.item in out:
+            if ln.product.id in here and ln.product.id not in wanted:
+                return True
+        elif ln.item in before and product_key(order.store, ln.product.id) in approved:
+            return True
+    return any(product_key(order.store, pid) in profile.blocked_products for pid in here)
+
+
 async def fill_cart(
     gw: st.StoreGateway,
     comparison: Comparison,
@@ -1379,46 +1458,7 @@ async def fill_cart(
         raise ValueError("Jeres valg om gluten er ændret. Hent priserne igen først.")
     if comparison.allergies != profile.allergies():  # the products were not checked for these
         raise ValueError("Jeres allergier er ændret. Hent priserne igen først.")
-    include = set(include_checked or [])
-    approvals, blocked = profile.approvals(), set(profile.blocked_products)
-    omit = profile.omitted()
-    swaps = swaps or {}
-    wanted: dict[str, int] = {}
-    names: dict[str, str] = {}
-    skipped: list[str] = []
-    for ln in quote.lines:
-        product = ln.product
-        if ln.item in swaps:
-            product = next(
-                (a for a in [ln.product, *ln.alternatives] if a and a.id == swaps[ln.item]), None
-            )
-        key = product_key(store, product.id) if product else ""
-        chosen_by_us = ln.item in swaps and product is not None
-        if product is None or (ln.status in ("mangler", "ikke_glutenfri") and not chosen_by_us):
-            skipped.append(ln.item)
-            continue
-        # A comparison saved before products had their own check: the line's status counts.
-        safe = product.check == GlutenStatus.SAFE if product.check else ln.status == "ok"
-        approved = key in approvals and approval_holds(
-            product.check, product.names, approvals[key], product.list_mark
-        )
-        gluten = product.names and product.check == GlutenStatus.CONTAINS
-        checked = approved or (product.id in include and not gluten)
-        # Theirs in spite of the warning: that very product, for this time.
-        anyway = ln.anyway and ln.item not in swaps
-        label_read = (
-            anyway or product.id in include or set(product.allergens) <= profile.checked_for(key)
-        )
-        # Beer they picked themselves, knowing it has gluten: that very product, never a swap.
-        wished = anyway or (ln.with_gluten and bool(ln.grocery) and ln.item not in swaps)
-        if key in blocked or not (safe or checked or wished) or not label_read:
-            skipped.append(ln.item)
-            continue
-        if found_in(f"{item_name(ln.item)} {product.name}", omit):  # the last stop: never bought
-            skipped.append(ln.item)
-            continue
-        wanted[product.id] = wanted.get(product.id, 0) + product.quantity
-        names[product.id] = product.name
+    wanted, names, skipped = goes_in(quote, profile, include_checked, swaps)
     if not wanted:
         raise ValueError("Ingen varer at lægge i kurven.")
     # Never without knowing what is there: their own products must stay as they are.

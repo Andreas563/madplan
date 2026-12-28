@@ -1011,7 +1011,7 @@ function cartNote() {
     return card("", `${inCartText(c)} i kurven, men ikke madplanens. Appen lader varerne ligge.`);
   }
   if (cartMayHaveGluten()) return card(yellow("Kan have gluten"), `<b>Kurven er fyldt med almindelige varer.</b> Betal ikke, før I har fyldt den igen.`, refill("Fyld igen"));
-  if (done.outdated) return card(yellow("Ændret"), `Madplanen er ændret, siden kurven blev fyldt.`, refill("Fyld igen"));
+  if (done.outdated) return card(yellow("Ændret"), `Noget er ændret, siden kurven blev fyldt.`, refill("Fyld igen"));
   if (c.status === "empty") {
     return card(yellow("Tom"), "Madplanens varer ligger ikke i den mere.", refill("Fyld igen"), cartAct("empty-show", store, "Nulstil"));
   }
@@ -2451,7 +2451,7 @@ function renderCta() {
   if (filled) {
     if (done.outdated) {
       el.innerHTML = `<button class="btn primary" data-action="refill">
-        🛒 Fyld kurven igen<small>Planen er ændret, siden kurven blev fyldt</small></button>`;
+        🛒 Fyld kurven igen<small>Noget er ændret, siden kurven blev fyldt</small></button>`;
       return;
     }
     if (goodsOutdated() && c?.status !== "empty") {
@@ -2503,7 +2503,7 @@ async function payCheck() {
   await busy(`Ser i kurven hos ${storeName(done.store)}…`, checkCart);
   const c = seenCart();
   if (state.plan?.purchase || !c) return;
-  if (savedCheckout()?.outdated) return toast("Planen er ændret, siden kurven blev fyldt. Fyld den igen.");
+  if (savedCheckout()?.outdated) return toast("Noget er ændret, siden kurven blev fyldt. Fyld den igen.");
   const link = storeLink(done.store, done.url, `Gå til betaling hos ${esc(storeName(done.store))}`);
   const refill = `<button class="btn" data-action="refill">Fyld kurven igen</button>`;
   const name = esc(storeName(done.store));
@@ -3101,6 +3101,7 @@ async function unapprove(store, id) {
   for (const l of state.comparison?.stores.find((s) => s.store === store)?.lines || []) {
     if (l.withdrawn?.id === id) l.withdrawn = null;
   }
+  await loadOrder(); // a filled cart may be out of date now
   toast("Godkendelsen er fjernet. Appen køber ikke varen.");
   afterCheckChange();
 }
@@ -3142,6 +3143,8 @@ async function compare(again = false) {
     const shown = current();
     if (priceLook === look) priceLook = null;
     if (!shown || error?.status === 401) return; // another week, or the login is shown
+    if (state.order) await loadOrder().catch(() => {}); // something in the cart may no longer be safe
+    if (state.plan?.id !== id) return;
     toast(error ? error.message || String(error) : "Priser og lager er opdateret", !!error);
     if (!error && !goodsPriced()) priceGoods(); // changed while the stores were asked
     redrawPrices();
@@ -3224,6 +3227,7 @@ async function approve(store, item, id) {
       method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies(), declaration: l.product.declaration || declared.get(`${store}:${l.product.id}`) || null },
     }));
   });
+  await loadOrder(); // a filled cart may be out of date now
   toast("Godkendt. Appen husker varen.");
   afterCheckChange();
 }
@@ -3237,6 +3241,7 @@ async function block(store, item, id) {
   });
   l.status = "ikke_glutenfri";
   l.note = "I har fravalgt varen. Opdater priserne for at finde en anden.";
+  await loadOrder(); // a filled cart may be out of date now
   toast("Varen bruges aldrig igen.");
   if (l.grocery) priceGoods(); // finds another
   afterCheckChange();
