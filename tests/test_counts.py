@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
+from madplan.recipes import all_recipes
 
 from .test_groceries import make_plan, ok
 from .test_picks import line_of
@@ -69,3 +70,37 @@ def test_only_what_is_on_the_list_and_within_reason(world):
     for quantity in (0, 21):
         assert choose(world, plan, line["item"], quantity).status_code == 422
     assert ok(world.get(f"/plans/{plan}"))["counts"] == {}
+
+
+def amounts(world, plan):
+    return {i["name"]: i for i in ok(world.get(f"/plans/{plan}/shopping-list"))["items"]}
+
+
+@pytest.mark.parametrize("change", ["more people", "another dish"])
+def test_the_app_counts_again_when_the_dishes_need_more(world, change):
+    """One pack chosen for 500 g must not be all they get when the list says 1000 g."""
+    plan = make_plan(world)
+    dinners = ok(world.get(f"/plans/{plan}"))["dinners"]
+    before = ok(world.post(f"/plans/{plan}/compare"))
+    lines = {ln["item"]: ln for ln in before["stores"][0]["lines"] if ln["status"] == "ok"}
+    items = [i for i in amounts(world, plan).values() if i["line"] in lines]
+    if change == "more people":
+        day, item = next(
+            (n, i) for n, d in enumerate(dinners) for i in items if d["name"] in i["used_in"]
+        )
+    else:
+        recipe, item = next(
+            (r, i) for i in items for r in all_recipes()
+            if r.name not in i["used_in"] and any(x.shop_name == i["name"] and x.unit == i["unit"] for x in r.ingredients)
+        )  # fmt: skip
+    own = lines[item["line"]]["product"]["quantity"]
+    ok(choose(world, plan, item["line"], own + 1))
+    if change == "more people":
+        ok(world.put(f"/plans/{plan}/dinners/{day}/portions", json={"portions": 40}))
+    else:
+        ok(world.post(f"/plans/{plan}/extras",
+                      json={"recipe_id": recipe.id, "day": 1, "portions": 40}))  # fmt: skip
+    now = amounts(world, plan)[item["name"]]
+    assert now["amount"] > item["amount"]
+    product = line_of(ok(world.post(f"/plans/{plan}/compare")), now["line"])["product"]
+    assert product["planned"] is None and product["quantity"] > own + 1

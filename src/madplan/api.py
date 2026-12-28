@@ -2390,9 +2390,9 @@ def create_app(
             )
             if comparison is None or line is None or line.product is None:
                 raise HTTPException(409, "Indkøbslisten er ændret. Hent priserne igen først.")
-            p, name = line.product, basket.item_name(req.line).lower()
+            p = line.product
             counts = {n: dict(c) for n, c in plan.counts.items()}
-            mine = counts.setdefault(name, {})
+            mine = counts.setdefault(req.line, {})
             mine[req.store] = req.quantity
             if req.quantity == (p.planned.quantity if p.planned else p.quantity):
                 del mine[req.store]

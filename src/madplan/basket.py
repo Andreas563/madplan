@@ -934,8 +934,7 @@ def wishes(lines: list[str], profile: Profile) -> dict[str, str]:
 
 def counts_in(lines: list[str], counts: dict[str, dict[str, int]], store: str) -> dict[str, int]:
     """The numbers they have chosen in a store for what is on the list. As with ``wishes``."""
-    names = {item_name(i).lower() for i in lines}
-    return {n: c[store] for n, c in sorted(counts.items()) if n in names and store in c}
+    return {i: counts[i][store] for i in lines if store in counts.get(i, {})}
 
 
 async def check_approved(
@@ -1138,12 +1137,13 @@ def cost(price: Decimal, offer_text: str | None, quantity: int) -> Decimal:
 
 def with_counts(quotes: list[StoreQuote], counts: dict[str, dict[str, int]]) -> list[StoreQuote]:
     """The number of packs they have chosen themselves for the plan's goods, else the app's own.
+    ``counts`` is for the line with its amount: more people or another dish, and the app counts again.
     Can be done again and again: the app's number is kept beside theirs."""
     for quote in quotes:
         for ln in quote.lines:
             if ln.grocery:
                 continue
-            mine = counts.get(item_name(ln.item).lower(), {}).get(quote.store)
+            mine = counts.get(ln.item, {}).get(quote.store)
             for p in filter(None, [ln.product, *ln.alternatives]):
                 if p.planned:
                     p.quantity, p.line_total, p.planned = (
