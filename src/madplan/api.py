@@ -437,6 +437,12 @@ class PortionsRequest(BaseModel):
     was: str | None = Field(None, description=WAS)
 
 
+class IngredientRequest(BaseModel):
+    recipe_id: str = Field(max_length=200)
+    name: str = Field(max_length=200, description="Ingrediensen, som den hedder i retten.")
+    on: bool = Field(description="true: køb den. false: den er hjemme, så køb den ikke.")
+
+
 class LeftoversRequest(BaseModel):
     on: bool = Field(description="true: lav dobbelt, så næste dag er rester. false: ny ret.")
     was: str | None = Field(None, description=WAS)
@@ -1530,7 +1536,12 @@ def create_app(
         if plan and plan.purchase:
             raise HTTPException(422, "Indkøbet er allerede købt.")
         comparison = current_comparison(home, plan) if plan else None
-        if req.line and (comparison is None or req.line not in (comparison.lines or [])):
+        if req.line:  # from an open dish there may be no prices yet: then the next look checks it
+            listed = (comparison.lines or []) if comparison else shopping.build(
+                plan, home.load_profile(), home.recipes(plan)
+            ).lines  # fmt: skip
+            changed = req.line not in listed
+        if req.line and changed:
             raise HTTPException(409, "Indkøbslisten er ændret. Hent priserne igen først.")
         product = req.product.model_dump() if req.product else None
         if product:
@@ -2295,6 +2306,25 @@ def create_app(
         home.storage.save_plan(plan)
         return plan
 
+    @app.put("/plans/{plan_id}/ingredients")
+    async def tick_ingredient(
+        home: InHome, plan_id: str, req: IngredientRequest
+    ) -> planner.WeekPlan:
+        """Buy an ingredient for a dish, or leave it out as they have it at home."""
+        plan = plan_to_change(home, plan_id)
+        if plan.purchase:
+            raise HTTPException(422, "Indkøbet er allerede købt.")
+        recipes = home.recipes(plan)
+        try:
+            plan = planner.set_ticked(
+                plan, req.recipe_id, req.name, req.on, home.load_profile(), recipes
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        plan = choices.remember(plan, recipes)
+        home.storage.save_plan(plan)
+        return plan
+
     @app.put("/plans/{plan_id}/dinners/{day}/skipped")
     async def skip(home: InHome, plan_id: str, day: int, req: SkipRequest) -> SkipAnswer:
         """Leave a day out of the plan and the shopping, or take it in again. Never touches a cart
@@ -2430,15 +2460,17 @@ def create_app(
                 return await price_groceries(home, plan, comparison, gw)
 
     @app.get("/plans/{plan_id}/night-prices")
-    async def read_night_prices(home: InHome, plan_id: str) -> night_prices.NightPrices:
+    async def read_night_prices(
+        home: InHome, plan_id: str, store: StoreName | None = None
+    ) -> night_prices.NightPrices:
         """A first look at the prices, from the night's products, while ``compare`` asks the
-        stores. Not saved: a cart is only filled from what the stores answer."""
+        stores. ``store``: only there, for the products in an open dish. Not saved: a cart is only filled from what the stores answer."""
         if goods is None:
             return night_prices.NightPrices()
         plan, profile = get_plan(home, plan_id), home.load_profile()
         items = shopping.build(plan, profile, home.recipes(plan))
         return await asyncio.to_thread(
-            night_prices.prices, goods, items, priced_for(profile, plan), len(plan.dinners)
+            night_prices.prices, goods, items, priced_for(profile, plan), len(plan.dinners), store
         )
 
     def outdated_look(home: Home, plan_id: str, asked: Profile, found: basket.Comparison) -> bool:

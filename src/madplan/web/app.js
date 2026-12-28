@@ -1346,13 +1346,22 @@ function spoons(name, amount, unit) {
 /** What the app expects them to have: it is not bought by itself. */
 const isBasis = (i) => i.pantry || [i.name, i.shop_as].some((n) => n && (state.profile?.pantry || []).some((p) => p.toLowerCase() === n.toLowerCase()));
 
-/** "Basisvare", and a plus that puts it on the list this once, for when it has run out. */
-function basisHtml(i) {
+const isOff = (dish, i) => !!state.plan?.unticked?.[dish]?.includes(i.name);
+
+/** The mark that chooses whether an ingredient is bought. What they are expected to have starts
+    without it, and goes on the everyday goods when they tap it. */
+function buyBox(dish, i) {
   const name = i.shop_as || i.name;
-  if (state.offline || !goods.list || name.toLowerCase() === "vand") return "";
-  const on = !!onList(name);
-  return `<button type="button" class="basis-add ${on ? "on" : ""}" data-action="basis" data-name="${esc(name)}" aria-pressed="${on}"
-    aria-label="${on ? `Fjern ${esc(name)} fra indkøbet` : `Læg ${esc(name)} i indkøbet`}">${on ? "✓" : "+"}</button>`;
+  const basis = isBasis(i);
+  if (state.offline || (basis && (!goods.list || name.toLowerCase() === "vand"))) return `<span></span>`;
+  const on = basis ? !!onList(name) : !isOff(dish, i);
+  return `<button type="button" class="buy-check" role="checkbox" aria-checked="${on}" aria-label="Køb ${esc(name)}"
+    data-action="${basis ? "basis" : "buy-ingredient"}" data-name="${esc(basis ? name : i.name)}" data-dish="${esc(dish)}"><span aria-hidden="true">✓</span></button>`;
+}
+
+const drawRecipe = () => { const box = $("#recipe-body"); if (box?.madeFrom) box.innerHTML = box.madeFrom(); };
+function focusBuyBox({ name, dish }) {
+  $(`.buy-check[data-name="${CSS.escape(name)}"][data-dish="${CSS.escape(dish)}"]`)?.focus({ preventScroll: true });
 }
 
 async function toggleBasis(el) {
@@ -1360,24 +1369,73 @@ async function toggleBasis(el) {
   const has = onList(name);
   el.disabled = true; // one at a time
   try { await (has ? takeOff(has) : addGood(name)); } finally {
-    const on = !!onList(name);
-    el.disabled = false;
-    el.classList.toggle("on", on);
-    el.setAttribute("aria-pressed", on);
-    el.setAttribute("aria-label", `${on ? "Fjern" : "Læg"} ${name} ${on ? "fra" : "i"} indkøbet`);
-    el.textContent = on ? "✓" : "+";
+    drawRecipe();
+    focusBuyBox(el.dataset);
   }
 }
 
-/** The product we buy and what the gluten check says about it, then the offer. They can be two
-    different products, so the mark always stands at the one that was checked. */
-function buyText(i, offers) {
-  const line = chosenLine(i);
-  const mine = offers.filter((o) => o.ingredient === i.name);
-  const o = mine.find((x) => x.store === shopStore()); // never another store's: they shop in one
-  const same = o && line?.product && calm(o.product) === calm(line.product.name);
-  return `${same ? ` <span class="chip green">Tilbud ${kr(o.price)}</span>` : ""}${glutenChip(i)}${productLine(line)}
-    ${o && !same ? `<small class="made"><span class="chip green">Tilbud ${kr(o.price)}</span> ${esc(calm(o.product))}</small>` : ""}`;
+/** Seen at once, and saved one after the other. The products stay in sight until the dish is closed. */
+let buySave = Promise.resolve();
+async function toggleBuy(el) {
+  const { name, dish } = el.dataset;
+  const { plan } = state;
+  const on = el.getAttribute("aria-checked") !== "true";
+  const rest = (plan.unticked?.[dish] || []).filter((n) => n !== name);
+  plan.unticked = { ...plan.unticked, [dish]: on ? rest : [...rest, name] };
+  drawRecipe();
+  focusBuyBox(el.dataset);
+  household.writes++; // what the other phones did is not fetched over it before it is saved
+  const mine = buySave = buySave.then(async () => {
+    try {
+      const fresh = await api(`/plans/${plan.id}/ingredients`, { method: "PUT", body: { recipe_id: dish, name, on } });
+      if (buySave !== mine) return; // they tapped again, and that answer is the newest
+      if (state.plan?.id !== plan.id) return replacePlan(fresh);
+      await planChanged(fresh);
+    } catch (err) {
+      if (err?.status === 401) return;
+      const kept = await api(`/plans/${plan.id}`).catch(() => null); // show what is really saved
+      if (kept && state.plan?.id === kept.id) await planChanged(kept);
+      toast(err?.message || "Valget blev ikke gemt", true);
+      drawRecipe();
+    } finally { household.writes--; }
+  });
+  await mine;
+  if (buySave === mine && ["uge", "indkob"].includes(state.tab)) render();
+}
+
+/** The products in the store they shop in, for an open dish: from the prices they have found, else
+    from the night's products, which are only to look at. */
+let dishGoods = { plan: null, store: null, lines: [] };
+async function findDishGoods() {
+  const { plan } = state;
+  const store = shopStore();
+  const known = dishGoods.plan === plan?.id && dishGoods.store === store ? dishGoods.lines : []; // until the new ones are here
+  const mine = dishGoods = { plan: plan?.id, store, lines: known };
+  const quote = selectedQuote();
+  if (quote?.store === store) { mine.lines = quote.lines; return; }
+  if (!plan || plan.purchase || state.offline) return;
+  try {
+    const { stores } = await api(`/plans/${plan.id}/night-prices?store=${encodeURIComponent(store)}`);
+    if (dishGoods !== mine) return;
+    mine.lines = (stores[0]?.lines || []).map((l) => ({ item: l.item, product: l.product, status: l.check ? "tjek" : "ok" }));
+    drawRecipe();
+  } catch { /* the dish can be read without them */ }
+}
+
+/** The product we buy for an ingredient, with its picture, price and offer. */
+function buyRow(i, offers, dish, change) {
+  const basis = isBasis(i);
+  const good = basis && onList(i.shop_as || i.name);
+  const line = basis ? good && goodLine(selectedQuote(), good.id) : chosenLine(i);
+  const p = ["ok", "tjek"].includes(line?.status) ? line.product : null;
+  const o = !p && !basis && offers.find((x) => x.ingredient === i.name && x.store === shopStore()); // never another store's
+  const swap = change && p && !isOff(dish, i) ? swapButton(dishGoods.store, line) : "";
+  return {
+    pic: p ? productPic(dishGoods.store, p, goodsIcon(i.name), "s") : goodsIcon(i.name, "", "s"),
+    text: `${basis ? "" : glutenChip(i)}${productLine(line)}${o ? `<small class="made">${esc(calm(o.product))}</small>` : ""}
+      ${p ? productSaving(p) : o ? `<span class="chip green">Tilbud ${kr(o.price)}</span>` : ""}`,
+    side: `${p?.price ? `<span class="price">${kr(p.price)}</span>` : ""}${swap}`,
+  };
 }
 
 /** The work, and the oven for itself: "20 min + 45 min i ovn". */
@@ -1390,7 +1448,7 @@ function timeText(r) {
 /** Ingredients and steps for so many portions. ``bought``: it is in the plan, so we know the products.
     ``offers``, ``rest`` and ``freeze`` are the plan's notes on the ingredients. ``pick``: the
     attributes of the plus and minus that change the number, when it can be changed. */
-function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], freeze = [], pick = "", note = "" } = {}) {
+function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], freeze = [], pick = "", note = "", change = false } = {}) {
   const scale = portions / recipe.servings;
   const without = (i) => (recipe.left_out || []).includes(i.name);
   const amount = (i) => {
@@ -1406,8 +1464,17 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
   const chips = (i) => [
     rest.includes(i.name) ? ` <span class="chip green">Rest</span>` : "",
     freeze.includes(i.name) ? ` <span class="chip">❄️ Frys</span>` : "",
-    isBasis(i) ? ` <span class="chip">Basisvare</span>` : bought ? buyText(i, offers) : "",
+    isBasis(i) ? ` <span class="chip">Basisvare</span>` : "",
   ].join("");
+  const row = (i) => {
+    if (without(i)) return `<li class="without"><span>${goodsIcon(i.name, "", "s")}<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span></span><span class="muted ing-side">købes ikke</span></li>`;
+    if (!bought) return `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}${chips(i)}</span><span class="muted ing-side">${esc(amount(i))}</span></li>`;
+    const b = buyRow(i, offers, recipe.id, change);
+    const off = !isBasis(i) && isOff(recipe.id, i);
+    return `<li class="buy ${change ? "" : "fixed"} ${off ? "off" : ""}" data-action="tick">${change ? buyBox(recipe.id, i) : ""}${b.pic}
+      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
+      <span class="ing-side">${off ? "" : b.side}</span></li>`;
+  };
   const step = (d, text) => `<button data-action="portions" data-d="${d}" ${pick} aria-label="${text}">${d < 0 ? "−" : "+"}</button>`;
   const ingredients = [...recipe.ingredients].sort((a, b) => rest.includes(b.name) - rest.includes(a.name));
   return `
@@ -1415,8 +1482,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     ${pick ? `<div class="stepper portions"><h3>Ingredienser</h3><div class="ctl">${step(-1, "Færre portioner")}<b aria-live="polite">${portionsText(portions)}</b>${step(1, "Flere portioner")}</div></div>`
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
-    <ul class="ing">${ingredients.map((i) => `<li ${without(i) ? `class="without"` : `data-action="tick"`}><span>${goodsIcon(i.name, "", "s")}${without(i) ? `<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span>` : esc(i.name) + chips(i)}</span>
-      <span class="muted ing-side">${without(i) ? "købes ikke" : esc(amount(i))}${isBasis(i) && !without(i) ? basisHtml(i) : ""}</span></li>`).join("")}</ul>
+    <ul class="ing">${ingredients.map(row).join("")}</ul>
     ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
     ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3>
@@ -1471,11 +1537,15 @@ function changePortions(el) {
   portionSave = save;
 }
 
+/** After "Skift" from a dish: back to it, with the new product. ``open``: opens the dish again. */
+let dishOpen = null;
+
 /** The recipe in an open sheet. It is drawn again when the number of portions changes. */
 function putRecipe(html) {
   const box = $("#recipe-body");
   box.madeFrom = html;
-  box.innerHTML = html();
+  findDishGoods();
+  drawRecipe();
   keepScreenOn(); // the steps are here now
 }
 
@@ -1557,13 +1627,14 @@ async function openDinner(day) {
     ${next && !next.skipped && !d.had && !state.offline && !isRye(d) && !isReady(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen${!doubled && !recipeKeeps(recipe) ? "<small>Retten er bedst frisk</small>" : ""}</span>
       <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}`);
   if (!recipe) return;
+  dishOpen = () => openDinner(day);
   putRecipe(() => {
     const now = state.plan.dinners[day];
     const more = now.cook_portions - now.portions;
     const to = [doubled && "aftensmad i morgen", mp && `madpakke ${mp.weekday}`].filter(Boolean).join(" og ");
     return recipeHtml(recipe, now.cook_portions, {
       offers: now.offers || [], rest: now.uses_leftovers || [], freeze: now.freeze || [],
-      pick: canChange ? `data-day="${day}"` : "", note: more > 0 && to ? `Heraf ${portionsText(more)} til ${esc(to)}` : "",
+      change: canChange && !state.plan.purchase, pick: canChange ? `data-day="${day}"` : "", note: more > 0 && to ? `Heraf ${portionsText(more)} til ${esc(to)}` : "",
     });
   });
 }
@@ -1583,7 +1654,7 @@ async function setLeftovers(day, on) {
 }
 
 /** The line in the latest price comparison for an ingredient we buy. */
-const chosenLine = (i) => isBasis(i) ? null : selectedQuote()?.lines.find((l) => lineName(l.item) === (i.shop_as || i.name));
+const chosenLine = (i) => isBasis(i) || dishGoods.plan !== state.plan?.id ? null : dishGoods.lines.find((l) => lineName(l.item) === (i.shop_as || i.name));
 
 /** REMA writes names in capitals: "HØNSEBOUILLON" is shown as "Hønsebouillon". */
 const calm = (name) => name && name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name || "";
@@ -1784,6 +1855,7 @@ async function planChanged(plan) {
   replacePlan(plan);
   resetShop();
   await loadOrder();
+  if ($("#recipe-body")) await findDishGoods(); // the amounts are new, and "Skift" names the line
 }
 
 async function addDish(id) {
@@ -1809,7 +1881,9 @@ async function openExtra(id) {
     ${recipe ? `<div id="recipe-body"></div>` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${state.offline || weekOver(state.plan) ? "" : `<div class="spacer"></div><button class="btn danger" data-action="extra-remove" data-id="${esc(e.id)}">Fjern fra planen</button>`}`);
   if (!recipe) return;
+  dishOpen = () => openExtra(id);
   putRecipe(() => recipeHtml(recipe, state.plan.extras.find((x) => x.id === id).portions, {
+    change: !state.offline && !weekOver(state.plan) && !state.plan.purchase,
     pick: state.offline || weekOver(state.plan) ? "" : `data-extra="${esc(id)}"`,
   }));
 }
@@ -2245,7 +2319,7 @@ async function loadComparison() {
 }
 
 // The store the household picked for this plan (an older choice may be on this phone only), else the one with the
-// filled cart. Null: nobody has chosen, so the cheapest is used.
+// filled cart. Null: nobody has chosen, so the preferred one is used.
 function chosenStore() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem("madplan.store") || "null"); } catch { /* not ours */ }
@@ -2266,7 +2340,7 @@ function selectedQuote() {
   if (!c) return null;
   const mine = c.stores.filter((q) => q.ok && (state.profile?.stores || []).includes(q.store));
   const find = (store) => mine.find((q) => q.store === store);
-  return find(chosenStore()) || find(c.recommended) || mine[0] || null;
+  return find(chosenStore()) || find(state.profile?.home_store) || find(c.recommended) || mine[0] || null;
 }
 
 /** The store every button and link is about. Null before prices are found and nobody chose. */
@@ -3742,6 +3816,7 @@ document.addEventListener("click", async (e) => {
       case "dish-portions": return dishPortions(el.dataset.id, Number(el.dataset.d));
       case "portions": return changePortions(el);
       case "basis": return await toggleBasis(el);
+      case "buy-ingredient": return await toggleBuy(el);
       case "dish-add": return await addDish(el.dataset.recipe);
       case "dish-swap": return await swapDinner(dishDay(), el.dataset.recipe);
       case "open-extra": return await openExtra(el.dataset.id);
@@ -3813,7 +3888,8 @@ document.addEventListener("click", async (e) => {
         return;
       }
       case "hide-share": localStorage.setItem("madplan.hideShare", "1"); return render();
-      case "tick": return el.classList.toggle("done");
+      case "tick": if (e.target.closest("[data-good], [data-why]")) return; // those have their own answer
+        return el.classList.toggle("done");
       case "more": {
         const li = el.closest("li");
         const guide = li.querySelector(".guide");

@@ -100,10 +100,13 @@ def _quote(goods: Catalogue, store: str, lines: list[str], profile: Profile) -> 
     return quote
 
 
-def prices(goods: Catalogue, shopping: ShoppingList, profile: Profile, days: int) -> NightPrices:
-    """The stores we have products from last night. Slow enough to run in a thread."""
+def prices(
+    goods: Catalogue, shopping: ShoppingList, profile: Profile, days: int, only: str | None = None
+) -> NightPrices:
+    """The stores we have products from last night, or ``only`` one. Slow enough to run in a thread."""
     now, fetched = time.time(), goods.fetched()
-    ready = [s for s in profile.stores if now - fetched.get(s, 0) < FRESH]
+    stores = [s for s in profile.stores if only in (None, s)]
+    ready = [s for s in stores if now - fetched.get(s, 0) < FRESH]
     if not ready:
         return NightPrices()
     quotes = [_quote(goods, s, shopping.lines, profile) for s in ready]

@@ -223,6 +223,10 @@ class WeekPlan(BaseModel):
         default_factory=dict, description="Planens færdigretter: {opskrift-id: varen i butikken}."
     )
     store: StoreName | None = Field(None, description="Butikken, husstanden har valgt til planen.")
+    unticked: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Ingredienser, de har slået fra, så de ikke købes: {opskrift-id: [navn]}.",
+    )
     offers_store: StoreName | None = Field(
         None, description="Butikken, hvis tilbud retterne er valgt ud fra. Tom: ikke ud fra tilbud."
     )
@@ -247,6 +251,37 @@ class WeekPlan(BaseModel):
 
     def passed_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.passed}
+
+
+def to_buy(recipe: Recipe, plan: WeekPlan) -> Recipe:
+    """The dish without what they have at home and turned off."""
+    off = plan.unticked.get(recipe.id)
+    if not off:
+        return recipe
+    left = [i for i in recipe.ingredients if i.name not in off]
+    return recipe.model_copy(update={"ingredients": left})
+
+
+def set_ticked(
+    plan: WeekPlan,
+    recipe_id: str,
+    name: str,
+    on: bool,
+    profile: Profile,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """Buy an ingredient for a dish in the plan, or not."""
+    dishes = {d.recipe_id for d in [*plan.dinners, *plan.extras]}
+    recipe = find_dish(recipe_id, extra_recipes, profile) if recipe_id in dishes else None
+    if recipe is None:
+        raise ValueError("Retten er ikke i planen mere.")
+    if all(i.name != name for i in recipe.ingredients):
+        raise ValueError("Ingrediensen er ikke i retten mere.")
+    names = [n for n in plan.unticked.get(recipe_id, []) if n != name]
+    unticked = {r: n for r, n in plan.unticked.items() if r in dishes}
+    unticked[recipe_id] = names if on else [*names, name]
+    unticked = {r: n for r, n in unticked.items() if n}
+    return _refresh(plan.model_copy(update={"unticked": unticked}), profile, extra_recipes, None)
 
 
 def _whole(portions: float) -> float:
@@ -1599,7 +1634,7 @@ def note_freeze(
         if d.skipped or d.leftover:
             d.freeze = []
         elif recipe := find_dish(d.recipe_id, extra_recipes, profile):
-            d.freeze = stock.to_freeze(recipe, (d.date - arrive).days)
+            d.freeze = stock.to_freeze(to_buy(recipe, plan), (d.date - arrive).days)
     return plan
 
 
@@ -1625,10 +1660,10 @@ def _replay(
         recipe = find_dish(d.recipe_id, extra_recipes, profile)
         if recipe is None:
             continue
-        reused, _ = stock.take(recipe, n, (d.portions or 1) / recipe.servings)
+        reused, _ = stock.take(to_buy(recipe, plan), n, (d.portions or 1) / recipe.servings)
         if until is None and not d.leftover:
             d.uses_leftovers = reused
         for e in plan.extras:
             if e.date == d.date and (more := find_dish(e.recipe_id, extra_recipes, profile)):
-                stock.take(more, n, e.portions / more.servings)
+                stock.take(to_buy(more, plan), n, e.portions / more.servings)
     return stock
