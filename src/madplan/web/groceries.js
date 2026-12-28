@@ -330,8 +330,8 @@ function swapSheet(pick) {
 }
 
 /** The line in the saved prices that they want another product for. */
-const pickLine = ({ id, line, store }) => (goodsHere() || line ? state.comparison?.stores.find((q) => q.store === store)?.lines
-  .find((l) => (id ? l.grocery === id : l.item === line)) : null);
+const pickLine = ({ id, line, store }) => (goodsHere() || line ? (state.comparison?.stores.find((q) => q.store === store)?.lines
+  || (dishGoods.store === store ? dishGoods.lines : [])).find((l) => (id ? l.grocery === id : l.item === line)) : null);
 
 /** What is bought now, and a way back when they chose it themselves. */
 function swapNow(pick) {
@@ -405,7 +405,7 @@ function askRemember(p) {
 
 /** `product` null: the app chooses again. */
 async function swapTo(product, remember = false) {
-  const { id, line, store, query } = goods.pick;
+  const { id, line, store, query, back } = goods.pick;
   if (!(await unlockStores())) return;
   if (goods.pricing) await busy("Henter priser…", () => goods.pricing.promise);
   const res = await busy(product ? "Tjekker varen i butikken…" : "Finder en vare…", () => api("/picks", { method: "POST", unlocked: true,
@@ -418,6 +418,7 @@ async function swapTo(product, remember = false) {
   if (state.tab === "indkob") await renderShop();
   drawShelf(); // chosen from the search
   renderCta();
+  if (back) await back();
   toast(!product ? "Appen vælger selv igen" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
 }
 
@@ -561,7 +562,8 @@ async function onGood(el) {
     case "swap": {
       if (!(await unlockStores())) return;
       const { store, line } = el.dataset;
-      return swapSheet(id ? { id, store, query: item.query } : { line, store, query: lineName(line) });
+      const back = el.closest("#recipe-body") ? dishOpen : null; // from an open dish: back to it
+      return swapSheet(id ? { id, store, query: item.query, back } : { line, store, query: lineName(line), back });
     }
     case "swap-yes": return await swapTo(goods.pick.product, !!el.dataset.remember);
     case "swap-back": return await swapTo(null);

@@ -11,7 +11,7 @@ from .allergy import name_verdict, words
 from .gluten import GlutenStatus, GlutenVerdict, classify
 from .omit import leaves_out
 from .ordinary import find_dish
-from .planner import WeekPlan, usable_leftovers
+from .planner import WeekPlan, to_buy, usable_leftovers
 from .profile import Profile
 from .recipes import Recipe, is_gluten_free
 from .units import format_line, round_amount
@@ -108,7 +108,7 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             avoided[recipe.id] = DishConflict(
                 recipe_id=recipe.id, name=recipe.name, allergens=found
             )  # fmt: skip
-        for ing in recipe.ingredients:
+        for ing in to_buy(recipe, plan).ingredients:
             if leaves_out(ing, omit):
                 without[ing.name].add(recipe.name)
                 continue
