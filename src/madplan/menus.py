@@ -260,6 +260,7 @@ def meals(catalogue: Catalogue, profile: Profile, store: str) -> list[ReadyMeal]
             Decimal(p["price"]) <= 0
             or not p["available"]
             or not ready.is_meal(p)
+            or (profile.rules.no_soup and "suppe" in p["name"].lower())
             or product_key(store, p["id"]) in blocked
             or found_in(f"{p['name']} {p.get('declaration') or ''}", unwanted)
             or (avoids and allergy.check(p, avoids).has)

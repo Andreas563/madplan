@@ -407,3 +407,21 @@ def test_a_product_can_be_chosen_from_a_dish_before_the_prices_are_found(client)
     assert res.status_code == 200, res.text
     assert [p["nemlig"]["id"] for p in client.get(url).json()["picks"].values()] == ["x1"]
     assert client.post("/picks", json={**pick, "line": "noget andet 1 stk"}).status_code == 409
+
+
+def test_several_dishes_are_suggested_from_the_stores_own_offers(client):
+    client.put("/profile", json={**client.get("/profile").json(), "home_store": "nemlig"})
+    plan = client.post("/plans", json={"seed": 1}).json()
+    url = f"/plans/{plan['id']}/dinners/1"
+    found = client.get(f"{url}/suggestions").json()
+    assert len({s["recipe_id"] for s in found}) == len(found) == 6
+    assert not {s["recipe_id"] for s in found} & {d["recipe_id"] for d in plan["dinners"]}
+    offers = [o for s in found for o in s["offers"]]
+    assert offers and {o["store"] for o in offers} == {"nemlig"}
+    assert client.get(f"/plans/{plan['id']}").json()["dinners"] == plan["dinners"]  # only asked
+
+    chosen = next(s for s in found if s["offers"])
+    dinner = client.post(f"{url}/swap", json={"recipe_id": chosen["recipe_id"]}).json()["dinners"][
+        1
+    ]
+    assert dinner["offers"] == chosen["offers"]  # the dish says what is on offer, as in a new plan

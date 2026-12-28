@@ -216,7 +216,9 @@ Kør `uv run madplan serve`, og åbn `http://127.0.0.1:8000/docs` for den fulde,
 | `GET /offers/status` | Hvornår hver butiks tilbud er opdateret, og om nye er på vej. `wait=false` på de andre svarer straks med det, der er gemt |
 | `GET /offers/household` | Sæbe, papir, opvask m.m. på tilbud, med det butikken oplyser om allergi |
 | `POST /plans` | Lav næste uges plan |
+| `GET /plans/{id}/dinners/{dag}/suggestions` | Seks andre retter til dagen, først dem på tilbud i planens butik |
 | `POST /plans/{id}/dinners/{dag}/swap` | Byt en dag (0 = mandag) |
+| `PUT /plans/{id}/ingredients` | Køb en ingrediens til en ret, eller lad være, fordi den er hjemme |
 | `PUT /plans/{id}/dinners/{dag}/skipped` | Fravælg en dag, eller vælg den til igen |
 | `GET /plans/{id}/shopping-list` | Indkøbslisten |
 | `POST /plans/{id}/compare` | Priser i hver butik + anbefaling |

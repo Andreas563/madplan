@@ -1464,7 +1464,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
   const chips = (i) => [
     rest.includes(i.name) ? ` <span class="chip green">Rest</span>` : "",
     freeze.includes(i.name) ? ` <span class="chip">❄️ Frys</span>` : "",
-    isBasis(i) ? ` <span class="chip">Basisvare</span>` : "",
+    isBasis(i) && !i.side ? ` <span class="chip">Basisvare</span>` : "",
   ].join("");
   const row = (i) => {
     if (without(i)) return `<li class="without"><span>${goodsIcon(i.name, "", "s")}<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span></span><span class="muted ing-side">købes ikke</span></li>`;
@@ -1472,7 +1472,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     const b = buyRow(i, offers, recipe.id, change);
     const off = !isBasis(i) && isOff(recipe.id, i);
     return `<li class="buy ${change ? "" : "fixed"} ${off ? "off" : ""}" data-action="tick">${change ? buyBox(recipe.id, i) : ""}${b.pic}
-      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
+      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${i.side ? "" : esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
       <span class="ing-side">${off ? "" : b.side}</span></li>`;
   };
   const step = (d, text) => `<button data-action="portions" data-d="${d}" ${pick} aria-label="${text}">${d < 0 ? "−" : "+"}</button>`;
@@ -1483,6 +1483,9 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
     <ul class="ing">${ingredients.map(row).join("")}</ul>
+    ${change && recipe.sides?.length ? `<h3>Forslag til tilbehør</h3>
+      ${recipe.ready?.needs ? `<p class="muted small ing-note">Der er ikke ${esc(recipe.ready.needs)} i pakken.</p>` : ""}
+      <ul class="ing">${recipe.sides.map((name) => row({ name, side: true, pantry: true })).join("")}</ul>` : ""}
     ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
     ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3>
@@ -1617,8 +1620,8 @@ async function openDinner(day) {
     ${canChange ? `<h3>Skift retten</h3>
     <div class="sheet-actions">
       ${isRye(d) || isReady(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
-      <button class="btn" data-action="swap" data-day="${day}">🔀 ${isRye(d) ? "Andet pålæg" : "Byt"}</button>
-      <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
+      ${isRye(d) ? `<button class="btn" data-action="swap" data-day="${day}">🔀 Andet pålæg</button>` : ""}
+      <button class="btn" data-action="choose" data-day="${day}">${isRye(d) ? "📖 Vælg ret" : "🔀 Byt"}</button>
     </div>
     <div class="sheet-actions">
       <button class="btn" data-action="swap" data-day="${day}" data-rye="${isRye(d) ? "0" : "1"}">${isRye(d) ? "🍲 Varm mad i stedet" : "🍞 Rugbrød i stedet"}</button>
@@ -1758,7 +1761,11 @@ function newFind(start) {
 
 async function findDish(start) {
   newFind(start);
-  await busy("Henter opskrifter…", () => Promise.all([loadRecipes(), loadTaste()]));
+  const f = state.find;
+  const suggest = async () => { // without them all dishes are still there to search in
+    try { f.suggested = await api(`/plans/${state.plan.id}/dinners/${f.day}/suggestions`); } catch (err) { if (err.status === 401) throw err; }
+  };
+  await busy(f.instead ? "Finder forslag…" : "Henter opskrifter…", () => Promise.all([loadRecipes(), loadTaste(), f.instead && suggest()]));
   findSheet();
 }
 
@@ -1798,9 +1805,15 @@ function findList() {
     return `<p class="muted center">${words.length ? `Ingen opskrifter passer på "${esc(f.q.trim())}". Skriv den selv ovenfor.`
       : f.filter === "egne" ? "I har ingen egne opskrifter endnu." : "Ingen opskrifter her."}</p>`;
   }
-  return list.slice(0, SHOWN).map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
+  const row = (r, offer = null) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
     ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${timeText(r)} · ${
-      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small> ${unwantedChip(r)}</span></button>`).join("")
+      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small>
+      ${offer ? `<span class="chip green">Tilbud: ${esc(offer.ingredient)} ${kr(offer.price)}</span>` : ""} ${unwantedChip(r)}</span></button>`;
+  const suggested = words.length || f.filter !== "aftensmad" ? []
+    : (f.suggested || []).map((s) => [list.find((r) => r.id === s.recipe_id), s.offers[0]]).filter(([r]) => r);
+  const first = new Set(suggested.map(([r]) => r.id));
+  return (suggested.length ? `<h3>Forslag</h3>${suggested.map(([r, o]) => row(r, o)).join("")}<h3>Alle retter</h3>` : "")
+    + list.filter((r) => !first.has(r.id)).slice(0, SHOWN).map((r) => row(r)).join("")
     + (list.length > SHOWN ? `<p class="muted center">Viser ${SHOWN} af ${list.length}. Skriv et ord mere.</p>` : "");
 }
 
@@ -3379,6 +3392,8 @@ const settingsPart = {
       ${time("weekend_max_cook_minutes", "Arbejde i køkkenet i weekenden, højst (uden ovntid)")}
       <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret.</small></span>
         <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
+      <label class="toggle"><span>Aldrig suppe<small>Appen foreslår ikke supper.</small></span>
+        <input type="checkbox" data-rule="no_soup" ${r.no_soup ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("ready_dinners", "🍕 Dage med færdigret")}
       ${diet() ? "" : `<details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
