@@ -159,6 +159,16 @@ class LineChoice(BaseModel):
     looked: float | None = Field(None, description="Daglivarer: hvornår butikken blev spurgt.")
 
 
+def as_bought(line: LineChoice, product: ChosenProduct) -> LineChoice:
+    """The line with what came home. The gluten verdict follows the product: another one than the
+    line chose must not wear the line's "glutenfri"."""
+    new: dict[str, Any] = {"product": product, "alternatives": []}
+    if line.product is None or product.id != line.product.id:
+        safe = product.check == GlutenStatus.SAFE and not product.allergens
+        new |= {"status": "ok" if safe else "tjek", "gluten": None, "note": None, "anyway": False}
+    return line.model_copy(update=new)
+
+
 class StoreQuote(BaseModel):
     store: str
     ok: bool = True

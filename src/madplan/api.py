@@ -1749,7 +1749,7 @@ def create_app(
             if added is not None:  # the app filled the cart: only what went in, also a swap
                 found = [p for p in found if added.get(p.id)]
             if found:
-                lines.append(line.model_copy(update={"product": found[0], "alternatives": []}))
+                lines.append(basket.as_bought(line, found[0]))
         kept = comparison.model_copy(
             update={"stores": [quote.model_copy(update={"lines": lines})], "lines": None}
         )
