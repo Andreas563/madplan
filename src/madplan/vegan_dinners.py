@@ -9,7 +9,9 @@ from .more_dinners import BOUILLON, HVIDLOEG, INGEFAER, KARRY, OLIE, TAMARI, TOM
 
 _CUT = "🔪 Skær alt i tern på samme størrelse, så det bliver mørt samtidig."
 _DONE = "👀 Retten er færdig, når grøntsagerne er møre, og saucen er tyknet."
-_TASTE = "💡 Smag til med salt, peber og citron eller eddike til sidst.\n👀 Server, mens det er varmt."
+_TASTE = (
+    "💡 Smag til med salt, peber og citron eller eddike til sidst.\n👀 Server, mens det er varmt."
+)
 
 VEGAN_DINNERS: list[dict[str, Any]] = [
     {

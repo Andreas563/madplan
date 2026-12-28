@@ -47,7 +47,9 @@ def test_a_product_without_a_list_is_never_approved_on_a_doubt():
     for name, shelf in [("Culotte", "Kød & fjerkræ"), ("Grillsauce", "Kolonial"), ("Ost", "Køl")]:
         v = allergy.rate("nemlig", product(name, category=shelf), household("vegansk"))
         assert v.status != GlutenStatus.SAFE, name
-        o = allergy.rate("nemlig", product(name, category=shelf), household("vegansk"), only_known=True)
+        o = allergy.rate(
+            "nemlig", product(name, category=shelf), household("vegansk"), only_known=True
+        )
         assert o.status != GlutenStatus.SAFE, name
 
 

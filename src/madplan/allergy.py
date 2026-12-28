@@ -63,7 +63,9 @@ def check(product: dict[str, Any], allergies: list[str]) -> Found:
     has = asked & (in_label | in_list)
     whole = whole_list(product.get("declaration"))
     # "Kan indeholde spor af mælk" does not make a food less vegan.
-    maybe = (named(warnings) - set(diet.DIETS)) | ((named(label) | named(body)) - in_label - in_list)
+    maybe = (named(warnings) - set(diet.DIETS)) | (
+        (named(label) | named(body)) - in_label - in_list
+    )
     if not whole:
         maybe |= often_in(label) if is_plain_food(product) else asked
     maybe -= diet.claimed(label)
