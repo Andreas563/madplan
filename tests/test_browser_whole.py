@@ -119,6 +119,16 @@ def test_a_doubtful_product_is_only_bought_once_they_have_read_the_label(phone):
     card.locator("summary").click()
     expect(card).to_contain_text(UNCLEAR)  # what the store writes, before they say yes
     shot(page, "gluten-tjek")
+    expect(page.locator("#main h3", has_text="Usikker på gluten")).to_be_visible()
+
+    # A no is remembered, and can be taken back at once.
+    card.locator("[data-action=block]").click()
+    expect(page.locator("#toast")).to_contain_text("Varen købes ikke")
+    expect(yes).to_have_count(0)
+    page.click("#toast button")
+    expect(yes).to_be_visible()
+    assert page.evaluate("state.profile.blocked_products") == []
+
     yes.click()
     expect(page.locator("#toast")).to_contain_text("Godkendt")
     page.click("#cta [data-action=refill]")  # the app says itself that it is not in the cart yet

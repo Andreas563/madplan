@@ -26,9 +26,8 @@ Trace warnings ("kan indeholde spor af gluten, hvede, byg ...") are not gluten i
 Sundhedsstyrelsen says they have no practical meaning for people with celiac disease. So the
 warning is taken out before the check, and the verdict carries ``trace=True`` so the app can show
 a small note. A real gluten word elsewhere still means ``contains``, and a trace warning never
-makes an unknown or processed product safe by itself. Exception (``TRACE_NEEDS_LABEL``): flour,
-bread, bakery goods and oats are eaten often and in large amounts, so with a trace warning they
-must still be labelled gluten-free.
+makes an unknown or processed product safe by itself. That holds for bread and starch too: the
+household asked for it. Who wants to be asked about traces turns that on for a member.
 """
 
 from __future__ import annotations
@@ -111,7 +110,7 @@ _SAFE_COMPOUNDS = [
 
 # Words that mean gluten. Short words only match at the start of a word or compound part.
 _CONTAINS_PATTERNS: list[tuple[str, str]] = [
-    (r"hvede", "hvede"),
+    (r"hvede|hvedmel", "hvede"),
     (r"(?:^|[\s\-])rug|rugbrød|rugmel|rugkerner|fuldkornsrug", "rug"),
     (r"(?:^|[\s\-])byg|bygmel|byggryn|perlebyg|bygmalt", "byg"),
     (r"spelt", "spelt"),
@@ -464,14 +463,6 @@ _TRACE_GRAIN = re.compile(
     r"gluten|hvede|rug|byg|havre|spelt|kamut|korn|cereal|wheat|barley|rye|oat"
 )
 
-# With only a trace warning, these must still say "glutenfri" (eaten often, in large amounts).
-# Change this list to change the rule.
-TRACE_NEEDS_LABEL = re.compile(
-    r"mel(?:$|[\s\-,])|\w+mel\b|stivelse|maizena|brød|bolle|kage|kiks|knækbrød|bagværk|wienerbrød|"
-    r"croissant|muffin|pandekage|vaffel|pizza|tortilla|wrap|havre|gryn|flager|müsli|musli|granola|"
-    r"bagemix|bageblanding|dej"
-)
-
 
 def _strip_trace(text: str) -> tuple[str, bool]:
     """The text without trace warnings, and whether a warning about gluten was there."""
@@ -500,18 +491,6 @@ def classify(name: str, category: str | None = None, details: str | None = None)
     trace = trace_in_name or trace_in_details
     if _GLUTEN_FREE.search(lowered) or _GLUTEN_FREE.search(details):
         return GlutenVerdict(status=GlutenStatus.SAFE, reason="Mærket glutenfri.", trace=trace)
-    if trace and TRACE_NEEDS_LABEL.search(_NOT_MILLED.sub(" ", lowered)):
-        grain = _contains(_normalise(lowered))
-        if grain:
-            return GlutenVerdict(status=GlutenStatus.CONTAINS, reason=f"Indeholder {grain}.")
-        return GlutenVerdict(
-            status=GlutenStatus.UNCERTAIN,
-            reason=(
-                "Kan indeholde spor af gluten. Mel, brød, bagværk og havre skal være mærket "
-                "glutenfri."
-            ),
-            trace=True,
-        )
     verdict = _classify(lowered, category, details)
     if trace and verdict.status != GlutenStatus.CONTAINS:
         note = "Kan indeholde spor af gluten: det er i orden ifølge Sundhedsstyrelsen."
@@ -545,7 +524,7 @@ def _plain_list(text: str) -> bool:
 
 
 # Flour, groats, flakes and oats: milled next to wheat, so the ingredient list is not enough.
-# Starch is washed out of the corn or potato, and only a trace warning counts against it.
+# Starch is washed out of the corn or potato.
 # Only grain and the like: caramel, "Gammel Ingstrup", chili flakes and flaked salt are not milled.
 _NOT_MILLED = re.compile(
     r"\w*[kc]aramel\b|\bactimel\b|\b(?:gam|ham)mel\b|(?:chili|kokos|salt|frugt)flager|\bsalt i flager|havsalt i flager"
@@ -622,11 +601,6 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
             f'Butikkens varedeklaration nævner "{found.word}": tjek etiketten for gluten.',
         )
     milled = _NOT_MILLED.sub(" ", name)
-    if trace and TRACE_NEEDS_LABEL.search(milled):
-        return because(
-            GlutenStatus.UNCERTAIN,
-            "Kan indeholde spor af gluten. Mel, brød, bagværk og havre skal være mærket glutenfri.",
-        )
     if found.finding != Finding.CLEAN:
         if verdict.status == GlutenStatus.UNCERTAIN and wine_with_sulfites(
             product.get("declaration") or "", name, str(product.get("category") or "").lower()
@@ -642,6 +616,12 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
         return because(
             GlutenStatus.UNCERTAIN,
             "Mel, gryn og flager skal være mærket glutenfri: de males ofte sammen med hvede.",
+        )
+    if "flødebolle" in name:
+        return because(
+            GlutenStatus.UNCERTAIN,
+            "Flødeboller har ofte en bund med hvede, og butikkens liste nævner ingen bund: "
+            "tjek etiketten.",
         )
     if verdict.status == GlutenStatus.SAFE and not trace:
         return verdict
@@ -671,10 +651,9 @@ def _list_against_name(product: dict[str, Any], trace: bool) -> tuple[GlutenStat
     rest = {k: _ONLY_NAMED_SO.sub(" ", str(product.get(k) or "").lower()) for k in ("name", "size")}
     if (
         _contains(_normalise(f"{rest['name']} / {rest['size']}"))
+        or "flødebolle" in name  # the list often leaves out the base, which is a wafer
         or _MUST_BE_LABELLED.search(name)
         or _BAKED_PART.search(str(product.get("declaration") or "").lower())
-        or trace
-        and TRACE_NEEDS_LABEL.search(name)
         or says_too_little(
             product.get("declaration"),
             " ".join(str(product.get(k) or "").lower() for k in ("name", "size", "brand")),

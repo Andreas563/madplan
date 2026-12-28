@@ -1511,6 +1511,15 @@ def create_app(
         home.storage.save_profile(profile)
         return profile
 
+    @app.delete("/profile/blocked-products/{store}/{product_id}")
+    async def unblock_product(home: InHome, store: str, product_id: str) -> Profile:
+        """Take the no back. It is not approved by that: the app asks about it again."""
+        profile = home.load_profile()
+        key = f"{store}:{product_id}"
+        profile.blocked_products = [b for b in profile.blocked_products if b != key]
+        home.storage.save_profile(profile)
+        return profile
+
     @app.post("/profile/favourite-products")
     async def add_favourite(home: InHome, req: FavouriteRequest) -> Profile:
         """From now on this is what they mean by the good. Changes nothing else in the profile."""

@@ -2727,7 +2727,7 @@ function orderSheet() {
     <h2>Næsten klar</h2>
     ${ownGoodsHtml(q.store)}
     ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde ${esc(listed([...(ordinary() ? [] : ["gluten"]), ...allergies().filter((a) => a !== "gluten")]).replace(/ og ([^ ]+)$/, " eller $1"))}.
-      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden. " : ""}Mel, brød, bagværk og havre skal være mærket glutenfri. `}${allergensOnly(allergies()).some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
+      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden. " : ""}Mel, gryn og havre skal være mærket glutenfri. `}${allergensOnly(allergies()).some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle madplanens varer er godkendt.</div>`}
     ${withdrawnHtml(q)}
@@ -3105,7 +3105,8 @@ async function renderShop() {
     if (state.list?.plan_id !== plan.id) ensureList(plan).then(() => state.tab === "indkob" && renderShop()).catch(() => {});
     detail = `
       ${pantryNote()}
-      ${tjek.length ? `<h3>${checkWords(tjek.every((l) => l.gluten?.allergens?.length) ? ["andet"] : [])}</h3>
+      ${tjek.length ? `<h3>${tjek.some(onlyGlutenDoubt) ? "Usikker på gluten" : "Tjek etiketten"}</h3>
+        <p class="muted small">Kommer først i kurven, når I har sagt god for dem. Svaret huskes.</p>
         <div class="card">${tjek.map((l) => checkLine(sel.store, l)).join("")}</div>` : ""}
       ${favouritesMissing(sel)}
       ${missing.length ? `<h3>Udsolgt eller mangler</h3>
@@ -3220,6 +3221,9 @@ async function unapprove(store, id) {
   afterCheckChange();
 }
 
+/** Nothing else to look for on this label: then they answer yes or no to gluten. */
+const onlyGlutenDoubt = (l) => !ordinary() && !allergies().length && !l.gluten?.allergens?.length;
+
 function checkLine(store, l) {
   const approved = isApproved(store, l.product);
   const p = l.product;
@@ -3232,8 +3236,8 @@ function checkLine(store, l) {
     ${declarationHtml(p, store)}
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
-      : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ ${allergies().length ? "Etiketten er i orden" : "Glutenfri"}</button>
-             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">Aldrig denne</button>` : ""}
+      : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ ${onlyGlutenDoubt(l) ? "Uden gluten" : "Etiketten er i orden"}</button>
+             <button class="btn small danger" data-action="block" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">${onlyGlutenDoubt(l) ? "✗ Har gluten" : "Aldrig denne"}</button>` : ""}
       ${swapButton(store, l)}</div>
   </div>`;
 }
@@ -3346,19 +3350,39 @@ async function approve(store, item, id) {
   afterCheckChange();
 }
 
+/** Other products for what they said no to, once they are done answering: they can still undo. */
+const refusals = { timer: null, plan: false, goods: false };
+function findOthers(l) {
+  refusals[l.grocery ? "goods" : "plan"] = true;
+  clearTimeout(refusals.timer);
+  refusals.timer = setTimeout(async () => {
+    const { plan, goods: ours } = refusals;
+    Object.assign(refusals, { plan: false, goods: false });
+    try {
+      if (plan) await compare();
+      if (ours) await priceGoods();
+      if ($("#order-sheet")) orderSheet();
+    } catch (err) { toast(err.message || String(err), true); }
+  }, 5000);
+}
+
 async function block(store, item, id) {
   const l = findLine(store, item, id);
   if (!l?.product) return;
-  if (!confirm(`Aldrig "${l.product.name}" igen?`)) return;
-  await busy("Gemmer…", async () => {
-    takeChecked(await api(`/profile/blocked-products/${encodeURIComponent(store)}/${encodeURIComponent(l.product.id)}`, { method: "POST" }));
-  });
+  const path = `/profile/blocked-products/${encodeURIComponent(store)}/${encodeURIComponent(l.product.id)}`;
+  const before = { status: l.status, note: l.note };
+  await busy("Gemmer…", async () => takeChecked(await api(path, { method: "POST" })));
   l.status = "ikke_glutenfri";
-  l.note = "I har fravalgt varen. Opdater priserne for at finde en anden.";
+  l.note = "I har sagt nej til varen. Appen finder en anden.";
   await loadOrder(); // a filled cart may be out of date now
-  toast("Varen bruges aldrig igen.");
-  if (l.grocery) priceGoods(); // finds another
+  toast("Varen købes ikke. Appen finder en anden.", false, { text: "Fortryd", async run() {
+    takeChecked(await api(path, { method: "DELETE" }));
+    Object.assign(l, before);
+    await loadOrder();
+    afterCheckChange();
+  } });
   afterCheckChange();
+  findOthers(l);
 }
 
 // Indstillinger ------------------------------------------------------------------------------

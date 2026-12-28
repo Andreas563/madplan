@@ -20,6 +20,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import lru_cache
 
 from .short_lists import only_allergens, understood
 
@@ -67,15 +68,15 @@ _CLAIM = re.compile(
 # Every way the lists write the grains: Danish, and the Swedish, Norwegian, English, German,
 # Dutch, French, Italian and Spanish words that stand on shared packs.
 _GRAIN = [
-    (r"(?<!bog)hvede", "hvede"),
+    (r"(?<!bog)hvede|hved(?=m|g|s|k)", "hvede"),  # "HVEDMEL (72%)" stood on a real pack
     (r"(?<!bo)(?<!boh)(?<!bokh)vete", "hvede"),
     (r"(?<!buck)wheat|(?<!buch)weizen|\btarwe|\bfroment|\bfrumento|\btrigo\b|\bbl[ée]\b", "hvede"),
     (r"spelt|spelta|\bdinkel|\bfarro\b|[ée]peautre|espelta", "spelt"),
-    (r"\bemmer|\benkorn|\beinkorn|kamut|khorasan|\bdurum|semulje|semolina|triticale", "hvedesort"),
-    (r"grahams|couscous|bulgur|freekeh|seitan", "hvede"),
+    (r"\bemmer|\benkorn|\beinkorn|kamut|khorasan|\bdurum|semulje|semolina|semule\b|triti[ck]ale", "hvedesort"),
+    (r"\bgraham|couscous|bulgur|freekeh|seitan", "hvede"),
     # "frugt", "brug" and "rugeæg" are not rye
     (r"(?<![a-zæøå])rug(?!e|by)|rug(?=mel|sigte|kerne|flage|klid|brød|stivelse|malt|gryn|skår)", "rug"),
-    (r"(?:fuldkorns|svedje|vinter)rug\b|\bråg|\brye\b|\broggen|\brogge\b|\bseigle|\bsegale", "rug"),
+    (r"(?:fuldkorns|svedje|vinter|sammals)rug\b|\bråg|\brye\b|\broggen|\brogge\b|\bseigle|\bsegale", "rug"),
     (r"\bcenteno|\bsecale\b", "rug"),
     (r"\btriticum", "hvede"),
     (r"\bhordeum", "byg"),
@@ -103,8 +104,51 @@ _VAGUE = re.compile(
     r"granola|øl|beer|rasp|panko|kiks|nudler|noodles|brød\w*|surdej|dej|tortilla\w*|(?<!sesam )(?<!tomat )pasta|makaroni|"
     r"spaghetti|soja\s?sauce|sojasovs|soy sauce|shoyu|teriyaki\w*|hoisin\w*|østers(?:sauce|sovs)|"
     r"panering|batter|tempura|\w*(?:vaffel|vafler)\w*|wafers?|waffles?|biscuits?|"
-    r"(?!majs|ris)\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso)(?![a-zæøå])"
+    r"(?!majs|ris)\w*kiks|kikse\w*|cookies?|brownies?|kagebund\w*|kagestykker|cornflakes|krymmel|miso|"
+    # Bread, dough and cake inside other words. "Johannesbrødkernemel" is a gum from a tree
+    r"(?!johannes|marcipan)\w+brød\w*|\w*\w*krutoner?|crouton\w*|crackers?|digestives?|grissini|naan|"
+    r"tvebakker?|kammerjunkere?|mat[sz]o\w*|\w*panering\w*|\w*paneret|\w+dej|surdejs\w*|(?:burger|pita)?boller?|"
+    r"(?!ris|majs|kokos|marcipan)\w*kage(?:r|krummer?)?|(?:pizza|tærte|lagkage)bunde?|muffins?|croissants?|bagværk|"
+    # Flour, pasta and noodles
+    r"(?:fuldkorns|sigte|damp|bage)mel|tipo ?00|(?:hvidt|skibs)øl|ølgær|pilsner|"
+    r"(?!ris|glas|majs|konjac|bønne|mungbønne)\w+nudler|(?!ris|glas)\w*nudel\w*|udon|ramen|somen|soba|sp(?:ae|ä)tzle|gnocchi|"
+    r"pasta(?:skruer|rør|plader)|(?:fuldkorns|ægge|frisk )pasta|lasagne\w*|penne|fusilli|tagliatelle|farfalle|"
+    r"ravioli|tortellini|cannelloni|rigatoni|linguine|fettuccine|fregola|ebly|tarhana|wonton\w*)(?![a-zæøå])"
+    # It can have malt vinegar in it, unless its own list follows
+    r"|\bworcester\w*(?:\s+sauce)?(?!\w|\s*[(\[]|\s+sauce)"
 )
+
+# The stores type the lists by hand. One letter wrong in these is asked about.
+_OFTEN_MISTYPED = (
+    "hvede", "hvedemel", "hvedegluten", "hvedestivelse", "hvedeklid", "hvedeprotein", "rugmel", "rugkerner",
+    "bygmel", "bygmalt", "byggryn", "maltekstrakt", "havregryn", "havremel", "fuldkornshvede",
+)  # fmt: skip
+_REAL_WORDS = {"hvide", "hvidemel", "saltekstrakt"}
+
+
+@lru_cache(maxsize=20_000)
+def _mistyped(word: str) -> str | None:
+    """The grain that ``word`` is one letter, or two swapped ones, away from."""
+    if len(word) < 4 or word in _REAL_WORDS:
+        return None
+    for grain in _OFTEN_MISTYPED:
+        long, short = (word, grain) if len(word) > len(grain) else (grain, word)
+        if len(long) - len(short) > 1 or word == grain:
+            continue
+        if len(long) > len(short):
+            near = any(long[:i] + long[i + 1 :] == short for i in range(len(long)))
+        else:
+            off = [i for i in range(len(long)) if long[i] != short[i]]
+            near = len(off) == 1 or (
+                len(off) == 2
+                and off[1] == off[0] + 1
+                and long[off[0]] == short[off[1]]
+                and long[off[1]] == short[off[0]]
+            )
+        if near:
+            return grain
+    return None
+
 
 _MAY = re.compile(
     r"(?:kan\s+(?:\w+\s+){0,2}?(?:indeholde|inneholde|innehålla|forekomme)|may\s+contain"
@@ -227,6 +271,9 @@ def read(
         return Reading(Finding.UNSURE, "en advarsel om spor", trace)
     if vague := _VAGUE.search(body):
         return Reading(Finding.UNSURE, vague[0], trace)
+    for word in re.findall(r"[a-zæøå]+", body):
+        if _mistyped(word):
+            return Reading(Finding.UNSURE, word, trace)
 
     whole = _reads_as_whole(body, plain_food)
     return Reading(Finding.CLEAN if whole else Finding.UNREADABLE, trace=trace)

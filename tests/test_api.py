@@ -76,6 +76,8 @@ def test_approve_and_block(client):
     assert p["approved_products"]
     p = client.post("/profile/blocked-products/nemlig/1").json()
     assert p["blocked_products"] == ["nemlig:1"] and not p["approved_products"]
+    p = client.delete("/profile/blocked-products/nemlig/1").json()
+    assert not p["blocked_products"] and not p["approved_products"]
 
 
 def test_serves_the_app_without_token(tmp_path):

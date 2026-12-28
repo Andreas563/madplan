@@ -281,7 +281,6 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 - Gluten-tjekket læser butikkens varedeklaration på nettet, ikke pakken i hånden. Den kan være
   forældet, så kig altid på pakken af nye forarbejdede varer. Appen skriver, når et svar bygger på
   varedeklarationen, og viser den. Mel, gryn og flager skal altid være mærket glutenfri. Står der kun "kan indeholde spor af gluten",
-  er varen fin ifølge Sundhedsstyrelsen. Det gælder dog ikke mel, brød, bagværk og havre, som
-  skal være mærket glutenfri (`TRACE_NEEDS_LABEL` i `src/madplan/gluten.py`).
+  er varen fin ifølge Sundhedsstyrelsen, også brød og bagværk.
 - handle-mcp er uofficielt og bruger butikkernes egne hjemmeside-API'er, så det kan gå i stykker,
   når butikkerne ændrer noget. Det kan aldrig bestille eller betale: det gør I selv.
