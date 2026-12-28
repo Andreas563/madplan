@@ -755,7 +755,8 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
             plan = c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
             pid = plan.json()["id"]
             names = [i["name"] for i in c.get(f"/plans/{pid}/shopping-list").json()["items"]]
-            gateway.gone = next(n for n in names if substitutes.near(n) and n != "aubergine")  # no stand-in
+            # Not aubergine: the demo store has no stand-in for it.
+            gateway.gone = next(n for n in names if substitutes.near(n) and n != "aubergine")
             c.post(f"/plans/{pid}/compare")
         context = browser.new_context(
             service_workers="block", viewport={"width": 390, "height": 844}, device_scale_factor=2

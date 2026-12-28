@@ -997,7 +997,9 @@ def make_plan(
 
         # What they chose themselves goes first, but keeps the rules in ``ok``. Offers count here
         # too: without one it waits until no other dish on offer fits.
-        def chosen_by_them(on_sale: bool, ok: Callable[..., bool] = ok, day: int = day) -> Recipe | None:
+        def chosen_by_them(
+            on_sale: bool, ok: Callable[..., bool] = ok, day: int = day
+        ) -> Recipe | None:
             for varied in (True, False):
                 options = [
                     r for r in pool
