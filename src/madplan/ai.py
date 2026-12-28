@@ -342,6 +342,9 @@ class Suggester:
             f"<opskrifter>\n{listed}\n</opskrifter>\n\n"
             f"<ønske>\n{private_wish(wish, profile).replace('<', ' ')}\n</ønske>"
         )
+        # A preference, not health: without it few of the ideas would get past the check.
+        if diet := profile.diet():
+            user += f"\nAlle retter skal være {'veganske' if diet == 'vegansk' else 'vegetariske'}."
         # A token is at least one byte, so this is never too low.
         most_in = len((SYSTEM + user + json.dumps(SCHEMA)).encode()) + 1000
         reserved = self._cost(most_in, MAX_TOKENS)

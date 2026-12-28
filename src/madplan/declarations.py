@@ -24,8 +24,8 @@ import httpx
 
 from .catalogue import FRESH, Catalogue, List
 from .files import write_whole
-from .gluten import list_finding
-from .ingredients import Finding, clean_text
+from .gluten import list_finding, plain_list
+from .ingredients import Finding, adds_up, clean_text
 
 log = logging.getLogger(__name__)
 
@@ -71,9 +71,22 @@ class _Expired(Exception):
 # Reading the answers. Each raises on another shape than we know, and then nothing is used. ------
 
 
+def _in_the_description(text: str) -> str:
+    """nemlig has the ingredients of some fresh mixes only in the description: "Broccoli 30 %,
+    Spidskål 20 % ...". It counts when the shares are 100 % together and all of it is plain food.
+    The rest of a description is never read: it tells what the product goes with."""
+    for line in clean_text(text).splitlines():
+        words = re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", line.lower())
+        if adds_up(line) and plain_list(words):
+            return line.strip()
+    return ""
+
+
 def from_nemlig(data: Any) -> Declaration:
     product = data["product"]
     parts = [clean_text(b.get("content")) for b in product.get("detailDeclaration") or []]
+    if not any(parts):
+        parts = [_in_the_description(product.get("detailDescription") or "")]
     marks = _MARK.search(product.get("detailGeneral") or "")
     free = bool(marks) and any(_GLUTEN_FREE.fullmatch(m.strip()) for m in marks[1].split(","))
     return Declaration("\n".join(p for p in parts if p), free)

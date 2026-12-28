@@ -73,6 +73,7 @@ from .recipes import (
     with_variants,
 )
 from .sides import is_soup
+from .vegan_dinners import VEGAN_DINNERS
 
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 MAIN_GROUPS = ("fisk", "fjerkræ", "rødt kød", "bælgfrugter", "æg")
@@ -465,6 +466,9 @@ def refuse_allergens(recipe: Recipe, profile: Profile) -> None:
         )
 
 
+VEGAN_IDS = frozenset(d["id"] for d in VEGAN_DINNERS)
+
+
 def dinner_pool(
     profile: Profile, own: list[Recipe] | None = None, whole_collection: bool = False
 ) -> list[Recipe]:
@@ -475,6 +479,9 @@ def dinner_pool(
     own = [r for r in own or [] if not r.ready]  # those are asked for by the day
     dishes = with_variants([*DINNERS, *not_variants(own), *world], own)
     mine = [dish(r, profile) for r in dishes]
+    if not profile.diet():  # the vegan dishes join on their own only for those who ask
+        kept = set(profile.favourite_recipes)
+        mine = [r for r in mine if whole_collection or r.id not in VEGAN_IDS or r.id in kept]
     return [r for r in mine if _allowed(r, profile, dislikes)]
 
 
@@ -616,7 +623,7 @@ def make_plan(
     rules = profile.rules
     days = max(1, min(14, days or rules.plan_days))
     per_week = days / 7  # the kostråd targets are per week
-    fish_n = round(rules.fish_dinners * per_week)
+    fish_n = 0 if profile.diet() else round(rules.fish_dinners * per_week)
     veg_n = round(rules.vegetarian_dinners * per_week)
     max_red = math.ceil(rules.max_red_meat_dinners * per_week)
     start = week_start or next_monday()
@@ -1649,7 +1656,7 @@ def _refresh(
     ]
     days = len(plan.dinners)
     home = len(eaten) or 1
-    fish_n = round(profile.rules.fish_dinners * home / 7)
+    fish_n = 0 if profile.diet() else round(profile.rules.fish_dinners * home / 7)
     report = check_week(
         [r for r in recipes if r],
         [r for r in mp if r],
