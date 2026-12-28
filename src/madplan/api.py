@@ -58,6 +58,7 @@ from . import (
     nutrition,
     offers_tab,
     omit,
+    organic,
     own_recipes,
     pictures,
     planner,
@@ -78,7 +79,7 @@ from .catalogue import FRESH, Catalogue
 from .config import Settings
 from .declarations import Declarations, DeclarationSource, add_to
 from .demo import DemoGateway
-from .gluten import GlutenVerdict, classify
+from .gluten import GlutenVerdict, classify, list_mark
 from .ordinary import dish, find_dish
 from .profile import ApprovedProduct, Favourite, Need, Pin, Profile, StoreName, merge_profile
 from .recipes import OwnDraft, ReadyMeal, Recipe, all_recipes, find
@@ -568,6 +569,20 @@ class ProductPage(groceries.Found):
 ProductId = Annotated[str, PathParam(pattern=r"^\d{1,12}$")]
 
 
+class Approve(ApprovedProduct):
+    declaration: str | None = Field(
+        None, max_length=20000, description="Varedeklarationen, I så. Kun et aftryk gemmes."
+    )
+
+
+class GlutenRefusal(HTTPException):
+    """The product may have gluten or an allergen. The app shows why, and they decide."""
+
+    def __init__(self, refused: basket.Refused) -> None:
+        super().__init__(422, f"{refused.name}: {refused.reason}")
+        self.refused = refused
+
+
 class PickRequest(BaseModel):
     """Another product for one line of the shopping, in one store."""
 
@@ -577,6 +592,9 @@ class PickRequest(BaseModel):
     store: StoreName
     product: FavouriteProduct | None = Field(None, description="Tom: lad appen vælge igen.")
     remember: bool = Field(False, description="Også næste gang. Ellers kun i dette indkøb.")
+    anyway: bool = Field(
+        False, description="Køb den, selv om appen fraråder den. Kun i dette indkøb."
+    )
 
 
 class PlanLine(BaseModel):
@@ -599,6 +617,11 @@ class GroceriesAnswer(BaseModel):
     items: list[GroceryView]
     regulars: list[groceries.Regular]
     cart_outdated: bool = Field(False, description="Ændret, siden kurven blev fyldt.")
+
+
+class OrganicRequest(BaseModel):
+    store: StoreName
+    organic: bool = Field(description="Skift alt til øko. Nej: tilbage til almindelige varer.")
 
 
 class PickAnswer(BaseModel):
@@ -920,6 +943,12 @@ def create_app(
         # A map of every call is a help to us on our own machine, and to a burglar on the server.
         openapi_url="/openapi.json" if not settings.public_url else None,
     )
+
+    @app.exception_handler(GlutenRefusal)
+    async def refusal(_: Request, exc: GlutenRefusal) -> JSONResponse:
+        body = {"detail": exc.detail, "refused": exc.refused.model_dump(mode="json")}
+        return JSONResponse(body, status_code=exc.status_code)
+
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
@@ -1445,15 +1474,18 @@ def create_app(
         return TasteAnswer(likes=likes, dislikes=dislikes, hidden=sorted(hidden))
 
     @app.post("/profile/approved-products")
-    async def approve_product(home: InHome, product: ApprovedProduct) -> Profile:
-        """We checked the label: this product is gluten-free. It counts as safe from now on."""
+    async def approve_product(home: InHome, product: Approve) -> Profile:
+        """We checked the label: this product is gluten-free. It counts as safe from now on, until
+        the store writes other ingredients than ``declaration``, which they saw."""
         profile = home.load_profile()
         # Approved while they get ordinary goods, it says nothing about gluten.
         product.gluten_checked = profile.gluten_free
         key = f"{product.store}:{product.product_id}"
+        saved = ApprovedProduct(**product.model_dump(exclude={"declaration", "list_seen"}),
+                                list_seen=list_mark(product.declaration))  # fmt: skip
         profile.approved_products = [
             p for p in profile.approved_products if f"{p.store}:{p.product_id}" != key
-        ] + [product]
+        ] + [saved]
         profile.blocked_products = [b for b in profile.blocked_products if b != key]
         home.storage.save_profile(profile)
         return profile
@@ -1536,7 +1568,9 @@ def create_app(
         in the store and checked like any other, and nothing is saved when it cannot be bought."""
         if bool(req.line) == bool(req.grocery):
             raise HTTPException(422, "Vælg én linje i indkøbet.")
-        if req.product:
+        if req.anyway:
+            req.remember = False  # never more than this once
+        elif req.product:
             refuse_gluten(home, req.product)
         if req.grocery:
             _, item, plan = one_grocery(home, req.grocery, req.plan_id)
@@ -1561,7 +1595,7 @@ def create_app(
             if favourites.is_paper(product["name"]) and favourites.layers(product) is None:
                 await add_to(declarations, req.store, [product])
             refuse_against_rule(home.load_profile(), name, req.store, product)
-        pin = Pin(id=product["id"], name=product["name"]) if product else None
+        pin = Pin(id=product["id"], name=product["name"], anyway=req.anyway) if product else None
 
         def change_plan(plan: planner.WeekPlan) -> planner.WeekPlan:
             picks = {n: dict(pins) for n, pins in plan.picks.items()}
@@ -1591,12 +1625,16 @@ def create_app(
             profile = priced_for(change_profile(home.load_profile(), picked), planned)
             async with stores_for(home, key) as gw:
                 comparison = await store_call(
-                    basket.reprice(gw, comparison, profile, req.store, days, declarations)
+                    basket.reprice(
+                        gw, comparison, profile, req.store, days, declarations, again=req.line
+                    )
                 )
             if req.line and pin:
                 quote = next(q for q in comparison.stores if q.store == req.store)
                 line = next(ln for ln in quote.lines if ln.item == req.line)
                 if line.product is None or line.product.id != pin.id:
+                    if line.refused:
+                        raise GlutenRefusal(line.refused)
                     why = line.favourite_note or line.note or "Varen kan ikke købes lige nu."
                     raise HTTPException(422, f"{why} Vælg en anden.")
         # The stores took a while, so the change goes into what is saved now.
@@ -1615,6 +1653,10 @@ def create_app(
                 known.pins.pop(req.store, None)
             home.storage.save_groceries(book)
         if plan and comparison:
+            if req.grocery:  # also when it is the same product, as they just approved it
+                for quote in comparison.stores:
+                    if quote.store == req.store:
+                        quote.lines = [ln for ln in quote.lines if ln.grocery != req.grocery]
             async with stores_for(home, key) as gw, grocery_locks[home.id]:
                 comparison = await price_groceries(home, plan, comparison, gw)
         return PickAnswer(
@@ -1866,6 +1908,7 @@ def create_app(
             status = offer_status(home)
             products, errors = await home.offers.ready(profile)
         products = [p for p in products if p.gluten.status != "contains"]
+        products += await asyncio.to_thread(offers_tab.more_for_table, goods, products, profile)
         treats = (
             await asyncio.to_thread(menus.treats, goods, products) if profile.hide_treats else set()
         )
@@ -1874,7 +1917,7 @@ def create_app(
         items = shopping.build(plan, home.load_profile(), home.recipes(plan)).items if plan else []
         shown = [
             o for o in with_history(home, offers_tab.food(products, items, profile))
-            if (o.store, o.id) not in treats or o.section == offers_tab.Section.PLAN
+            if (o.store, o.id) not in treats or o.section in offers_tab.ALWAYS
         ]  # fmt: skip
         offers = [p.model_dump(mode="json") for p in shown]
         return {"offers": offers, "errors": errors, **status}
@@ -2545,6 +2588,70 @@ def create_app(
                     groceries.still_fresh(comparison, home.storage.load_comparison(plan_id))
                 return await price_groceries(home, plan, comparison, gw)
 
+    @app.get("/plans/{plan_id}/organic")
+    async def organic_price(
+        home: InHome, plan_id: str, store: StoreName
+    ) -> organic.OrganicCart | None:
+        """The cart's price in one store with and without øko, and the other version of each
+        product. Asks no store."""
+        plan = get_plan(home, plan_id)
+        comparison = current_comparison(home, plan)
+        quote = next(
+            (q for q in (comparison.stores if comparison else []) if q.store == store), None
+        )
+        if goods is None or quote is None or not quote.ok or store not in goods.fetched():
+            return None
+        profile = priced_for(home.load_profile(), plan)
+        return await asyncio.to_thread(organic.cart, goods, quote, profile)
+
+    @app.post("/plans/{plan_id}/organic")
+    async def choose_organic(home: InHome, plan_id: str, req: OrganicRequest) -> PickAnswer:
+        """Change every product to its organic version, or back, for this shopping only. The stock
+        is checked the next time the prices are fetched, and by the store when the cart is filled."""
+        plan = plan_to_change(home, plan_id)
+        if plan.purchase:
+            raise HTTPException(422, "Indkøbet er allerede købt.")
+        if goods is None:
+            raise HTTPException(422, "Varerne er ikke hentet endnu. Det sker om natten.")
+        async with grocery_locks[home.id]:
+            comparison = current_comparison(home, plan)
+            if comparison is None or not any(
+                q.store == req.store and q.ok for q in comparison.stores
+            ):
+                raise HTTPException(409, "Hent priserne igen først.")
+            profile = priced_for(home.load_profile(), plan)
+            chosen = await asyncio.to_thread(
+                organic.switch, goods, comparison, req.store, profile, req.organic
+            )
+            plan = get_plan(home, plan_id)  # the newest, as this took a moment
+            picks = {n: dict(pins) for n, pins in plan.picks.items()}
+            book = home.storage.load_groceries()
+            items = {g.id: g for g in book.items(week_of(plan))}
+            for item, (grocery, pin) in chosen.items():
+                if grocery is None:
+                    picks.setdefault(basket.item_name(item).lower(), {})[req.store] = pin
+                elif grocery in items:
+                    items[grocery].pins[req.store] = pin
+            plan = plan.model_copy(update={"picks": picks})
+            home.storage.save_plan(plan)
+            home.storage.save_groceries(book)
+            profile = basket.for_days(priced_for(home.load_profile(), plan), len(plan.dinners))
+            for quote in comparison.stores:
+                for ln in quote.lines:
+                    if ln.item in chosen and not ln.grocery:
+                        name = basket.item_name(ln.item)
+                        ln.favourite_key = favourites.key_for(name, profile)
+                    elif ln.grocery in items and quote.store == req.store:
+                        ln.grocery_key = groceries._line_key(
+                            items[ln.grocery], quote.store, profile
+                        )
+            settled = basket.recount(comparison, plan.counts, profile)
+            home.storage.save_comparison(settled)
+        return PickAnswer(
+            comparison=settled, favourite_products=profile.favourite_products,
+            groceries=groceries_answer(home, plan),
+        )  # fmt: skip
+
     @app.get("/plans/{plan_id}/night-prices")
     async def read_night_prices(
         home: InHome, plan_id: str, store: StoreName | None = None
@@ -2590,6 +2697,8 @@ def create_app(
         profile = basket.for_days(home.load_profile(), len(plan.dinners))
         items = home.storage.load_groceries().items(plan.week_start.isoformat())
         comparison = await groceries.price_in(gw, comparison, items, profile, declarations)
+        if goods and profile.organic:
+            comparison = await asyncio.to_thread(organic.prefer, goods, comparison, items, profile)
         # Read now: they may have changed a number while the stores were asked.
         counts = (home.storage.load_plan(plan.id) or plan).counts
         comparison = basket.recount(comparison, counts, profile)
@@ -2677,8 +2786,7 @@ def create_app(
             [said] = goods.with_lists(product.store, [said])
         verdict = groceries.rate(product.store, said, home.load_profile())
         if verdict and verdict.status == "contains":
-            other = "anden" if verdict.allergens else "glutenfri"
-            raise HTTPException(422, f"{product.name}: {verdict.reason} Vælg en {other} vare.")
+            raise GlutenRefusal(basket.refused(product.store, said, verdict))
 
     @app.get("/groceries")
     async def read_groceries(home: InHome, plan_id: str | None = None) -> GroceriesAnswer:
@@ -2860,6 +2968,23 @@ def create_app(
         found = groceries.as_found(store, p, profile, groceries.rate(store, p, profile))
         with_pictures([found])
         return ProductPage(**found.model_dump(), declaration=p.get("declaration") or None)
+
+    @app.get("/products/{store}/{product_id}/declaration")
+    async def product_declaration(
+        home: InHome, store: StoreName, product_id: Annotated[str, PathParam(max_length=80)]
+    ) -> dict[str, str | None]:
+        """Only the ingredient list, for a product anywhere in the app. The store is only asked
+        when the night has not read it."""
+        if store not in home.load_profile().stores:
+            raise HTTPException(422, "Butikken er ikke valgt under Indstillinger.")
+        if not re.fullmatch(r"[0-9]{1,12}", product_id):  # only the demo has others
+            return {"declaration": None}
+        p = goods and (await asyncio.to_thread(goods.get, store, [product_id])).get(product_id)
+        p = p or {"id": product_id}
+        if not p.get("checked"):
+            p.pop("declaration", None)
+            await add_to(declarations, store, [p])
+        return {"declaration": p.get("declaration") or None}
 
     @app.get("/product-pictures")
     async def product_pictures(

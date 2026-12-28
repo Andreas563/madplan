@@ -16,7 +16,7 @@ from .catalogue import SECTION_NAMES, Catalogue
 from .foodwords import _roots
 from .gluten import GlutenStatus, product_key
 from .groceries import Found, as_found, rate
-from .matching import is_fresh, right_aisle, same_grocery, special
+from .matching import divided, first_part, is_fresh, right_aisle, same_grocery, special
 from .omit import found_in
 from .profile import Profile
 
@@ -41,6 +41,37 @@ def forms(word: str) -> tuple[str, ...]:
     return (word, *sorted(r for r in _roots(word) if len(r) >= 4 and r != word))
 
 
+# REMA has no aisle for cold cuts, and the names only say how they are cut.
+_ALSO = {"pålæg": ("pålæg", "skiver", "skåret")}
+
+
+def _as_two(catalogue: Catalogue, stores: list[str], word: str) -> list[tuple[str, ...]] | None:
+    """A compound no product has, as two words that products do have together: "kyllingepålæg" as
+    "kyllinge pålæg". The usual last parts are tried first, then every place it can be divided."""
+
+    def both(first: str, last: str) -> list[tuple[str, ...]]:
+        return [first_part(first), _ALSO.get(last) or forms(last)]
+
+    if (usual := divided(word)) and catalogue.find(stores, two := both(*usual.split()), most=1):
+        return two
+    tries = [both(word[:n], word[n:]) for n in range(4, len(word) - 3)]
+    counted = [(len(catalogue.find(stores, two, most=50)), two) for two in tries]
+    most, two = max(counted, key=lambda c: c[0], default=(0, None))
+    return two if most else None
+
+
+def words_of(catalogue: Catalogue, stores: list[str], query: str) -> list[tuple[str, ...]]:
+    """The words to search for, each in its forms. One that finds nothing is divided in two."""
+    found: list[tuple[str, ...]] = []
+    for word in re.findall(r"[^\W_]+", query.lower())[:6]:
+        known = forms(word)
+        if len(word) >= 7 and not catalogue.find(stores, [known], most=1):
+            found += _as_two(catalogue, stores, word) or [known]
+        else:
+            found.append(known)
+    return found
+
+
 def browse(
     catalogue: Catalogue,
     profile: Profile,
@@ -57,9 +88,9 @@ def browse(
     stores = [s for s in profile.stores if store in (None, s)]
     known = {s: at for s, at in catalogue.fetched().items() if s in stores}
     answer = Shelf(updated=datetime.fromtimestamp(min(known.values()), UTC) if known else None)
-    words = re.findall(r"[^\W_]+", query)[:6]
+    words = words_of(catalogue, stores, query)
     found = catalogue.find(
-        stores, [forms(w) for w in words], section, offers,
+        stores, words, section, offers,
         MOST_FOUND if words else MOST_WALKED, bulk,
     )  # fmt: skip
     blocked, omit = set(profile.blocked_products), profile.omitted()
@@ -74,6 +105,7 @@ def browse(
             not p["available"],
         )
 
+    query = " ".join(w[0] for w in words)
     if words:
         found = sorted(found, key=fits)[:MOST_RATED]
 

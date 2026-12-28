@@ -33,10 +33,11 @@ must still be labelled gluten-free.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from enum import StrEnum
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -828,15 +829,40 @@ def product_key(store: str, product_id: str) -> str:
     return f"{store}:{product_id}"
 
 
-def approval_holds(status: GlutenStatus | None, names: str | None, known: str | None) -> bool:
-    """An approval does not outlive gluten in the ingredient list. Only a product sold as
-    gluten-free can be approved with it (cleaned wheat starch), and only for the grain that the
-    household knew about when it checked the label."""
-    return names is None or (status == GlutenStatus.UNCERTAIN and names == known)
+class Approval(NamedTuple):
+    """The household's own check of a label: the grain they knew about, whether they said
+    gluten-free in spite of it, and a mark of the ingredient list they saw."""
+
+    known: str | None = None
+    despite: bool = False
+    seen: str | None = None
+
+
+def list_mark(declaration: str | None) -> str | None:
+    """The same for the same ingredients, whatever the case, spaces and punctuation."""
+    words = re.findall(r"[^\W\d_]+", (declaration or "").lower())
+    return hashlib.sha256(" ".join(words).encode()).hexdigest()[:16] if words else None
+
+
+def _list_changed(approval: Approval, mark: str | None) -> bool:
+    return bool(approval.seen and mark and mark != approval.seen)
+
+
+def approval_holds(
+    status: GlutenStatus | None, names: str | None, approval: Approval, mark: str | None = None
+) -> bool:
+    """An approval does not outlive other ingredients than those they saw, nor gluten in the list.
+    With gluten in it, it only holds for the grain they knew about, and for a product that is not
+    sold as gluten-free only when they said so in spite of it."""
+    if _list_changed(approval, mark):
+        return False
+    return names is None or (
+        names == approval.known and (status == GlutenStatus.UNCERTAIN or approval.despite)
+    )
 
 
 def rate_product(
-    store: str, product: dict[str, Any], approvals: dict[str, str | None]
+    store: str, product: dict[str, Any], approvals: dict[str, Approval]
 ) -> GlutenVerdict:
     """``classify_product``, and the household's own check of the label (``Profile.approvals``).
     Traces never undo an approval, and neither does a look-up that failed."""
@@ -844,10 +870,16 @@ def rate_product(
     key = product_key(store, str(product.get("id")))
     if key not in approvals:
         return verdict
-    if approval_holds(verdict.status, verdict.names, approvals[key]):
+    mark = list_mark(product.get("declaration"))
+    if approval_holds(verdict.status, verdict.names, approvals[key], mark):
         return GlutenVerdict(
             status=GlutenStatus.SAFE, reason="Godkendt af jer efter tjek af etiket."
         )
+    if verdict.status == GlutenStatus.SAFE:
+        return verdict  # the new list is fine by itself
+    if _list_changed(approvals[key], mark):
+        reason = f"Ingredienserne er ændret, siden I godkendte varen. {verdict.reason}"
+        return verdict.model_copy(update={"withdrawn": True, "reason": reason})
     again = " Tjek etiketten igen." if verdict.status == GlutenStatus.UNCERTAIN else ""
     reason = f"I har godkendt varen, men butikkens varedeklaration nævner {verdict.names}.{again}"
     return verdict.model_copy(update={"withdrawn": True, "reason": reason})

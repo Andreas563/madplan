@@ -35,6 +35,9 @@ document.addEventListener("click", (e) => {
   toast(mark.dataset.why, false, { text: "OK", run() {} });
 });
 const withGlutenChip = `<span class="chip red">med gluten</span>`;
+/** Bought in spite of the warning, this time only. */
+const anywayChip = (l) => (!l?.anyway ? "" : `<span class="chip red">${l.gluten?.status !== "contains" ? "ikke tjekket"
+  : `med ${esc(l.gluten.allergens?.length ? listed(l.gluten.allergens) : "gluten")}`}</span>`);
 const favouriteChip = `<span class="chip green">♥ favorit</span>`;
 const pickedChip = `<span class="chip green">valgt af jer</span>`;
 /** Why the app bought this one, when it is their own choice. */
@@ -181,6 +184,7 @@ function productSaving(p) {
 
 function goodChips(g, line) {
   const chips = g.with_gluten ? [withGlutenChip] : [];
+  if (line?.anyway) chips.push(anywayChip(line));
   if (choiceChip(line)) chips.push(choiceChip(line));
   if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres valg</span>`);
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
@@ -238,7 +242,44 @@ function favouritesMissing(quote) {
   return lines.length ? `<h3>Ikke jeres valg</h3>
     <div class="card">${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(capital(lineName(l.item)))}
       <div class="p">${esc(l.favourite_note)} ${["ok", "tjek"].includes(l.status) && l.product
-        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div>${swapButton(quote.store, l)}</div>`).join("")}</div>` : "";
+        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div><div class="line-side">${doubtButton(quote.store, l)}${swapButton(quote.store, l)}</div></div>`).join("")}</div>` : "";
+}
+
+/** The product they chose was stopped: why, and what they want to do. */
+const doubtButton = (store, l) => (!l?.refused || state.offline || state.plan?.purchase ? ""
+  : `<button class="btn small" data-good="doubt" data-store="${esc(store)}" data-line="${esc(l.item)}" ${l.grocery ? `data-id="${esc(l.grocery)}"` : ""}>Se hvorfor</button>`);
+
+function doubtSheet(p) {
+  goods.doubt = p;
+  const onlyGluten = !p.allergens?.length;
+  openSheet(`<div id="doubt-sheet"><h2>Passer den til jer?</h2>
+    <b>${esc(calm(p.name))}</b><p class="muted small">${esc([storeName(goods.pick.store), p.brand, p.size].filter(Boolean).join(" · "))}</p>
+    <div class="note red">⚠️ ${esc(p.reason)}</div>
+    <h3>Varedeklaration</h3><p class="small">${p.declaration ? esc(p.declaration) : "Butikken viser ingen. Se på pakken."}</p>
+    <div id="doubt-buttons" class="stack">${onlyGluten ? `<button class="btn" data-good="doubt-free">Marker som glutenfri</button>` : ""}
+      <button class="btn" data-good="doubt-anyway">Tilføj alligevel</button>
+      <button class="btn primary" data-good="doubt-other">Vælg en anden</button></div>
+    <p class="muted small">"Tilføj alligevel" gælder kun denne gang.${onlyGluten ? " En markering huskes, til ingredienserne ændres. Den kan fjernes under Indstillinger." : ""}</p></div>`);
+}
+
+/** All of these are judged to have gluten, and a mark is remembered: always ask once more. */
+function doubtAgain() {
+  const p = goods.doubt;
+  const ask = p.names ? `<b>Varedeklarationen nævner ${esc(p.names)}.</b> Er I helt sikre på, at varen er glutenfri?`
+    : p.declaration ? "Er I helt sikre på, at varen er glutenfri?"
+    : "<b>Butikken viser ingen varedeklaration.</b> Har I læst på pakken, at varen er glutenfri?";
+  $("#doubt-buttons").innerHTML = `<div class="note red">${ask}</div>
+    <button class="btn danger" data-good="doubt-sure">Ja, den er glutenfri</button>
+    <button class="btn primary" data-good="doubt-back">Tilbage</button>`;
+}
+
+async function markFree() {
+  const p = goods.doubt;
+  await busy("Gemmer…", async () => {
+    takeChecked(await api("/profile/approved-products", { method: "POST", body: { store: goods.pick.store, product_id: p.id, name: p.name,
+      brand: p.brand, known_gluten: p.names || null, despite: !!p.names, declaration: p.declaration || null } }));
+  });
+  if (await swapTo({ ...p, store: goods.pick.store })) toast("Markeret som glutenfri. Appen husker varen.");
 }
 
 /** Under Indstillinger. */
@@ -251,7 +292,9 @@ function favouritesHtml(short = false) {
     ${Object.entries(f.pins).map(([s, p]) => `<div class="p">${esc(storeName(s))}: ${esc(calm(p.name))}</div>`).join("")}</div>
     <button class="btn small" data-good="unfavourite" data-id="${esc(f.id)}" aria-label="Fjern ${esc(f.name)}">Fjern</button></div>`;
   return `<div class="card"><label class="toggle"><span>Vis "Sødt og salt"<small>Slik, chips, is og kager. Slået fra foreslår appen dem ikke, men I kan stadig søge</small></span>
-      <input type="checkbox" id="show-treats" ${state.profile.hide_treats ? "" : "checked"}></label></div>
+      <input type="checkbox" id="show-treats" ${state.profile.hide_treats ? "" : "checked"}></label>
+      <label class="toggle"><span>Vælg øko<small>Når butikken har det, undtagen når den almindelige er på tilbud. Slået fra vælges altid den billigste</small></span>
+      <input type="checkbox" id="want-organic" ${state.profile.organic ? "checked" : ""}></label></div>
     ${short ? "" : "<h3>Faste favoritter</h3>"}
     <div class="card">
       ${[...list, ...other].map(row).join("") || (short ? "" : `<p class="muted small">Ingen endnu.</p>`)}
@@ -316,6 +359,68 @@ function doublesHtml() {
         <button class="btn small danger" data-good="double-no" data-id="${esc(g.id)}">Fjern den ekstra</button></div></div>`).join("")}</div>` : "";
 }
 
+// Øko ----------------------------------------------------------------------------------------
+
+/** The cart with and without øko: {key: the cart it is for, answer}. */
+const organic = { key: "", answer: null, asking: "" };
+const organicKey = (q) => [state.plan?.id, q.store, q.total, ...q.lines.map((l) => l.product?.id || "")].join("|");
+
+async function loadOrganic(quote) {
+  if (!quote || state.offline || state.plan?.purchase || !quote.lines.length) return;
+  const key = organicKey(quote);
+  if (organic.key === key || organic.asking === key) return;
+  organic.asking = key;
+  try {
+    const answer = await api(`/plans/${state.plan.id}/organic?store=${encodeURIComponent(quote.store)}`);
+    if (organic.asking !== key) return; // changed meanwhile
+    Object.assign(organic, { key, answer });
+  } catch { return; } finally { if (organic.asking === key) organic.asking = ""; }
+  if ($("#organic")) $("#organic").innerHTML = organicHtml(selectedQuote());
+  document.querySelectorAll("[data-organic]").forEach((el) => {
+    el.innerHTML = organicButton(selectedQuote()?.lines.find((l) => l.item === el.dataset.organic));
+  });
+}
+
+const organicNow = (quote) => (quote && organic.key === organicKey(quote) ? organic.answer : null);
+
+/** Two prices to tap. The one that is like the cart now is marked. */
+function organicHtml(quote) {
+  const o = organicNow(quote);
+  if (!o || !o.lines.some((l) => l.other || l.organic)) return "";
+  const left = (yes) => o.lines.some((l) => l.organic !== yes && l.other);
+  const button = (yes, text, price) => `<button data-good="organic" data-on="${yes ? 1 : ""}" class="${left(yes) ? "" : "on"}" aria-pressed="${!left(yes)}">${text}<b>ca. ${kr(price)}</b></button>`;
+  return `<div class="organic" role="group" aria-label="Kurvens pris med og uden øko">${button(false, "Uden øko", o.without)}${button(true, "Med øko", o.with_organic)}</div>`;
+}
+
+/** They want øko, but the ordinary one is on offer. */
+function organicButton(l) {
+  const other = l && state.profile?.organic && organicNow(selectedQuote())?.lines.find((x) => x.item === l.item && !x.organic)?.other;
+  return other ? `<button class="btn small" data-good="organic-one" data-line="${esc(l.item)}">Øko ${kr(other.line_total)}</button>` : "";
+}
+
+async function switchOrganic(on) {
+  const quote = selectedQuote();
+  const o = organicNow(quote);
+  if (!o) return;
+  if (o.lines.some((l) => l.organic !== on && l.other)) {
+    const res = await busy(on ? "Skifter til øko…" : "Skifter tilbage…", () => api(`/plans/${state.plan.id}/organic`, { method: "POST", body: { store: quote.store, organic: on } }));
+    takeGoods(res.groceries);
+    state.comparison = res.comparison;
+    await loadOrder(); // a filled cart may be out of date now
+    await renderShop();
+    renderCta();
+    toast(on ? "Skiftet til øko" : "Skiftet til almindelige varer");
+  }
+  if (on && o.missing.length) organicMissing(quote.store, o.missing);
+}
+
+function organicMissing(store, lines) {
+  openSheet(`<div id="organic-missing"><h2>Ingen øko fundet</h2>
+    <p class="muted small">Søg selv hos ${esc(storeName(store))}, eller behold varen.</p>
+    ${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(calm(l.name))}</div>
+      <button class="btn small" data-good="organic-find" data-store="${esc(store)}" data-line="${esc(l.item)}" ${l.grocery ? `data-id="${esc(l.grocery)}"` : ""} aria-label="Søg efter øko ${esc(calm(l.name))}">Søg</button></div>`).join("")}</div>`);
+}
+
 // Sheets -------------------------------------------------------------------------------------
 
 /** Another product for a line. Adding a new one is the search in products.js. */
@@ -342,7 +447,7 @@ function swapNow(pick) {
   const own = line?.picked || !!item?.pins[pick.store];
   if (!p && !own) return "";
   return `<div class="line"><div>${p ? `${productPic(pick.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.name))}</b> ${own ? pickedChip : choiceChip(line)}
-      <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
+      <div class="p">${esc(["Valgt nu", p.brand, p.size, kr(p.line_total)].filter(Boolean).join(" · "))}</div>${declarationHtml(p, pick.store)}` : `<b>${esc(calm(item.pins[pick.store].name))}</b> ${pickedChip}`}</div>
     ${own || line?.favourite ? `<button class="btn small" data-good="swap-back">${own ? "Lad appen vælge" : "Glem favorit"}</button>` : ""}</div>`;
 }
 
@@ -370,7 +475,7 @@ function insteadRows(key) {
   const found = instead.get(key) || [];
   return (found.length ? `<div class="muted small">Køb i stedet</div>` : "") + found.map((p, i) => `<div class="line"><div>${productPic(p.store, p, goodsIcon(p.name, p.category || ""), "s")}<b>${esc(calm(p.title))}</b>
       ${p.gluten?.status === "uncertain" ? checkMark(p.gluten.allergens, glutenReason(p.gluten)) : ""}
-      <div class="p">${esc([p.brand, shownSize(p.size), kr(p.price)].filter(Boolean).join(" · "))}</div></div>
+      <div class="p">${esc([p.brand, shownSize(p.size), kr(p.price)].filter(Boolean).join(" · "))}</div>${declarationHtml(p)}</div>
     <button class="btn small primary" data-good="instead" data-key="${esc(key)}" data-i="${i}" aria-label="Køb ${esc(calm(p.title))} i stedet">Tag den</button></div>`).join("");
 }
 const insteadHtml = (store, l) => { const key = insteadKey(store, l); return `<div class="instead" data-instead="${esc(key)}">${insteadRows(key)}</div>`; };
@@ -381,7 +486,7 @@ async function takeInstead({ key, i }) {
   if (!line) return toast("Listen er ændret. Prøv igen.", true);
   goods.pick = { id: line.grocery || null, line: line.item, store: p.store, query: lineName(line.item) };
   try {
-    await swapTo(p);
+    if (!(await swapTo(p))) return;
   } catch (err) {
     instead.delete(key); // sold out too, or not for them: look again
     throw err;
@@ -395,6 +500,7 @@ function askRemember(p) {
   $("#swap-now").hidden = $("#goods-form").hidden = true;
   $("#goods-found").innerHTML = `<div class="line"><div>${productPic(store, p, goodsIcon(p.name, p.category, "", p.drink), "s")}<b>${esc(calm(p.title))}</b>
       <div class="p">${esc([p.brand, p.size].filter(Boolean).join(" · "))}</div></div><div class="price">${kr(p.price)}</div></div>
+    ${declarationHtml(p)}
     ${p.gluten?.status === "uncertain" ? `<div class="note">Den skal godkendes på etiketten, før den kommer i kurven.</div>` : ""}
     <h3>Skal appen huske det?</h3>
     <div class="stack"><button class="btn primary" data-good="swap-yes" data-remember="1">♥ Ja, vælg den altid</button>
@@ -404,13 +510,20 @@ function askRemember(p) {
   $(".sheet-box").scrollTop = 0;
 }
 
-/** `product` null: the app chooses again. */
-async function swapTo(product, remember = false) {
+/** `product` null: the app chooses again. `anyway`: in spite of the warning, this time only. */
+async function swapTo(product, remember = false, anyway = false) {
   const { id, line, store, query, back } = goods.pick;
   if (!(await unlockStores())) return;
   if (goods.pricing) await busy("Henter priser…", () => goods.pricing.promise);
-  const res = await busy(product ? "Tjekker varen i butikken…" : "Finder en vare…", () => api("/picks", { method: "POST", unlocked: true,
-    body: { plan_id: state.plan?.id ?? null, line: id ? null : line, grocery: id || null, store, product: product && chosenGood(product), remember } }));
+  let res;
+  try {
+    res = await busy(product ? "Tjekker varen i butikken…" : "Finder en vare…", () => api("/picks", { method: "POST", unlocked: true,
+    body: { plan_id: state.plan?.id ?? null, line: id ? null : line, grocery: id || null, store, product: product && chosenGood(product), remember, anyway } }));
+  } catch (err) {
+    if (!err.refused) throw err;
+    doubtSheet(err.refused);
+    return false;
+  }
   takeFavourites(res.favourite_products);
   takeGoods(res.groceries);
   if (res.comparison) state.comparison = res.comparison;
@@ -420,7 +533,8 @@ async function swapTo(product, remember = false) {
   drawShelf(); // chosen from the search
   renderCta();
   if (back) await back();
-  toast(!product ? "Appen vælger selv igen" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
+  toast(!product ? "Appen vælger selv igen" : anyway ? "Tilføjet, kun denne gang" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
+  return true;
 }
 
 let searchNo = 0;
@@ -471,8 +585,8 @@ function goodSheet(id) {
       : line?.note || (g.pins[s] ? calm(g.pins[s].name) : g.with_gluten ? "Ikke valgt her" : "Appen vælger, når priserne hentes");
     return `<div class="line"><div>${p ? productPic(s, p, goodsIcon(g.name), "s") : ""}<b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
-      ${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
-      ${line?.status === "tjek" && !isApproved(s, p) ? lineCheck(line) : ""}${declarationHtml(p)}</div>
+      ${doubtButton(s, line)}${anywayChip(line)}${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
+      ${line?.status === "tjek" && !isApproved(s, p) ? lineCheck(line) : ""}${declarationHtml(p, s)}</div>
       ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   };
   openSheet(`<div id="good-sheet" data-id="${esc(id)}"><h2>${goodsIcon(g.name)}${esc(capital(g.name))}</h2>
@@ -565,6 +679,30 @@ async function onGood(el) {
       const { store, line } = el.dataset;
       const back = el.closest("#recipe-body") ? dishOpen : null; // from an open dish: back to it
       return swapSheet(id ? { id, store, query: item.query, back } : { line, store, query: lineName(line), back });
+    }
+    case "doubt": {
+      if (!(await unlockStores())) return;
+      const { store, line } = el.dataset;
+      goods.pick = id ? { id, store, query: item.query } : { line, store, query: lineName(line) };
+      return doubtSheet(pickLine(goods.pick).refused);
+    }
+    case "doubt-free": return doubtAgain();
+    case "doubt-sure": return await markFree();
+    case "doubt-back": return doubtSheet(goods.doubt);
+    case "doubt-anyway": return await swapTo({ ...goods.doubt, store: goods.pick.store }, false, true);
+    case "doubt-other": return swapSheet(goods.pick);
+    case "organic": return await switchOrganic(!!el.dataset.on);
+    case "organic-one": {
+      const { store, lines } = selectedQuote();
+      const line = lines.find((l) => l.item === el.dataset.line);
+      const p = organicNow(selectedQuote()).lines.find((l) => l.item === line.item).other;
+      goods.pick = { id: line.grocery || null, line: line.item, store, query: lineName(line.item) };
+      return await swapTo({ ...p, store });
+    }
+    case "organic-find": {
+      if (!(await unlockStores())) return;
+      const { store, line } = el.dataset;
+      return swapSheet({ ...(id ? { id } : { line }), store, query: `øko ${id ? item.query : lineName(line)}` });
     }
     case "swap-yes": return await swapTo(goods.pick.product, !!el.dataset.remember);
     case "swap-back": return await swapTo(null);

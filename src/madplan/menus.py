@@ -11,7 +11,6 @@ because one of them drinks it. "Øl" alone and the offers never show them (``gro
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -32,7 +31,7 @@ from .omit import found_in
 from .ordinary import term
 from .profile import Profile
 from .recipes import ReadyMeal, all_recipes
-from .shelves import MOST_FOUND, forms
+from .shelves import MOST_FOUND, words_of
 
 PAGE = 24
 MOST = 60  # beers with gluten
@@ -150,7 +149,7 @@ def show(
     on = known(menu, wanted)
     everything = [f.key for f in fields.MENUS[menu]]
     under = on or everything
-    words = [forms(w) for w in re.findall(r"[^\W_]+", query)[:6]]
+    words = words_of(catalogue, [store], query)
     if not offset and (fields.STAPLES in on or (words and not on and menu == fields.DAILY)):
         answer.staples = staples(catalogue, profile, store, words)
     blocked, omit = set(profile.blocked_products), profile.omitted()

@@ -206,7 +206,7 @@ def test_nothing_is_saved_when_it_has_gluten_or_cannot_be_bought(world, gw):
     }
     for remember in (False, True):
         res = world.post("/picks", json={**body, "remember": remember})
-        assert res.status_code == 422 and "Jeres valg" in res.json()["detail"]
+        assert res.status_code == 422 and "hvede" in res.json()["refused"]["reason"]
     assert ok(world.get("/profile"))["favourite_products"] == []
     assert ok(world.get(f"/plans/{plan}"))["picks"] == {}
     assert line_of(ok(world.get(f"/plans/{plan}/compare")), item) == line_of(before, item)

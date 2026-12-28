@@ -171,7 +171,7 @@ async function callApi(path, { method = "GET", body, unlocked = false, timeout, 
     if (res.status === 423) Vault.lock(); // the wrong key, e.g. after another phone started over
     let msg = data && data.detail ? data.detail : `Fejl ${res.status}`;
     if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join(", ");
-    throw new ApiError(res.status, msg);
+    throw Object.assign(new ApiError(res.status, msg), { refused: data?.refused });
   }
   return data;
 }
@@ -1686,17 +1686,37 @@ function productLine(l) {
   return text ? `<small class="made">${esc(text)}</small>` : "";
 }
 
-/** What the store writes is in the product, folded together. Only when the check rests on it. */
-function declarationHtml(p) {
-  return p?.declaration ? `<details class="decl"><summary>Se varedeklarationen</summary><p>${esc(p.declaration)}</p>
-    <p>Fra butikkens hjemmeside. Pakken gælder, hvis den siger noget andet.</p></details>` : "";
+/** What the store writes is in the product, folded together. Fetched when it is opened, if the
+    prices did not come with it. */
+const declared = new Map(); // "store:id": the text, or "" when the store has none
+const declText = (text) => (text ? `<p>${esc(text)}</p><p>Fra butikkens hjemmeside. Pakken gælder, hvis den siger noget andet.</p>`
+  : `<p>Butikken viser ingen varedeklaration. Se på pakken.</p>`);
+function declarationHtml(p, store = p?.store) {
+  if (!p?.id) return "";
+  const key = `${store}:${p.id}`;
+  if (p.declaration) declared.set(key, p.declaration);
+  return `<details class="decl" data-decl="${esc(key)}"><summary>Varedeklaration</summary><div>${declared.has(key) ? declText(declared.get(key)) : ""}</div></details>`;
 }
+document.addEventListener("toggle", async (e) => { // does not bubble, so it is caught on the way down
+  const key = e.target.open && e.target.dataset?.decl;
+  if (!key || declared.has(key)) return;
+  const show = (html) => { e.target.querySelector("div").innerHTML = html; };
+  show(`<p>Henter…</p>`);
+  const [store, ...id] = key.split(":");
+  try {
+    declared.set(key, (await api(`/products/${encodeURIComponent(store)}/${encodeURIComponent(id.join(":"))}/declaration`)).declaration || "");
+    show(declText(declared.get(key)));
+  } catch (err) {
+    if (err.status !== 401) show(`<p>${esc(err.message)}</p>`);
+  }
+}, true);
 
 // What the gluten check found for an ingredient, from the latest price comparison. Says
 // "glutenfri" only when the chosen product passed the check (labelled or approved by you).
 function glutenChip(i) {
   const line = chosenLine(i);
   if (!line) return "";
+  if (line.anyway) return ` ${anywayChip(line)}`;
   if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
     return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri</span>`;
   }
@@ -2231,6 +2251,8 @@ function offerList() {
 
   const plan = food.filter((o) => o.section === "plan");
   const best = plan.filter((o) => o.best_in_store);
+  const extras = food.filter((o) => o.section === "extras");
+  const breakfast = food.filter((o) => o.section === "breakfast");
   const saving = food.filter((o) => o.section === "saving");
   const other = food.filter((o) => o.section === "other");
   const labelled = home.filter((o) => o.allergy).sort((a, b) => (b.percent || 0) - (a.percent || 0));
@@ -2239,6 +2261,8 @@ function offerList() {
     <h3>Til madplanen</h3>
     ${plan.length ? moreOffers("plan", [...best, ...plan.filter((o) => !o.best_in_store)], best.length)
       : `<p class="muted small offers-empty">${state.plan ? "Ingen af madplanens varer er på tilbud." : "Lav en madplan, så står dens varer her."}</p>`}
+    ${extras.length ? `<h3>Tilbehør</h3>${moreOffers("extras", extras, FIRST_OFFERS)}` : ""}
+    ${breakfast.length ? `<h3>Morgenmad</h3>${moreOffers("breakfast", breakfast, FIRST_OFFERS)}` : ""}
     ${saving.length ? `<h3>Største besparelser</h3>${moreOffers("saving", saving, FIRST_OFFERS)}` : ""}
     <h3>Til hjemmet</h3>
     ${labelled.length ? moreOffers("home", labelled, FIRST_OFFERS) : ""}
@@ -2311,7 +2335,7 @@ function openOffer(store, id) {
   ];
   openSheet(`<h2>${goodsIcon(o.name, o.aisle, "", o.drink)}${esc(o.name)}</h2>
     ${facts.filter(([, v]) => v).map(([k, v]) => `<div class="line fact"><span class="muted">${k}</span><span>${esc(v)}</span></div>`).join("")}
-    ${offerBuyHtml(o)}`);
+    ${declarationHtml(o)}${offerBuyHtml(o)}`);
 }
 
 // Indkøb ------------------------------------------------------------------------------------
@@ -2383,7 +2407,8 @@ const canFill = (store) => (isGuest() ? state.sealedStores.includes(store) : sta
 const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some((a) => a.store === store && a.product_id === p.id
   && (ordinary() || a.gluten_checked !== false)
   && (p.allergens || []).every((x) => (a.checked_for || []).includes(x))
-  && (!p.names || (p.check === "uncertain" && a.known_gluten === p.names)));
+  && (!a.list_seen || !p.list_mark || a.list_seen === p.list_mark)
+  && (!p.names || (a.known_gluten === p.names && (p.check === "uncertain" || a.despite))));
 const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && isApproved(q.store, l.product)));
 const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !isApproved(q.store, l.product));
 
@@ -2983,7 +3008,7 @@ async function renderShop() {
       </details>`, "i kurven", cartSearchAttrs())}`;
   }
 
-  setTimeout(() => { showTicks(); findInstead(sel); });
+  setTimeout(() => { showTicks(); findInstead(sel); loadOrganic(sel); });
   keepSearchField(() => { $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
     ${withdrawnHtml(sel)}
@@ -2991,6 +3016,7 @@ async function renderShop() {
       <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
       <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
       ${goodsShare(sel)}
+      <div id="organic">${organicHtml(sel)}</div>
       ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
         ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
     </div>
@@ -3059,7 +3085,7 @@ function withdrawnHtml(q) {
     const oldCart = inFilledCart(q.store, w.id);
     const other = l.product && `${[l.product.brand, calm(l.product.name)].filter(Boolean).join(" · ")}`;
     return `<div class="check"><div>${goodsIcon(w.name, "", "s")}<b>${esc([w.brand, calm(w.name)].filter(Boolean).join(" · "))}</b> <span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>
-      <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w)}
+      <div class="muted small">${esc(w.reason)}</div>${declarationHtml(w, q.store)}
       ${oldCart}
       <div class="small">${other ? `Til ${esc(lineName(l.item))} har appen valgt <b>${esc(other)}</b> i stedet.${l.status === "tjek" ? " Tjek dens etiket." : ""}`
         : `${oldCart ? "" : "Den kommer ikke i kurven. "}${l.grocery ? "Vælg en anden vare." : "Appen fandt ingen anden her. Vælg selv en vare, eller byt retten ud."}`}</div>
@@ -3088,7 +3114,7 @@ function checkLine(store, l) {
     ${l.withdrawn?.id === p?.id && !approved
       ? `<div class="note red" style="margin:8px 0">⚠️ ${esc(l.gluten?.reason || l.note || "")}</div>${inFilledCart(store, p.id)}`
       : `<div class="muted small">${boughtFor(l.item, p) ? `Til ${esc(lineName(l.item))}. ` : ""}${esc(glutenReason(l.gluten) || l.note || "")}</div>`}
-    ${declarationHtml(p)}
+    ${declarationHtml(p, store)}
     <div class="btns">${approved
       ? `<span class="chip green">✓ Godkendt, kommer i kurven</span>`
       : p ? `<button class="btn small primary" data-action="approve" data-store="${esc(store)}" data-item="${esc(l.item)}" data-id="${esc(p.id)}">✓ ${allergies().length ? "Etiketten er i orden" : "Glutenfri"}</button>
@@ -3195,7 +3221,7 @@ async function approve(store, item, id) {
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
     takeChecked(await api("/profile/approved-products", {
-      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies() },
+      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies(), declaration: l.product.declaration || declared.get(`${store}:${l.product.id}`) || null },
     }));
   });
   toast("Godkendt. Appen husker varen.");
@@ -3752,6 +3778,11 @@ function bindSettingsInputs() {
   });
   $("#show-treats")?.addEventListener("change", (e) => {
     state.profile.hide_treats = !e.target.checked;
+    saveSoon();
+  });
+  $("#want-organic")?.addEventListener("change", (e) => {
+    state.profile.organic = e.target.checked;
+    state.comparisonLoaded = false; // the prices are found again
     saveSoon();
   });
   main.querySelectorAll("[data-rule]").forEach((el) => {

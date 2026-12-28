@@ -644,6 +644,29 @@ def not_a_bag(wanted: str, size: str | None, category: str | None) -> int:
     return int(pack is not None and (pack[0] <= 1 if pack[1] == "stk" else pack[0] < 250))
 
 
+# What a compound often ends with, for a search in a store that does not know the whole word.
+_LAST_PARTS = (
+    "pålæg", "skiver", "salat", "yoghurt", "dressing", "sauce", "sovs", "suppe", "juice", "chips",
+    "filet", "bryst", "fars", "kød", "pølse", "pølser", "ost", "brød", "boller", "mælk", "smør",
+    "olie", "eddike", "krydderi", "marmelade", "snitter", "skruer", "is", "saft", "te",
+)  # fmt: skip
+
+
+def divided(word: str) -> str | None:
+    """ "kyllingepålæg" -> "kyllinge pålæg", by the last part they most often have."""
+    word = word.lower().strip()
+    if " " in word:
+        return None
+    ends = [e for e in _LAST_PARTS if word.endswith(e) and len(word) - len(e) >= 3]
+    last = max(ends, key=len, default=None)
+    return f"{word[: -len(last)]} {last}" if last else None
+
+
+def first_part(word: str) -> tuple[str, ...]:
+    """The first part of a compound, also without the letter that binds it: "oste" and "ost"."""
+    return (word, word[:-1]) if len(word) >= 4 and word[-1] in "es" else (word,)
+
+
 def other_searches(wanted: str) -> tuple[str, ...]:
     """What else to search for when the word itself does not find an ordinary product."""
     word = wanted.lower().strip()

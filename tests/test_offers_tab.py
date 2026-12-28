@@ -10,6 +10,7 @@ from madplan import offers
 from madplan import offers_tab as tab
 from madplan.api import create_app
 from madplan.brands import maker
+from madplan.catalogue import Catalogue, Product
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.gluten import classify
@@ -232,3 +233,45 @@ def test_size_and_brand(store, size, brand, short, made_by):
 )
 def test_neutral_is_suggested_for_its_brand(name, size, brand, label):
     assert tab.allergy_label(_offer(name, size=size, brand=brand)) == label
+
+
+@pytest.mark.parametrize(
+    ("name", "section"),
+    [
+        ("Thousand island dressing", "extras"),
+        ("DIPMIX M. DILD", "extras"),
+        ("Mango chutney (stærk)", "extras"),
+        ("Hummus m. chili", "extras"),
+        ("Glutenfri rundstykker", "breakfast"),
+        ("Hindbærmarmelade cremet", "breakfast"),
+        ("Pålægschokolade (mørk)", "breakfast"),
+        ("Havregryn (finvalsede) øko.", "breakfast"),
+        ("Kellogg's Corn Flakes", "breakfast"),
+        ("Dijon sennep m. honning", "extras"),
+        ("Pasta m. rød pesto", None),
+        ("Chips m. barbecue", None),
+        ("Müslibar m. kokos", None),
+        ("Honningskinke i skiver", None),
+        ("Muslinger i vand", None),
+        ("Vådfoder i sovs m. okse", None),
+    ],
+)
+def test_extras_and_breakfast_are_known_by_what_they_are(name, section):
+    assert tab.table_kind(name) == section
+    assert (tab.food([_offer(name)], [])[0].section in tab.ALWAYS) == bool(section)
+
+
+def test_bread_and_jam_come_from_the_night_without_asking_the_store(tmp_path):
+    goods = Catalogue(tmp_path / "c.sqlite")
+    deal = {"before_price": "30", "offer_text": "Tilbud", "category": "Brød & kager"}
+    goods.replace("nemlig", [
+        Product("nemlig", "1", "Glutenfri rundstykker", "20", **deal),
+        Product("nemlig", "2", "Rundstykker m. hvede", "20", **deal),  # gluten
+        Product("nemlig", "3", "Glutenfri rundstykker fuld pris", "20", category="Brød & kager"),
+        Product("nemlig", "4", "Glutenfri croissant", "20", **deal),  # have it already
+        Product("nemlig", "5", "Glutenfri toiletpapir", "20", **deal),
+    ])  # fmt: skip
+    have = _offer("Glutenfri croissant", id="4")
+    assert [o.id for o in tab.more_for_table(goods, [have], Profile())] == ["1"]
+    assert tab.more_for_table(goods, [], Profile()) == []  # the store's offers are not here yet
+    assert tab.more_for_table(None, [have], Profile()) == []

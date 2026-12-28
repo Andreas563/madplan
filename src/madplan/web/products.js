@@ -99,7 +99,8 @@ async function loadShelf(more = false) {
   if (shopStore() !== "nemlig") shelf.bulk = false; // only nemlig has them
   $("#shelf-filters").innerHTML = shelfFilters();
   if (shelfStart() || shelf.q.length === 1) return drawShelf();
-  if (!more) Object.assign(shelf, { products: [], hidden: 0, next: 0, more: false, error: "", loading: true });
+  // The old rows stay on the screen, and can be tapped, until the answer or the spinner is there.
+  if (!more) Object.assign(shelf, { hidden: 0, next: 0, more: false, error: "", loading: true });
   const slow = setTimeout(() => no === shelfNo && !more && drawShelf(), 200);
   const asked = new URLSearchParams({ store: shopStore(), q: shelf.q, offers: shelf.offers, bulk: shelf.bulk, sure: shelf.sure, offset: shelf.next });
   if (shelf.section) asked.set("section", shelf.section);
@@ -107,7 +108,7 @@ async function loadShelf(more = false) {
   try {
     const found = await api(`/products?${asked}`);
     if (no !== shelfNo) return;
-    shelf.products = [...shelf.products, ...found.products];
+    shelf.products = more ? [...shelf.products, ...found.products] : found.products;
     shelf.hidden += found.hidden;
     Object.assign(shelf, { more: found.more, next: found.next, updated: found.updated });
   } catch (err) {
@@ -132,7 +133,7 @@ function cartFoundHtml() {
   return lines.length ? `<h3>I kurven</h3><div class="card" id="cart-found">${lines.map((l) => {
     const g = l.grocery && goodsItems().find((x) => x.id === l.grocery);
     return `<div class="line"><div>${productPic(quote.store, l.product, goodsIcon(lineName(l.item)), "s")}<b>${esc(calm(l.product?.name) || lineName(l.item))}</b> ${!g && l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-      ${l.with_gluten ? withGlutenChip : ""}${l.status === "tjek" && !isApproved(quote.store, l.product) ? lineCheck(l) : ""}
+      ${l.with_gluten ? withGlutenChip : ""}${anywayChip(l)}${l.status === "tjek" && !isApproved(quote.store, l.product) ? lineCheck(l) : ""}
       <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product), kr(l.product?.line_total)].filter(Boolean).join(" · "))}</div></div>
       ${g ? goodStepper(g) : swapButton(quote.store, l)}</div>`;
   }).join("")}</div><h3>Alle varer</h3>` : "";
@@ -190,7 +191,7 @@ const shelfSheetHtml = (p, i) => `<div id="shelf-sheet"><div class="shelf-top">$
   ${p.gluten && !ordinary() ? `<p class="small">${esc(p.gluten.reason)}</p>` : ""}
   ${p.waiting ? `<p class="muted small">Henter varedeklarationen…</p>` : p.declaration
     ? `<h3>Varedeklaration</h3><p class="small">${esc(p.declaration)}</p><p class="muted small">Læst hos butikken ${p.checked ? when(p.checked) : "tidligere"}. Pakken gælder, hvis den siger noget andet.</p>`
-    : p.gluten ? `<p class="muted small">Butikken viser ingen varedeklaration. Se på pakken.</p>` : ""}
+    : `<p class="muted small">Butikken viser ingen varedeklaration. Se på pakken.</p>`}
   <div class="spacer"></div>
   ${shelfItem(p) ? `<div class="note">✓ På jeres indkøbsliste</div>`
     : i === null || p.gluten?.status === "contains" ? "" : `<button class="btn primary" data-shelf="add" data-i="${i}">＋ Læg på indkøbslisten</button>`}</div>`;
@@ -220,7 +221,8 @@ document.addEventListener("click", async (e) => {
     case "close": return show("indkob");
     case "store":
       moveShopping(value);
-      return loadShelf();
+      loadShelf();
+      return drawShelf(); // at once: the rows are from the other store
     case "section": shelf.section = value; window.scrollTo(0, 0); return loadShelf();
     case "sure": shelf.sure = !shelf.sure; return loadShelf();
     case "offers": case "bulk": {

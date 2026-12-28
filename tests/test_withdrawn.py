@@ -9,7 +9,7 @@ import pytest
 from madplan import basket, groceries
 from madplan.declarations import Declaration, Declarations
 from madplan.demo import DemoGateway
-from madplan.gluten import rate_product
+from madplan.gluten import Approval, rate_product
 from madplan.profile import ApprovedProduct, Profile
 from tests.test_basket import cand, line, raw_quote
 from tests.test_declarations import Lists, chosen, good, shelf
@@ -53,7 +53,7 @@ async def test_one_sold_as_gluten_free_can_be_approved_again():
     assert (await chosen(raw, source, approved("byg"))).status == "tjek"  # another grain is new
     # Not when it is no longer sold as gluten-free.
     product = {"id": "1", "name": "Bouillon", "declaration": WHEAT}
-    assert rate_product("nemlig", product, {"nemlig:1": "hvede"}).status == "contains"
+    assert rate_product("nemlig", product, {"nemlig:1": Approval("hvede")}).status == "contains"
 
 
 async def fill(comparison, profile, **more):
