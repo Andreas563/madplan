@@ -420,7 +420,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .pick small { color: var(--muted); }
 .sheet-actions { display: flex; gap: 8px; margin: 6px 0 4px; }
 .sheet-actions .btn { flex: 1; min-height: 46px; font-size: 15px; background: var(--bg); box-shadow: none; }
-.sheet-actions .btn.on { color: var(--red); }
+.sheet-actions.taste .btn.on { color: var(--text); box-shadow: inset 0 0 0 2px var(--green); }
 
 /* Busy and toast ----------------------------------------------------------------------------- */
 
