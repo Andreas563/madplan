@@ -88,6 +88,10 @@ def test_what_is_made_from_a_food_is_not_the_food():
         ("ananas", "Ananas i egen juice"),
         ("appelsiner", "Appelsiner til juice"),
         ("appelsiner", "Juiceappelsiner"),
+        ("leverpostej", "Klassisk leverpostej"),
+        ("hummus", "Hummus Classic"),
+        ("hummus", "Hummus m. basilikumpesto"),
+        ("skyr", "Skyr m. hindbærmarmelade"),
     ]:
         assert same_grocery(food, product)
     assert same_grocery("mango chutney", "Mango chutney")

@@ -183,14 +183,16 @@ _PLAIN = {_stem(w) for w in ["yoghurt", "tahin", "oliven", "ketchup", "spareribs
 _FLAVOURED = re.compile(r"\s(?:m\.|m/|med\s)\s*(?!(?:skind|ben|sten|stilk|salt)\b)\w")
 
 
-# Made from the food, not the food: "Mango chutney" is no mango.
-_MADE_FROM = re.compile(r"chutney|marmelade|syltetøj|pesto|juice\b|sorbet|lassi|\bshot\b")
-# But "Hakkede tomater i tomatjuice" and "Appelsiner til juice" are still the food.
-_ONLY_WITH_JUICE = re.compile(r"\b(?:i|til)\s+(?:\w+\s+){0,2}?\w*juice\b")
+# Made from the food, not the food: "Mango chutney" is no mango. Whole endings only: "lassi" is
+# also in "classic".
+_MADE_FROM = re.compile(r"(?:chutney|marmelade|syltetøj|pesto|juice|sorbet|\blassi|\bshot)\b")
+# But "Hakkede tomater i tomatjuice", "Appelsiner til juice" and "Skyr m. hindbærmarmelade" are
+# still the food.
+_ONLY_WITH = re.compile(r"\b(?:i|til)\s+(?:\w+\s+){0,2}?\w*juice\b|\s(?:m\.|m/|med\s).*")
 
 
 def _made_from(asked: str, product: str) -> bool:
-    return any(word not in asked for word in _MADE_FROM.findall(_ONLY_WITH_JUICE.sub("", product)))
+    return any(word not in asked for word in _MADE_FROM.findall(_ONLY_WITH.sub("", product)))
 
 
 def _another_product(words: Iterable[str], product: str) -> bool:
