@@ -1481,8 +1481,10 @@ async function findCooking(recipe) {
 
 /** The steps, each with its ingredients folded under it. */
 function cookingHtml(recipe, { amount, rest, freeze }) {
-  const { steps, lines, store } = cooking.data;
+  const { lines, store } = cooking.data;
   const byName = new Map(recipe.ingredients.map((i) => [i.name, i]));
+  // The recipe on this phone may be older than the answer.
+  const steps = cooking.data.steps.map((names) => names.filter((name) => byName.has(name)));
   const firstIn = new Map(); // so an amount is not read as "once more" in a later step
   steps.forEach((names, n) => names.forEach((name) => firstIn.has(name) || firstIn.set(name, n)));
   const info = (i) => {

@@ -351,3 +351,28 @@ async def test_a_list_is_priced_in_parts_and_keeps_every_line_in_order():
     assert [len(p) for p in parts] == [11, 11, 9]
     assert [ln["item"] for ln in raw["stores"]["nemlig"]["lines"]] == items
     assert raw["stores"]["rema1000"] == {"error": "nede"}  # never half a list as a cheap store
+
+
+def test_another_product_than_the_line_chose_does_not_wear_its_gluten_verdict():
+    def product(pid, check, **more):
+        return basket.ChosenProduct(
+            id=pid, name="Pasta", quantity=1, line_total=Decimal(10), check=check, **more
+        )
+
+    safe, unsure = product("a", "safe"), product("b", "uncertain")
+    line = basket.LineChoice(
+        item="pasta 500 g", status="ok", product=safe, alternatives=[unsure],
+        gluten=classify("glutenfri pasta"), anyway=True,
+    )  # fmt: skip
+    assert basket.as_bought(line, safe).status == "ok"
+    assert basket.as_bought(line, safe).gluten == line.gluten
+    other = basket.as_bought(line, unsure)
+    assert (other.product.id, other.status, other.gluten, other.anyway) == (
+        "b",
+        "tjek",
+        None,
+        False,
+    )
+    assert basket.as_bought(line, product("c", "safe")).status == "ok"
+    assert basket.as_bought(line, product("d", "safe", allergens=["mælk"])).status == "tjek"
+    assert basket.as_bought(line, product("e", "contains")).status == "tjek"
