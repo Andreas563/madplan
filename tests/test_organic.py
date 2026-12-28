@@ -74,6 +74,7 @@ def test_a_version_never_has_gluten_and_is_never_less_sure(goods):
         ("Yoghurt naturel 10%", "Yoghurt naturel 0,5% øko.", "yoghurt naturel 1 l"),
         ("Salatost 3%", "Salatost 21% øko.", None),
         ("Salatost 13%", "Salatost 45+ øko.", None),
+        ("Easis marmelade", "Marmelade øko.", None),
     ],
 )
 def test_another_thing_is_no_version(tmp_path, now, øko, item):
@@ -92,6 +93,22 @@ def test_the_same_with_another_brand_or_a_little_less_fat_is_a_version(tmp_path)
     goods.put_lists("nemlig", {"2": ("Økologisk mælk, mælkesyrekultur, salt.", False)})
     assert other(goods, "1") == "2" and other(goods, "1", item="letmælk 1 l") == "2"
     assert other(goods, "5", item="citron 1 stk") is None
+
+
+@pytest.mark.parametrize(
+    ("now", "øko", "brand"),
+    [
+        ("Røget laks", "Røget laks i skiver øko.", None),
+        ("Paprika", "Paprika hel øko.", None),
+        ("Banan", "Bananer fairtrade øko.", None),
+        ("Crunchy peanutbutter", "Crunchy peanutbutter øko.", "Peanutbutter Pusheren"),
+    ],
+)
+def test_how_it_is_cut_or_who_makes_it_does_not_make_it_another_food(tmp_path, now, øko, brand):
+    goods = Catalogue(tmp_path / "other.sqlite")
+    goods.replace("nemlig", [product("1", now), product("2", øko, brand=brand)])
+    goods.put_lists("nemlig", {i: ("Paprika, salt.", False) for i in ("1", "2")})
+    assert other(goods, "1") == "2"
 
 
 def test_an_answer_that_is_kept_is_for_that_household_only(goods):

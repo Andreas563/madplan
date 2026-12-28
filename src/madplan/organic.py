@@ -47,11 +47,18 @@ _KEEP = [
     re.compile(r, re.IGNORECASE)
     for r in (
         r"la[kc]to(?:se)?[ -]?fr[ie]", r"koffeinfri|decaf", r"alkoholfri|\b0[.,]0\s*%",
-        r"sukkerfri|(?:uden|ingen|u\.)\s*(?:tilsat\s*)?sukker|zero|\blight\b|sugar ?free",
+        r"sukkerfri|(?:uden|ingen|u\.)\s*(?:tilsat\s*)?sukker|zero|\blight\b|sugar ?free|easis|cheasy",
+        r"usalt",
         r"uden parfume|parfumefri", r"vegan|mælkefri", r"hele bønner|helbønne", r"kapsler|kapsel",
     )
 ]  # fmt: skip
-_SAYS_NOTHING = {_stem(w) for w in ("dansk", "danske", "klasse", "stk", "pose", "bakke", "løse")}
+_SAYS_NOTHING = {
+    _stem(w)
+    for w in (
+        "dansk", "danske", "klasse", "stk", "pose", "bakke", "løse", "skiver", "hel", "hele", "bundt",
+        "lille", "store", "friland", "frilands", "fairtrade", "klassisk", "fedt",
+    )
+}  # fmt: skip
 MOST_TIMES = 2  # the app never chooses øko by itself when the line gets this many times dearer
 _SIZES = (0.4, 2.5)  # another pack than this times the size is not the same thing to buy
 
@@ -73,10 +80,13 @@ def _numbers(p: dict[str, Any]) -> set[str]:
 
 
 def _kind(p: dict[str, Any]) -> set[str]:
-    """The words that say what it is, without the brand: "nudler" is not "konjac nudler"."""
-    brand = {_stem(t) for t in _tokens(str(p.get("brand") or "").lower())}
-    words = {_stem(t) for t in _tokens(_core(str(p.get("name") or "").lower())) if len(t) > 1}
-    return (words - brand - _SAYS_NOTHING) or words
+    """The words that say what it is, without the brand: "nudler" is not "konjac nudler". Only the
+    whole brand is taken out: "Peanutbutter Pusheren" makes peanut butter."""
+    name, brand = (" ".join(str(p.get(k) or "").lower().split()) for k in ("name", "brand"))
+    if brand:
+        name = re.sub(rf"(?<!\w){re.escape(brand)}(?!\w)", " ", name)
+    words = {_stem(t) for t in _tokens(_core(name)) if len(t) > 1}
+    return (words - _SAYS_NOTHING) or words
 
 
 def _text(p: dict[str, Any]) -> str:
@@ -141,11 +151,12 @@ def version(
     if not item:  # fresh mango is not dried mango
         near = [p for p in near if _aisle(p) == _aisle(product)]
     else:
-        right = [
-            p for p in candidates(goods, store, item_name(item), profile)
-            if is_organic(p) == organic and p["id"] not in {n["id"] for n in near}
-        ]  # fmt: skip
-        near = usable_products(item, near + right, profile, store)
+        near = usable_products(item, near, profile, store)
+        if not near:  # another product that is right for the dish
+            right = candidates(goods, store, item_name(item), profile)
+            near = usable_products(
+                item, [p for p in right if is_organic(p) == organic], profile, store
+            )
         if is_fresh(product.get("category")):  # nor is a lemon lemon pepper
             near = [p for p in near if not p.get("category") or is_fresh(p["category"])]
     blocked, omit = set(profile.blocked_products), profile.omitted()
