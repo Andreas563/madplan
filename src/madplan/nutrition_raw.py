@@ -1,4 +1,5 @@
-"""Raw foods the stores print no nutrition table for, per 100 g edible part.
+"""Raw foods the stores print no nutrition table for, and staples where a search among the stores'
+products finds other things too, per 100 g edible part.
 
 From the Swedish Food Agency's food database (Livsmedelsverket, CC BY 4.0), fetched once.
 """
@@ -78,5 +79,10 @@ RAW: dict[str, dict[str, float]] = {
     "glasnudler": {"sugar": 0.3, "protein": 0.2, "salt": 0.0, "fibre": 0.5, "fat": 0.1, "sat": 0.0, "kcal": 350, "carbs": 85.6},
     "surkål": {"sugar": 0.1, "protein": 0.9, "salt": 0.8, "fibre": 1.7, "fat": 0.2, "sat": 0.0, "kcal": 17, "carbs": 2.0},
     "kakaopulver": {"sugar": 0.6, "protein": 21.2, "salt": 0.6, "fibre": 27.9, "fat": 14.4, "sat": 7.3, "kcal": 368, "carbs": 24.8},
+    "sukker": {"sugar": 100.0, "protein": 0.0, "salt": 0.0, "fibre": 0.0, "fat": 0.0, "sat": 0.0, "kcal": 405, "carbs": 99.6},
+    "glutenfri pasta": {"sugar": 0.8, "protein": 7.3, "salt": 0.0, "fibre": 2.8, "fat": 1.3, "sat": 0.6, "kcal": 362, "carbs": 77.6},
+    "mandler": {"sugar": 3.6, "protein": 20.7, "salt": 0.0, "fibre": 18.7, "fat": 53.2, "sat": 4.4, "kcal": 592, "carbs": 0.5},
+    "jordnødder": {"sugar": 2.0, "protein": 25.7, "salt": 0.0, "fibre": 8.1, "fat": 49.0, "sat": 6.8, "kcal": 586, "carbs": 8.2},
+    "ost 17% skiver": {"sugar": 0.0, "protein": 30.4, "salt": 1.2, "fibre": 0.0, "fat": 17.7, "sat": 11.4, "kcal": 287, "carbs": 1.7},
 }
 # fmt: on

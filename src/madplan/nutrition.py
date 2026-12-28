@@ -21,6 +21,7 @@ from .units import PIECE_GRAMS
 Values = dict[str, float]  # per 100 g: kcal, and grams of the others
 
 KEEP = 3600.0
+MOST_KEPT = 3000
 NEGLIGIBLE = 15  # grams of a spice that may be unknown without the calories being wrong
 # What one piece weighs where ``units.PIECE_GRAMS`` says nothing. A piece we cannot weigh is unknown.
 _PIECES = {
@@ -35,6 +36,14 @@ _EATEN = {"hel kylling": (1200, 0.65)}
 _SAME = {
     "bagekartofler": "kartofler", "løg i tern": "løg", "revet gulerod": "gulerødder",
     "snittet hvidkål": "hvidkål", "broccoli buketter": "broccoli",
+}  # fmt: skip
+# Dry spices and herbs: a pinch holds nothing worth counting, and a store search for them finds
+# other things ("karry" is also a herring salad, "paprika" also crisps).
+_SPICES = {
+    "paprika", "røget paprika", "karry", "karry (ren krydderiblanding)", "kanel", "kardemomme",
+    "spidskommen", "nelliker", "timian", "tørret timian", "oregano", "gurkemeje",
+    "stødt koriander", "muskatnød", "allehånde", "rosmarin", "garam masala", "chilipulver",
+    "laurbærblade", "kommen", "safran", "stjerneanis", "fennikelfrø", "estragon", "sumak",
 }  # fmt: skip
 _NOTHING = {"vand", "kogende vand", "isterninger"}
 
@@ -152,6 +161,8 @@ class Table:
         if time.monotonic() - at >= KEEP:
             found = sorted(self._goods.nutrition_of(name), key=lambda v: v["kcal"])
             values = found[len(found) // 2] if found else {}
+            if len(self._kept) >= MOST_KEPT:  # households can write any name in their recipes
+                self._kept.clear()
             self._kept[name] = (time.monotonic(), values)
         return values
 
@@ -163,6 +174,9 @@ class Table:
         weight, known = 0.0, 0
         for i in recipe.ingredients:
             if i.name in (left_out or []):
+                continue
+            # "g" counts too: the table of raw foods has no spices.
+            if i.shop_name.lower() in _SPICES and i.unit != "stk" and i.amount <= NEGLIGIBLE:
                 continue
             g, values = grams(i), self.values(i)
             if g is None or not values:

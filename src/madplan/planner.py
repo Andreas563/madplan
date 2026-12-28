@@ -45,7 +45,7 @@ import random
 import re
 import uuid
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
 
@@ -222,6 +222,10 @@ class WeekPlan(BaseModel):
         default_factory=dict, description="Planens færdigretter: {opskrift-id: varen i butikken}."
     )
     store: StoreName | None = Field(None, description="Butikken, husstanden har valgt til planen.")
+    unticked: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Ingredienser, de har slået fra, så de ikke købes: {opskrift-id: [navn]}.",
+    )
     offers_store: StoreName | None = Field(
         None, description="Butikken, hvis tilbud retterne er valgt ud fra. Tom: ikke ud fra tilbud."
     )
@@ -246,6 +250,37 @@ class WeekPlan(BaseModel):
 
     def passed_dates(self) -> set[date]:
         return {d.date for d in self.dinners if d.passed}
+
+
+def to_buy(recipe: Recipe, plan: WeekPlan) -> Recipe:
+    """The dish without what they have at home and turned off."""
+    off = plan.unticked.get(recipe.id)
+    if not off:
+        return recipe
+    left = [i for i in recipe.ingredients if i.name not in off]
+    return recipe.model_copy(update={"ingredients": left})
+
+
+def set_ticked(
+    plan: WeekPlan,
+    recipe_id: str,
+    name: str,
+    on: bool,
+    profile: Profile,
+    extra_recipes: list[Recipe] | None = None,
+) -> WeekPlan:
+    """Buy an ingredient for a dish in the plan, or not."""
+    dishes = {d.recipe_id for d in [*plan.dinners, *plan.extras]}
+    recipe = find_dish(recipe_id, extra_recipes, profile) if recipe_id in dishes else None
+    if recipe is None:
+        raise ValueError("Retten er ikke i planen mere.")
+    if all(i.name != name for i in recipe.ingredients):
+        raise ValueError("Ingrediensen er ikke i retten mere.")
+    names = [n for n in plan.unticked.get(recipe_id, []) if n != name]
+    unticked = {r: n for r, n in plan.unticked.items() if r in dishes}
+    unticked[recipe_id] = names if on else [*names, name]
+    unticked = {r: n for r, n in unticked.items() if n}
+    return _refresh(plan.model_copy(update={"unticked": unticked}), profile, extra_recipes, None)
 
 
 def _whole(portions: float) -> float:
@@ -1124,6 +1159,93 @@ def _madpakke_without(plan: WeekPlan, recipe_id: str, on: date, profile: Profile
     return plan.model_copy(update={"madpakker": madpakker})
 
 
+def _instead(
+    plan: WeekPlan,
+    day: int,
+    profile: Profile,
+    offers: list[OfferProduct] | None,
+    extra_recipes: list[Recipe] | None,
+    rng: random.Random,
+    eaten_before: dict[int, str] | None,
+    eaten: dict[str, date] | None,
+) -> tuple[list[Recipe], Callable[[Recipe], float]]:
+    """What a day's dinner can be changed to, and how well each dish fits the rest of the plan."""
+    old = plan.dinners[day]
+    used = {d.recipe_id for d in plan.dinners}
+    options = [r for r in dinner_pool(profile, extra_recipes) if r.id not in used]
+    options = _without(options, profile) or options
+    if old.leftover:  # it had yesterday's dish: any other kind is better
+        options = [r for r in options if r.protein != old.protein] or options
+    after = day + 1
+    while after < len(plan.dinners) and plan.dinners[after].leftover:
+        after += 1  # the leftovers follow the new dish
+    ids = [
+        plan.dinners[day - 1].recipe_id if day else (eaten_before or {}).get(-1, ""),
+        plan.dinners[after].recipe_id if after < len(plan.dinners) else "",
+    ]
+    near = [find_dish(rid, extra_recipes, profile) for rid in ids]
+    varied = [r for r in options if not any(_alike(r, o) for o in near)] or options
+
+    def gap(r: Recipe) -> int:
+        last = (eaten or {}).get(r.id)
+        limit = profile.rules.repeat_after_days
+        return limit if last is None else min(limit, abs((old.date - last).days))
+
+    fresh = [r for r in varied if gap(r) == profile.rules.repeat_after_days]
+    if not fresh:  # all were eaten lately: the ones longest ago
+        fresh = [r for r in varied if gap(r) == max(map(gap, varied))]
+    # Prefer a dish that uses what the other days leave over.
+    stock = _replay(plan, profile, extra_recipes, offers, until=day)
+    portions = plan.portions or 1
+
+    def score(r: Recipe) -> float:
+        s = stock.score(r, day, portions / r.servings) + rng.random()
+        return s + SEASON_SWAP * season.fit(r, old.date) if profile.rules.seasonal else s
+
+    return fresh, score
+
+
+class Suggestion(BaseModel):
+    recipe_id: str
+    name: str
+    offers: list[OfferHit] = Field(default_factory=list)
+
+
+SUGGESTED = 6
+
+
+def suggest_dinners(
+    plan: WeekPlan,
+    day: int,
+    profile: Profile,
+    offers: list[OfferProduct] | None = None,
+    extra_recipes: list[Recipe] | None = None,
+    seed: int | None = None,
+    eaten_before: dict[int, str] | None = None,
+    eaten: dict[str, date] | None = None,
+) -> list[Suggestion]:
+    """A few dishes to choose between instead of a day's dinner: first those on offer, and not
+    all with the same kind of meat."""
+    options, score = _instead(
+        plan, day, profile, offers, extra_recipes, random.Random(seed), eaten_before, eaten
+    )
+    hits = {r.id: _offer_hits(r, offers or [], profile.omitted()) for r in options}
+    liked = set(profile.favourite_recipes)
+    points = {
+        r.id: score(r) + 3 * _fits_offers(r, hits[r.id]) + (r.id in liked) for r in options
+    }  # fmt: skip
+    best = sorted(options, key=lambda r: -points[r.id])
+    kinds: Counter[str] = Counter()
+    chosen, rest = [], []
+    for r in best:
+        kinds[r.protein] += 1
+        (chosen if kinds[r.protein] <= 2 else rest).append(r)
+    return [
+        Suggestion(recipe_id=r.id, name=r.name, offers=hits[r.id])
+        for r in [*chosen, *rest][:SUGGESTED]
+    ]
+
+
 def swap_dinner(
     plan: WeekPlan,
     day: int,
@@ -1172,41 +1294,12 @@ def swap_dinner(
             raise ValueError("Der er ikke mere pålæg, der passer til jer. Vælg selv en ret.")
         new, reason = choice
     else:
-        rng = random.Random(seed)
-        used = {d.recipe_id for d in plan.dinners}
-        options = [r for r in dinner_pool(profile, extra_recipes) if r.id not in used]
-        options = _without(options, profile) or options
-        if old.leftover:  # it had yesterday's dish: any other kind is better
-            options = [r for r in options if r.protein != old.protein] or options
-        after = day + 1
-        while after < len(plan.dinners) and plan.dinners[after].leftover:
-            after += 1  # the leftovers follow the new dish
-        ids = [
-            plan.dinners[day - 1].recipe_id if day else (eaten_before or {}).get(-1, ""),
-            plan.dinners[after].recipe_id if after < len(plan.dinners) else "",
-        ]
-        near = [find_dish(rid, extra_recipes, profile) for rid in ids]
-        varied = [r for r in options if not any(_alike(r, o) for o in near)] or options
-
-        def gap(r: Recipe) -> int:
-            last = (eaten or {}).get(r.id)
-            limit = profile.rules.repeat_after_days
-            return limit if last is None else min(limit, abs((old.date - last).days))
-
-        fresh = [r for r in varied if gap(r) == profile.rules.repeat_after_days]
-        if not fresh:  # all were eaten lately: the ones longest ago
-            fresh = [r for r in varied if gap(r) == max(map(gap, varied))]
-        options = [r for r in fresh if r.protein == old.protein] or fresh
+        options, score = _instead(
+            plan, day, profile, offers, extra_recipes, random.Random(seed), eaten_before, eaten
+        )
+        options = [r for r in options if r.protein == old.protein] or options
         if not options:
             raise ValueError("Der er ikke flere retter at bytte til.")
-        # Prefer a dish that uses what the other days leave over.
-        stock = _replay(plan, profile, extra_recipes, offers, until=day)
-        portions = plan.portions or 1
-
-        def score(r: Recipe) -> float:
-            s = stock.score(r, day, portions / r.servings) + rng.random()
-            return s + SEASON_SWAP * season.fit(r, old.date) if profile.rules.seasonal else s
-
         new = max(options, key=score)
     hits = _offer_hits(new, offers or [], profile.omitted())
     if hit := ready.offer_of(new):
@@ -1592,7 +1685,7 @@ def note_freeze(
         if d.skipped or d.leftover:
             d.freeze = []
         elif recipe := find_dish(d.recipe_id, extra_recipes, profile):
-            d.freeze = stock.to_freeze(recipe, (d.date - arrive).days)
+            d.freeze = stock.to_freeze(to_buy(recipe, plan), (d.date - arrive).days)
     return plan
 
 
@@ -1618,10 +1711,10 @@ def _replay(
         recipe = find_dish(d.recipe_id, extra_recipes, profile)
         if recipe is None:
             continue
-        reused, _ = stock.take(recipe, n, (d.portions or 1) / recipe.servings)
+        reused, _ = stock.take(to_buy(recipe, plan), n, (d.portions or 1) / recipe.servings)
         if until is None and not d.leftover:
             d.uses_leftovers = reused
         for e in plan.extras:
             if e.date == d.date and (more := find_dish(e.recipe_id, extra_recipes, profile)):
-                stock.take(more, n, e.portions / more.servings)
+                stock.take(to_buy(more, plan), n, e.portions / more.servings)
     return stock
