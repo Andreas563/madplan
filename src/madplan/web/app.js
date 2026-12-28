@@ -1610,7 +1610,6 @@ async function openDinner(day) {
   if (!state.offline) {
     await Promise.all([loadComparison(), ensureList(state.plan)].map((p) => p.catch(() => {})));
   }
-  const fav = (state.profile?.favourite_recipes || []).includes(d.recipe_id);
   const mp = (state.plan.madpakker || []).find((m) => m.leftovers_from === d.recipe_id);
   const next = state.plan.dinners[day + 1];
   const doubled = eatsLeftovers(next);
@@ -1620,6 +1619,7 @@ async function openDinner(day) {
     return openSheet(`
       <h2>${esc(d.name)}</h2>
       <p class="muted" style="margin-top:0">${when} · ingen madlavning</p>
+      ${tasteHtml(day)}
       <h3>Ingredienser</h3>
       <ul class="ing"><li data-action="tick"><span>🍲 ${esc(d.name)} <span class="chip green">Rest</span></span><span class="muted">${portionsText(d.portions)}</span></li></ul>
       ${reheat}
@@ -1631,10 +1631,10 @@ async function openDinner(day) {
     <h2>${esc(d.name)}</h2>
     <p class="muted" style="margin-top:0">${when} · ${timeText(d)}</p>
     ${/^Har /.test(d.reason || "") ? `<div class="note">${esc(d.reason)}</div>` : ""}
+    ${tasteHtml(day)}
     ${recipe ? `<div id="recipe-body"></div>${doubled ? reheat : ""}` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${canChange ? `<h3>Skift retten</h3>
     <div class="sheet-actions">
-      ${isRye(d) || isReady(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
       ${isRye(d) ? `<button class="btn" data-action="swap" data-day="${day}">🔀 Andet pålæg</button>` : ""}
       <button class="btn" data-action="choose" data-day="${day}">${isRye(d) ? "📖 Vælg ret" : "🔀 Byt"}</button>
     </div>
@@ -1739,16 +1739,33 @@ function pantryNote() {
   return conflictNote() + (out.length ? `<div class="note green">🌿 <b>Købes ikke, fordi I undgår det:</b> ${out.map((o) => `${esc(o.name)} (${esc(listed(o.dishes))})`).join(", ")}.</div>` : "") + (check.length ? `<div class="note">⚠️ <b>Basisvarer, læs etiketten:</b> ${esc(check.join(", "))}.</div>` : "");
 }
 
-async function toggleFavourite(day) {
+/** 👍 and 👎 on a dish: the same lists as chosen and left out under Opskrifter. Taste only:
+ *  gluten and allergies are checked as for every other dish. */
+const TASTE = [
+  ["favourite_recipes", "👍 God", "👍 Gemt. Den kommer oftere."],
+  ["excluded_recipes", "👎 Ikke igen", "👎 Gemt. Den foreslås ikke igen."],
+];
+function tasteHtml(day) {
+  const d = state.plan.dinners[day];
+  if (state.offline || !state.profile || isRye(d) || isReady(d)) return "";
+  return `<div class="sheet-actions taste" role="group" aria-label="Hvad synes I om retten?">${TASTE.map(([key, label]) => {
+    const on = (state.profile[key] || []).includes(d.recipe_id);
+    return `<button class="btn ${on ? "on" : ""}" data-action="taste" data-day="${day}" data-list="${key}" aria-pressed="${on}">${label}</button>`;
+  }).join("")}</div>`;
+}
+
+async function rateDinner(day, key) {
   const id = state.plan.dinners[day].recipe_id;
   const p = state.profile;
-  const set = new Set(p.favourite_recipes || []);
-  set.has(id) ? set.delete(id) : set.add(id);
-  p.favourite_recipes = [...set];
-  if (set.has(id)) p.excluded_recipes = (p.excluded_recipes || []).filter((x) => x !== id);
-  await saveProfile(set.has(id) ? "Favorit ❤️ Den kommer oftere." : "Ikke længere favorit");
-  openDinner(day);
+  const [, , message] = TASTE.find(([k]) => k === key);
+  const [other] = TASTE.find(([k]) => k !== key);
+  const on = !(p[key] || []).includes(id);
+  p[key] = (p[key] || []).filter((x) => x !== id).concat(on ? [id] : []);
+  if (on) p[other] = (p[other] || []).filter((x) => x !== id);
+  const row = $(".sheet-actions.taste");
+  if (row) row.outerHTML = tasteHtml(day); // at once, and the recipe stays where it was scrolled to
   if (state.tab === "uge") renderWeek();
+  await saveProfile(on ? message : "Fortrudt");
 }
 
 /** ``rye``: "1" for rye bread with pålæg that day, "0" for hot food again. ``ready``: this ready
@@ -3965,7 +3982,7 @@ document.addEventListener("click", async (e) => {
         if (!(state.comparisonLoaded && !state.comparison) && !confirm("Fylde kurven igen? Varerne fra appen erstattes, så intet kommer med to gange.")) return;
         if (el.dataset.store) pickStore(el.dataset.store);
         return await order(true);
-      case "fav": return await toggleFavourite(Number(el.dataset.day));
+      case "taste": return await rateDinner(Number(el.dataset.day), el.dataset.list);
       case "np-step": {
         const b = $("#" + el.dataset.target);
         const max = ["np-rye", "np-ready"].includes(b.id) ? Number($("#np-days").textContent) : Number(el.dataset.max);

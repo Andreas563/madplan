@@ -1564,3 +1564,23 @@ def test_the_cart_is_folded_by_dish_counts_packs_and_greys_what_the_search_does_
     expect(page.locator("[data-fold][open]")).to_have_count(0)  # as before the search
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     assert not broken_by(page)
+
+
+def test_thumbs_teach_the_taste(site, page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(site)
+    page.click("[data-action=new-plan] >> nth=0")
+    page.click("[data-action=make-plan]")
+    page.wait_for_selector('[data-action="open-dinner"]')
+    page.locator('[data-action="open-dinner"] .name').first.click()
+    up = page.locator("[data-action=taste][data-list=favourite_recipes]")
+    down = page.locator("[data-action=taste][data-list=excluded_recipes]")
+    for button, other in ((up, down), (down, up)):  # one takes the other away
+        button.click()
+        playwright.expect(button).to_have_attribute("aria-pressed", "true")
+        playwright.expect(other).to_have_attribute("aria-pressed", "false")
+    page.locator(".sheet-actions.taste").scroll_into_view_if_needed()
+    shot(page, "smag")
+    down.click()  # and again undoes it
+    playwright.expect(down).to_have_attribute("aria-pressed", "false")
+    playwright.expect(page.locator("#toast")).to_contain_text("Fortrudt")
