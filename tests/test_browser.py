@@ -841,6 +841,26 @@ def shot(page, name):
         page.screenshot(path=f"{shots}/{name}.png")
 
 
+def test_a_dish_is_changed_from_suggestions_or_a_search(phone):
+    page, _ = phone
+    expect = playwright.expect
+    page.click("[data-tab=uge]")
+    page.evaluate("openDinner(1)")
+    page.click("#sheet [data-action=choose]")
+    rows = page.locator("#find-list h3:has-text('Forslag') ~ .pick")
+    expect(rows.first).to_be_visible()
+    assert page.evaluate("state.find.suggested.length") >= 3
+    shot(page, "byt")
+    page.fill("#find-q", "kartoffel")
+    expect(page.locator("#find-list h3")).to_have_count(0)
+    page.fill("#find-q", "")
+    name = rows.first.locator("b").inner_text().removeprefix("❤️ ")
+    rows.first.click()
+    page.click("[data-action=dish-swap]")
+    expect(page.locator(".dayrow[data-day='1'] .name")).to_contain_text(name)
+    assert broken_by(page) == []
+
+
 def test_days_with_rye_bread_are_chosen_and_shown(browser, tmp_path):
     from madplan import rye
     from madplan.storage import Storage

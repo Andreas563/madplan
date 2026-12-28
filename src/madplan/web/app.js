@@ -1617,8 +1617,8 @@ async function openDinner(day) {
     ${canChange ? `<h3>Skift retten</h3>
     <div class="sheet-actions">
       ${isRye(d) || isReady(d) ? "" : `<button class="btn ${fav ? "on" : ""}" data-action="fav" data-day="${day}">${fav ? "❤️ Favorit" : "🤍 Favorit"}</button>`}
-      <button class="btn" data-action="swap" data-day="${day}">🔀 ${isRye(d) ? "Andet pålæg" : "Byt"}</button>
-      <button class="btn" data-action="choose" data-day="${day}">📖 Vælg selv</button>
+      ${isRye(d) ? `<button class="btn" data-action="swap" data-day="${day}">🔀 Andet pålæg</button>` : ""}
+      <button class="btn" data-action="choose" data-day="${day}">${isRye(d) ? "📖 Vælg ret" : "🔀 Byt"}</button>
     </div>
     <div class="sheet-actions">
       <button class="btn" data-action="swap" data-day="${day}" data-rye="${isRye(d) ? "0" : "1"}">${isRye(d) ? "🍲 Varm mad i stedet" : "🍞 Rugbrød i stedet"}</button>
@@ -1758,7 +1758,11 @@ function newFind(start) {
 
 async function findDish(start) {
   newFind(start);
-  await busy("Henter opskrifter…", () => Promise.all([loadRecipes(), loadTaste()]));
+  const f = state.find;
+  const suggest = async () => { // without them all dishes are still there to search in
+    try { f.suggested = await api(`/plans/${state.plan.id}/dinners/${f.day}/suggestions`); } catch (err) { if (err.status === 401) throw err; }
+  };
+  await busy(f.instead ? "Finder forslag…" : "Henter opskrifter…", () => Promise.all([loadRecipes(), loadTaste(), f.instead && suggest()]));
   findSheet();
 }
 
@@ -1798,9 +1802,15 @@ function findList() {
     return `<p class="muted center">${words.length ? `Ingen opskrifter passer på "${esc(f.q.trim())}". Skriv den selv ovenfor.`
       : f.filter === "egne" ? "I har ingen egne opskrifter endnu." : "Ingen opskrifter her."}</p>`;
   }
-  return list.slice(0, SHOWN).map((r) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
+  const row = (r, offer = null) => `<button class="pick" data-action="find-open" data-recipe="${esc(r.id)}">
     ${dishPill(r)}<span><b>${favs.has(r.id) ? "❤️ " : ""}${esc(r.name)}</b><br><small>${timeText(r)} · ${
-      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small> ${unwantedChip(r)}</span></button>`).join("")
+      r.own ? `Jeres egen · ${KIND_NAMES[r.kind]}` : esc(r.about || r.tags.filter((t) => t !== r.kind).join(", "))}</small>
+      ${offer ? `<span class="chip green">Tilbud: ${esc(offer.ingredient)} ${kr(offer.price)}</span>` : ""} ${unwantedChip(r)}</span></button>`;
+  const suggested = words.length || f.filter !== "aftensmad" ? []
+    : (f.suggested || []).map((s) => [list.find((r) => r.id === s.recipe_id), s.offers[0]]).filter(([r]) => r);
+  const first = new Set(suggested.map(([r]) => r.id));
+  return (suggested.length ? `<h3>Forslag</h3>${suggested.map(([r, o]) => row(r, o)).join("")}<h3>Alle retter</h3>` : "")
+    + list.filter((r) => !first.has(r.id)).slice(0, SHOWN).map((r) => row(r)).join("")
     + (list.length > SHOWN ? `<p class="muted center">Viser ${SHOWN} af ${list.length}. Skriv et ord mere.</p>` : "");
 }
 
