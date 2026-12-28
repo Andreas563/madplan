@@ -1514,6 +1514,9 @@ def test_rema_says_login_is_blocked_and_the_list_opens_each_product(phone):
 def test_the_cart_is_folded_by_dish_counts_packs_and_greys_what_the_search_does_not_fit(site, page):
     page.set_viewport_size({"width": 390, "height": 1500})
     open_shop(site, page)
+    # A test before this one may have changed the plan, so its prices are gone.
+    page.evaluate("api(`/plans/${state.plan.id}/compare`, { method: 'POST' })")
+    open_shop(site, page)
     expect = playwright.expect
     if not page.evaluate("goods.open.cart"):
         page.locator("[data-section=cart] > summary").click()
