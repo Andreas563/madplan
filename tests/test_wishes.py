@@ -148,3 +148,21 @@ def test_the_app_remembers_across_plans(tmp_path, monkeypatch):
             got.append(any("asagne" in d["name"] for d in answer.json()["dinners"]))
         assert got == [True, False, True]
         assert c.get("/profile").json()["wishes"] == ["lasagne"]
+
+
+def test_an_old_plan_says_when_a_dish_holds_something_disliked():
+    from madplan.planner import make_plan
+    from madplan.profile import Member, Profile
+    from madplan.ready import recipe_of
+    from madplan.recipes import ReadyMeal
+    from madplan.shopping import build
+
+    meal = ReadyMeal(store="nemlig", id="1", name="Jordskokkesuppe", price="30", protein="fisk")
+    soup = recipe_of(meal)
+    plan = make_plan(Profile(), seed=1)
+    plan.dinners[0].recipe_id = soup.id
+    plan.dinners[0].leftover = False
+    disliker = Profile(members=[Member(name="A", dislikes=["jordskok"])])
+    found = build(plan, disliker, [soup]).disliked
+    assert [(c.name, c.allergens) for c in found] == [("Jordskokkesuppe", ["jordskok"])]
+    assert not build(plan, Profile(), [soup]).disliked

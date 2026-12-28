@@ -154,6 +154,7 @@ def show(
         answer.staples = staples(catalogue, profile, store, words)
     blocked, omit = set(profile.blocked_products), profile.omitted()
     liked = _favourite(store, profile)
+    dislikes = profile.all_dislikes()
     beers = profile.gluten_free and {k for k in on if k.startswith("ol-")} - {"ol-glutenfri"}
     # The store may write "glutenfri" where only the gluten check looks, so it says what that is.
     look = {"ol" if k == "ol-glutenfri" and profile.gluten_free else k for k in under}
@@ -178,6 +179,16 @@ def show(
             Decimal(p["price"]) <= 0
             or product_key(store, p["id"]) in blocked
             or found_in(p["name"], omit)
+        ):
+            continue
+        # Not offered to them. What they search for or have a heart on is their own choice.
+        if (
+            not words
+            and not favourite
+            and found_in(
+                f"{p['name']} {p.get('declaration') or ''}" if menu == fields.READY else p["name"],
+                dislikes,
+            )
         ):
             continue
         verdict = rate(store, p, profile)

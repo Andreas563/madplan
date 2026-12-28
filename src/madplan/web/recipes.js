@@ -135,10 +135,16 @@ function forgetRecipes() {
 }
 
 /** Dishes in the plan from before the allergy was set. */
+function dislikedNote() {
+  const found = state.list?.plan_id === state.plan?.id ? state.list?.disliked || [] : [];
+  return found.length ? `<div class="note">🙅 <b>Har noget, I ikke kan lide:</b>
+    ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. Byt retten, hvis I vil af med den.</div>` : "";
+}
+
 function conflictNote() {
   const found = state.list?.plan_id === state.plan?.id ? state.list?.conflicts || [] : [];
-  return found.length ? `<div class="note red">⚠️ <b>Planen har retter, der ikke passer til jeres valg:</b>
-    ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. Byt dem, eller lav planen om. Varer med det kommer ikke i kurven.</div>` : "";
+  return dislikedNote() + (found.length ? `<div class="note red">⚠️ <b>Planen har retter, der ikke passer til jeres valg:</b>
+    ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. Byt dem, eller lav planen om. Varer med det kommer ikke i kurven.</div>` : "");
 }
 
 /** Dishes with something they would rather avoid: said clearly, but theirs to decide. */
