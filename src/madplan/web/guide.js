@@ -121,7 +121,7 @@ function guidePhoneBack() {
 function guideLabel() {
   const el = $("#guide-next");
   if (!el) return;
-  const none = !state.profile.members.some((m) => m.celiac || m.allergies?.length || m.avoids?.length);
+  const none = !state.profile.members.some((m) => m.celiac || m.diet || m.allergies?.length || m.avoids?.length);
   el.textContent = guide.kind === "household" && guide.step === 1 && none ? "Ingen har allergier. Videre" : "Videre";
 }
 
@@ -192,7 +192,8 @@ function guideMe(i) {
 }
 
 const guideHealth = () => [state.profile.members.some((m) => m.celiac) ? "Cøliaki" : "",
-  allergies().length ? `Allergi: ${listed(allergies())}` : "", avoids().length ? `Helst ikke ${listed(avoids())}` : ""]
+  allergensOnly(allergies()).length ? `Allergi: ${listed(allergensOnly(allergies()))}` : "",
+  diet() ? `Kost: ${diet()}` : "", avoids().length ? `Helst ikke ${listed(avoids())}` : ""]
   .filter(Boolean).join(". ") || "Ingen allergier valgt";
 
 function guideSummary() {

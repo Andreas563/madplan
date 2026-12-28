@@ -13,11 +13,14 @@ from typing import get_args
 
 from pydantic import BaseModel, Field
 
+from . import diet
 from .gluten import GlutenStatus, classify
 from .profile import Allergen
 from .recipes import Ingredient, Recipe
 
 ALLERGENS = list(get_args(Allergen))
+# What can be asked for, in the order it is said.
+RESTRICTIONS = [*ALLERGENS, *diet.DIETS]
 
 # Looks like an allergen, but is not one.
 _NOT = re.compile(
@@ -85,16 +88,23 @@ def _plain(text: str) -> str:
 
 
 def named(text: str) -> set[str]:
-    """The allergens a text names, for the name or the ingredient list of a product. Gluten is
-    left out: only the gluten check decides about that."""
-    text = _plain(text)
-    return {a for a, p in _HAS_RE.items() if p.search(text)}
+    """The allergens and broken diets a text names, for the name or the ingredient list of a
+    product. Gluten is left out: only the gluten check decides about that."""
+    low = _plain(text)
+    found = {a for a, p in _HAS_RE.items() if p.search(low)}
+    # Fish and shellfish are only an allergen's words, so the diet hears them from here. The
+    # plant words go first, as "plantefløde" is no milk to a vegan.
+    own = {a for a, p in _HAS_RE.items() if p.search(_plain(diet._plain(text)))}
+    animal = diet.broken(text, bool(own & {"mælk", "æg"}))
+    if own & {"fisk", "krebsdyr", "bløddyr"}:
+        animal = set(diet.DIETS)
+    return found | animal
 
 
 def often_in(text: str) -> set[str]:
     """What many products of that kind contain."""
-    text = _plain(text)
-    return {a for a, p in _OFTEN_RE.items() if p.search(text)}
+    low = _plain(text)
+    return {a for a, p in _OFTEN_RE.items() if p.search(low)} | diet.doubtful(text)
 
 
 @lru_cache(maxsize=4000)
@@ -120,8 +130,8 @@ def of(recipe: Recipe) -> Allergens:
         has |= more
         often |= maybe
     return Allergens(
-        has=[a for a in ALLERGENS if a in has],
-        often=[a for a in ALLERGENS if a in often - has],
+        has=[a for a in RESTRICTIONS if a in has],
+        often=[a for a in RESTRICTIONS if a in often - has],
     )
 
 

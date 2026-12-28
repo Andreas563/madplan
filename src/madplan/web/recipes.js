@@ -14,8 +14,16 @@ const recipeTab = { q: "", filter: "alle", without: "", areas: new Set(), open: 
 const retList = (key) => state.profile?.[key] || [];
 const isChosen = (id) => retList("favourite_recipes").includes(id);
 // The household's allergies, for everyone together. The server decides; this only shows it.
-const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} og ${words.at(-1)}` : words[0] || "");
-const allergies = () => Object.keys(ALLERGEN_ICONS).filter((a) => (state.profile?.members || []).some((m) => (m.allergies || []).includes(a)));
+// A diet is checked like an allergy (see diet.py). This is what the app says is in the food.
+const DIET_CALLED = { vegetar: "kød eller fisk", vegansk: "noget fra dyr" };
+const listed = (words) => {
+  const said = words.map((w) => DIET_CALLED[w] || w);
+  return said.length > 1 ? `${said.slice(0, -1).join(", ")} og ${said.at(-1)}` : said[0] || "";
+};
+/** The strictest diet in the household counts for everyone, as gluten does. */
+const diet = () => ["vegansk", "vegetar"].find((d) => (state.profile?.members || []).some((m) => m.diet === d)) || null;
+const allergensOnly = (list) => list.filter((a) => a in ALLERGEN_ICONS);
+const allergies = () => [...Object.keys(ALLERGEN_ICONS).filter((a) => (state.profile?.members || []).some((m) => (m.allergies || []).includes(a))), ...(diet() ? [diet()] : [])];
 // Nobody avoids gluten, and they said so. Anything else, also what is missing, is gluten-free.
 const ordinary = () => state.profile?.ordinary_goods === true && !state.profile.members.some(hasGluten);
 const clash = (r) => allergies().filter((a) => r.allergens?.has.includes(a));
@@ -23,6 +31,10 @@ const clash = (r) => allergies().filter((a) => r.allergens?.has.includes(a));
 const avoids = () => Object.keys(ALLERGEN_ICONS).filter((a) => !allergies().includes(a) && (state.profile?.members || []).some((m) => (m.avoids || []).includes(a)));
 const unwanted = (r) => avoids().filter((a) => r.allergens?.has.includes(a));
 const unwantedChip = (r) => (unwanted(r).length ? `<span class="chip yellow">Har ${esc(listed(unwanted(r)))}</span>` : "");
+
+function dietPicker(m, i) {
+  return `${choices(`diet-${i}`, "Kost", [[null, "Alt"], ["vegetar", "🥕 Vegetar"], ["vegansk", "🌱 Vegansk"]], m.diet || null, { attrs: `data-member="${i}" data-field="diet"` })}`;
+}
 
 /** ``open``: in the guide, where it is what the step is about. */
 function allergyPicker(m, i, open = false) {
@@ -284,7 +296,7 @@ function glutenMark(r) {
   if (r.gluten === "swapped") return `<span class="chip yellow">🌾 Byttet til glutenfri</span>`;
   return `<span class="chip green">Uden gluten</span>`;
 }
-const allergenIcons = (r) => r.allergens.has.filter((a) => a !== "gluten" && !clash(r).includes(a) && !unwanted(r).includes(a)).map((a) => `<span class="alg">${ALLERGEN_ICONS[a]} ${esc(a)}</span>`).join("");
+const allergenIcons = (r) => allergensOnly(r.allergens.has).filter((a) => a !== "gluten" && !clash(r).includes(a) && !unwanted(r).includes(a)).map((a) => `<span class="alg">${ALLERGEN_ICONS[a]} ${esc(a)}</span>`).join("");
 
 function retRow(r) {
   const can = r.gluten !== "only_view" && !clash(r).length;
@@ -305,7 +317,7 @@ function retBody(r) {
   const full = state.fullRecipes[r.id];
   if (!full) return `<p class="muted">Henter opskriften…</p>`;
   const can = r.gluten !== "only_view" && !clash(r).length;
-  const { has, often } = r.allergens;
+  const [has, often] = [allergensOnly(r.allergens.has), allergensOnly(r.allergens.often)];
   const names = (list) => list.map((a) => `${ALLERGEN_ICONS[a]} ${esc(a)}`).join(", ");
   const plan = can && state.plan && !state.offline && !weekOver(state.plan);
   return `
