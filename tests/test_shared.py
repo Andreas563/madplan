@@ -200,7 +200,10 @@ def test_near_kinds():
 def missing(home, gw):
     plan = new_plan(home)
     lines = ok(home.get(f"/plans/{plan['id']}/shopping-list"))["lines"]
-    line = next(i for i in lines if substitutes.near(basket.item_name(i)))
+    line = next(
+        i for i in lines
+        if substitutes.near(basket.item_name(i)) and basket.item_name(i) != "aubergine"  # no stand-in
+    )  # fmt: skip
     gw.gone = basket.item_name(line)
     ok(home.post(f"/plans/{plan['id']}/compare"))
     return plan["id"], line

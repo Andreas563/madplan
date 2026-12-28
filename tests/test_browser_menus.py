@@ -137,7 +137,7 @@ def test_a_ready_meal_on_a_day_of_the_plan(page):
     expect(sheet.locator(".item")).to_contain_text("Glutenfri lasagne")
     sheet.locator(".item-tap").click()
     expect(page.locator("#toast")).to_contain_text("lasagne")
-    row = page.locator(".dayrow:has-text('lasagne'):not(.gone)")
+    row = page.locator(".dayrow:has-text('Glutenfri lasagne'):not(.gone)")
     expect(row).to_have_count(1)
     row.click()
     expect(sheet.locator("[data-action=ready]")).to_contain_text("Anden færdigret")

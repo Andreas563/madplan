@@ -64,6 +64,7 @@ from .profile import Pin, Profile, StoreName
 from .recipes import (
     DINNERS,
     MADPAKKER,
+    VARIANTS,
     WORLD,
     Ingredient,
     ReadyMeal,
@@ -73,6 +74,7 @@ from .recipes import (
     with_variants,
 )
 from .sides import is_soup
+from .variants import EASY
 from .vegan_dinners import VEGAN_DINNERS
 
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
@@ -91,6 +93,7 @@ class OfferHit(BaseModel):
     price: str
     offer_text: str | None = None
     brand: str | None = None
+    saving: float = 0.0  # kr. off the normal price of one pack, when the store says it
 
 
 class PlannedDinner(BaseModel):
@@ -501,8 +504,9 @@ def _offer_hits(recipe: Recipe, offers: list[OfferProduct], omit: list[str]) -> 
         found = offers_for(ing, offers)
         if found:
             best = min(found, key=price_per_unit)
+            saving = max(best.before_price - best.price, 0) if best.before_price else 0
             hits.append(OfferHit(
-                ingredient=ing.name, store=best.store, product=best.name, price=str(best.price),
+                saving=float(saving), ingredient=ing.name, store=best.store, product=best.name, price=str(best.price),
                 offer_text=best.offer_text, brand=maker(best.store, best.brand, best.size),
             ))  # fmt: skip
     return hits
@@ -514,6 +518,28 @@ def _fits_offers(recipe: Recipe, hits: list[OfferHit]) -> bool:
     if main is not None and main.name in names:
         return True
     return recipe.vegetarian and bool(names)
+
+
+# What a dish is worth for the money and for how well we know it. Offers count in every choice.
+ON_OFFER = 8.0  # the main ingredient is on offer
+SAVING_CAP = 40.0  # kr. A store's odd "before" price must not decide the week.
+KR_PER_POINT = 5.0
+NO_SOURCE = 10.0  # the app's own recipe only: used when the others run out
+
+
+def _offer_points(recipe: Recipe, hits: list[OfferHit]) -> float:
+    saved = min(sum(h.saving for h in hits), SAVING_CAP)
+    return ON_OFFER * _fits_offers(recipe, hits) + len(hits) + saved / KR_PER_POINT
+
+
+def _source_points(recipe: Recipe) -> float:
+    """A recipe from a known site goes first, and a little more the more there are. A ready meal,
+    bread and the household's own recipes need no site."""
+    if recipe.ready or recipe.own or rye.is_rye(recipe.id):
+        return 0.0
+    found = sum(key != EASY for key in VARIANTS.get(recipe.id, {}))
+    found = max(found, 1 if recipe.source else 0)
+    return 0.5 * min(found - 1, 3) if found else -NO_SOURCE
 
 
 # Words in a wish that do not name food. Without them "noget med laks" would match any "med".
@@ -732,7 +758,7 @@ def make_plan(
             liked[r.id] = sum(about(r, w) for w in likes)
         s += 5 * liked[r.id]
         s += 4 if r.id in profile.favourite_recipes else 0
-        s += 2 * len(hits[r.id]) + (4 if r.id in on_offer else 0)
+        s += _offer_points(r, hits[r.id]) + _source_points(r)
         s += 1 if any(i.group == "fuldkorn" for i in r.ingredients) else 0  # kostråd
         s -= 8 if r.id in avoided else 0
         s += stock.score(r, current_day[0], scale(r))  # use what is left, fresh food first
@@ -968,16 +994,23 @@ def make_plan(
             return not (on_sale and use_offers and r.id not in on_offer)
 
         pick = None
-        # What they chose themselves goes before the offers, but keeps the rules in ``ok``.
-        for varied in (True, False):
-            options = [
-                r for r in pool
-                if r.id in wanted and ok(r, varied, False) and days_apart(r, day) is None
-            ]  # fmt: skip
-            if options:
-                pick = max(options, key=score)
-                by_choice.add(day)
-                break
+
+        # What they chose themselves goes first, but keeps the rules in ``ok``. Offers count here
+        # too: without one it waits until no other dish on offer fits.
+        def chosen_by_them(
+            on_sale: bool, ok: Callable[..., bool] = ok, day: int = day
+        ) -> Recipe | None:
+            for varied in (True, False):
+                options = [
+                    r for r in pool
+                    if r.id in wanted and ok(r, varied, on_sale) and days_apart(r, day) is None
+                ]  # fmt: skip
+                if options:
+                    return max(options, key=score)
+            return None
+
+        if pick := chosen_by_them(True):
+            by_choice.add(day)
         # Without what they would rather avoid, also on a fish or meat-free day. Then all dishes.
         tiers = [(easy, slot), (easy, "fri"), (pool, slot)] if avoids else [(pool, slot)]
         for dishes, kind in tiers:
@@ -985,6 +1018,10 @@ def make_plan(
                 break
             # Not eaten lately goes before the offers. The cuisine rule in ``ok`` is never relaxed.
             for varied, on_sale in ((True, True), (False, True), (True, False), (False, False)):
+                if use_offers and not on_sale and (theirs := chosen_by_them(False)):
+                    pick = theirs
+                    by_choice.add(day)
+                    break
                 options = [
                     r for r in dishes
                     if ok(r, varied, on_sale, slot=kind) and days_apart(r, day) is None
@@ -1211,8 +1248,12 @@ def _instead(
     stock = _replay(plan, profile, extra_recipes, offers, until=day)
     portions = plan.portions or 1
 
+    found = IndexedOffers(offers or [])
+    omit = profile.omitted()
+
     def score(r: Recipe) -> float:
         s = stock.score(r, day, portions / r.servings) + rng.random()
+        s += _offer_points(r, _offer_hits(r, found, omit)) + _source_points(r)
         return s + SEASON_SWAP * season.fit(r, old.date) if profile.rules.seasonal else s
 
     return fresh, score
@@ -1242,11 +1283,10 @@ def suggest_dinners(
     options, score = _instead(
         plan, day, profile, offers, extra_recipes, random.Random(seed), eaten_before, eaten
     )
-    hits = {r.id: _offer_hits(r, offers or [], profile.omitted()) for r in options}
+    found = IndexedOffers(offers or [])
+    hits = {r.id: _offer_hits(r, found, profile.omitted()) for r in options}
     liked = set(profile.favourite_recipes)
-    points = {
-        r.id: score(r) + 3 * _fits_offers(r, hits[r.id]) + (r.id in liked) for r in options
-    }  # fmt: skip
+    points = {r.id: score(r) + 4 * (r.id in liked) for r in options}
     best = sorted(options, key=lambda r: -points[r.id])
     kinds: Counter[str] = Counter()
     chosen, rest = [], []

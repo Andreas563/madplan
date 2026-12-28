@@ -755,7 +755,8 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
             plan = c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
             pid = plan.json()["id"]
             names = [i["name"] for i in c.get(f"/plans/{pid}/shopping-list").json()["items"]]
-            gateway.gone = next(n for n in names if substitutes.near(n))
+            # Not aubergine: the demo store has no stand-in for it.
+            gateway.gone = next(n for n in names if substitutes.near(n) and n != "aubergine")
             c.post(f"/plans/{pid}/compare")
         context = browser.new_context(
             service_workers="block", viewport={"width": 390, "height": 844}, device_scale_factor=2
@@ -1150,7 +1151,12 @@ def test_a_dish_shows_one_list_with_portions_and_basics(phone):
     assert not page.evaluate("(n) => !!onList(n)", name)
 
     # What goes with it is only suggested, and one tap puts it on the list.
-    side = page.locator("#sheet h3:has-text('Forslag til tilbehør') + ul .buy-check").first
+    sides = page.locator("#sheet h3:has-text('Forslag til tilbehør') + ul .buy-check")
+    planned = page.evaluate(
+        "() => api(`/plans/${state.plan.id}/shopping-list`).then((l) => l.items.map((i) => i.name))"
+    )  # one the plan buys already is asked about: twice?
+    names = [sides.nth(n).get_attribute("data-name") for n in range(sides.count())]
+    side = sides.nth(next(n for n, name in enumerate(names) if name.split()[0] not in planned))
     expect(side).to_have_attribute("aria-checked", "false")
     side.click()
     expect(side).to_have_attribute("aria-checked", "true")
