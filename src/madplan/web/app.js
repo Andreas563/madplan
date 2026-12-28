@@ -1464,7 +1464,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
   const chips = (i) => [
     rest.includes(i.name) ? ` <span class="chip green">Rest</span>` : "",
     freeze.includes(i.name) ? ` <span class="chip">❄️ Frys</span>` : "",
-    isBasis(i) ? ` <span class="chip">Basisvare</span>` : "",
+    isBasis(i) && !i.side ? ` <span class="chip">Basisvare</span>` : "",
   ].join("");
   const row = (i) => {
     if (without(i)) return `<li class="without"><span>${goodsIcon(i.name, "", "s")}<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span></span><span class="muted ing-side">købes ikke</span></li>`;
@@ -1472,7 +1472,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     const b = buyRow(i, offers, recipe.id, change);
     const off = !isBasis(i) && isOff(recipe.id, i);
     return `<li class="buy ${change ? "" : "fixed"} ${off ? "off" : ""}" data-action="tick">${change ? buyBox(recipe.id, i) : ""}${b.pic}
-      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
+      <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${i.side ? "" : esc(amount(i))}</span>${chips(i)}${off ? "" : b.text}</span>
       <span class="ing-side">${off ? "" : b.side}</span></li>`;
   };
   const step = (d, text) => `<button data-action="portions" data-d="${d}" ${pick} aria-label="${text}">${d < 0 ? "−" : "+"}</button>`;
@@ -1483,6 +1483,9 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
     <ul class="ing">${ingredients.map(row).join("")}</ul>
+    ${change && recipe.sides?.length ? `<h3>Forslag til tilbehør</h3>
+      ${recipe.ready?.needs ? `<p class="muted small ing-note">Der er ikke ${esc(recipe.ready.needs)} i pakken.</p>` : ""}
+      <ul class="ing">${recipe.sides.map((name) => row({ name, side: true, pantry: true })).join("")}</ul>` : ""}
     ${freeze.length ? `<p class="muted small ing-note">❄️ Frys ved levering, og tø op i køleskabet dagen før. Bruges pakken til flere retter, så del den først. Datoen på pakken gælder.</p>` : ""}
     ${recipe.left_out?.length ? `<div class="note">🌿 Lav retten uden <b>${esc(listed(recipe.left_out))}</b>, også når trinnene nævner det.</div>` : ""}
     ${recipe.steps?.length ? `<h3>Sådan gør du</h3>
@@ -2548,7 +2551,7 @@ function orderSheet() {
     <h2>Næsten klar</h2>
     ${ownGoodsHtml(q.store)}
     ${pending.length ? `<p class="muted" style="margin-top:0">${pending.length === 1 ? "Én vare" : pending.length + " varer"} kan indeholde ${esc(listed([...(ordinary() ? [] : ["gluten"]), ...allergies().filter((a) => a !== "gluten")]).replace(/ og ([^ ]+)$/, " eller $1"))}.
-      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden. " : ""}Mel, brød, bagværk og havre skal være mærket glutenfri. `}${allergies().some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
+      Læs etiketten. ${ordinary() ? "" : `${allergies().includes("gluten") ? "Spor af gluten er ikke i orden. " : ""}Mel, brød, bagværk og havre skal være mærket glutenfri. `}${allergensOnly(allergies()).some((a) => a !== "gluten") ? "Vurder selv, om I tåler spor af de andre. " : ""}Godkender I den, husker appen det.</p>
       <div class="card" style="box-shadow:none;background:var(--bg)">${pending.map((l) => checkLine(q.store, l)).join("")}</div>`
       : `<div class="note green">Alle madplanens varer er godkendt.</div>`}
     ${withdrawnHtml(q)}
@@ -3345,7 +3348,7 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
     ${m.age_group === "baby" ? `<p class="muted small" style="margin:6px 0 0">Spiser med: en lille portion. ${BABY_FOOD} Vælg <b>Småbarn</b>, når barnet fylder 1 år.</p>` : ""}
     ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
     : `<b>${esc(m.name)}</b>`}
-    ${food ? allergyPicker(m, i, !!guide.kind) : ""}
+    ${food ? dietPicker(m, i) + allergyPicker(m, i, !!guide.kind) : ""}
   </div>`;
 }
 
@@ -3389,13 +3392,15 @@ const settingsPart = {
       ${time("weekend_max_cook_minutes", "Arbejde i køkkenet i weekenden, højst (uden ovntid)")}
       <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret.</small></span>
         <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
+      <label class="toggle"><span>Aldrig suppe<small>Appen foreslår ikke supper.</small></span>
+        <input type="checkbox" data-rule="no_soup" ${r.no_soup ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("ready_dinners", "🍕 Dage med færdigret")}
-      <details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
+      ${diet() ? "" : `<details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
         ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
         ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
         ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
-      </details>
+      </details>`}
       <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
         <input type="checkbox" data-rule="offers_only" ${r.offers_only ? "checked" : ""}></label>
       <label class="toggle"><span>Rester til madpakken<small>Lav ekstra af aftensmaden.</small></span>
@@ -3692,6 +3697,13 @@ function bindSettingsInputs() {
         else if (lunchBeforeBaby.has(who)) { m.madpakke = lunchBeforeBaby.get(who); lunchBeforeBaby.delete(who); }
       }
       if (f === "age_group") m.age_checked = m.age_group === "baby" ? todayIso() : null;
+      if (f === "diet") { // checked like an allergy: nothing made for the old answer may stay
+        $("#allergy-box").innerHTML = allergyNote();
+        guideLabel();
+        forgetFood();
+        saveProfile().then(forgetFood);
+        return;
+      }
       saveSoon();
       if (f === "age_group") {
         renderSettings();

@@ -748,4 +748,40 @@ MORE_DINNERS: list[dict[str, Any]] = [
             ),
         ],
     },
+    {
+        "id": "kartoffelpizza",
+        "name": "Kartoffelpizza med rosmarin",
+        "minutes": 40,
+        "protein": "æg og mejeri",
+        "tags": ["vegetar", "italiensk", "børnevenlig"],
+        "kind": ("italiensk", "ovnret", "kartofler"),
+        "ingredients": [
+            ("glutenfri pizzadej", 800, "g", "stivelse"),
+            ("kartofler", 500, "g", "stivelse"),
+            ("creme fraiche 9%", 200, "ml", "mejeri"),
+            ("mozzarella", 250, "g", "mejeri"),
+            ("hvidløg", 1, "stk", "smag"),
+            ("rosmarin", 1, "stk", "smag"),
+            ("olivenolie", 30, "ml", "fedt", None),
+            ("salatblanding", 200, "g", "grønt", "salatmix"),
+        ],
+        "steps": [
+            (
+                "Skær kartoflerne i papirtynde skiver, vend dem med lidt salt, og lad dem trække i 10 min.",
+                "🔪 Brug et mandolinjern eller en ostehøvl. Skiverne skal være 1-2 mm.\n💡 Saltet trækker vand ud. Pres det fra bagefter, så bliver pizzaen sprød.",
+            ),
+            (
+                "Tryk dejen ud på bagepapir. Rør creme fraiche med presset hvidløg, og smør det på.",
+                "💡 Glutenfri dej er klistret. Fugt hænderne med vand i stedet for at komme mel på.\n🌾 Brug et rent bagepapir og en ren pizzaskærer, hvis andre også får pizza med gluten.",
+            ),
+            (
+                "Læg mozzarella og kartofler på, drys med rosmarin, og bag ved 250 °C i 12-15 min.",
+                "👀 Den er klar, når kartoflerne er møre og gyldne i kanten.\n💡 Står der en anden bagetid på dejen, så følg den.",
+            ),
+            (
+                "Dryp med olivenolie, og server med salat.",
+                "🧊 Rester holder 2 dage i køleskabet og bliver sprøde igen i en varm ovn.",
+            ),
+        ],
+    },
 ]

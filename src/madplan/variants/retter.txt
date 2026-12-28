@@ -808,6 +808,12 @@ arla https://www.arla.dk/opskrifter/rodgrod-med-flode/ | 150 m
 Kog bærrene med 4½ dl vand i 2-3 min, og si saften fra, hvis De ønsker en glat grød. / Smag til med det meste af sukkeret, og jævn med kartoffelmel rørt ud i koldt vand. Tag gryden af varmen. / Hæld op i en skål, drys med resten af sukkeret, og stil den koldt. / Server med fløde.
 Kilden skriver ikke antal personer: vi regner med 4. Bærblandingen er vores valg. Arbejdet tager cirka 30 min, resten er køling.
 
+@kartoffelpizza
+meny https://meny.dk/opskrift/glutenfri-pizza-kartofler | 60 m
+300 majsmel, 150 boghvedemel, 20 fiberhusk, 5 natron, 2 æg, 125 mascarpone, 600 kartofler, 3 rosmarin, 50 mozzarella, 15 olivenolie
+Rør majsmel, boghvedemel, fiberhusk, natron, ½ tsk salt, æg og 4 dl vand sammen til en blød dej. / Bred dejen ud på bagepapir, så den er 3-5 mm tyk, og forbag bunden ved 220 °C i 10-15 min. / Skær kartoflerne i papirtynde skiver. / Fordel mascarpone på bunden, og læg kartoflerne på. Drys med salt, peber, rosmarin og ost. / Bag i cirka 10 min, til kartoflerne er møre, og dryp med olivenolie.
+Kildens egen opskrift er glutenfri. Køb mel og fiberhusk, der er mærket glutenfri. Kartoflernes vægt er vores skøn.
+
 @it-pizza-margherita
 valdemarsro https://www.valdemarsro.dk/pizza-margherita/ | 45 m
 1000 glutenfri pizzadej, 800 hakkede tomater, 1 hvidløg, 2 løg, 30 olivenolie, 250 mozzarella, 2 basilikum

@@ -21,6 +21,10 @@ Allergen = Literal[
     "sennep", "sesam", "sulfitter", "lupin", "bløddyr",
 ]  # fmt: skip
 
+Diet = Literal["vegetar", "vegansk"]
+# What the food must not contain: allergens, and what a diet leaves out (see ``diet.py``).
+Restriction = Literal[Allergen, Diet]
+
 # What a member can rather be without. Never gluten: that check has no softer version.
 Avoidable = Literal[
     "krebsdyr", "æg", "fisk", "jordnødder", "soja", "mælk", "nødder", "selleri", "sennep",
@@ -68,6 +72,9 @@ class Member(BaseModel):
         description="Allergener, som maden helst skal undgå. Et ønske, ikke en allergi: en ret "
         "med det kan komme med, når der er for få andre, eller I selv vælger den.",
     )
+    diet: Diet | None = Field(
+        None, description="Vegetar eller vegansk: hele husstandens mad følger den strengeste."
+    )
     madpakke: bool = Field(False, description="Skal have madpakke med på hverdage.")
     dislikes: Words = Field(
         default_factory=list, description="Ting kun denne person ikke vil have."
@@ -107,7 +114,7 @@ class ApprovedProduct(BaseModel):
         None, max_length=40,
         description="Det korn, varedeklarationen nævnte, da I tjekkede en vare mærket glutenfri.",
     )  # fmt: skip
-    checked_for: list[Allergen] = Field(
+    checked_for: list[Restriction] = Field(
         default_factory=list, description="Allergener, som etiketten også er tjekket for."
     )
     gluten_checked: bool = Field(
@@ -212,6 +219,7 @@ class PlanRules(BaseModel):
     ready_dinners: int = Field(
         0, ge=0, le=14, description="Så mange aftener i planen er en færdigret fra butikken."
     )
+    no_soup: bool = Field(False, description="Foreslå aldrig suppe. Den kan stadig vælges selv.")
     easy: bool | None = Field(
         None, description="Nem mad som fast valg i nye planer. Tom: ikke besvaret."
     )
@@ -326,8 +334,15 @@ class Profile(BaseModel):
     def allergies(self) -> list[str]:
         """What the food must not contain, for everyone together: kitchen and pots are shared.
         Never says who it is for."""
-        chosen = {a for m in self.members for a in m.allergies}
-        return [a for a in get_args(Allergen) if a in chosen]
+        chosen: set[str] = {a for m in self.members for a in m.allergies}
+        found = [a for a in get_args(Allergen) if a in chosen]
+        diet = self.diet()
+        return [*found, diet] if diet else found
+
+    def diet(self) -> str | None:
+        """The strictest diet in the household, as for gluten: kitchen and pots are shared."""
+        chosen = {m.diet for m in self.members}
+        return "vegansk" if "vegansk" in chosen else "vegetar" if "vegetar" in chosen else None
 
     def avoids(self) -> list[str]:
         """What the food should rather not contain. An allergy to the same goes before it."""

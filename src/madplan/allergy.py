@@ -16,7 +16,8 @@ from __future__ import annotations
 import re
 from typing import Any, NamedTuple
 
-from .allergens import ALLERGENS, named, often_in
+from . import diet
+from .allergens import RESTRICTIONS, named, often_in
 from .gluten import (
     GlutenStatus,
     GlutenVerdict,
@@ -48,7 +49,7 @@ class Found(NamedTuple):
 
 
 def _in_order(found: set[str]) -> list[str]:
-    return [a for a in ALLERGENS if a in found]
+    return [a for a in RESTRICTIONS if a in found]
 
 
 def check(product: dict[str, Any], allergies: list[str]) -> Found:
@@ -61,15 +62,40 @@ def check(product: dict[str, Any], allergies: list[str]) -> Found:
     in_label, in_list = named(_CLAIM.sub(" ", label)), named(_CLAIM.sub(" ", body))
     has = asked & (in_label | in_list)
     whole = whole_list(product.get("declaration"))
-    maybe = named(warnings) | ((named(label) | named(body)) - in_label - in_list)
+    # "Kan indeholde spor af mælk" does not make a food less vegan.
+    maybe = (named(warnings) - set(diet.DIETS)) | (
+        (named(label) | named(body)) - in_label - in_list
+    )
     if not whole:
         maybe |= often_in(label) if is_plain_food(product) else asked
+    maybe -= diet.claimed(label)
+    if wanted := asked & set(diet.DIETS):
+        maybe |= _diet_doubt(product, label, body, wanted, whole)
     return Found(_in_order(has), _in_order((asked & maybe) - has), bool(has & in_list) or whole)
+
+
+# Shelves where a plain name says too little: "Culotte", "Rullet".
+_MEAT_SHELF = re.compile(r"\bkød|fisk|fjerkræ|slagter|pålæg|delikatess|skaldyr", re.IGNORECASE)
+
+
+def _diet_doubt(
+    product: dict[str, Any], label: str, body: str, wanted: set[str], whole: bool
+) -> set[str]:
+    """What the diets need on top of the allergy rules. A mark such as "vegansk" settles it,
+    unless the list itself says otherwise (that is in ``has`` already)."""
+    marks = " ".join(map(str, product.get("labels") or []))
+    clear = diet.claimed(f"{label} {marks}")
+    doubt = diet.doubtful(f"{label} {body}") & wanted
+    shelf = f"{product.get('category') or ''} {product.get('aisle') or ''}"
+    if not whole and _MEAT_SHELF.search(shelf):
+        doubt |= wanted
+    return doubt - clear
 
 
 def words(allergens: list[str]) -> str:
     """ "mælk, æg og nødder"."""
-    return " og ".join(filter(None, [", ".join(allergens[:-1]), *allergens[-1:]]))
+    said = [diet.CALLED.get(a, a) for a in allergens]
+    return " og ".join(filter(None, [", ".join(said[:-1]), *said[-1:]]))
 
 
 def _ordinary(product: dict[str, Any]) -> GlutenVerdict:
@@ -125,7 +151,7 @@ def rate(
     unsure = [a for a in found.unsure if a not in checked]
     if "gluten" in allergies and verdict.trace and "gluten" not in checked:
         unsure = ["gluten", *unsure]
-    if only_known or not unsure:
+    if not unsure or (only_known and not set(unsure) & set(diet.DIETS)):
         return verdict
     return verdict.model_copy(update={
         "status": GlutenStatus.UNCERTAIN, "allergens": unsure,

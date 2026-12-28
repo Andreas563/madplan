@@ -26,6 +26,7 @@ from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
 from .more_dinners import MORE_DINNERS
 from .variants import ALREADY_EASY, EASY, EASY_DATA, VARIANTS_DATA
 from .variants.shortcuts import swaps_for
+from .vegan_dinners import VEGAN_DINNERS
 from .world import COUNTRIES, WORLD_DATA, _ingredient
 
 FoodGroup = Literal[
@@ -101,6 +102,9 @@ class ReadyMeal(BaseModel):
     price: str
     offer_text: str | None = None
     protein: Protein
+    needs: str | None = Field(
+        None, max_length=40, description="Ris, pasta eller kartofler, som retten er uden."
+    )
 
 
 class Recipe(BaseModel):
@@ -802,7 +806,7 @@ def _dessert(d: dict[str, Any]) -> Recipe:
 
 
 DESSERTS: list[Recipe] = [_dessert(d) for d in DESSERTS_DATA]
-DINNERS += [_from_data(d) for d in MORE_DINNERS]
+DINNERS += [_from_data(d) for d in [*MORE_DINNERS, *VEGAN_DINNERS]]
 
 
 def _from_world(d: dict[str, Any]) -> Recipe:
