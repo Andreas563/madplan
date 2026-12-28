@@ -318,7 +318,7 @@ def test_their_own_goods_are_told_apart_and_left_alone(world):
     cart = world.gw.carts["nemlig"]
     assert cart["egen-vare"] == 2
     seen = look(world, plan)
-    assert (seen["status"], seen["count"], len(seen["own"])) == ("filled", len(cart), 1)
+    assert (seen["status"], seen["count"], len(seen["own"])) == ("filled", sum(cart.values()), 1)
     refill(world, plan)
     assert world.gw.carts["nemlig"] == cart
     first = next(p for p in cart if p != "egen-vare")

@@ -254,6 +254,15 @@ def test_offers_are_fetched_before_the_tab_is_opened(browser, tmp_path):
         page.close()
 
 
+def open_cart(page):
+    """The cart on Indkøb, and every dish in it."""
+    if not page.evaluate("goods.open.cart"):
+        page.locator("[data-section=cart] > summary").click()
+    page.wait_for_selector("[data-fold]")
+    page.evaluate("""document.querySelectorAll("[data-fold]:not([open]) > summary")
+        .forEach((s) => s.click())""")
+
+
 def open_shop(site, page):
     page.goto("about:blank")  # else only the hash changes
     page.goto(f"{site}/#indkob")
@@ -297,7 +306,7 @@ def test_goods_they_put_in_the_cart_themselves_are_accepted(site, page, gw):
     gw.carts["nemlig"] = {"egen-vare": 2}
     open_shop(site, page)
     text = page.inner_text("#main")
-    assert "1 vare" in page.inner_text(".store-cart")
+    assert "2 varer" in page.inner_text(".store-cart")
     assert "Fyld igen" not in text and "Har I købt" not in text and "Jeg har købt" not in text
     page.click("[data-action=order]")
     page.wait_for_selector("#order-sheet")
@@ -600,7 +609,7 @@ def test_a_good_no_store_has_is_added_by_name_and_undo_brings_it_back(site, page
     shopping(page)
     page.click("[data-good=menu-search][data-id=dagligvarer]")
     page.keyboard.type("Skummetmælk")
-    page.click("[data-good=menu-name]")
+    page.click("[data-good=menu-name][data-name='Skummetmælk']")  # the whole word is read
     wait_list(page, "Skummetmælk", 1)
     more = ".good:has([aria-label='Fjern Skummetmælk']) [data-good=more]"
     page.click(more)
@@ -686,8 +695,7 @@ def test_two_phones_share_the_ticks_also_after_a_time_without_internet(site, pag
     phones = [page, other.new_page()]
     for p in phones:
         open_shop(site, p)
-        if not p.evaluate("goods.open.cart"):
-            p.locator("[data-section=cart] summary").click()
+        open_cart(p)
         p.wait_for_selector("[data-section=cart] [data-buy]")
     first, second = phones
     ticked = "(n) => document.querySelectorAll('[data-section=cart] [data-buy]')[n].checked"
@@ -762,27 +770,37 @@ def test_a_sold_out_product_is_replaced_with_one_tap(browser, tmp_path):
             page.screenshot(path=f"{shots}/udsolgt.png")
         tap.click()
         playwright.expect(page.locator("#toast")).to_contain_text("i stedet for")
-        page.evaluate("goods.open.cart = true; renderShop()")
+        open_cart(page)
         line = page.locator(".line.bought", has_text="valgt af jer")
-        playwright.expect(line).to_contain_text(f"til {gateway.gone}")
-        prices = "[...document.querySelectorAll('.line.bought .price')].map((e) => parseFloat(e.textContent.replace('.', '').replace(',', '.')))"
+        playwright.expect(line).to_be_visible()
+        prices = "[...document.querySelectorAll('[data-fold]')].map((f) => [...f.querySelectorAll('.price')].map((e) => parseFloat(e.textContent.replace('.', '').replace(',', '.'))))"
         page.click("[data-tab=uge]")
         page.click("[data-tab=indkob]")
         page.wait_for_selector(".line.bought")
         shown = page.evaluate(prices)
-        assert len(shown) > 5 and shown == sorted(shown, reverse=True)
+        assert sum(map(len, shown)) > 5 and len(shown) > 2
+        assert all(fold == sorted(fold, reverse=True) for fold in shown)
+        nth = next(i for i, fold in enumerate(shown) if len(set(fold)) > 1)
         # new prices do not move the lines while the cart is open
         names = (
-            "[...document.querySelectorAll('.line.bought [data-buy]')].map((e) => e.dataset.buy)"
+            f"[...document.querySelectorAll('[data-fold]')[{nth}].querySelectorAll('[data-buy]')]"
+            ".map((e) => e.dataset.buy)"
         )
         before = page.evaluate(names)
-        page.evaluate("inCart(selectedQuote()).at(-1).product.line_total = '9999'; renderShop()")
+        page.evaluate(
+            """(item) => { inCart(selectedQuote()).find((l) => l.item === item)
+                .product.line_total = '9999'; renderShop(); }""",
+            before[-1],
+        )
         assert page.evaluate(names) == before
         page.evaluate("show('uge'); show('indkob')")
-        wait_true(page, f"(old) => ({names})[0] !== old && ({prices})[0] === 9999", before[0])
+        wait_true(
+            page, f"(old) => ({names})[0] === old && ({prices})[{nth}][0] === 9999", before[-1]
+        )
         cart = page.locator("[data-section=cart]").inner_text()
         assert " 1 stk" not in cart
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        page.click("[data-cart-search]")
         page.click("[data-shelf=page]")
         page.keyboard.type("spinat")  # the field is ready
         found = page.locator("#cart-found")
@@ -954,7 +972,7 @@ def test_a_product_is_swapped_and_remembered(browser, tmp_path):
 
 def swap_and_back(base, page):
     open_shop(base, page)
-    page.click("[data-section=cart] summary")
+    open_cart(page)
     row = page.locator("[data-section=cart] .line", has=page.locator("[data-good=swap]")).first
     line = row.locator("[data-good=swap]").get_attribute("data-line")
     row.locator("[data-good=swap]").click()
@@ -1012,8 +1030,7 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{base}/#indkob")
-        page.click("[data-shelf=page]")
+        page.goto(f"{base}/#varer")
         expect(page.locator("#title")).to_have_text("Søg")
         page.fill("#shelf-q", "kartofler")
         rows = page.locator(".shelf-row")
@@ -1320,7 +1337,7 @@ def test_the_shop_can_be_used_while_the_stores_answer(phone):
     # Everything else still answers: a good is put on the list, and another tab is opened.
     page.click("[data-good=menu-search][data-id=dagligvarer]")
     page.keyboard.type("kaffefiltre")
-    page.click("[data-good=menu-name]")
+    page.click("[data-good=menu-name][data-name='kaffefiltre']")  # the whole word is read
     wait_list(page, "kaffefiltre", 1)
     press(page, "tilbud")
     press(page, "indkob")
@@ -1492,3 +1509,58 @@ def test_rema_says_login_is_blocked_and_the_list_opens_each_product(phone):
     assert 'href="https://shop.rema1000.dk/varer/304020"' in link[0] and "(2 stk.)" in link[0]
     assert link[1:] == ["", ""]
     assert not page.errors
+
+
+def test_the_cart_is_folded_by_dish_counts_packs_and_greys_what_the_search_does_not_fit(site, page):
+    page.set_viewport_size({"width": 390, "height": 1500})
+    open_shop(site, page)
+    # A test before this one may have changed the plan, so its prices are gone.
+    page.evaluate("api(`/plans/${state.plan.id}/compare`, { method: 'POST' })")
+    open_shop(site, page)
+    expect = playwright.expect
+    if not page.evaluate("goods.open.cart"):
+        page.locator("[data-section=cart] > summary").click()
+    folds = page.locator("[data-fold]")
+    names = [f.get_attribute("data-fold") for f in folds.all()]
+    dishes = page.evaluate("state.plan.dinners.map((d) => d.name)")
+    assert len(names) == len(set(names)) and set(names) & set(dishes)
+    assert not [n for n in names if n.startswith(("rester", "Rester"))]
+    assert page.locator("[data-fold][open]").count() == 0
+    assert "til " not in " ".join(page.locator("[data-section=cart] .line .p").all_inner_texts())
+    page.locator("[data-section=cart]").evaluate("(e) => e.scrollIntoView()")
+    shot(page, "folder-lukket")
+    open_cart(page)
+    shot(page, "folder")
+
+    more = page.locator("[data-count='1']:enabled").first
+    line = more.get_attribute("data-line")
+    row = page.locator(".line.bought", has=page.locator(f'[data-count="1"][data-line="{line}"]'))
+    head = page.locator("[data-section=cart] > summary")
+    was = int(row.locator(".good-qty b").inner_text())
+    count = int(head.inner_text().split()[0])
+    more.click()
+    more.click()  # both count
+    expect(row.locator(".good-qty b")).to_have_text(str(was + 2))
+    expect(head).to_contain_text(f"{count + 2} varer")
+    expect(row).to_contain_text(f"appen foreslog {was}")
+    page.reload()
+    expect(row.locator(".good-qty b")).to_have_text(str(was + 2))
+    page.wait_for_selector("[data-fold]")
+    page.click("[data-cart-search]")
+    word = page.evaluate("document.querySelector('[data-section=cart] [data-words]').dataset.words")
+    page.keyboard.type(word)
+    shown = page.locator("[data-section=cart] [data-words]:not(.grey)")
+    expect(shown).to_have_count(1)
+    expect(shown).to_be_visible()  # its dish opened
+    assert page.locator("[data-section=cart] .grey").count() > 3
+    page.evaluate("renderShop()")  # new prices while they type
+    expect(page.locator("#cart-q")).to_be_focused()
+    expect(shown).to_have_count(1)
+    shot(page, "kurvsoeg")
+    page.fill("#cart-q", "enhjørning")
+    expect(page.locator("#cart-none")).to_be_visible()
+    page.fill("#cart-q", "")
+    expect(page.locator("[data-section=cart] .grey")).to_have_count(0)
+    expect(page.locator("[data-fold][open]")).to_have_count(0)  # as before the search
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert not broken_by(page)

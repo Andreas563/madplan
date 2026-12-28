@@ -180,6 +180,7 @@ def test_a_shopping_is_only_from_one_store(page):
     asked = []
     page.on("request", lambda r: asked.append(r.url))
     picked = lambda: page.evaluate("[shopStore(), state.plan.store]")
+    page.click("[data-cart-search]")
     page.click("[data-shelf=page]")
     expect(page.locator("[data-shelf=store].on")).to_have_text("nemlig.com")
     expect(page.locator("[data-shelf=store][data-value='']")).to_have_count(0)
@@ -259,8 +260,10 @@ def test_the_cart_and_every_menu_have_a_search(page):
     for icon in icons.all():
         box = icon.bounding_box()
         assert box["width"] >= 44 and box["height"] >= 44
-    page.click("[data-shelf=page]")  # in the cart: everything the store has
-    page.fill("#shelf-q", "glutenfri")
+    page.click("[data-cart-search]")
+    page.keyboard.type("glutenfri")
+    page.click("[data-shelf=page]")  # everything the store has, with the same word
+    expect(page.locator("#shelf-q")).to_have_value("glutenfri")
     expect(page.locator(".shelf-row")).to_have_count(2)
 
 
@@ -278,6 +281,9 @@ def test_a_menu_searches_only_its_own_goods(page):
     items.locator(".item-tap").click()  # the page is drawn again, and the words stay
     expect(items.locator(".good-qty b")).to_have_text("1")
     expect(field).to_have_value("glutenfri")
+    field.focus()
+    page.evaluate("renderShop()")  # new prices while they type: the keyboard stays
+    expect(field).to_be_focused()
     field.fill("lasagne")
     expect(menu).to_contain_text('Ingen drikkevarer passer til "lasagne"')
     expect(menu.locator(".fields button")).to_have_count(0)  # room for what was found

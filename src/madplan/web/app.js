@@ -971,7 +971,7 @@ function lookInCarts() {
     let seen = {}; // could not be read: say nothing about it
     try {
       const cart = await api(`/carts/${s}`, { unlocked: true });
-      seen = { count: cart.lines.length, own: cart.own, total: cart.total };
+      seen = { count: packs(cart.lines), own: cart.own, total: cart.total };
     } catch { /* shown as unknown */ }
     state.carts[s] = { ...seen, at: Date.now() };
   })).finally(() => {
@@ -2543,7 +2543,7 @@ async function order(again = false) {
       <button class="btn primary" data-action="order">Prøv igen</button>`);
   }
   const planned = new Set(inCart(selectedQuote()).map((l) => l.product.id));
-  ownGoods = { store, lines: cart.foreign.map((l) => ({ ...l, twice: planned.has(l.product_id) })), remove: new Set() };
+  ownGoods = { store, order: cart.changing_order, lines: cart.foreign.map((l) => ({ ...l, twice: planned.has(l.product_id) })), remove: new Set() };
   if (cart.foreign.length || pendingChecks(selectedQuote()).length || openDoubles().length) return orderSheet();
   await fillCart();
 }
@@ -2555,9 +2555,10 @@ let ownGoods = null;
 const hasOwnGoods = (store) => ownGoods?.store === store && ownGoods.lines.length > 0;
 function ownGoodsHtml(store) {
   if (!hasOwnGoods(store)) return "";
-  const { lines, remove } = ownGoods;
+  const { lines, remove, order } = ownGoods;
   const unchecked = ordinary() ? (allergies().length ? " Ikke tjekket for allergier." : "") : ` Ikke tjekket for gluten${allergies().some((a) => a !== "gluten") ? " eller allergier" : ""}.`;
   return `<div id="own-goods"><div class="note red" role="alert"><b>${plural(lines.length)} hos ${esc(storeName(store))} hører ikke til appens kurv.</b>${lines.some((l) => !l.other_week) ? unchecked : ""}</div>
+    ${order ? `<div class="note">I er ved at ændre en bestilt ordre. Varerne her kan være ordrens egne.</div>` : ""}
     <div class="card" style="box-shadow:none;background:var(--bg)">
       ${lines.length > 1 ? `<div class="line"><b>Hvad skal væk?</b><button class="btn small ${remove.size === lines.length ? "" : "danger"}" data-action="own-all">${remove.size === lines.length ? "Behold alle" : "Fjern alle"}</button></div>` : ""}
       ${lines.map((l) => {
@@ -2705,7 +2706,7 @@ function plainStores(button = false) {
 
 const storeCartLines = (cart) => `<div class="card" style="box-shadow:none;background:var(--bg)">${cart.lines.map((l) => `<div class="line"><div>${goodsIcon(l.name, "", "s")}${esc(l.name)}${l.quantity > 1 ? ` <b>× ${l.quantity}</b>` : ""}</div>
       <div class="price">${l.line_total ? kr(l.line_total) : ""}</div></div>`).join("")}</div>`;
-const goesText = (cart) => `<b>${plural(cart.lines.length)}${cart.total ? ` · ${esc(kr(cart.total))}` : ""}</b>`;
+const goesText = (cart) => `<b>${plural(packs(cart.lines))}${cart.total ? ` · ${esc(kr(cart.total))}` : ""}</b>`;
 
 const emptyAllButton = () => (state.offline || !state.plan || state.plan.purchase || weekOver(state.plan) ? ""
   : `<button class="btn ghost small empty-all" data-action="empty-all">🗑️ Tøm kurven</button>`);
@@ -2815,9 +2816,10 @@ async function renderShoppingList(plan) {
 }
 
 /** The plan's own lines, to tick off. */
-const listLines = (ticked, lineFor = () => null, unsure = (i) => i.gluten?.status === "uncertain", link = () => "") => state.list.items.map((i) => `<label class="line buy"><span>${tickBox(i.line, i.name, ticked)}
+const listLine = (i, ticked, lineFor = () => null, unsure = (x) => x.gluten?.status === "uncertain", link = () => "") => `<label class="line buy" ${lineWords(i.name)}><span>${tickBox(i.line, i.name, ticked)}
       ${goodsIcon(i.name, "", "s")}${esc(i.name)}${unsure(i) ? ` ${lineFor(i) ? lineCheck(lineFor(i)) : checkMark(i.gluten?.allergens, glutenReason(i.gluten))}` : ""}${!lineFor(i) && i.allergens?.length ? ` <span class="chip yellow">tjek for ${esc(listed(i.allergens))}</span>` : ""}${productLine(lineFor(i))}${link(lineFor(i))}</span>
-      <span class="muted small">${esc(shownAmount(i.line))}</span></label>`).join("");
+      <span class="muted small">${esc(shownAmount(i.line))}</span></label>`;
+const listLines = (...how) => state.list.items.map((i) => listLine(i, ...how)).join("");
 
 function listHtml(plan, store) {
   const ticked = tickedItems(plan.id);
@@ -2874,7 +2876,7 @@ function dearestFirst(lines, of) {
 }
 
 /** One tick for each line, shared by the household. */
-const tickBox = (key, name, ticked) => `<input type="checkbox" data-buy="${esc(key)}" aria-label="${esc(name)} er taget" ${ticked.has(key) ? "checked" : ""}>`;
+const tickBox = (key, name, ticked, count = 1) => `<input type="checkbox" data-buy="${esc(key)}" data-n="${count}" aria-label="${esc(name)} er taget" ${ticked.has(key) ? "checked" : ""}>`;
 
 /** The cart before any prices are found: what will be bought. */
 function plainCart(plan) {
@@ -2885,11 +2887,12 @@ function plainCart(plan) {
   }
   const ticked = tickedItems(plan.id);
   if (plan.emptied && !(goodsHere() && goodsItems().length)) return `<h3>Kurven</h3>${emptiedCard()}`;
-  const count = state.list.items.length + (goodsHere() ? goodsItems().length : 0);
+  const added = goodsHere() ? goodsItems().map((g) => ({ good: true, count: g.quantity, price: 0, html: goodsLine(g, ticked, shopStore()) })) : [];
+  const count = state.list.items.length + packs(added.map((g) => ({ quantity: g.count })));
   return `<h3>Kurven</h3>${emptiedCard()}
     ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(count)} <span class="chip" data-ticks></span></span></summary>
-      ${emptyAllButton()}
-      ${listLines(ticked)}${goodsHere() ? goodsLines(ticked, shopStore()) : ""}</details>`, "i kurven")}`;
+      ${cartSearchField() || emptyAllButton()}
+      ${dishFolds([...state.list.items.map((i) => ({ item: i.line, count: 1, price: 0, html: listLine(i, ticked) })), ...added])}</details>`, "i kurven", cartSearchAttrs())}`;
 }
 
 async function renderShop() {
@@ -2921,12 +2924,12 @@ async function renderShop() {
   }
   if (!c) {
     const early = nightPricesHtml(looking);
-    $("#main").innerHTML = `${askNote()}${early || `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
+    keepSearchField(() => { $("#main").innerHTML = `${askNote()}${early || `<div class="hero"><div class="emo">⚖️</div><h2>${looking ? "Finder den billigste butik…" : "Find den billigste butik"}</h2>
       <p class="sub">${looking ? "Det kan tage et minut. I kan bruge siden og ændre listen imens." : "Vi prissætter hele ugens indkøb i jeres butikker, inkl. levering, og ser hvad der er udsolgt."}</p></div>`}
       ${state.offline ? `<div class="note">Ingen forbindelse lige nu.</div>` : plan.purchase || weekOver(plan) ? `<button class="btn" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Finder priser…" : "Find priser"}</button>` : ""}
       <div id="goods">${goodsHtml()}</div>
       <div id="plain-cart">${plainCart(plan)}</div>
-      ${plainStores()}`;
+      ${plainStores()}`; });
     showTicks();
     return;
   }
@@ -2974,18 +2977,14 @@ async function renderShop() {
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
       <h3>Kurven</h3>
       ${emptiedCard()}
-      ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${ok.length} varer · ${kr(ok.reduce((s, l) => s + Number(l.product?.line_total || 0), 0))}<span class="chip" data-ticks></span></span></summary>
-        ${emptyAllButton()}
-        ${ok.map((l) => `<div class="line bought">${tickBox(l.grocery ? `daglig:${l.grocery}` : l.item, calm(l.product?.name) || lineName(l.item), ticked)}${productPic(sel.store, l.product, goodsIcon(lineName(l.item)))}<div>${esc(calm(l.product?.name) || lineName(l.item))} ${l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-          ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(l.product)}
-          ${traceChip(l.gluten)}
-          <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product)].filter(Boolean).join(" · "))}</div>${declarationHtml(l.product)}</div>
-          <div class="line-side"><span class="price">${kr(l.product?.line_total)}</span>${swapButton(sel.store, l)}</div></div>`).join("")}
-      </details>`, "i kurven")}`;
+      ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(packs(ok))} · ${kr(linesPrice(ok))}<span class="chip" data-ticks></span></span></summary>
+        ${cartSearchField() || emptyAllButton()}
+        ${dishFolds(ok.map((l) => cartRow(sel.store, l, ticked)))}
+      </details>`, "i kurven", cartSearchAttrs())}`;
   }
 
   setTimeout(() => { showTicks(); findInstead(sel); });
-  $("#main").innerHTML = `
+  keepSearchField(() => { $("#main").innerHTML = `
     ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
     ${withdrawnHtml(sel)}
     <div class="card total-card">
@@ -2999,7 +2998,7 @@ async function renderShop() {
     ${storeCards.join("")}
     <div id="goods">${goodsHtml()}</div>
     ${detail}
-    <button class="btn ghost" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Opdaterer priser og lager…" : "↻ Opdater priser og lager"}</button>`;
+    <button class="btn ghost" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Opdaterer priser og lager…" : "↻ Opdater priser og lager"}</button>`; });
 }
 
 // "bilkatogo: ... Kør: handle-mcp login bilkatogo" is for a terminal. Here the login is in the app.

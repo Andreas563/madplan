@@ -36,7 +36,8 @@ def add_tools() -> None:
     from handle_mcp.stores.nemlig import BASE, NemligStore
 
     async def cart_short(self: NemligStore) -> dict:
-        return {"lines": short_lines(await self._basket())}
+        basket = await self._basket()
+        return {"lines": short_lines(basket), "order": bool(basket.get("BackedByOrderNumber"))}
 
     async def clear_cart(self: NemligStore) -> dict:
         basket = await self._basket()  # also stops when the login is gone
@@ -50,7 +51,8 @@ def add_tools() -> None:
 
     @_tool(READ)
     async def get_cart_short() -> dict:
-        """nemlig: the products in the cart that are sold out, and how many can be delivered."""
+        """nemlig: the products in the cart that are sold out, and how many can be delivered.
+        ``order``: an order that is placed is being changed."""
         return _out(await _call("nemlig", "madplan_cart_short"))
 
     @_tool(WRITE)

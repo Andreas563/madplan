@@ -157,7 +157,7 @@ function redrawGoods() {
   if (list) list.innerHTML = goodsTicks(state.plan);
   const cart = $("#plain-cart");
   if (cart && state.plan?.emptied) return void renderShop(); // the first good, or the last one gone
-  if (cart && state.plan) { cart.innerHTML = plainCart(state.plan); showTicks(); }
+  if (cart && state.plan) { keepSearchField(() => { cart.innerHTML = plainCart(state.plan); }); showTicks(); }
 }
 
 // What an offer saves ------------------------------------------------------------------------
@@ -287,14 +287,15 @@ function goodsTicks(plan, store = shopStore()) {
   if (!goodsHere() || !plan || !goodsItems().length) return "";
   return `<h3>Daglivarer</h3><div class="card">${goodsLines(tickedItems(plan.id), store)}</div>`;
 }
-const goodsLines = (ticked, store) => goodsItems().map((g) => {
+function goodsLine(g, ticked, store) {
     const key = `daglig:${g.id}`;
     const warn = g.with_gluten ? "" : g.gluten?.status === "contains" ? "skal være glutenfri" : "";
     const check = !g.with_gluten && g.gluten?.status === "uncertain" ? ` ${checkMark(g.gluten.allergens, glutenReason(g.gluten))}` : "";
-    return `<label class="line buy"><span><input type="checkbox" data-buy="${esc(key)}" ${ticked.has(key) ? "checked" : ""}>
+    return `<label class="line buy" ${lineWords(g.name)}><span><input type="checkbox" data-buy="${esc(key)}" data-n="${g.quantity}" ${ticked.has(key) ? "checked" : ""}>
       ${goodsIcon(g.name, "", "s")}${esc(capital(g.name))}${g.with_gluten ? ` ${withGlutenChip}` : ""}${warn ? ` <span class="chip yellow">${warn}</span>` : ""}${check}${g.in_plan ? ` <span class="chip">også i madplanen</span>` : ""}
       ${g.pins[store] ? `<small class="made">${esc(calm(g.pins[store].name))}</small>` : ""}</span><span class="muted small">${g.quantity > 1 ? `${g.quantity} stk` : ""}</span></label>`;
-  }).join("");
+}
+const goodsLines = (ticked, store) => goodsItems().map((g) => goodsLine(g, ticked, store)).join("");
 
 const goodsText = (done) => (goodsHere() ? goodsItems().filter((g) => !done.has(`daglig:${g.id}`)).map((g) => `${capital(g.name)}${g.quantity > 1 ? ` ${g.quantity} stk` : ""}`) : []);
 
