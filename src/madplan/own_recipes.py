@@ -138,7 +138,7 @@ _GROUPS: list[tuple[str, FoodGroup]] = [
      r"dild|koriander|purløg|mynte|laurbær\w*|muskat\w*|kardemomme|nellike\w*|vanilje\w*|hvidløg|"
      r"ingefær|chili\w*|tamari|bouillon|eddike|sennep|ketchup|honning|sirup|natron|bagepulver|gær|"
      r"husblas|kakao\w*)\b|krydderi|sukker|chokolade|flormelis|karrypasta|vand$"), "smag"),
-    (r"laks|torsk|sej\b|sejfilet|reje|tun\b|makrel|fisk|rødspætte|sild|musling|ørred|kuller", "fisk"),
+    (r"laks|torsk|sej\b|sejfilet|reje|tun\b|makrel|fisk|rødspætte|sild|musling|(?<!t)ørred|kuller", "fisk"),
     (r"kylling|kalkun|andebryst|andelår", "fjerkræ"),
     (r"okse|svin|gris|kalv|lam|bacon|kød|mørbrad|skinke|pølse|medister|frikadelle|chorizo|bøf|steak|ribeye", "rødt kød"),
     (r"bønner|linser|kikært|tofu|hummus|edamame", "bælgfrugter"),
