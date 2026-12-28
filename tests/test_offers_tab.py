@@ -22,7 +22,7 @@ from madplan.offers import (
     OfferCache,
     parse_offers,
 )
-from madplan.profile import Profile
+from madplan.profile import Member, Profile
 from madplan.shopping import ShoppingItem
 
 
@@ -275,3 +275,9 @@ def test_bread_and_jam_come_from_the_night_without_asking_the_store(tmp_path):
     assert [o.id for o in tab.more_for_table(goods, [have], Profile())] == ["1"]
     assert tab.more_for_table(goods, [], Profile()) == []  # the store's offers are not here yet
     assert tab.more_for_table(None, [have], Profile()) == []
+
+
+def test_a_disliked_offer_is_not_shown():
+    offers = [_offer("Jordskokkesuppe"), _offer("Tomatsuppe")]
+    profile = Profile(members=[Member(name="A", dislikes=["jordskok"])])
+    assert [o.name for o in tab.food(offers, [], profile)] == ["Tomatsuppe"]

@@ -11,7 +11,7 @@ from .allergy import name_verdict, words
 from .gluten import GlutenStatus, GlutenVerdict, classify
 from .omit import leaves_out
 from .ordinary import find_dish
-from .planner import WeekPlan, to_buy, usable_leftovers
+from .planner import WeekPlan, about, to_buy, usable_leftovers
 from .profile import Profile
 from .recipes import Recipe, is_gluten_free
 from .units import format_line, round_amount
@@ -65,6 +65,11 @@ class ShoppingList(BaseModel):
         default_factory=list, description="Retter med noget, husstanden helst vil undgå."
     )
 
+    disliked: list[DishConflict] = Field(
+        default_factory=list,
+        description="Retter med noget, husstanden ikke kan lide. ``allergens`` er deres ord.",
+    )
+
     left_out: list[LeftOut] = Field(
         default_factory=list, description="Købes ikke, fordi husstanden undgår det."
     )
@@ -89,6 +94,8 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
     clash: dict[str, DishConflict] = {}
     avoided: dict[str, DishConflict] = {}
     avoids = profile.avoids()
+    dislikes = profile.all_dislikes()
+    disliked: dict[str, DishConflict] = {}
     maybe: dict[str, set[str]] = defaultdict(set)
     omit = profile.omitted()
     without: dict[str, set[str]] = defaultdict(set)
@@ -102,6 +109,10 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
             return
         if found := conflicts(recipe, allergies):
             clash[recipe.id] = DishConflict(
+                recipe_id=recipe.id, name=recipe.name, allergens=found
+            )  # fmt: skip
+        if found := [word for word in dislikes if about(recipe, word)]:
+            disliked[recipe.id] = DishConflict(
                 recipe_id=recipe.id, name=recipe.name, allergens=found
             )  # fmt: skip
         if found := conflicts(recipe, avoids):
@@ -172,5 +183,6 @@ def build(plan: WeekPlan, profile: Profile, extra: list[Recipe] | None = None) -
         plan_id=plan.id, items=[] if plan.emptied else items, skipped_pantry=sorted(skipped),
         pantry_gluten_check=sorted(unchecked), pantry_allergy_check=sorted(pantry_check),
         conflicts=list(clash.values()), avoided=list(avoided.values()),
+        disliked=list(disliked.values()),
         left_out=[LeftOut(name=n, dishes=sorted(d)) for n, d in sorted(without.items())],
     )  # fmt: skip

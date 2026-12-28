@@ -363,3 +363,11 @@ def test_a_catalogue_from_before_is_sorted_when_it_opens(tmp_path, goods):
     again.replace("nemlig", GOODS)
     assert not again.without_places()
     assert names(show(again, "drikkevarer", "ol-ipa").with_gluten) == ["Mosaic IPA (dåse)"]
+
+
+def test_disliked_food_is_not_shown_until_they_search_for_it(goods):
+    profile = Profile(members=[Member(name="A", dislikes=["cola"])])
+    seen = menus.show(goods, profile, fields.DRINKS, "nemlig", ["cola"])
+    searched = menus.show(goods, profile, fields.DRINKS, "nemlig", [], 0, "cola")
+    assert not [p for p in seen.products if "Cola" in p.name]
+    assert [p for p in searched.products if "Cola" in p.name]
