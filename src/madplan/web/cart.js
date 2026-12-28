@@ -61,7 +61,7 @@ function cartRow(store, l, ticked) {
   return { item: l.item, good: !!l.grocery, count: packs([l]), price: linesPrice([l]), html: `<div class="line bought" ${lineWords(p?.name, p?.brand, lineName(l.item))}>
     ${tickBox(l.grocery ? `daglig:${l.grocery}` : l.item, name, ticked, packs([l]))}${productPic(store, p, goodsIcon(lineName(l.item)))}
     <div>${esc(name)} ${!stepper && p?.quantity > 1 ? `<b>× ${p.quantity}</b>` : ""}
-      ${l.with_gluten ? withGlutenChip : ""}${choiceChip(l)} ${productSaving(p)}
+      ${l.with_gluten ? withGlutenChip : ""}${anywayChip(l)}${choiceChip(l)} ${productSaving(p)}
       ${traceChip(l.gluten)}
       <div class="p">${esc([p?.brand, shownSize(p?.size), p?.planned && `appen foreslog ${p.planned.quantity}`].filter(Boolean).join(" · "))}</div>${declarationHtml(p)}</div>
     <span class="price">${kr(p?.line_total)}</span>

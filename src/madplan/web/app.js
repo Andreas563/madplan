@@ -171,7 +171,7 @@ async function callApi(path, { method = "GET", body, unlocked = false, timeout, 
     if (res.status === 423) Vault.lock(); // the wrong key, e.g. after another phone started over
     let msg = data && data.detail ? data.detail : `Fejl ${res.status}`;
     if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join(", ");
-    throw new ApiError(res.status, msg);
+    throw Object.assign(new ApiError(res.status, msg), { refused: data?.refused });
   }
   return data;
 }
@@ -1697,6 +1697,7 @@ function declarationHtml(p) {
 function glutenChip(i) {
   const line = chosenLine(i);
   if (!line) return "";
+  if (line.anyway) return ` ${anywayChip(line)}`;
   if (line.status === "ok" && /mærket glutenfri|godkendt af jer/i.test(line.gluten?.reason || "")) {
     return ` <span class="chip green" title="${esc(line.gluten.reason)}">✓ glutenfri</span>`;
   }
@@ -2383,7 +2384,8 @@ const canFill = (store) => (isGuest() ? state.sealedStores.includes(store) : sta
 const isApproved = (store, p) => !!p && !!state.profile?.approved_products.some((a) => a.store === store && a.product_id === p.id
   && (ordinary() || a.gluten_checked !== false)
   && (p.allergens || []).every((x) => (a.checked_for || []).includes(x))
-  && (!p.names || (p.check === "uncertain" && a.known_gluten === p.names)));
+  && (!a.list_seen || !p.list_mark || a.list_seen === p.list_mark)
+  && (!p.names || (a.known_gluten === p.names && (p.check === "uncertain" || a.despite))));
 const inCart = (q) => q.lines.filter((l) => l.status === "ok" || (l.status === "tjek" && isApproved(q.store, l.product)));
 const pendingChecks = (q) => q.lines.filter((l) => l.status === "tjek" && !isApproved(q.store, l.product));
 
@@ -3195,7 +3197,7 @@ async function approve(store, item, id) {
   if (!l?.product) return;
   await busy("Gemmer…", async () => {
     takeChecked(await api("/profile/approved-products", {
-      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies() },
+      method: "POST", body: { store, product_id: l.product.id, name: l.product.name, brand: l.product.brand, known_gluten: l.product.names || null, checked_for: allergies(), declaration: l.product.declaration || null },
     }));
   });
   toast("Godkendt. Appen husker varen.");

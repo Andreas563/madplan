@@ -132,7 +132,7 @@ function cartFoundHtml() {
   return lines.length ? `<h3>I kurven</h3><div class="card" id="cart-found">${lines.map((l) => {
     const g = l.grocery && goodsItems().find((x) => x.id === l.grocery);
     return `<div class="line"><div>${productPic(quote.store, l.product, goodsIcon(lineName(l.item)), "s")}<b>${esc(calm(l.product?.name) || lineName(l.item))}</b> ${!g && l.product?.quantity > 1 ? `<b>× ${l.product.quantity}</b>` : ""}
-      ${l.with_gluten ? withGlutenChip : ""}${l.status === "tjek" && !isApproved(quote.store, l.product) ? lineCheck(l) : ""}
+      ${l.with_gluten ? withGlutenChip : ""}${anywayChip(l)}${l.status === "tjek" && !isApproved(quote.store, l.product) ? lineCheck(l) : ""}
       <div class="p">${esc([l.product?.brand, shownSize(l.product?.size), boughtFor(l.item, l.product), kr(l.product?.line_total)].filter(Boolean).join(" · "))}</div></div>
       ${g ? goodStepper(g) : swapButton(quote.store, l)}</div>`;
   }).join("")}</div><h3>Alle varer</h3>` : "";

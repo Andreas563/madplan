@@ -32,6 +32,7 @@ from .basket import (
     cost,
     evidence,
     find_favourite,
+    refused,
     settle,
     with_what,
     withdrawn,
@@ -181,7 +182,7 @@ class GroceryBook(BaseModel):
             self.regulars.append(known)
         known.used += 1
         known.quantity = new.quantity
-        known.pins.update(new.pins)
+        known.pins.update({s: p for s, p in new.pins.items() if not p.anyway})
         known.drink = new.drink or known.drink
         self.regulars.sort(key=lambda r: (not r.weekly, -r.used))
         while len(self.regulars) > MAX_REGULARS:  # forget the least used, never the new one
@@ -366,7 +367,7 @@ def _key(item: Good, store: str, profile: Profile) -> str:
     pin = item.pins.get(store)
     wish = favourites.key_for(item.query, profile)
     return (
-        f"{item.query}|{pin.id if pin else ''}"
+        f"{item.query}|{pin.id if pin else ''}{'!' if pin and pin.anyway else ''}"
         + (f"|{wish}" if wish else "")
         + ("|almindelig" if profile.ordinary else "")
         + ("|med gluten" if item.with_gluten else "")
@@ -490,6 +491,9 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
         if not fitting:
             return line("mangler", "Ingen vare passer sikkert. Vælg selv en vare.")
     stopped = withdrawn(store, fitting)
+    if pin and pin.anyway and (no := fitting[0][1]) and no.status != GlutenStatus.SAFE:
+        return line("ok", anyway=True, gluten=no,
+                    product=_product(store, fitting[0][0], item.quantity, profile))  # fmt: skip
     usable = [(c, v) for c, v in fitting if v is None or v.status != GlutenStatus.CONTAINS]
     if not usable:
         why = fitting[0][1]
@@ -498,7 +502,8 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
             if pin
             else f"Butikken har den kun med {with_what(why)}."
         )
-        return line("ikke_glutenfri", note, gluten=why, withdrawn=stopped)
+        return line("ikke_glutenfri", note, gluten=why, withdrawn=stopped,
+                    refused=refused(store, *fitting[0]) if pin else None)  # fmt: skip
 
     # The best price per kg, l or piece, but not the giant pack.
     # Prices per kg and per piece cannot be compared.
@@ -526,10 +531,12 @@ def choose(item: Grocery, store: str, found: list[dict[str, Any]], profile: Prof
     sure = verdict is None or verdict.status == GlutenStatus.SAFE
     ours = stands(chosen) <= favourites.Standing.FAVOURITE
     other = wish and not pin and favourites.missed(wish, store, str(chosen.get("id")), ours)
+    no = favourites.refused_one(wish, store, found, profile) if other else None
     return line("ok" if sure else "tjek", None if sure else verdict.reason, gluten=verdict,
                 withdrawn=stopped, product=_product(store, chosen, item.quantity, profile),
                 favourite=ours,
-                favourite_note=favourites.missing_text(wish, store, found) if other else None)  # fmt: skip
+                refused=refused(store, *no) if no else None,
+                favourite_note=favourites.missing_text(wish, store, found, profile) if other else None)  # fmt: skip
 
 
 async def _search(

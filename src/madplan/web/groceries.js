@@ -35,6 +35,9 @@ document.addEventListener("click", (e) => {
   toast(mark.dataset.why, false, { text: "OK", run() {} });
 });
 const withGlutenChip = `<span class="chip red">med gluten</span>`;
+/** Bought in spite of the warning, this time only. */
+const anywayChip = (l) => (!l?.anyway ? "" : `<span class="chip red">${l.gluten?.status !== "contains" ? "ikke tjekket"
+  : `med ${esc(l.gluten.allergens?.length ? listed(l.gluten.allergens) : "gluten")}`}</span>`);
 const favouriteChip = `<span class="chip green">♥ favorit</span>`;
 const pickedChip = `<span class="chip green">valgt af jer</span>`;
 /** Why the app bought this one, when it is their own choice. */
@@ -181,6 +184,7 @@ function productSaving(p) {
 
 function goodChips(g, line) {
   const chips = g.with_gluten ? [withGlutenChip] : [];
+  if (line?.anyway) chips.push(anywayChip(line));
   if (choiceChip(line)) chips.push(choiceChip(line));
   if (line?.favourite_note) chips.push(`<span class="chip yellow">ikke jeres valg</span>`);
   if (g.in_plan) chips.push(`<span class="chip ${g.double_ok ? "" : "yellow"}">også i madplanen: ${esc(lineAmount(g.in_plan.line))}</span>`);
@@ -238,7 +242,40 @@ function favouritesMissing(quote) {
   return lines.length ? `<h3>Ikke jeres valg</h3>
     <div class="card">${lines.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(capital(lineName(l.item)))}
       <div class="p">${esc(l.favourite_note)} ${["ok", "tjek"].includes(l.status) && l.product
-        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div>${swapButton(quote.store, l)}</div>`).join("")}</div>` : "";
+        ? `I stedet: ${esc([l.product.brand, calm(l.product.name)].filter(Boolean).join(" "))}, ${kr(l.product.line_total)}.` : "Der er ikke valgt en anden."}</div></div>${doubtButton(quote.store, l)}${swapButton(quote.store, l)}</div>`).join("")}</div>` : "";
+}
+
+/** The product they chose was stopped: why, and what they want to do. */
+const doubtButton = (store, l) => (!l?.refused || state.offline || state.plan?.purchase ? ""
+  : `<button class="btn small" data-good="doubt" data-store="${esc(store)}" data-line="${esc(l.item)}" ${l.grocery ? `data-id="${esc(l.grocery)}"` : ""}>Se hvorfor</button>`);
+
+function doubtSheet(p) {
+  goods.doubt = p;
+  const onlyGluten = !p.allergens?.length;
+  openSheet(`<div id="doubt-sheet"><h2>Passer den til jer?</h2>
+    <b>${esc(calm(p.name))}</b><p class="muted small">${esc([storeName(goods.pick.store), p.brand, p.size].filter(Boolean).join(" · "))}</p>
+    <div class="note red">⚠️ ${esc(p.reason)}</div>
+    <h3>Varedeklaration</h3><p class="small">${p.declaration ? esc(p.declaration) : "Butikken viser ingen. Se på pakken."}</p>
+    <div id="doubt-buttons" class="stack">${onlyGluten ? `<button class="btn" data-good="doubt-free">Marker som glutenfri</button>` : ""}
+      <button class="btn" data-good="doubt-anyway">Tilføj alligevel</button>
+      <button class="btn primary" data-good="doubt-other">Vælg en anden</button></div>
+    <p class="muted small">"Tilføj alligevel" gælder kun denne gang.${onlyGluten ? " En markering huskes, til ingredienserne ændres. Den kan fjernes under Indstillinger." : ""}</p></div>`);
+}
+
+/** The list itself names the gluten: ask once more. */
+function doubtAgain() {
+  $("#doubt-buttons").innerHTML = `<div class="note red"><b>Varedeklarationen nævner ${esc(goods.doubt.names)}.</b> Er I helt sikre på, at varen er glutenfri?</div>
+    <button class="btn danger" data-good="doubt-sure">Ja, den er glutenfri</button>
+    <button class="btn primary" data-good="doubt-back">Tilbage</button>`;
+}
+
+async function markFree() {
+  const p = goods.doubt;
+  await busy("Gemmer…", async () => {
+    takeChecked(await api("/profile/approved-products", { method: "POST", body: { store: goods.pick.store, product_id: p.id, name: p.name,
+      brand: p.brand, known_gluten: p.names || null, despite: !!p.names, declaration: p.declaration || null } }));
+  });
+  if (await swapTo({ ...p, store: goods.pick.store })) toast("Markeret som glutenfri. Appen husker varen.");
 }
 
 /** Under Indstillinger. */
@@ -381,7 +418,7 @@ async function takeInstead({ key, i }) {
   if (!line) return toast("Listen er ændret. Prøv igen.", true);
   goods.pick = { id: line.grocery || null, line: line.item, store: p.store, query: lineName(line.item) };
   try {
-    await swapTo(p);
+    if (!(await swapTo(p))) return;
   } catch (err) {
     instead.delete(key); // sold out too, or not for them: look again
     throw err;
@@ -404,13 +441,20 @@ function askRemember(p) {
   $(".sheet-box").scrollTop = 0;
 }
 
-/** `product` null: the app chooses again. */
-async function swapTo(product, remember = false) {
+/** `product` null: the app chooses again. `anyway`: in spite of the warning, this time only. */
+async function swapTo(product, remember = false, anyway = false) {
   const { id, line, store, query, back } = goods.pick;
   if (!(await unlockStores())) return;
   if (goods.pricing) await busy("Henter priser…", () => goods.pricing.promise);
-  const res = await busy(product ? "Tjekker varen i butikken…" : "Finder en vare…", () => api("/picks", { method: "POST", unlocked: true,
-    body: { plan_id: state.plan?.id ?? null, line: id ? null : line, grocery: id || null, store, product: product && chosenGood(product), remember } }));
+  let res;
+  try {
+    res = await busy(product ? "Tjekker varen i butikken…" : "Finder en vare…", () => api("/picks", { method: "POST", unlocked: true,
+    body: { plan_id: state.plan?.id ?? null, line: id ? null : line, grocery: id || null, store, product: product && chosenGood(product), remember, anyway } }));
+  } catch (err) {
+    if (!err.refused) throw err;
+    doubtSheet(err.refused);
+    return false;
+  }
   takeFavourites(res.favourite_products);
   takeGoods(res.groceries);
   if (res.comparison) state.comparison = res.comparison;
@@ -420,7 +464,8 @@ async function swapTo(product, remember = false) {
   drawShelf(); // chosen from the search
   renderCta();
   if (back) await back();
-  toast(!product ? "Appen vælger selv igen" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
+  toast(!product ? "Appen vælger selv igen" : anyway ? "Tilføjet, kun denne gang" : remember ? `Husket ♥ Vælges først til ${query}` : "Skiftet, kun denne gang ✓");
+  return true;
 }
 
 let searchNo = 0;
@@ -471,7 +516,7 @@ function goodSheet(id) {
       : line?.note || (g.pins[s] ? calm(g.pins[s].name) : g.with_gluten ? "Ikke valgt her" : "Appen vælger, når priserne hentes");
     return `<div class="line"><div>${p ? productPic(s, p, goodsIcon(g.name), "s") : ""}<b>${esc(storeName(s))}</b><div class="p">${esc(text)}</div>
       ${line?.favourite_note ? `<div class="p">${esc(line.favourite_note)}</div>` : ""}
-      ${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
+      ${doubtButton(s, line)}${anywayChip(line)}${choiceChip(line)}${p?.allergy ? `<span class="chip green">${esc(p.allergy)}</span>` : ""}
       ${line?.status === "tjek" && !isApproved(s, p) ? lineCheck(line) : ""}${declarationHtml(p)}</div>
       ${g.with_gluten ? "" : `<button class="btn small" data-good="pick" data-id="${esc(id)}" data-store="${esc(s)}">Skift</button>`}</div>`;
   };
@@ -566,6 +611,17 @@ async function onGood(el) {
       const back = el.closest("#recipe-body") ? dishOpen : null; // from an open dish: back to it
       return swapSheet(id ? { id, store, query: item.query, back } : { line, store, query: lineName(line), back });
     }
+    case "doubt": {
+      if (!(await unlockStores())) return;
+      const { store, line } = el.dataset;
+      goods.pick = id ? { id, store, query: item.query } : { line, store, query: lineName(line) };
+      return doubtSheet(pickLine(goods.pick).refused);
+    }
+    case "doubt-free": return goods.doubt.names ? doubtAgain() : await markFree();
+    case "doubt-sure": return await markFree();
+    case "doubt-back": return doubtSheet(goods.doubt);
+    case "doubt-anyway": return await swapTo({ ...goods.doubt, store: goods.pick.store }, false, true);
+    case "doubt-other": return swapSheet(goods.pick);
     case "swap-yes": return await swapTo(goods.pick.product, !!el.dataset.remember);
     case "swap-back": return await swapTo(null);
     case "swap-again":

@@ -31,6 +31,7 @@ from .gluten import (
     classify,
     classify_product,
     labelled_gluten_free,
+    list_mark,
     needs_the_list,
     product_key,
 )
@@ -56,7 +57,7 @@ CENT = Decimal("0.01")
 LOOK_UP = 4  # ingredient lists to read at a time for one line, best candidates first
 ROUNDS = 3
 # Raise it when the gluten check or the choice gets better, so saved prices are found again.
-CHECK = 19
+CHECK = 20
 MAX_LINES = 50  # handle-mcp's limit for one call
 PARTS = 3  # price a list in this many parts at once: as many as we have connections
 MIN_PART = 5
@@ -91,6 +92,7 @@ class ChosenProduct(BaseModel):
         None, description="Butikkens varedeklaration, når den afgjorde glutentjekket."
     )
     names: str | None = Field(None, description="Det korn, varedeklarationen nævner.")
+    list_mark: str | None = Field(None, description="Aftryk af varedeklarationen, se godkendelser.")
     category: str | None = Field(None, description="Butikkens afdeling. Glutentjekket bruger den.")
     labels: list[str] = Field(
         default_factory=list, description="Glutenfri, når butikken siger det."
@@ -113,6 +115,20 @@ class Withdrawn(BaseModel):
     declaration: str | None = None
 
 
+class Refused(BaseModel):
+    """The product they chose, stopped by the gluten or an allergy, so the app can ask them."""
+
+    id: str
+    name: str
+    brand: str | None = None
+    size: str | None = None
+    price: Decimal | None = None
+    declaration: str | None = None
+    reason: str
+    names: str | None = Field(None, description="Det korn, varedeklarationen nævner.")
+    allergens: list[str] = Field(default_factory=list, description="Det, den indeholder.")
+
+
 class LineChoice(BaseModel):
     item: str
     status: LineStatus
@@ -129,6 +145,10 @@ class LineChoice(BaseModel):
     picked: bool = Field(False, description="Valgt af husstanden, kun til denne plan.")
     favourite_note: str | None = Field(
         None, description="Jeres favorit blev ikke valgt, og hvorfor."
+    )
+    refused: Refused | None = Field(None, description="Valgt af jer, men stoppet af appen.")
+    anyway: bool = Field(
+        False, description="Købes, selv om appen fraråder den: valgt af jer, kun denne gang."
     )
     favourite_key: str | None = Field(None, description="Favoritten, linjen blev valgt ud fra.")
     grocery: str | None = Field(None, description="Id på daglivaren. Tom: linjen er madplanens.")
@@ -223,9 +243,18 @@ def evidence(c: dict[str, Any], store: str = "", profile: Profile | None = None)
         if verdict.declared or allergens or needs_the_list({**c, "declaration": None})
         else None,
         "names": verdict.names,
+        "list_mark": list_mark(c.get("declaration")),
         "category": c.get("category"),  # the check reads it, so it is needed to check again
         "labels": ["Glutenfri"] if labelled_gluten_free(c) else [],
     }
+
+
+def refused(store: str, c: dict[str, Any], verdict: GlutenVerdict) -> Refused:
+    return Refused(
+        id=str(c.get("id")), name=c.get("name") or "", size=c.get("size"), price=_dec(c.get("price")),
+        brand=maker(store, c.get("brand"), c.get("size")), declaration=c.get("declaration"),
+        reason=verdict.reason, names=verdict.names, allergens=verdict.allergens,
+    )  # fmt: skip
 
 
 def withdrawn(store: str, rated: list[tuple[dict[str, Any], Any]]) -> Withdrawn | None:
@@ -435,8 +464,14 @@ def _fitting(
         for c, v in fitting
         if v.status != GlutenStatus.CONTAINS
         and stands(c) <= favourites.Standing.ALLOWED
-        # Ready-made food is often made with wheat: only what is checked, never a "tjek".
-        and (profile.ordinary or name not in _ready() or v.status == GlutenStatus.SAFE)
+        # Ready-made food is often made with wheat: only what is checked, never a "tjek" that they
+        # did not choose themselves.
+        and (
+            profile.ordinary
+            or name not in _ready()
+            or v.status == GlutenStatus.SAFE
+            or stands(c) == favourites.Standing.CHOSEN
+        )
     ]
     by_fat = asks_for_fat(name)
     # An offer that costs more than what the recipe asks for is no saving.
@@ -466,8 +501,18 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
     wish = favourites.wish_for(item_name(choice.item), profile)
     if wish is None:
         return choice
-    choice.favourite_key = wish.key
     products = list(line.get("candidates") or [])
+    pin = wish.pin(store)
+    if pin and pin.anyway:
+        ours = [cv for cv in _rate(line, store, profile) if str(cv[0].get("id")) == pin.id]
+        if ours and ours[0][1].status != GlutenStatus.SAFE:
+            c, verdict = ours[0]
+            packs = _packs(choice.item, c, profile.rules.pack_tolerance)
+            return LineChoice(
+                item=choice.item, status="ok", anyway=True, picked=True, gluten=verdict,
+                product=_product(store, c, packs, profile), favourite_key=wish.key,
+            )  # fmt: skip
+    choice.favourite_key = wish.key
     chosen = next(
         (c for c in products if choice.product and str(c.get("id")) == choice.product.id), None
     )
@@ -480,7 +525,9 @@ def _choose(line: dict[str, Any], store: str, profile: Profile) -> LineChoice:
         and favourites.standing(wish, store, chosen) <= favourites.Standing.FAVOURITE
     )
     if favourites.missed(wish, store, got, choice.favourite or choice.picked):
-        choice.favourite_note = favourites.missing_text(wish, store, products)
+        choice.favourite_note = favourites.missing_text(wish, store, products, profile)
+        if no := favourites.refused_one(wish, store, products, profile):
+            choice.refused = refused(store, *no)
     if wish.rules and choice.product is None and choice.status == "mangler":
         choice.note = favourites.rule_note(wish, store, products)
     return choice
@@ -897,13 +944,18 @@ async def reprice(
     store: str,
     days: int = 7,
     source: DeclarationSource | None = None,
+    again: str | None = None,
 ) -> Comparison:
     """The saved prices after they chose another product, by looking up only the lines it is about.
+    ``again``: a line to look up also when the choice is the same, as they just approved it.
     Everything is checked as in ``compare``. ``store``: where they chose it, so it must answer."""
     keys = {i: favourites.key_for(item_name(i), profile) for i in comparison.lines or []}
     quotes = [q.model_copy(deep=True) for q in comparison.stores]
     ours = [ln for q in quotes if q.ok for ln in q.lines if not ln.grocery]
-    changed = [i for i in keys if any(ln.item == i and ln.favourite_key != keys[i] for ln in ours)]
+    changed = [
+        i for i in keys
+        if i == again or any(ln.item == i and ln.favourite_key != keys[i] for ln in ours)
+    ]  # fmt: skip
     if not changed:
         return comparison
     asked = profile.model_copy(update={"stores": [q.store for q in quotes if q.ok]})
@@ -1343,14 +1395,18 @@ async def fill_cart(
             continue
         # A comparison saved before products had their own check: the line's status counts.
         safe = product.check == GlutenStatus.SAFE if product.check else ln.status == "ok"
-        checked = product.id in include or (
-            key in approvals and approval_holds(product.check, product.names, approvals[key])
+        approved = key in approvals and approval_holds(
+            product.check, product.names, approvals[key], product.list_mark
         )
-        if product.names and product.check == GlutenStatus.CONTAINS:
-            checked = False
-        label_read = product.id in include or set(product.allergens) <= profile.checked_for(key)
+        gluten = product.names and product.check == GlutenStatus.CONTAINS
+        checked = approved or (product.id in include and not gluten)
+        # Theirs in spite of the warning: that very product, for this time.
+        anyway = ln.anyway and ln.item not in swaps
+        label_read = (
+            anyway or product.id in include or set(product.allergens) <= profile.checked_for(key)
+        )
         # Beer they picked themselves, knowing it has gluten: that very product, never a swap.
-        wished = ln.with_gluten and bool(ln.grocery) and ln.item not in swaps
+        wished = anyway or (ln.with_gluten and bool(ln.grocery) and ln.item not in swaps)
         if key in blocked or not (safe or checked or wished) or not label_read:
             skipped.append(ln.item)
             continue

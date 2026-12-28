@@ -23,8 +23,10 @@ import re
 from enum import IntEnum
 from typing import Any, NamedTuple
 
+from . import allergy
 from .brands import maker
 from .declarations import DeclarationSource, add_to
+from .gluten import GlutenStatus, GlutenVerdict
 from .matching import is_variant, same_food, same_grocery, special
 from .profile import Favourite, Need, Pin, Profile, StoreName
 
@@ -74,7 +76,9 @@ class Wish(NamedTuple):
             f"{f.good}:{f.brand}:{','.join(sorted(f.needs))}:{f.only}:"
             + ",".join(f"{s}={p.id}" for s, p in sorted(f.pins.items()))
             for f in [*self.rules, *self.likes]
-        ) + "".join(f"|nu:{s}={p.id}" for s, p in sorted(self.picks.items()))
+        ) + "".join(
+            f"|nu:{s}={p.id}{'!' if p.anyway else ''}" for s, p in sorted(self.picks.items())
+        )
 
 
 def _text(product: dict[str, Any]) -> str:
@@ -203,22 +207,44 @@ def rule_text(wish: Wish) -> str:
     return " og ".join(", ".join(r.needs) or r.name for r in wish.rules)
 
 
-def missing_text(wish: Wish, store: str, products: list[dict[str, Any]]) -> str:
+def _wanted(wish: Wish, store: str, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if pin := wish.pin(store):
+        return [p for p in products if str(p.get("id")) == pin.id]
+    return [p for p in products if standing(wish, store, p) <= Standing.FAVOURITE]
+
+
+def refused_one(
+    wish: Wish, store: str, products: list[dict[str, Any]], profile: Profile
+) -> tuple[dict[str, Any], GlutenVerdict] | None:
+    """The product they chose, when it is only the gluten or an allergy that stands in the way."""
+    for p in _wanted(wish, store, products):
+        if p.get("available") is False or f"{store}:{p.get('id')}" in profile.blocked_products:
+            continue
+        verdict = allergy.rate(store, p, profile)
+        if verdict.status == GlutenStatus.CONTAINS:
+            return p, verdict
+    return None
+
+
+def missing_text(wish: Wish, store: str, products: list[dict[str, Any]], profile: Profile) -> str:
     """Why the favourite, or the very product they chose, was not bought."""
     from .offers_tab import short_title
 
+    ours = _wanted(wish, store, products)
     if pin := wish.pin(store):
-        ours = [p for p in products if str(p.get("id")) == pin.id]
         what = f"Jeres valg, {short_title(pin.name)},"
     else:
-        ours = [p for p in products if standing(wish, store, p) <= Standing.FAVOURITE]
         what = f"Jeres favorit, {title(wish)},"
     if not ours:
         why = "blev ikke fundet i butikken"
     elif all(p.get("available") is False for p in ours):
         why = "er udsolgt"
+    elif refused := refused_one(wish, store, products, profile):
+        return f"{what} passer ikke til jer. {refused[1].reason}"
+    elif all(f"{store}:{p.get('id')}" in profile.blocked_products for p in ours):
+        why = "står på jeres liste over varer, der aldrig bruges"
     else:
-        why = "passer ikke til jeres gluten- eller allergivalg her"
+        why = "passer ikke til jeres regler for varen"
     return f"{what} {why}."
 
 

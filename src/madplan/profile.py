@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
 from .foodwords import MAX_WORD
+from .gluten import Approval
 
 STORES = ("nemlig", "bilkatogo", "rema1000")
 StoreName = Literal["nemlig", "bilkatogo", "rema1000"]
@@ -122,6 +123,14 @@ class ApprovedProduct(BaseModel):
         description="Nej, når I fik almindelige varer, da I godkendte den. Så gælder "
         "godkendelsen ikke for gluten.",
     )
+    despite: bool = Field(
+        False, description="Markeret glutenfri af jer, selv om varedeklarationen nævner et korn."
+    )
+    list_seen: str | None = Field(
+        None,
+        max_length=64,
+        description="Aftryk af den varedeklaration, I så. En anden: spørg igen.",
+    )
 
 
 Need = Literal["laktosefri", "økologisk", "uden parfume", "koffeinfri", "sukkerfri", "hele bønner",
@@ -133,6 +142,9 @@ class Pin(BaseModel):
 
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=200)
+    anyway: bool = Field(
+        False, description="Købes denne gang, selv om appen fraråder den. Aldrig en godkendelse."
+    )
 
 
 class Favourite(BaseModel):
@@ -373,11 +385,10 @@ class Profile(BaseModel):
     def approved_keys(self) -> set[str]:
         return set(self.approvals())
 
-    def approvals(self) -> dict[str, str | None]:
-        """Products approved as gluten-free, with the gluten word they had seen (see
-        ``known_gluten``)."""
+    def approvals(self) -> dict[str, Approval]:
+        """Products approved as gluten-free, with what they had seen in the ingredient list."""
         return {
-            f"{p.store}:{p.product_id}": p.known_gluten
+            f"{p.store}:{p.product_id}": Approval(p.known_gluten, p.despite, p.list_seen)
             for p in self.approved_products
             if p.gluten_checked
         }
