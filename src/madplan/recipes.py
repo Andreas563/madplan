@@ -101,6 +101,9 @@ class ReadyMeal(BaseModel):
     price: str
     offer_text: str | None = None
     protein: Protein
+    needs: str | None = Field(
+        None, max_length=40, description="Ris, pasta eller kartofler, som retten er uden."
+    )
 
 
 class Recipe(BaseModel):

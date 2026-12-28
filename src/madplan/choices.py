@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from . import sides
 from .allergens import conflicts
 from .easy import READY
 from .nutrition import Nutrition
@@ -41,6 +42,9 @@ class RecipeView(Recipe):
     origin: str = Field("", description="Hvad opskriften er: fra en kilde, tilpasset eller vores.")
     left_out: list[str] = Field(
         default_factory=list, description="Ingredienser, husstanden aldrig køber: laves uden."
+    )
+    sides: list[str] = Field(
+        default_factory=list, description="Forslag til tilbehør. Købes kun, når de vælger det."
     )
     options: list[Option] = Field(
         default_factory=list, description="Opskrifterne, der kan vælges mellem til retten."
@@ -163,7 +167,13 @@ def view(recipe: Recipe, profile: Profile) -> RecipeView:
         for key, r in recipes_of(recipe.id).items()
     ]  # fmt: skip
     without = left_out(recipe, profile.omitted())
-    return RecipeView(**dict(recipe), options=options, left_out=without, origin=origin(recipe))
+    return RecipeView(
+        **dict(recipe),
+        options=options,
+        left_out=without,
+        origin=origin(recipe),
+        sides=sides.for_dish(recipe, profile),
+    )
 
 
 def origin(recipe: Recipe) -> str:
@@ -178,6 +188,8 @@ def origin(recipe: Recipe) -> str:
     if not recipe.source:
         swapped = " Laves normalt med gluten." if recipe.normally_gluten else ""
         return f"Appens egen opskrift, ikke prøvekogt.{swapped}{easy}"
+    if recipe.source.changes.startswith("Kildens egen opskrift er glutenfri"):
+        return f"Glutenfri opskrift fra {recipe.source.name}.{easy}"
     free = [i.name for i in recipe.ingredients if "glutenfri" in i.name or i.name == "tamari"]
     changes = recipe.source.changes.lower()
     if free or "byttet" in changes or "i stedet" in changes:

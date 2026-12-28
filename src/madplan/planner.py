@@ -72,6 +72,7 @@ from .recipes import (
     not_variants,
     with_variants,
 )
+from .sides import is_soup
 
 WEEKDAYS = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 MAIN_GROUPS = ("fisk", "fjerkræ", "rødt kød", "bælgfrugter", "æg")
@@ -429,6 +430,7 @@ def _allowed(
         and (profile.ordinary or is_gluten_free(recipe))
         and recipe.id not in profile.excluded_recipes
         and not is_disliked(recipe, dislikes)
+        and not (profile.rules.no_soup and is_soup(recipe))
         and not spoils(recipe, profile.omitted())
         and not conflicts(recipe, profile.allergies())
     )
