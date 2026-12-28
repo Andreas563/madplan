@@ -71,6 +71,7 @@ from . import (
     substitutes,
 )
 from . import offers as offers_mod
+from . import steps as cooking_steps
 from . import stores as st
 from .admin import delete_everything, make_router
 from .auth import MAIN, AuthError, InviteInfo, PasskeyAuth, PasskeyInfo, same
@@ -370,6 +371,14 @@ class StoreChoice(BaseModel):
 class SentRequest(BaseModel):
     store: StoreName | None = Field(None, description="Butikken, de er på vej til for at betale.")
     later: bool = Field(False, description="Svaret på, om de har købt: ikke endnu.")
+
+
+class CookingAnswer(BaseModel):
+    """A dish as it is cooked: what each step uses, and the products that were bought."""
+
+    steps: list[list[str]]
+    store: str | None = None
+    lines: list[basket.LineChoice] = Field(default_factory=list)
 
 
 class EmptiedAnswer(BaseModel):
@@ -1723,6 +1732,44 @@ def create_app(
         view.nutrition = await asyncio.to_thread(table.of, view, view.left_out)
         return view
 
+    def keep_bought(home: Home, plan: planner.WeekPlan) -> basket.Comparison | None:
+        """Put the bought products aside: the prices may be found again, and then others win."""
+        comparison = home.storage.load_comparison(plan.id)
+        if plan.purchase is None or comparison is None:
+            return None
+        store = plan.purchase.store
+        quote = next((q for q in comparison.stores if q.store == store and q.ok), None)
+        if quote is None:
+            return None
+        order = home.storage.load_orders(plan.week_start.isoformat()).get(store)
+        added = order.ours() if order and order.plan_id == plan.id else None
+        lines = []
+        for line in quote.lines:
+            found = [p for p in (line.product, *line.alternatives) if p]
+            if added is not None:  # the app filled the cart: only what went in, also a swap
+                found = [p for p in found if added.get(p.id)]
+            if found:
+                lines.append(line.model_copy(update={"product": found[0], "alternatives": []}))
+        kept = comparison.model_copy(
+            update={"stores": [quote.model_copy(update={"lines": lines})], "lines": None}
+        )
+        home.storage.save_bought(kept)
+        return kept
+
+    @app.get("/plans/{plan_id}/cooking/{recipe_id}")
+    async def cooking(home: InHome, plan_id: str, recipe_id: str) -> CookingAnswer:
+        plan, profile = get_plan(home, plan_id), home.load_profile()
+        recipe = find_dish(recipe_id, home.recipes(plan), profile)
+        if recipe is None:
+            raise HTTPException(404, "Opskriften findes ikke.")
+        view = choices.view(recipe, profile)
+        answer = CookingAnswer(steps=cooking_steps.by_step(view.steps, view.ingredients))
+        if plan.purchase:
+            bought = home.storage.load_bought(plan.id) or keep_bought(home, plan)
+            if bought and bought.stores[0].store == plan.purchase.store:
+                answer.store, answer.lines = plan.purchase.store, bought.stores[0].lines
+        return answer
+
     @app.get("/nutrition")
     async def read_nutrition(
         home: InHome, ids: str = Query("", max_length=2000), plan_id: str | None = None
@@ -2139,6 +2186,7 @@ def create_app(
             store=store or "ukendt", at=datetime.now().replace(microsecond=0)
         )
         home.storage.save_plan(plan)
+        keep_bought(home, plan)
         remember_goods(home, plan)
         return as_now(home, plan)
 
@@ -2168,6 +2216,7 @@ def create_app(
                 known = [*(order.known_orders or []), plan.purchase.order_id]
                 home.storage.save_order(order.model_copy(update={"known_orders": known}))
         plan.purchase = None
+        home.storage.forget_bought(plan.id)
         if plan.sent:  # they have just answered, so do not ask at once
             plan.sent = plan.sent.model_copy(update={"later": datetime.now(UTC)})
         home.storage.save_plan(plan)
@@ -2203,6 +2252,7 @@ def create_app(
             planner.note_goods(plan, order.ordinary)
             planner.note_goods(fresh, order.ordinary)
             home.storage.save_plan(fresh)
+            keep_bought(home, fresh)
             remember_goods(home, fresh)
         return found
 
@@ -2568,6 +2618,8 @@ def create_app(
             memory.forget()
         plan = get_plan(home, plan_id)
         profile = home.load_profile()
+        if plan.purchase and home.storage.load_bought(plan.id) is None:
+            keep_bought(home, plan)  # bought before this was kept: before new prices are saved
         # After "Tøm kurven" the dishes are still priced: the stores' fees come with the answer.
         full = plan.model_copy(update={"emptied": False})
         items = shopping.build(full, profile, home.recipes(plan))

@@ -425,3 +425,23 @@ def test_several_dishes_are_suggested_from_the_stores_own_offers(client):
         1
     ]
     assert dinner["offers"] == chosen["offers"]  # the dish says what is on offer, as in a new plan
+
+
+def test_cooking_keeps_the_products_that_were_bought(client):
+    plan = client.post("/plans", json={"seed": 1}).json()
+    url = f"/plans/{plan['id']}/cooking/{plan['dinners'][0]['recipe_id']}"
+    before = client.get(url).json()
+    assert before["steps"] and before["lines"] == []
+
+    comparison = client.post(f"/plans/{plan['id']}/compare").json()
+    store = comparison["recommended"]
+    assert client.put(f"/plans/{plan['id']}/purchase", json={"store": store}).status_code == 200
+    bought = client.get(url).json()
+    assert bought["store"] == store and bought["lines"]
+    assert all(ln["product"] and not ln["alternatives"] for ln in bought["lines"])
+
+    client.post(f"/plans/{plan['id']}/compare?again=true")
+    assert client.get(url).json() == bought
+
+    client.delete(f"/plans/{plan['id']}/purchase")
+    assert client.get(url).json()["lines"] == []

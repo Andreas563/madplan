@@ -195,6 +195,22 @@ class Storage:
         text = _read_packed(self.root / "comparisons" / f"{plan_id}.json")
         return Comparison.model_validate_json(text) if text is not None else None
 
+    def save_bought(self, bought: Comparison) -> None:
+        """What was bought for a plan, so later prices do not change the pictures."""
+        path = self.root / "comparisons" / f"bought-{bought.plan_id}.json"
+        with _lock:
+            _write_packed(path, bought.model_dump_json().encode())
+
+    def load_bought(self, plan_id: str) -> Comparison | None:
+        if not plan_id.isalnum():
+            return None
+        text = _read_packed(self.root / "comparisons" / f"bought-{plan_id}.json")
+        return Comparison.model_validate_json(text) if text is not None else None
+
+    def forget_bought(self, plan_id: str) -> None:
+        if plan_id.isalnum():
+            (self.root / "comparisons" / f"bought-{plan_id}.json.gz").unlink(missing_ok=True)
+
     def load_orders(self, week_start: str) -> dict[str, CartOrder]:
         """{store: what we put in its cart} for the week."""
         path = self.root / "orders" / f"{week_start}.json"
