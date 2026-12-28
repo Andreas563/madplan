@@ -110,7 +110,7 @@ _SAFE_COMPOUNDS = [
 
 # Words that mean gluten. Short words only match at the start of a word or compound part.
 _CONTAINS_PATTERNS: list[tuple[str, str]] = [
-    (r"hvede", "hvede"),
+    (r"hvede|hvedmel", "hvede"),
     (r"(?:^|[\s\-])rug|rugbrød|rugmel|rugkerner|fuldkornsrug", "rug"),
     (r"(?:^|[\s\-])byg|bygmel|byggryn|perlebyg|bygmalt", "byg"),
     (r"spelt", "spelt"),
@@ -617,6 +617,12 @@ def _classify_product(product: dict[str, Any]) -> GlutenVerdict:
             GlutenStatus.UNCERTAIN,
             "Mel, gryn og flager skal være mærket glutenfri: de males ofte sammen med hvede.",
         )
+    if "flødebolle" in name:
+        return because(
+            GlutenStatus.UNCERTAIN,
+            "Flødeboller har ofte en bund med hvede, og butikkens liste nævner ingen bund: "
+            "tjek etiketten.",
+        )
     if verdict.status == GlutenStatus.SAFE and not trace:
         return verdict
     if verdict.status == GlutenStatus.UNCERTAIN and says_too_little(
@@ -645,6 +651,7 @@ def _list_against_name(product: dict[str, Any], trace: bool) -> tuple[GlutenStat
     rest = {k: _ONLY_NAMED_SO.sub(" ", str(product.get(k) or "").lower()) for k in ("name", "size")}
     if (
         _contains(_normalise(f"{rest['name']} / {rest['size']}"))
+        or "flødebolle" in name  # the list often leaves out the base, which is a wafer
         or _MUST_BE_LABELLED.search(name)
         or _BAKED_PART.search(str(product.get("declaration") or "").lower())
         or says_too_little(

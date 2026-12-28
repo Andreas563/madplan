@@ -144,8 +144,38 @@ def test_a_food_mostly_made_of_wheat_in_the_list_is_asked_about(word):
     assert stock(text.replace(word, "tritikale"), name="Gryde").status == "contains"
 
 
+def test_a_slip_of_the_keyboard_does_not_hide_the_wheat():
+    pops = "HVEDMEL (72%), sukker, chokoladepulver, glukosesirup, salt, naturlig aroma."
+    assert stock(pops, name="Coco Pops Chocos").status == "contains"
+    for word in ("hvdemel", "vedemel", "hveedmel", "rugmle", "bygmlat", "maltekstrat", "hevde"):
+        text = f"Vand, svinekød 40%, {word}, løg, salt, peber, rapsolie."
+        assert stock(text, name="Gryde").status != "safe", word
+    for word in ("hvide bønner", "rismel", "boghvede", "saltekstrakt", "sojamel"):
+        text = f"Vand, svinekød 40%, {word}, løg, salt, peber, rapsolie."
+        assert stock(text, name="Gryde").status == "safe", word
+
+
+def test_worcester_sauce_and_the_base_of_a_floedebolle_are_asked_about():
+    text = "Tomatjuice 80%, {}, salt, peber, citronsyre."
+    assert stock(text.format("worcestershire sauce"), name="Mixer").status == "uncertain"
+    own = "worcestersauce (vand, spirituseddike, sukker, tamarind)"
+    assert stock(text.format(own), name="Mixer").status == "safe"
+    sweets = "Sukker, glukosesirup, kakaomasse 12%, æggehvide, vand. Kan indeholde korn."
+    assert stock(sweets, name="Flødeboller").status != "safe"
+
+
 @pytest.mark.parametrize(
-    "word", ["johannesbrødkernemel", "risnudler", "glasnudler", "majskiks", "riskager", "majsmel"]
+    "word",
+    [
+        "marcipanbrød",
+        "kokoskager",
+        "johannesbrødkernemel",
+        "risnudler",
+        "glasnudler",
+        "majskiks",
+        "riskager",
+        "majsmel",
+    ],
 )
 def test_what_only_sounds_like_it_is_not_asked_about(word):
     text = f"Vand, svinekød 40%, {word}, løg, salt, peber, rapsolie."
