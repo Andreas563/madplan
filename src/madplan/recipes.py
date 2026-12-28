@@ -779,6 +779,10 @@ for _r in DINNERS:
     _r.cuisine, _r.dish, _r.base = _KINDS[_r.id]
 
 
+def _valdemarsro(url: str, changes: str) -> RecipeSource:
+    return RecipeSource(name="Valdemarsro", url=url, changes=changes)
+
+
 def _from_data(d: dict[str, Any]) -> Recipe:
     cuisine, dish, base = d["kind"]
     ingredients = _ingredients(d)
@@ -787,6 +791,7 @@ def _from_data(d: dict[str, Any]) -> Recipe:
         leftovers_ok=d.get("leftovers_ok", False), ingredients=ingredients,
         steps=[step for step, _ in d["steps"]], guides=[guide for _, guide in d["steps"]],
         leftovers_guide=LEFTOVERS_DEFAULT, cuisine=cuisine, dish=dish, base=base,
+        source=_valdemarsro(*d["source"]) if "source" in d else None,
     )  # fmt: skip
 
 

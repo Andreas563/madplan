@@ -192,7 +192,7 @@ def origin(recipe: Recipe) -> str:
         return f"Glutenfri opskrift fra {recipe.source.name}.{easy}"
     free = [i.name for i in recipe.ingredients if "glutenfri" in i.name or i.name == "tamari"]
     changes = recipe.source.changes.lower()
-    if free or "byttet" in changes or "i stedet" in changes:
+    if free or any(w in changes for w in ("byttet", "i stedet", "udeladt", "lagt til")):
         what = f": glutenfri udgave af {', '.join(free).replace('glutenfri ', '')}" if free else ""
         return f"Tilpasset fra {recipe.source.name}{what}.{easy}"
     return f"Fra {recipe.source.name}, uden erstatninger for gluten.{easy}"
