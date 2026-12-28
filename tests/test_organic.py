@@ -154,6 +154,10 @@ def test_through_the_app(tmp_path):
             assert line["product"]["id"] == "77" and line["picked"]
         assert ok(c.get(f"/plans/{plan}"))["picks"][name.lower()]["nemlig"]["id"] == "77"
         assert c.post(url, json={"store": "x", "organic": True}).status_code == 422
+        assert ok(c.put(f"/plans/{plan}/purchase", json={}))["purchase"]
+        bought = c.post(url, json={"store": "nemlig", "organic": False})
+        assert bought.status_code == 422 and "allerede købt" in bought.json()["detail"]
+        ok(c.delete(f"/plans/{plan}/purchase"))
         # Another wish asks for new prices.
         profile = ok(c.get("/profile"))
         ok(c.put("/profile", json={**profile, "organic": True}))

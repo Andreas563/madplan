@@ -8,6 +8,7 @@ from madplan.demo import DemoGateway
 from madplan.gluten import Approval, approval_holds, list_mark, rate_product
 from madplan.profile import ApprovedProduct, Pin
 
+from .test_declarations import Lists
 from .test_favourites import choose, home, make_plan, ok, pick, product
 from .test_picks import gw, line_of, remembered, world  # noqa: F401
 
@@ -72,6 +73,25 @@ async def test_anyway_is_that_product_this_time_and_no_approval():
     assert choose("glutenfri pasta 500 g", [OTHER], profile).anyway is False  # sold out
     profile.picks = {}
     assert choose("glutenfri pasta 500 g", [PASTA, OTHER], profile).product.id == "o"
+
+
+async def test_anyway_holds_when_an_old_approval_has_lapsed():
+    profile = approve(home(), PASTA)
+    lists = Lists(pp=WHEAT)
+    for anyway in (True, False):
+        pin = Pin(id="p", name="Frisk pasta", anyway=anyway)
+        profile.picks = {"glutenfri pasta": {"nemlig": pin}} if anyway else {}
+        line = choose("glutenfri pasta 500 g", [PASTA], profile)
+        if not anyway:  # as it was before the list named wheat
+            line = choose("glutenfri pasta 500 g", [{**PASTA, "declaration": None}], profile)
+        assert line.anyway == anyway and line.product.id == "p"
+        found = basket.settle([basket.StoreQuote(store="nemlig", lines=[line])], profile, "x")
+        now = await basket.check_approved(lists, found, "nemlig", profile)
+        if anyway:
+            result = await basket.fill_cart(DemoGateway(), now, "nemlig", profile)
+            assert result.added == {"p": 1} and not result.withdrawn
+        else:
+            assert now.stores[0].lines[0].product is None
 
 
 async def test_anyway_for_an_everyday_good_with_an_allergen():

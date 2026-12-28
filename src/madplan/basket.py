@@ -995,13 +995,15 @@ async def check_approved(
     source: DeclarationSource | None, comparison: Comparison, store: str, profile: Profile
 ) -> Comparison:
     """Read the ingredient lists of the approved products once more, just before they go in the
-    cart: the prices may be days old. A product that names gluten or one of their allergens now is taken off its line."""
+    cart: the prices may be days old. A product that names gluten or one of their allergens now is taken off its line, unless they
+    added it anyway."""
     approvals = profile.approvals()
     comparison = comparison.model_copy(deep=True)
     lines = [
         (ln, ln.product.model_dump(include={"id", "name", "size", "brand", "category", "labels"}))
         for q in comparison.stores if q.store == store and q.ok
-        for ln in q.lines if ln.product and product_key(store, ln.product.id) in approvals
+        for ln in q.lines
+        if ln.product and not ln.anyway and product_key(store, ln.product.id) in approvals
     ]  # fmt: skip
     if source is None or not lines:
         return comparison

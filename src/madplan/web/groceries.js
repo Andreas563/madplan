@@ -262,9 +262,13 @@ function doubtSheet(p) {
     <p class="muted small">"Tilføj alligevel" gælder kun denne gang.${onlyGluten ? " En markering huskes, til ingredienserne ændres. Den kan fjernes under Indstillinger." : ""}</p></div>`);
 }
 
-/** The list itself names the gluten: ask once more. */
+/** All of these are judged to have gluten, and a mark is remembered: always ask once more. */
 function doubtAgain() {
-  $("#doubt-buttons").innerHTML = `<div class="note red"><b>Varedeklarationen nævner ${esc(goods.doubt.names)}.</b> Er I helt sikre på, at varen er glutenfri?</div>
+  const p = goods.doubt;
+  const ask = p.names ? `<b>Varedeklarationen nævner ${esc(p.names)}.</b> Er I helt sikre på, at varen er glutenfri?`
+    : p.declaration ? "Er I helt sikre på, at varen er glutenfri?"
+    : "<b>Butikken viser ingen varedeklaration.</b> Har I læst på pakken, at varen er glutenfri?";
+  $("#doubt-buttons").innerHTML = `<div class="note red">${ask}</div>
     <button class="btn danger" data-good="doubt-sure">Ja, den er glutenfri</button>
     <button class="btn primary" data-good="doubt-back">Tilbage</button>`;
 }
@@ -682,7 +686,7 @@ async function onGood(el) {
       goods.pick = id ? { id, store, query: item.query } : { line, store, query: lineName(line) };
       return doubtSheet(pickLine(goods.pick).refused);
     }
-    case "doubt-free": return goods.doubt.names ? doubtAgain() : await markFree();
+    case "doubt-free": return doubtAgain();
     case "doubt-sure": return await markFree();
     case "doubt-back": return doubtSheet(goods.doubt);
     case "doubt-anyway": return await swapTo({ ...goods.doubt, store: goods.pick.store }, false, true);

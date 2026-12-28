@@ -2609,6 +2609,8 @@ def create_app(
         """Change every product to its organic version, or back, for this shopping only. The stock
         is checked the next time the prices are fetched, and by the store when the cart is filled."""
         plan = plan_to_change(home, plan_id)
+        if plan.purchase:
+            raise HTTPException(422, "Indkøbet er allerede købt.")
         if goods is None:
             raise HTTPException(422, "Varerne er ikke hentet endnu. Det sker om natten.")
         async with grocery_locks[home.id]:
