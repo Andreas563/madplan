@@ -447,3 +447,12 @@ def test_cooking_keeps_the_products_that_were_bought(client):
 
     client.delete(f"/plans/{plan['id']}/purchase")
     assert client.get(url).json()["lines"] == []
+
+
+def test_long_answers_are_sent_packed(client):
+    assert client.post("/plans", json={"seed": 1}).status_code == 200
+    answer = client.get("/plans", headers={"accept-encoding": "gzip"})
+    assert answer.headers["content-encoding"] == "gzip" and answer.json()
+    assert answer.headers["cache-control"] == "no-store"
+    short = client.get("/health", headers={"accept-encoding": "gzip"})
+    assert "content-encoding" not in short.headers
