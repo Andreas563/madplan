@@ -28,7 +28,7 @@ from pathlib import Path
 STORES = ("nemlig", "bilkatogo", "rema1000")
 CONFIG = Path(os.environ.get("HANDLE_CONFIG_DIR", "/root/.config/handle-mcp"))
 TOKEN = os.environ.get("HANDLE_MCP_TOKEN", "")
-COMMAND = os.environ.get("HANDLE_LOGIN_COMMAND", "uvx handle-mcp@1.9.0").split()
+COMMAND = os.environ.get("HANDLE_LOGIN_COMMAND", "uvx handle-mcp@1.19.0").split()
 REMA = "https://api.digital.rema1000.dk/api/v3/stores"
 MAX_FAILED, WINDOW = 5, 900  # stop before the store locks the account
 

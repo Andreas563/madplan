@@ -13,7 +13,7 @@ class Settings:
     store_mode: str = "demo"
     handle_mcp_url: str | None = None
     handle_mcp_token: str | None = None
-    handle_mcp_command: str = "uvx handle-mcp@1.9.0"
+    handle_mcp_command: str = "uvx handle-mcp@1.19.0"
     # The service that logs in to the stores (deploy/store_login.py). Empty: no login in the app.
     store_login_url: str | None = None
     # handle-mcp without any login, for the other households (offers and public prices only).
@@ -46,7 +46,7 @@ class Settings:
             store_mode=mode,
             handle_mcp_url=url,
             handle_mcp_token=os.environ.get("HANDLE_MCP_TOKEN") or None,
-            handle_mcp_command=os.environ.get("HANDLE_MCP_COMMAND", "uvx handle-mcp@1.9.0"),
+            handle_mcp_command=os.environ.get("HANDLE_MCP_COMMAND", "uvx handle-mcp@1.19.0"),
             store_login_url=os.environ.get("STORE_LOGIN_URL") or None,
             guest_mcp_url=os.environ.get("HANDLE_MCP_GUEST_URL") or None,
             guest_store_url=os.environ.get("GUEST_STORES_URL") or None,

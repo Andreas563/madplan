@@ -8,7 +8,7 @@ Three ways to reach it, chosen by settings (see ``config.py``):
 
 * ``url``   handle-mcp runs as a hosted server behind ``mcp-proxy`` (Streamable HTTP), e.g.
             on the household's own VPS. Set ``HANDLE_MCP_URL`` (and ``HANDLE_MCP_TOKEN``).
-* ``stdio`` this backend starts handle-mcp itself as a subprocess (``uvx handle-mcp@1.9.0``).
+* ``stdio`` this backend starts handle-mcp itself as a subprocess (``uvx handle-mcp@1.19.0``).
             Simplest when everything runs on the same server.
 * ``demo``  fixed sample data, no stores and no logins. For tests and for building the app.
 
@@ -87,7 +87,7 @@ class McpStoreGateway:
         *,
         url: str | None = None,
         token: str | None = None,
-        command: str = "uvx handle-mcp@1.9.0",
+        command: str = "uvx handle-mcp@1.19.0",
         env: dict[str, str] | None = None,
         timeout: float = 120.0,
     ) -> None:

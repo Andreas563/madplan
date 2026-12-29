@@ -40,7 +40,7 @@ services:
       dockerfile: deploy/handle-mcp.Dockerfile
     command: [sh, -c, "python /opt/guest_stores.py & exec mcp-proxy --host 0.0.0.0 --port 8090
               --allowed-host handle-mcp-guest:8090 --allowed-host 127.0.0.1:8090
-              --pass-environment -- uvx --from handle-mcp@1.9.0 python /opt/handle_madplan.py"]
+              --pass-environment -- uvx --from handle-mcp@1.19.0 python /opt/handle_madplan.py"]
     environment:
       HANDLE_STORES: nemlig,rema1000
       HTTPS_PROXY: ${HANDLE_PROXY:-}
