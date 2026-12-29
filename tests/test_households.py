@@ -1,5 +1,7 @@
 """Other households share the server, never the plans, the cart or the store logins."""
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -208,7 +210,10 @@ def test_only_our_own_scripts_run_in_the_page(tmp_path):
     with TestClient(create_app(Settings(data_dir=tmp_path), DemoGateway())) as c:
         res = c.get("/")
         assert "script-src 'self';" in res.headers["content-security-policy"]
-        assert "<script>" not in res.text and "onclick" not in c.get("/app/app.js").text
+        assert "<script>" not in res.text
+        scripts = re.findall(r'src="(/app/[\w-]+\.js)', res.text)
+        assert "/app/app.js" in scripts
+        assert not [f for f in scripts if "onclick" in c.get(f).text]
 
 
 def test_two_phones_tick_the_same_list_and_no_other_household_sees_it(world):
