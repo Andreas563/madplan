@@ -9,7 +9,10 @@ COPY src ./src
 FROM base AS test
 RUN uv sync --frozen --no-cache
 COPY tests ./tests
-COPY deploy/store_login.py deploy/guest_stores.py deploy/handle_madplan.py ./deploy/
+COPY deploy ./deploy
+# tests/test_versions.py reads the locked version of handle-mcp in these.
+COPY docker-compose.yml ./
+COPY server/madplan-login ./server/
 CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider"]
 
 # The tests in a real browser: `docker build --target browser -t madplan-browser . && docker run --rm madplan-browser`
