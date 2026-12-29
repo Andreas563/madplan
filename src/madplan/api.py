@@ -278,6 +278,16 @@ class Guard:
         await self.app(scope, limited, with_headers)
 
 
+class PackedAnswers(GZipMiddleware):
+    """Long answers are sent packed. The app's own files are left to ``WebFiles``: packing the
+    pictures again gains nothing."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/app/"):
+            return await self.app(scope, receive, send)
+        await super().__call__(scope, receive, send)
+
+
 class Attempts:
     """Wrong codes from one address: at most ``MOST`` in ``WINDOW`` seconds."""
 
@@ -592,7 +602,7 @@ def create_app(
 
     # Plans are mostly the same words again and again: packed they are a twentieth of the size.
     # Safe to pack, since a login is sent as a header that another site cannot make a phone send.
-    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
+    app.add_middleware(PackedAnswers, minimum_size=1000, compresslevel=6)
 
     app.add_middleware(Guard, https=(settings.public_url or "").startswith("https://"))
 
