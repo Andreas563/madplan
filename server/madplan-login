@@ -14,6 +14,6 @@ read -rsp "Kodeord hos $store (vises ikke): " password; echo
 # "-e NAME" without a value takes it from the environment, so it is not in the process list.
 export "${prefix}_EMAIL=$email" "${prefix}_PASSWORD=$password"
 docker compose run --rm -T --no-deps -e "${prefix}_EMAIL" -e "${prefix}_PASSWORD" \
-  handle-mcp uvx handle-mcp@latest login "$store" --from-env </dev/null
+  handle-mcp uvx handle-mcp@1.9.0 login "$store" --from-env </dev/null
 docker compose restart handle-mcp >/dev/null 2>&1
 echo "Færdig: madplan kan nu se priser hos $store."

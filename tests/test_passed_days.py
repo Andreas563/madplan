@@ -15,6 +15,7 @@ from madplan.recipes import MADPAKKER, find, is_gluten_free
 from madplan.storage import Storage
 
 MONDAY = date(2027, 1, 4)
+REAL_TODAY = planner.today  # before conftest.py pins the day
 TUESDAY, WEDNESDAY, THURSDAY = (MONDAY + timedelta(days=n) for n in (1, 2, 3))
 
 
@@ -121,7 +122,7 @@ def test_the_day_is_the_danish_one(monkeypatch):
             return datetime.fromisoformat("2027-01-05T23:30:00+00:00").astimezone(tz)
 
     monkeypatch.setattr(planner, "datetime", Clock)
-    assert planner.today() == WEDNESDAY
+    assert REAL_TODAY() == WEDNESDAY
     assert offers.DENMARK.key == "Europe/Copenhagen"
 
 

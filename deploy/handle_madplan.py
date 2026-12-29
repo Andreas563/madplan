@@ -4,7 +4,7 @@ nemlig takes a sold-out product in the cart and only marks its line. handle-mcp 
 out, and it empties a cart one product at a time. Both tools use its own login and connection.
 They touch only the cart: never an order, a payment or a delivery time.
 
-Runs in the place of `handle-mcp`: uvx --from handle-mcp@latest python /opt/handle_madplan.py
+Runs in the place of `handle-mcp`: uvx --from handle-mcp@1.9.0 python /opt/handle_madplan.py
 If a new handle-mcp does not fit any more, it runs as it is, and the app does without the two.
 """
 
