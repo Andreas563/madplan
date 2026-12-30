@@ -21,6 +21,7 @@ from .test_auth import fake_register, logged_in, register
 HOME = "abc123"
 CALLS = [
     ("GET", "/admin/overview", None),
+    ("GET", "/admin/alarms", None),
     ("POST", "/admin/households", {"name": "Nye"}),
     ("POST", f"/admin/households/{HOME}/link", None),
     ("PUT", f"/admin/households/{HOME}/limit", {"limit": 9}),

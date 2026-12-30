@@ -180,8 +180,9 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
   og `docker compose up -d madplan`.
   En husstand, du sletter, ligger stadig i ældre kopier, også i øjebliksbilleder hos udbyderen. Lægger du
   en gammel kopi tilbage, kommer husstanden og dens adgang med, så slet den igen.
-- **Alarm**: fejler nattens hentning eller sikkerhedskopien, får telefonerne i serverejerens husstand en
-  besked (kl. 8-22, højst en om dagen). Slå **Påmindelser** til under Indstillinger på din telefon.
+- **Alarm**: fejler nattens hentning eller sikkerhedskopien, ser administratorerne det øverst i appen,
+  til det er lukket eller løst. Har de slået **Påmindelser** til, får telefonen også en besked (kl. 8-22,
+  højst en om dagen).
 - **Sikkerhed**: del aldrig `.env`. handle-mcp har ingen port ud mod internettet. Skulle I
   senere ville bruge handle-mcp direkte fra Claude, så åbn det kun bag HTTPS og med
   `HANDLE_MCP_TOKEN`.

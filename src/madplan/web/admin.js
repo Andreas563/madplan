@@ -167,10 +167,32 @@ async function adminDelete(what, id, path, body, done) {
   await renderAdmin();
 }
 
+// Trouble on the server, shown to administrators on every screen until it is gone or closed. A
+// closed one is shown again the next day, if it still is wrong.
+const ALARM_SEEN = "madplan.alarm-seen";
+
+async function lookForAlarms() {
+  if (!state.me?.admin || state.offline || document.visibilityState !== "visible") return;
+  let found;
+  try { found = await api("/admin/alarms"); } catch { return; } // asked again later
+  const seen = `${todayIso()} ${found.join(" ")}`;
+  const box = $("#alarm");
+  box.hidden = !found.length || localStorage.getItem(ALARM_SEEN) === seen;
+  if (box.hidden) return;
+  box.innerHTML = `<div class="note red"><span><b>⚠️ Fejl på serveren</b><br>${found.map(esc).join("<br>")}</span>
+    <button class="btn small" data-action="admin-open">Se</button>
+    <button class="sheet-x" data-action="alarm-seen" aria-label="Luk">✕</button></div>`;
+  box.dataset.seen = seen;
+}
+
+document.addEventListener("visibilitychange", lookForAlarms);
+setInterval(lookForAlarms, 15 * 60 * 1000);
+
 /** The buttons on the page. False: it was another button. */
 async function adminAction(el) {
   switch (el.dataset.action) {
     case "admin-open": show("admin"); return true;
+    case "alarm-seen": localStorage.setItem(ALARM_SEEN, $("#alarm").dataset.seen); $("#alarm").hidden = true; return true;
     case "admin-close": show("os"); return true;
     case "admin-new": adminNewSheet(); return true;
     case "admin-link":
