@@ -1,22 +1,41 @@
-"""handle-mcp sees the store sessions, so its version is locked, and the same everywhere."""
+"""The store containers see the store sessions, so all they run is locked."""
 
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-FILES = [
+CONTAINER = [
     "docker-compose.yml",
     "deploy/handle-mcp.Dockerfile",
     "deploy/guest_stores.py",
     "deploy/store_login.py",
     "server/madplan-login",
-    "src/madplan/config.py",
-    "src/madplan/stores.py",
+    "server/madplan-kode",
 ]
 
 
-def test_handle_mcp_has_one_locked_version():
-    found = {f: set(re.findall(r"handle-mcp@([\w.]+)", (ROOT / f).read_text())) for f in FILES}
-    versions = set().union(*found.values())
-    assert all(found.values()) and len(versions) == 1, found
-    assert re.fullmatch(r"\d+\.\d+\.\d+", versions.pop())
+def read(name: str) -> str:
+    return (ROOT / name).read_text()
+
+
+def test_handle_mcp_has_the_same_version_everywhere():
+    locked = re.findall(r"^handle-mcp==([\d.]+)", read("deploy/handle-mcp.lock"), re.M)
+    assert len(locked) == 1
+    for name in ["src/madplan/config.py", "src/madplan/stores.py"]:
+        assert set(re.findall(r"handle-mcp@([\w.]+)", read(name))) == set(locked), name
+
+
+def test_every_locked_package_has_a_hash():
+    for name in ["deploy/handle-mcp.lock", "deploy/mcp-proxy.lock"]:
+        text = read(name).replace("\\\n", " ")
+        lines = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
+        assert lines and all("==" in ln and "--hash=sha256:" in ln for ln in lines), name
+
+
+def test_the_store_containers_fetch_nothing_while_running():
+    for name in CONTAINER:
+        assert not re.search(r"\buvx\b(?! /usr)|handle-mcp@", read(name)), name
+    dockerfile = read("deploy/handle-mcp.Dockerfile")
+    assert dockerfile.count("--require-hashes") == 2
+    images = re.findall(r"^(?:FROM|COPY --from=)\s*(\S+)", dockerfile, re.M)
+    assert len(images) == 2 and all("@sha256:" in i for i in images)
