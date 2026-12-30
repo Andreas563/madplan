@@ -28,10 +28,18 @@ _PIECES = {
     "æg": 55, "ananas": 1000, "aubergine": 300, "mango": 300, "pærer": 150, "tomater": 100,
     "hjertesalat": 100, "hvidkål": 1500, "icebergsalat": 400, "kinakål": 700, "knoldselleri": 700,
     "granatæble": 250, "pak choi": 150, "glutenfri burgerboller": 80,
-    "majstortillas glutenfri": 30,
+    "majstortillas glutenfri": 30, "majstortillas": 30, "bananer": 120,
 }  # fmt: skip
-# The part of a whole chicken that is eaten: the rest is bone.
-_EATEN = {"hel kylling": (1200, 0.65)}
+# The part that is eaten of what is weighed: the rest is bone or shell. Rough shares.
+_EATEN = {
+    "hel kylling": 0.65, "kyllingeoverlår": 0.75, "kyllingevinger": 0.55, "spareribs": 0.65,
+    "lammekølle": 0.8, "blåmuslinger": 0.35,
+}  # fmt: skip
+# Deep and shallow frying: most of the oil stays in the pan. Food takes up about a tenth of its
+# own weight. Olive oil is not counted this way: it is mostly eaten (gambas, confit).
+FRYING_OIL = 250  # ml: from this amount the oil is for frying
+_FRYING = {"olie", "rapsolie", "solsikkeolie"}
+ABSORBED = 0.1
 # Other names for a raw food in the table.
 _SAME = {
     "bagekartofler": "kartofler", "løg i tern": "løg", "revet gulerod": "gulerødder",
@@ -131,14 +139,27 @@ class Nutrition(BaseModel):
 
 
 def grams(ingredient: Ingredient) -> float | None:
+    """What is eaten of the amount, in grams."""
     name = ingredient.name.lower()
+    share = _EATEN.get(name, 1.0)
     if ingredient.unit != "stk":
-        return ingredient.amount
-    if name in _EATEN:
-        weight, eaten = _EATEN[name]
-        return ingredient.amount * weight * eaten
-    piece = _PIECES.get(name) or PIECE_GRAMS.get(name)
-    return ingredient.amount * piece if piece else None
+        return ingredient.amount * share
+    piece = 1200 if name == "hel kylling" else _PIECES.get(name) or PIECE_GRAMS.get(name)
+    return ingredient.amount * piece * share if piece else None
+
+
+def _frying(ingredient: Ingredient) -> bool:
+    return (
+        ingredient.unit == "ml"
+        and ingredient.amount >= FRYING_OIL
+        and ingredient.shop_name.lower() in _FRYING
+    )
+
+
+def possible(values: Values) -> bool:
+    """False for a store's table that says no calories but plenty of fat, protein or carbs."""
+    energy = 9 * values.get("fat", 0) + 4 * (values.get("protein", 0) + values.get("carbs", 0))
+    return energy < 40 or values["kcal"] >= energy / 2
 
 
 class Table:
@@ -159,7 +180,9 @@ class Table:
             return {}
         at, values = self._kept.get(name, (-KEEP, {}))
         if time.monotonic() - at >= KEEP:
-            found = sorted(self._goods.nutrition_of(name), key=lambda v: v["kcal"])
+            found = sorted(
+                filter(possible, self._goods.nutrition_of(name)), key=lambda v: v["kcal"]
+            )
             values = found[len(found) // 2] if found else {}
             if len(self._kept) >= MOST_KEPT:  # households can write any name in their recipes
                 self._kept.clear()
@@ -172,11 +195,11 @@ class Table:
         lacking: set[str] = set()
         result = Nutrition()
         weight, known = 0.0, 0
-        for i in recipe.ingredients:
-            if i.name in (left_out or []):
-                continue
-            # "g" counts too: the table of raw foods has no spices.
-            if i.shop_name.lower() in _SPICES and i.unit != "stk" and i.amount <= NEGLIGIBLE:
+        eaten = [i for i in recipe.ingredients if i.name not in (left_out or [])]
+        food = sum(grams(i) or 0 for i in eaten if not _frying(i))
+        for i in eaten:
+            # A spice counts neither by weight nor as a few leaves or sprigs.
+            if i.shop_name.lower() in _SPICES and i.amount <= NEGLIGIBLE:
                 continue
             g, values = grams(i), self.values(i)
             if g is None or not values:
@@ -185,6 +208,8 @@ class Table:
                 result.unknown.append(i.name)
                 result.ingredients[i.name] = None
                 continue
+            if g is not None and _frying(i):
+                g = min(g, ABSORBED * food)
             known += 1
             weight += g
             result.ingredients[i.name] = round(values["kcal"] * g / 100 / people)
