@@ -1663,12 +1663,17 @@ def test_the_cart_is_folded_by_dish_counts_packs_and_greys_what_the_search_does_
     word = page.evaluate("document.querySelector('[data-section=cart] [data-words]').dataset.words")
     page.keyboard.type(word)
     shown = page.locator("[data-section=cart] [data-words]:not(.grey)")
-    expect(shown).to_have_count(1)
-    expect(shown).to_be_visible()  # its dish opened
+    # The same product can be in the cart for two dishes, so count what has all the typed words.
+    fits = page.locator("[data-section=cart] [data-words]").evaluate_all(
+        "(els, typed) => els.filter((e) => typed.split(/\\s+/).every((w) => e.dataset.words.includes(w))).length",
+        word,
+    )
+    expect(shown).to_have_count(fits)
+    expect(shown.first).to_be_visible()  # its dish opened
     assert page.locator("[data-section=cart] .grey").count() > 3
     page.evaluate("renderShop()")  # new prices while they type
     expect(page.locator("#cart-q")).to_be_focused()
-    expect(shown).to_have_count(1)
+    expect(shown).to_have_count(fits)
     shot(page, "kurvsoeg")
     page.fill("#cart-q", "enhjørning")
     expect(page.locator("#cart-none")).to_be_visible()

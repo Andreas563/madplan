@@ -39,8 +39,22 @@ main() {
     docker tag "$(docker inspect -f '{{.Image}}' "$id")" "madplan-$name:rollback"
   done
 
+  # The store containers are only built, and so restarted, when something they are made of changed.
+  # A rebuild of the same files gives a new image id, and compose would then restart them for nothing.
+  local build=madplan
+  # Only trusted after a recorded release: without one, "old" is just what is checked out.
+  if [ -n "$live" ] && git diff --quiet "$old" "$new" -- docker-compose.yml .dockerignore deploy/handle-mcp.Dockerfile \
+    deploy/mcp-proxy.lock deploy/handle-mcp.lock deploy/store_login.py deploy/guest_stores.py \
+    deploy/handle_madplan.py; then
+    for name in handle-mcp handle-mcp-guest; do
+      docker tag "madplan-$name:rollback" "madplan-$name:latest" # what runs is what is wanted
+    done
+  else
+    build=$images
+  fi
+
   # shellcheck disable=SC2086
-  docker compose build -q $images || die "Bygningen fejlede. Den gamle version kører stadig."
+  docker compose build -q $build || die "Bygningen fejlede. Den gamle version kører stadig."
   # shellcheck disable=SC2086
   if docker compose up -d --no-build $images && healthy; then
     echo "$new" > .git/udgiv/live
