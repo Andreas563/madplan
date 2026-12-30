@@ -292,7 +292,7 @@ function purchaseNote(plan) {
     return cartCard({
       store: plan.purchase.store, chip: `<span class="chip green">✓ Købt</span>`,
       text: plan.purchase.auto ? "Fundet i jeres ordrer" : "",
-      actions: weekOver(plan) ? [] : [cartAct("not-bought", plan.purchase.store, "Fortryd")],
+      actions: weekOver(plan) ? [] : [cartAct("not-bought", plan.purchase.store, "↺ Nulstil uge")],
     });
   }
   return weekOver(plan) ? "" : cartNote();

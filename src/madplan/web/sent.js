@@ -125,13 +125,16 @@ async function notBoughtYet() {
 }
 
 async function markBought(id, on, store = null) {
+  const was = state.periods.find((p) => p.id === id)?.purchase?.store;
   const fresh = await api(`/plans/${id}/purchase`, on ? { method: "PUT", body: { ...(store && { store }) } } : { method: "DELETE" });
   replacePlan(fresh);
   if (state.plan?.id === id) state.plan = fresh;
   if (sentTo()?.plan === id) forgetSent();
   if (!on) { state.cart = null; checkCart(); }
   closeSheet();
-  toast(on ? "✓ Markeret som købt" : "Ikke længere markeret som købt");
+  if (on) toast("✓ Markeret som købt");
+  // Nothing is ordered or cancelled by this, so one tap does it, with a way back.
+  else toast("Ugen er nulstillet", false, was && { text: "Fortryd", run: () => markBought(id, true, was).catch((e) => toast(e.message, true)) });
   render();
 }
 

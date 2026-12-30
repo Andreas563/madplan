@@ -1302,17 +1302,36 @@ def test_back_from_paying_they_are_asked_and_see_a_week_without_prices(browser, 
         for gone in ("Skift retten", "Byt", "Skift opskrift", "Lav dobbelt til i morgen", "kr."):
             assert gone not in sheet.text_content()
         expect(sheet.locator(".price")).to_have_count(0)
+        # "Nulstil uge": the dishes can be chosen again, and the whole way can be gone once more.
+        page.click(".sheet-x")
+        page.locator("#main [data-action=not-bought]").click()
+        expect(page.locator("#main")).to_contain_text("Lav planen om")
+        expect(page.locator("#toast button")).to_have_text("Fortryd")
+        pay()
+        sheet.locator("[data-action=bought]").click()
+        expect(page.locator("#main")).to_contain_text("✓ Købt")
         assert errors == []
         page.close()
 
 
-def test_their_preferred_store_is_listed_first_and_says_so(site, page):
-    open_shop(site, page)
-    page.evaluate("() => { state.profile.home_store = 'bilkatogo'; renderShop(); }")
-    first = page.locator(".card.store").first
-    playwright.expect(first).to_contain_text("BilkaToGo")
-    playwright.expect(first).to_contain_text("Foretrukken")
-    assert "Anbefalet" not in page.locator("#main").text_content()
+def test_their_preferred_store_is_listed_first_and_says_so(browser, tmp_path):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        with httpx.Client(base_url=base, headers={"Authorization": "Bearer t"}, timeout=60) as c:
+            c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
+        page = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(f"{base}/#indkob")
+        page.wait_for_selector(".dayrow, #main .hero, #main h3")
+        page.evaluate("() => compare()")
+        page.wait_for_selector(".card.store.sel")
+        page.evaluate("""() => { state.profile.home_store = 'bilkatogo';
+            state.profile.guide_step = null; renderShop(); }""")
+        first = page.locator(".card.store").first
+        playwright.expect(first).to_contain_text("BilkaToGo")
+        playwright.expect(first).to_contain_text("Foretrukken")
+        assert "Anbefalet" not in page.locator("#main").text_content()
+        page.close()
 
 
 WAKE_LOCK = """
