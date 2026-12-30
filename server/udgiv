@@ -1,0 +1,92 @@
+#!/bin/bash
+# Release the newest main: `server/udgiv` in the server's copy of the repo.
+# GitHub has already run every test on that commit, so none are run again here. The script builds,
+# restarts, checks that the app answers, and goes back to the old images if it does not.
+set -euo pipefail
+
+# Everything is inside main(), so bash has read the whole file before git replaces it.
+main() {
+  cd "$(dirname "$(readlink -f "$0")")/.."
+  local repo=Andreas563/madplan images="madplan handle-mcp handle-mcp-guest" live old new verdict i name id
+
+  mkdir -p .git/udgiv
+  exec 9>.git/udgiv/lock
+  flock -n 9 || die "En anden udgivelse er i gang."
+
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "Mappen har lokale ændringer."
+  git fetch -q origin main
+  new=$(git rev-parse origin/main)
+  live=$(cat .git/udgiv/live 2>/dev/null || true) # the last release that answered
+  [ "$live" != "$new" ] || { echo "Intet nyt: ${new:0:7} kører."; return; }
+  old=${live:-$(git rev-parse HEAD)}
+
+  echo "Venter på GitHubs test af ${new:0:7} ..."
+  for i in $(seq 60); do
+    verdict=$(checks "$repo" "$new") || verdict=wait # GitHub did not answer: try again
+    [ "$verdict" = wait ] || break
+    sleep 15
+  done
+  [ "$verdict" = ok ] || die "GitHubs test er ikke grønne ($verdict). Intet er ændret."
+
+  echo "$old" > .git/udgiv/live # so a release that fails is tried again next time
+  git merge -q --ff-only "$new"
+
+  # Keep what runs now, so it can come back.
+  git show "$old:docker-compose.yml" > .git/udgiv/compose-old.yml
+  for name in $images; do
+    id=$(docker compose ps -q "$name")
+    [ -n "$id" ] || die "$name kører ikke. Start den i hånden første gang."
+    docker tag "$(docker inspect -f '{{.Image}}' "$id")" "madplan-$name:rollback"
+  done
+
+  # shellcheck disable=SC2086
+  docker compose build -q $images || die "Bygningen fejlede. Den gamle version kører stadig."
+  # shellcheck disable=SC2086
+  if docker compose up -d --no-build $images && healthy; then
+    echo "$new" > .git/udgiv/live
+    echo "Live: ${new:0:7}"
+    return
+  fi
+
+  echo "Den nye version svarer ikke. Ruller tilbage ..." >&2
+  for name in $images; do
+    docker tag "madplan-$name:rollback" "madplan-$name:latest"
+  done
+  cp .git/udgiv/compose-old.yml .git/udgiv/docker-compose.yml
+  # shellcheck disable=SC2086
+  docker compose --project-directory . -f .git/udgiv/docker-compose.yml up -d --no-build $images
+  healthy || die "OBS: heller ikke den gamle version svarer. Se: docker compose logs madplan"
+  die "Rullet tilbage til ${old:0:7}. Data er ikke rullet tilbage."
+}
+
+die() {
+  echo "$*" >&2
+  exit 1
+}
+
+# "ok" when GitHub's own "test" and "browser" both passed, "wait" while they run, else "failed".
+checks() {
+  curl -fsS -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/$1/commits/$2/check-runs?filter=latest&per_page=100" |
+    python3 -I -c '
+import json, sys
+runs = {r["name"]: r["conclusion"] for r in json.load(sys.stdin)["check_runs"]
+        if r["app"]["slug"] == "github-actions"}
+got = [runs.get(name) for name in ("test", "browser")]
+print("ok" if got == ["success"] * 2 else "wait" if None in got else "failed")'
+}
+
+# The app answers and serves its front page, within a minute.
+healthy() {
+  local i
+  for i in $(seq 30); do
+    docker compose exec -T madplan python -c '
+import urllib.request as u
+for path in ("/health", "/"):
+    u.urlopen("http://127.0.0.1:8000" + path, timeout=3)' 2>/dev/null && return
+    sleep 2
+  done
+  return 1
+}
+
+main "$@"

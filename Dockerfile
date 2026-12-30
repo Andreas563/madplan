@@ -18,7 +18,7 @@ COPY deploy ./deploy
 COPY docker-compose.yml Dockerfile ./
 COPY skills/madplan/README.md ./skills/madplan/
 COPY server/madplan-login server/madplan-kode ./server/
-CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider"]
+CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider -n 4"]
 
 # The tests in a real browser: `docker build --target browser -t madplan-browser . && docker run --rm madplan-browser`
 FROM test AS browser
@@ -27,7 +27,7 @@ ENV BROWSER_REQUIRED=1
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
     && uv sync --frozen --no-build-isolation --inexact --no-cache --group browser \
     && playwright install --with-deps --only-shell chromium
-CMD ["sh", "-c", "pytest -q -p no:cacheprovider --durations=5 tests/test_browser*.py"]
+CMD ["sh", "-c", "pytest -q -p no:cacheprovider -n 4 --durations=5 tests/test_browser*.py"]
 
 FROM base AS app
 RUN uv sync --frozen --no-build-isolation --inexact --no-dev --no-cache
