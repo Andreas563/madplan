@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from madplan import nutrition
+from madplan import nutrition, recipes
 from madplan.catalogue import Catalogue, Product
 from madplan.recipes import Ingredient, Recipe
 
@@ -63,3 +63,24 @@ def test_what_is_unknown_is_said(tmp_path):
     )  # fmt: skip
     assert table.of(_dish(fish)).kcal is None
     assert table.of(_dish(ris, fish), left_out=["sejfilet"]).complete
+
+
+def test_frying_oil_bones_and_wrong_tables() -> None:
+    def dish(*ingredients: tuple[str, float, str]) -> Recipe:
+        base = recipes.all_recipes()[0]
+        made = [Ingredient(name=n, amount=a, unit=u, group="grønt") for n, a, u in ingredients]
+        return base.model_copy(update={"ingredients": made, "servings": 1})
+
+    table = nutrition.Table(None)
+    # 1 kg potatoes (810 kcal) take up 100 g of the oil, not all 500 ml of it.
+    fried = table.of(dish(("kartofler", 1000, "g")))
+    assert fried.kcal == 810
+    nutrition.RAW["rapsolie"] = {"kcal": 884}
+    try:
+        assert table.of(dish(("kartofler", 1000, "g"), ("rapsolie", 500, "ml"))).kcal == 1690
+        assert table.of(dish(("rapsolie", 100, "ml"))).kcal == 880
+    finally:
+        del nutrition.RAW["rapsolie"]
+    assert nutrition.grams(dish(("kyllingevinger", 1000, "g")).ingredients[0]) == 550
+    assert not nutrition.possible({"kcal": 0, "protein": 20, "fat": 5})
+    assert nutrition.possible({"kcal": 0, "salt": 100})
