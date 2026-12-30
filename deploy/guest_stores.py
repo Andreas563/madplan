@@ -29,9 +29,7 @@ from store_login import Refused
 
 STORES = ("nemlig", "bilkatogo")  # REMA 1000 refuses logins from apps
 MEMORY = os.environ.get("GUEST_LOGIN_DIR", "/run/logins")
-COMMAND = os.environ.get(
-    "HANDLE_COMMAND", "/opt/handle/bin/python /opt/handle_madplan.py"
-).split()
+COMMAND = os.environ.get("HANDLE_COMMAND", "/opt/handle/bin/python /opt/handle_madplan.py").split()
 IDLE, CALL_TIMEOUT, MAX_OPEN = 300, 120, 10
 
 
