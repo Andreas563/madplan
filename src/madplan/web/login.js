@@ -324,6 +324,7 @@ async function start() {
   }
   setStatus();
   $("#tabs").hidden = false;
+  lookForAlarms();
   const usingCode = !(localStorage.getItem(TOKEN_KEY) || "").startsWith("s_");
   if (state.offerPasskey && usingCode && passkeySupported() && !state.offline) {
     state.offerPasskey = false;

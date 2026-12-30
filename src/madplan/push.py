@@ -335,10 +335,12 @@ async def alarm(
     catalogue: Catalogue | None,
     backups: Path | None,
     told: Path,
+    admins: Callable[[], set[str]],
     now: datetime,
 ) -> None:
-    """Tell the phones of the household that owns the server, once a day while something is wrong.
-    Only those that have turned reminders on. ``told``: remembers the day we last did."""
+    """Also send it to the administrators' phones, once a day while something is wrong. Only those
+    that have turned reminders on: the others see it in the app. ``told``: remembers the day we last
+    did."""
     here = now.astimezone(DENMARK)
     today = here.date().isoformat()
     if here.hour not in ALARM_HOURS or (told.exists() and told.read_text() == today):
@@ -346,11 +348,12 @@ async def alarm(
     wrong = await asyncio.to_thread(troubles, catalogue, backups, now)
     if not wrong:
         return
-    for storage, passkeys, by_code in households():
-        if not by_code:  # not the owner's
+    chosen = admins()
+    for storage, _, by_code in households():
+        if not by_code:  # administrators are only in the first household
             continue
         for phone in PhoneBook(storage).load():
-            if phone.passkey_id is not None and phone.passkey_id not in passkeys:
+            if phone.passkey_id not in chosen:
                 continue
             try:
                 if await sender.send(phone, " ".join(wrong)):
@@ -364,9 +367,10 @@ async def remind_forever(
     households: Households,
     catalogue: Catalogue | None = None,
     sleep: Callable[[float], Awaitable] = asyncio.sleep,
-    watch: tuple[Path | None, Path] | None = None,
+    watch: tuple[Path | None, Path, Callable[[], set[str]]] | None = None,
 ) -> None:
-    """``watch``: the backup folder and where ``alarm`` remembers; None: no alarms."""
+    """``watch``: the backup folder, where ``alarm`` remembers and who the administrators are;
+    None: no alarms."""
     started = True
     while True:
         try:

@@ -64,6 +64,7 @@ def make_router(
     public_url: Callable[[Request], str],
     can_invite: bool,
     stores: Callable[[], list[StoreNight]] = list,
+    alarms: Callable[[], list[str]] = list,
 ) -> APIRouter:
     """``signed_in`` raises 401 for whoever is not logged in at all."""
 
@@ -117,6 +118,11 @@ def make_router(
             invites=invites,
             stores=await asyncio.to_thread(stores),
         )
+
+    @router.get("/alarms")
+    async def read_alarms() -> list[str]:
+        """What has gone wrong on the server. Nothing about any household."""
+        return await asyncio.to_thread(alarms)
 
     @router.post("/households")
     async def start_household(req: NewHousehold, request: Request) -> FirstLink:

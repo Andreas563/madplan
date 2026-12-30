@@ -69,14 +69,22 @@ class Sent:
         return True
 
 
-def test_the_owner_is_told_once_a_day(tmp_path, monkeypatch):
+def test_the_administrator_is_told_once_a_day(tmp_path, monkeypatch):
     homes = [(Storage(tmp_path / "a"), set(), True), (Storage(tmp_path / "b"), set(), False)]
-    monkeypatch.setattr(push.PhoneBook, "load", lambda self: [push.SavedPhone.model_construct()])
+    monkeypatch.setattr(
+        push.PhoneBook,
+        "load",
+        lambda self: [
+            push.SavedPhone.model_construct(passkey_id=i) for i in ("adminA", "partnerA")
+        ],
+    )
     sender, told = Sent(), tmp_path / "told"
 
     def ring(hour):
         now = datetime(2026, 12, 28, hour, tzinfo=DENMARK)
-        asyncio.run(push.alarm(sender, lambda: homes, None, tmp_path, told, now))
+        asyncio.run(
+            push.alarm(sender, lambda: homes, None, tmp_path, told, lambda: {"adminA"}, now)
+        )
 
     ring(3)  # at night
     ring(9)

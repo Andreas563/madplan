@@ -546,12 +546,15 @@ def create_app(
             if (folder / "push.json").exists()
         ]
 
+    def administrators() -> set[str]:
+        return {p.id for p in passkeys.passkeys(MAIN) if p.admin}
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         tidying = asyncio.create_task(keep_tidy(settings.data_dir))
         jobs = [tidying]
         if sender:
-            watch = (settings.backup_dir, settings.data_dir / "alarm-told.txt")
+            watch = (settings.backup_dir, settings.data_dir / "alarm-told.txt", administrators)
             reminding = push.remind_forever(sender, phones_of, goods, watch=watch)
             jobs.append(asyncio.create_task(reminding))
         if settings.backup_dir:
@@ -1073,6 +1076,7 @@ def create_app(
             public_url,
             guest_gw is not None,
             lambda: night.report(goods) if goods else [],
+            lambda: push.troubles(goods, settings.backup_dir, datetime.now(UTC)),
         )
     )
 
