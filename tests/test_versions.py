@@ -19,7 +19,7 @@ def read(name: str) -> str:
 
 
 def test_handle_mcp_has_the_same_version_everywhere():
-    locked = re.findall(r"^handle-mcp==([\d.]+)", read("deploy/handle-mcp.lock"), re.M)
+    locked = re.findall(r"^handle-mcp==([\d.]+)", read("deploy/handle-mcp.lock"), re.MULTILINE)
     assert len(locked) == 1
     for name in ["src/madplan/config.py", "src/madplan/stores.py"]:
         assert set(re.findall(r"handle-mcp@([\w.]+)", read(name))) == set(locked), name
@@ -37,5 +37,5 @@ def test_the_store_containers_fetch_nothing_while_running():
         assert not re.search(r"\buvx\b(?! /usr)|handle-mcp@", read(name)), name
     dockerfile = read("deploy/handle-mcp.Dockerfile")
     assert dockerfile.count("--require-hashes") == 2
-    images = re.findall(r"^(?:FROM|COPY --from=)\s*(\S+)", dockerfile, re.M)
+    images = re.findall(r"^(?:FROM|COPY --from=)\s*(\S+)", dockerfile, re.MULTILINE)
     assert len(images) == 2 and all("@sha256:" in i for i in images)
