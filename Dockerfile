@@ -1,17 +1,22 @@
 # Madplan API. Everything runs in Docker, also the tests: `docker compose run --rm test`
-FROM python:3.12-slim AS base
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Both images and every package are locked, packages with hashes. How to update: docs/HOSTING.md.
+FROM python:3.12.16-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS base
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_LINK_MODE=copy PATH=/app/.venv/bin:$PATH
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
+# uv.lock does not cover what builds madplan itself, so that is locked in deploy/build.lock.
+COPY deploy/build.lock /tmp/
+RUN uv venv && uv pip install --no-cache --require-hashes --only-binary :all: -r /tmp/build.lock
 
 FROM base AS test
-RUN uv sync --frozen --no-cache
+RUN uv sync --frozen --no-build-isolation --inexact --no-cache
 COPY tests ./tests
 COPY deploy ./deploy
 # tests/test_versions.py reads the locked version of handle-mcp in these.
-COPY docker-compose.yml ./
+COPY docker-compose.yml Dockerfile ./
+COPY skills/madplan/README.md ./skills/madplan/
 COPY server/madplan-login server/madplan-kode ./server/
 CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider"]
 
@@ -20,12 +25,12 @@ FROM test AS browser
 ENV BROWSER_REQUIRED=1
 # libatomic1: Playwright's own node cannot start without it here.
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
-    && uv sync --frozen --no-cache --group browser \
+    && uv sync --frozen --no-build-isolation --inexact --no-cache --group browser \
     && playwright install --with-deps --only-shell chromium
 CMD ["sh", "-c", "pytest -q -p no:cacheprovider --durations=5 tests/test_browser*.py"]
 
 FROM base AS app
-RUN uv sync --frozen --no-dev --no-cache
+RUN uv sync --frozen --no-build-isolation --inexact --no-dev --no-cache
 ENV MADPLAN_DATA_DIR=/data MADPLAN_HOST=0.0.0.0 MADPLAN_PORT=8000
 VOLUME ["/data"]
 EXPOSE 8000
