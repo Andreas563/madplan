@@ -422,6 +422,19 @@ def test_the_account_that_holds_the_cart_is_named_and_hidden(site, page, gw):
     playwright.expect(note).to_contain_text("a•••@example.dk")
     link = page.locator("#sheet [data-cart-link=nemlig]")
     assert link.get_attribute("href") == "https://www.nemlig.com/kurv"
+    # "Ikke vis igen" stays on this phone: the link then goes straight to nemlig.
+    page.check("#sheet [data-no-remind]")
+    assert page.evaluate("reminderOff()")
+    page.screenshot(path="/tmp/husk.png")
+    page.evaluate("closeSheet()")
+    page.context.route("https://www.nemlig.com/**", lambda route: route.fulfill(body="ok"))
+    with page.context.expect_page() as opened:
+        page.click("[data-cart-link=nemlig] >> visible=true")
+    opened.value.close()
+    assert page.is_hidden("#sheet")
+    login["email"] = "bo@example.dk"  # another account: the reminder is back
+    page.evaluate("loadStoreLogins()")
+    wait_true(page, "() => !reminderOff()")
 
 
 def test_a_day_is_left_out_with_one_tap_and_taken_in_again(browser, tmp_path):

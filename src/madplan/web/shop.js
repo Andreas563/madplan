@@ -298,14 +298,27 @@ function accountHtml(store) {
   const account = storeAccount(store);
   const where = account ? `kontoen <b>${esc(account)}</b>` : `den ${name}-konto, I bruger i appen`;
   return store === "nemlig"
-    ? `<div class="note" data-account><b>Log ind på ${name} først.</b> Kurven ligger på ${where}. Uden login ser den tom ud.</div>`
+    ? `<div class="note" data-account><b>Log ind på ${name} først.</b> Kurven ligger på ${where}. Uden login ser den tom ud.
+      <label class="no-remind"><input type="checkbox" data-no-remind ${reminderOff() ? "checked" : ""}> Ikke vis igen</label></div>`
     : `<div class="note" data-account><b>Ser kurven tom ud?</b> Varerne ligger på ${where}. Log ind på den hos ${name}.</div>`;
 }
+// "Ikke vis igen" is this phone's own, as its login is. For another account it asks again.
+const NO_REMIND_KEY = "madplan.nemlig.ingen-paamindelse";
+function reminderOff() {
+  const off = localStorage.getItem(NO_REMIND_KEY);
+  const account = storeAccount("nemlig");
+  return off !== null && (!account || off === account);
+}
+document.addEventListener("change", (e) => {
+  if (!e.target.matches("[data-no-remind]")) return;
+  if (e.target.checked) localStorage.setItem(NO_REMIND_KEY, storeAccount("nemlig"));
+  else localStorage.removeItem(NO_REMIND_KEY);
+});
 /** nemlig's cart looks empty in a browser that is not logged in, and the app cannot see whether it
     is. So a link there shows the reminder first, unless it is on screen already. */
 function remindLogin(e) {
   const link = e.target.closest('[data-leave="nemlig"], [data-cart-link="nemlig"]');
-  if (!link || !hasStoreLogin() || link.closest("#sheet-body")?.querySelector("[data-account]")) return false;
+  if (!link || !hasStoreLogin() || reminderOff() || link.closest("#sheet-body")?.querySelector("[data-account]")) return false;
   e.preventDefault();
   const kind = link.dataset.leave ? "data-leave" : "data-cart-link";
   openSheet(`<h2>Husk login</h2>${accountHtml("nemlig")}
@@ -367,8 +380,8 @@ async function fillCart() {
   if (state.tab === "indkob") renderShop();
   if (!n) return notFilledSheet(store, `Der kom ingen varer i kurven hos ${storeName(store)}`, `Butikken tog ikke imod nogen af varerne.${res.kept?.length ? ` Ligger der stadig fra sidst: ${res.kept.map(calm).join(", ")}.` : ""}`);
   const name = esc(storeName(res.store));
-  // nemlig: always, so the login reminder is read. Elsewhere only the first time.
-  const wait = res.store === "nemlig" || !knowsAccount(res.store) || stop;
+  // nemlig: until they tick "Ikke vis igen" under the reminder. Elsewhere only the first time.
+  const wait = stop || (res.store === "nemlig" ? !reminderOff() : !knowsAccount(res.store));
   openSheet(`
     <div class="done-hero"><div class="emo">${stop ? "🛒" : "✅"}</div><h2 style="padding:0">${stop ? "Se dette, før I går videre" : "Kurven er klar"}</h2>
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
