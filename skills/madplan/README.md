@@ -5,9 +5,9 @@ Lav ugens glutenfri madplan med Claude og [handle-mcp](https://github.com/NJohan
 ## Kom i gang (Claude Desktop eller Claude Code)
 
 1. Installer [uv](https://docs.astral.sh/uv/).
-2. Log ind hos nemlig.com: `uvx handle-mcp@latest login nemlig`
+2. Log ind hos nemlig.com: `uvx handle-mcp@1.19.0 login nemlig`
 3. Tilføj serveren:
-   - Claude Code: `claude mcp add handle -- uvx handle-mcp@latest`
+   - Claude Code: `claude mcp add handle -- uvx handle-mcp@1.19.0`
    - Claude Desktop: se [handle-mcp setup](https://github.com/NJohansen/handle-mcp/blob/main/docs/setup.md).
 4. Kopier `profile.example.json` til `profile.json` og ret navne, fødselsdato, ønsker og budget.
 5. Gør skillen tilgængelig:

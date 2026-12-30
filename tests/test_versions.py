@@ -1,4 +1,4 @@
-"""The store containers see the store sessions, so all they run is locked."""
+"""The containers see the store sessions and the household's data, so all they run is locked."""
 
 import re
 from pathlib import Path
@@ -21,12 +21,12 @@ def read(name: str) -> str:
 def test_handle_mcp_has_the_same_version_everywhere():
     locked = re.findall(r"^handle-mcp==([\d.]+)", read("deploy/handle-mcp.lock"), re.MULTILINE)
     assert len(locked) == 1
-    for name in ["src/madplan/config.py", "src/madplan/stores.py"]:
+    for name in ["src/madplan/config.py", "src/madplan/stores.py", "skills/madplan/README.md"]:
         assert set(re.findall(r"handle-mcp@([\w.]+)", read(name))) == set(locked), name
 
 
 def test_every_locked_package_has_a_hash():
-    for name in ["deploy/handle-mcp.lock", "deploy/mcp-proxy.lock"]:
+    for name in ["deploy/handle-mcp.lock", "deploy/mcp-proxy.lock", "deploy/build.lock"]:
         text = read(name).replace("\\\n", " ")
         lines = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
         assert lines and all("==" in ln and "--hash=sha256:" in ln for ln in lines), name
@@ -39,3 +39,13 @@ def test_the_store_containers_fetch_nothing_while_running():
     assert dockerfile.count("--require-hashes") == 2
     images = re.findall(r"^(?:FROM|COPY --from=)\s*(\S+)", dockerfile, re.MULTILINE)
     assert len(images) == 2 and all("@sha256:" in i for i in images)
+
+
+def test_the_app_is_built_on_the_same_locked_images():
+    def images(name):
+        return re.findall(r"^(?:FROM|COPY --from=)\s*(\S+)", read(name), re.MULTILINE)
+
+    locked = images("deploy/handle-mcp.Dockerfile")
+    assert [i for i in images("Dockerfile") if i not in ("base", "test")] == locked
+    for line in read("Dockerfile").splitlines():
+        assert "uv sync" not in line or "--frozen --no-build-isolation" in line, line

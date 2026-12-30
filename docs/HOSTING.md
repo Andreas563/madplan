@@ -152,7 +152,10 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
 - **Opdatering af butikkoden**: et månedligt tjek siger til, når der er nyt. Ret versionerne i
   `deploy/handle-mcp.lock` eller `deploy/mcp-proxy.lock`, hent nye hashes med
   `uv pip compile --universal --python-version 3.12 --generate-hashes` og kør testene. Et nyt
-  handle-mcp-nummer skal også stå i `src/madplan/config.py` og `stores.py`.
+  handle-mcp-nummer skal også stå i `src/madplan/config.py`, `stores.py` og `skills/madplan/README.md`.
+- **Opdatering af appens grundsystem**: de to images i `Dockerfile` er låst til et bestemt digest og får ikke
+  sikkerhedsrettelser af sig selv. Det månedlige tjek siger til. Ret begge Dockerfiler samtidig. Byggeværktøjet
+  står i `deploy/build.lock` (hentes som ovenfor), og appens pakker i `uv.lock` (`uv lock --upgrade-package <navn>`).
 - **Andre familier** bruger containeren `handle-mcp-guest`, som ikke kan nå jeres butikslogin. Deres data
   ligger i `households/` i volumen `madplan-data`, og deres egne butikslogin (`vault.json`) er krypteret.
 - **Plads**: en familie fylder ca. 2 MB om året. Opskrifter, ikoner, tilbud og varedeklarationer ligger
