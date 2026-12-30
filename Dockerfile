@@ -31,8 +31,12 @@ CMD ["sh", "-c", "pytest -q -p no:cacheprovider -n 4 --durations=5 tests/test_br
 
 FROM base AS app
 RUN uv sync --frozen --no-build-isolation --inexact --no-dev --no-cache
+# The container is read-only, so Python can never save what it compiles: do it once, here. Without
+# this every start translates all the code again, which doubles the time the site is away.
+RUN python -m compileall -q -j 0 /usr/local/lib/python3.12 /app/.venv /app/src
 ENV MADPLAN_DATA_DIR=/data MADPLAN_HOST=0.0.0.0 MADPLAN_PORT=8000
 VOLUME ["/data"]
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=4s --start-period=20s CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+# Asks every 2 s while starting, so "healthy" comes as soon as the app answers.
+HEALTHCHECK --interval=30s --timeout=4s --start-period=120s --start-interval=2s CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
 CMD ["madplan", "serve"]

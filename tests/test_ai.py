@@ -1,7 +1,10 @@
 """AI suggestions: the AI never decides about gluten, and never costs more than the cap."""
 
 import json
+import subprocess
+import sys
 
+import anthropic
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
@@ -236,7 +239,7 @@ def test_an_unknown_model_is_refused(tmp_path):
 
 
 def claude(handler):
-    http = ai.anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
+    http = anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
     return ai.Claude("sk-hemmelig", http_client=http)
 
 
@@ -296,3 +299,9 @@ async def test_no_answer_may_have_cost_money():
 
 def test_the_key_is_not_in_the_settings_text():
     assert "sk-hemmelig" not in repr(Settings(ai_key="sk-hemmelig"))
+
+
+def test_the_ai_library_is_not_loaded_without_a_key():
+    """It takes seconds to load on the server, and the site is away while it does."""
+    check = "import sys, madplan.api; sys.exit('anthropic' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", check], check=False).returncode == 0
