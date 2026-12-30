@@ -1683,7 +1683,9 @@ def fill_again(site):
         plan = c.get("/plans").json()[0]["id"]
         c.post(f"/plans/{plan}/cart/restore", json={})
         c.post(f"/plans/{plan}/compare")
-        assert c.post(f"/plans/{plan}/checkout", json={"store": "nemlig", "confirm": True}).is_success
+        assert c.post(
+            f"/plans/{plan}/checkout", json={"store": "nemlig", "confirm": True}
+        ).is_success
 
 
 def test_each_cart_can_be_emptied_alone(site, page, gw):
