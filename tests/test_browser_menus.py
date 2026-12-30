@@ -169,7 +169,7 @@ def test_a_tap_on_the_mark_says_why_and_other_allergens_are_not_called_gluten(pa
         """() => [checkWords([]), checkWords(["mælk"]), checkMark([], "Fordi <b>")]"""
     )
     assert marks[:2] == ["Gluten tjek", "Tjek etiketten"] and "<b>" not in marks[2]
-    page.evaluate("""() => $("#main").insertAdjacentHTML("afterbegin",
+    page.evaluate("""() => document.body.insertAdjacentHTML("afterbegin",   // #main is redrawn
         `<label id="why"><input type="checkbox">Farin ${checkMark([], "Ukendt vare: læs den.")}</label>`)""")
     page.click("#why .chip")
     expect(page.locator("#toast")).to_contain_text("Ukendt vare: læs den.")
@@ -228,8 +228,11 @@ def test_the_icon_at_a_store_only_opens_its_cart(page):
         link = page.locator(f"{place} [data-cart-link=bilkatogo]")
         link.wait_for()
         expect(page.locator("[data-cart-link=bilkatogo]")).to_have_count(1)
-        box = link.bounding_box()
-        assert box["width"] >= 44 and box["height"] >= 44
+        # evaluate, not bounding_box: it takes the link again if the page is drawn again.
+        width, height = link.evaluate(
+            "(e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]"
+        )
+        assert width >= 44 and height >= 44
         assert "BilkaToGo" in link.get_attribute("aria-label")
         with page.context.expect_page() as opened_page:
             link.click()
@@ -258,9 +261,11 @@ def test_the_cart_and_every_menu_have_a_search(page):
         "Søg i kurven", "Søg i Drikkevarer", "Søg i Dagligvarer", "Søg i Færdigretter",
         "Søg i Sødt og salt",
     }  # fmt: skip
-    for icon in icons.all():
-        box = icon.bounding_box()
-        assert box["width"] >= 44 and box["height"] >= 44
+    # All sizes in one look: the page is drawn again when prices arrive.
+    sizes = icons.evaluate_all(
+        "(all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.height])"
+    )
+    assert len(sizes) == 5 and all(w >= 44 and h >= 44 for w, h in sizes)
     page.click("[data-cart-search]")
     page.keyboard.type("glutenfri")
     page.click("[data-shelf=page]")  # everything the store has, with the same word

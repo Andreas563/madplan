@@ -256,8 +256,15 @@ def test_offers_are_fetched_before_the_tab_is_opened(browser, tmp_path):
 
 def open_cart(page):
     """The cart on Indkøb, and every dish in it."""
-    if not page.evaluate("goods.open.cart"):
-        page.locator("[data-section=cart] > summary").click()
+    # A redraw in the same instant as the tap can lose it, so tap until the app has noted it.
+    wait_true(
+        page,
+        """() => {
+            const cart = document.querySelector("[data-section=cart]");
+            if (cart && !cart.open) cart.querySelector(":scope > summary").click();
+            return !!cart && cart.open && !!goods.open.cart;
+        }""",
+    )
     page.wait_for_selector("[data-fold]")
     page.evaluate("""document.querySelectorAll("[data-fold]:not([open]) > summary")
         .forEach((s) => s.click())""")
@@ -266,6 +273,10 @@ def open_cart(page):
 def open_shop(site, page):
     page.goto("about:blank")  # else only the hash changes
     page.goto(f"{site}/#indkob")
+    # A test before this one may have changed the plan, so its prices are gone.
+    wait_true(page, "() => !!state.plan")
+    if page.locator(".card.store").count() == 0:
+        page.evaluate("compare()")
     page.wait_for_selector(".card.store")
     page.wait_for_timeout(500)
 
@@ -273,7 +284,7 @@ def open_shop(site, page):
 def test_the_cart_can_be_emptied_from_its_card_after_a_question(site, page, gw):
     open_shop(site, page)
     card = page.locator(".cart-card")
-    assert "Klar" in card.inner_text()
+    playwright.expect(card).to_contain_text("Klar")  # after "Ser i kurven…"
     if not page.evaluate("goods.open.cart"):
         page.click("[data-section=cart] summary")
     playwright.expect(page.get_by_text("Tøm kurven")).to_have_count(1)  # one place only
@@ -1645,6 +1656,9 @@ def test_the_cart_is_folded_by_dish_counts_packs_and_greys_what_the_search_does_
     page.reload()
     expect(row.locator(".good-qty b")).to_have_text(str(was + 2))
     page.wait_for_selector("[data-fold]")
+    # Newer prices may still be on their way, and change which product a line names.
+    page.wait_for_load_state("networkidle")
+    wait_true(page, "() => state.comparisonLoaded && !findingPrices()")
     page.click("[data-cart-search]")
     word = page.evaluate("document.querySelector('[data-section=cart] [data-words]').dataset.words")
     page.keyboard.type(word)
