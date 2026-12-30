@@ -200,7 +200,7 @@ const settingsPart = {
       <p class="muted small" style="margin:8px 0 0">${glutenWhy(needed)}</p></div>`;
   },
 
-  taste: () => `${chipEditor("likes", "Kan lide 😋", "fx laks, mexicansk, kylling")}
+  taste: () => `${chipEditor("likes", "Kan lide 😋", "fx laks, tacos")}
     ${chipEditor("dislikes", "Kan ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}<div id="taste-hits"></div>`,
 
   neverBuy: () => `${chipEditor("never_buy", "Undgå: købes aldrig 🌿", "fx koriander", { bad: true, options: "never-known",
@@ -304,7 +304,7 @@ function renderSettings() {
       ${settingsPart.taste()}
       ${settingsPart.neverBuy()}
       <button class="btn" data-action="go-recipes" style="margin-bottom:10px">📖 ❤️ ${p.favourite_recipes.length} tilvalgte og 🚫 ${p.excluded_recipes.length} fravalgte retter ›</button>
-      ${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}
+      ${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag", { note: "Kommer mindst hver 14. dag" })}
       ${aiButton()}`)}
     ${settingsRow("week", "📅 Ugen og opskrifter", settingsNow.week(), `
       ${settingsPart.week()}

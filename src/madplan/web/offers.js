@@ -14,7 +14,7 @@ const offers = {
   timer: 0,
   until: 0, // stop looking for new ones then
 };
-const FIRST_OFFERS = 10;
+const FIRST_OFFERS = 3; // under each heading, until they tap "Vis flere"
 const OFFERS_LOOK = 3000; // ms between two looks while a store is being fetched
 const OFFERS_GIVE_UP = 6 * 60e3;
 const OFFERS_SOON = 60e3; // opening the tab asks again after this
@@ -233,13 +233,13 @@ function offerList() {
   const unknown = home.filter((o) => !o.allergy);
   return `
     <h3>Til madplanen</h3>
-    ${plan.length ? moreOffers("plan", [...best, ...plan.filter((o) => !o.best_in_store)], best.length)
+    ${plan.length ? moreOffers("plan", [...best, ...plan.filter((o) => !o.best_in_store)])
       : `<p class="muted small offers-empty">${state.plan ? "Ingen af madplanens varer er på tilbud." : "Lav en madplan, så står dens varer her."}</p>`}
-    ${extras.length ? `<h3>Tilbehør</h3>${moreOffers("extras", extras, FIRST_OFFERS)}` : ""}
-    ${breakfast.length ? `<h3>Morgenmad</h3>${moreOffers("breakfast", breakfast, FIRST_OFFERS)}` : ""}
-    ${saving.length ? `<h3>Største besparelser</h3>${moreOffers("saving", saving, FIRST_OFFERS)}` : ""}
+    ${extras.length ? `<h3>Tilbehør</h3>${moreOffers("extras", extras)}` : ""}
+    ${breakfast.length ? `<h3>Morgenmad</h3>${moreOffers("breakfast", breakfast)}` : ""}
+    ${saving.length ? `<h3>Største besparelser</h3>${moreOffers("saving", saving)}` : ""}
     <h3>Til hjemmet</h3>
-    ${labelled.length ? moreOffers("home", labelled, FIRST_OFFERS) : ""}
+    ${labelled.length ? moreOffers("home", labelled) : ""}
     ${!state.homeOffers || (!home.length && offersUpdating()) ? `<p class="muted small offers-empty">Henter sæbe, papir og opvask…</p>`
       : state.homeOffersError ? `<p class="muted small offers-empty">Sæbe, papir og opvask kunne ikke hentes fra alle butikker.</p>`
       : !labelled.length ? `<p class="muted small offers-empty">Ingen varer med allergimærke på tilbud.</p>` : ""}
@@ -247,18 +247,20 @@ function offerList() {
     ${other.length ? `<h3>Uden normalpris</h3>${foldedOffers("other", "Andre tilbud", other)}` : ""}`;
 }
 
-/** The first `count` offers, and a button for the rest. */
-function moreOffers(id, list, count) {
-  const all = state.offersOpen.has(id);
-  const rest = list.length - count;
-  return `<div class="card offers">${(all ? list : list.slice(0, count)).map(offerRow).join("")}
-    ${rest > 0 ? `<button class="btn ghost" data-action="offers-more" data-id="${id}">${all ? "Vis færre" : `Vis ${rest} mere`}</button>` : ""}</div>`;
+/** The first offers, and a button for the rest. */
+function firstOffers(id, list) {
+  const all = state.offersOpen.has(`all:${id}`);
+  const rest = list.length - FIRST_OFFERS;
+  return `${(all ? list : list.slice(0, FIRST_OFFERS)).map(offerRow).join("")}
+    ${rest > 0 ? `<button class="btn ghost" data-action="offers-more" data-id="all:${id}">${all ? "Vis færre" : `Vis flere (${rest})`}</button>` : ""}`;
 }
+
+const moreOffers = (id, list) => `<div class="card offers">${firstOffers(id, list)}</div>`;
 
 function foldedOffers(id, title, list, note = "") {
   return list.length ? `<details class="card offers" data-offers="${id}" ${state.offersOpen.has(id) ? "open" : ""}>
     <summary>${title} (${list.length})</summary>
-    ${note ? `<p class="muted small">${note}</p>` : ""}${list.map(offerRow).join("")}</details>` : "";
+    ${note ? `<p class="muted small">${note}</p>` : ""}${firstOffers(id, list)}</details>` : "";
 }
 
 const perPiece = (o) => Number(o.multi.total) / o.multi.count;
