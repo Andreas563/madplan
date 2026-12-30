@@ -184,9 +184,11 @@ function buyRow(i, offers, dish, change) {
   const p = ["ok", "tjek"].includes(line?.status) ? line.product : null;
   const o = !p && !basis && offers.find((x) => x.ingredient === i.name && x.store === shopStore()); // never another store's
   const swap = change && p && !isOff(dish, i) ? swapButton(dishGoods.store, line) : "";
+  const goods = `${basis ? "" : glutenChip(i)}${productLine(line)}`;
   return {
+    pricefree: goods,
     pic: p ? productPic(dishGoods.store, p, goodsIcon(i.name), "s") : goodsIcon(i.name, "", "s"),
-    text: `${basis ? "" : glutenChip(i)}${productLine(line)}${o ? `<small class="made">${esc(calm(o.product))}</small>` : ""}
+    text: `${goods}${o ? `<small class="made">${esc(calm(o.product))}</small>` : ""}
       ${p ? productSaving(p) : o ? `<span class="chip green">Tilbud ${kr(o.price)}</span>` : ""}`,
     side: `${p?.price ? `<span class="price">${kr(p.price)}</span>` : ""}${swap}`,
   };
@@ -297,10 +299,12 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
     freeze.includes(i.name) ? ` <span class="chip">❄️ Frys</span>` : "",
     isBasis(i) && !i.side ? ` <span class="chip">Basisvare</span>` : "",
   ].join("");
+  const eating = bought && !!state.plan?.purchase; // bought: no prices and nothing else to choose
   const row = (i) => {
     if (without(i)) return `<li class="without"><span>${goodsIcon(i.name, "", "s")}<s>${esc(i.name)}</s> <span class="chip yellow">udelades</span></span><span class="muted ing-side">købes ikke</span></li>`;
     if (!bought) return `<li data-action="tick"><span>${goodsIcon(i.name, "", "s")}${esc(i.name)}${chips(i)}</span><span class="muted ing-side">${esc(amount(i))}${ingredientKcal(recipe.nutrition, i.name)}</span></li>`;
     const b = buyRow(i, offers, recipe.id, change);
+    if (eating) { b.text = b.pricefree; b.side = ""; }
     const off = !isBasis(i) && isOff(recipe.id, i);
     return `<li class="buy ${change ? "" : "fixed"} ${off ? "off" : ""}" data-action="tick">${change ? buyBox(recipe.id, i) : ""}${b.pic}
       <span class="what"><b>${esc(capital(i.name))}</b> <span class="muted">${i.side ? "" : esc(amount(i))}</span> <span class="muted">${i.side ? "" : ingredientKcal(recipe.nutrition, i.name)}</span>${chips(i)}${off ? "" : b.text}</span>
@@ -322,7 +326,7 @@ function recipeHtml(recipe, portions, { bought = true, offers = [], rest = [], f
       ${baby}`;
   }
   return `
-    ${optionsHtml(recipe)}
+    ${optionsHtml(eating ? { ...recipe, options: [] } : recipe)}
     ${pick ? `<div class="stepper portions"><h3>Ingredienser</h3><div class="ctl">${step(-1, "Færre portioner")}<b aria-live="polite">${portionsText(portions)}</b>${step(1, "Flere portioner")}</div></div>`
       : `<h3>Ingredienser · ${portionsText(portions)}</h3>`}
     ${note ? `<p class="muted small ing-note">${note}</p>` : ""}
@@ -452,10 +456,10 @@ async function openDinner(day) {
       <h3>Ingredienser</h3>
       <ul class="ing"><li data-action="tick"><span>🍲 ${esc(d.name)} <span class="chip green">Rest</span></span><span class="muted">${portionsText(d.portions)}</span></li></ul>
       ${reheat}
-      ${state.offline || d.had ? "" : `<div class="spacer"></div>
+      ${state.offline || d.had || state.plan.purchase ? "" : `<div class="spacer"></div>
         <button class="btn" data-action="leftovers" data-day="${day - 1}" data-on="0">🔀 Lav en ny ret i stedet</button>`}`);
   }
-  const canChange = !state.offline && !d.had && !weekOver(state.plan);
+  const canChange = !state.offline && !d.had && !weekOver(state.plan) && !state.plan.purchase;
   const boughtIt = !!state.plan.purchase; // then the food comes first, and changing it is folded away
   openSheet(`
     <h2>${esc(d.name)}</h2>
@@ -464,7 +468,6 @@ async function openDinner(day) {
     ${boughtIt ? "" : tasteHtml(day)}
     ${recipe ? `<div id="recipe-body"></div>${doubled ? reheat : ""}` : `<p class="muted">Opskriften kan ikke hentes lige nu.</p>`}
     ${boughtIt ? tasteHtml(day) : ""}
-    ${boughtIt && (canChange || next) ? `<details class="fold"><summary>Skift eller del retten</summary>` : ""}
     ${canChange ? `<h3>Skift retten</h3>
     <div class="sheet-actions">
       ${isRye(d) ? `<button class="btn" data-action="swap" data-day="${day}">🔀 Andet pålæg</button>` : ""}
@@ -474,9 +477,8 @@ async function openDinner(day) {
       <button class="btn" data-action="swap" data-day="${day}" data-rye="${isRye(d) ? "0" : "1"}">${isRye(d) ? "🍲 Varm mad i stedet" : "🍞 Rugbrød i stedet"}</button>
       <button class="btn" data-action="ready" data-day="${day}">${isReady(d) ? "🍕 Anden færdigret" : "🍕 Færdigret i stedet"}</button>
     </div>` : ""}
-    ${next && !next.skipped && !d.had && !state.offline && !isRye(d) && !isReady(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen${!doubled && !recipeKeeps(recipe) ? "<small>Retten er bedst frisk</small>" : ""}</span>
-      <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}
-    ${boughtIt && (canChange || next) ? `</details>` : ""}`);
+    ${next && !next.skipped && !d.had && !state.offline && !boughtIt && !isRye(d) && !isReady(d) ? `<label class="toggle"><span>🍲 Lav dobbelt til i morgen${!doubled && !recipeKeeps(recipe) ? "<small>Retten er bedst frisk</small>" : ""}</span>
+      <input type="checkbox" data-action="leftovers" data-day="${day}" data-on="${doubled ? "0" : "1"}" ${doubled ? "checked" : ""}></label>` : ""}`);
   if (!recipe) return;
   dishOpen = () => openDinner(day);
   putRecipe(() => {
@@ -485,7 +487,7 @@ async function openDinner(day) {
     const to = [doubled && "aftensmad i morgen", mp && `madpakke ${mp.weekday}`].filter(Boolean).join(" og ");
     return recipeHtml(recipe, now.cook_portions, {
       offers: now.offers || [], rest: now.uses_leftovers || [], freeze: now.freeze || [],
-      change: canChange && !state.plan.purchase, pick: canChange ? `data-day="${day}"` : "", note: more > 0 && to ? `Heraf ${portionsText(more)} til ${esc(to)}` : "",
+      change: canChange, pick: !state.offline && !d.had && !weekOver(state.plan) ? `data-day="${day}"` : "", note: more > 0 && to ? `Heraf ${portionsText(more)} til ${esc(to)}` : "",
     });
   });
   findCooking(recipe.id);

@@ -31,7 +31,7 @@ document.addEventListener("click", async (e) => {
   if (remindLogin(e)) return;
   if (e.target.closest("[data-cart-link]")) return; // the link opens by itself, and the card under it is not chosen
   const leaving = e.target.closest("[data-leave]");
-  if (leaving && state.plan) return void rememberSent(leaving.dataset.leave); // the link opens by itself
+  if (leaving && state.plan) return void rememberSent(leaving.dataset.leave, !!leaving.dataset.pay); // the link opens by itself
   const tabBtn = e.target.closest("[data-tab]");
   if (tabBtn) return show(tabBtn.dataset.tab);
   const link = e.target.closest("[data-tab-link]");
@@ -56,7 +56,7 @@ document.addEventListener("click", async (e) => {
       case "bought":
         e.preventDefault();
         await markBought(el.dataset.id || state.plan.id, true, el.dataset.store || null);
-        return el.dataset.reopen ? newPlanSheet(state.npStart) : undefined;
+        return el.dataset.reopen ? newPlanSheet(state.npStart) : show("uge");
       case "not-bought": e.preventDefault(); return await markBought(el.dataset.id || state.plan.id, false);
       case "make-plan": return await makePlan();
       case "skip-day": closeSheet(); return await skipDay(Number(el.dataset.day));
@@ -103,7 +103,7 @@ document.addEventListener("click", async (e) => {
       case "cart-check": e.preventDefault(); if (await unlockStores()) await busy("Ser i kurven…", checkCart); return;
       case "pay":
         if (cartIsFresh() && seenCart().status === "filled" && !seenCart().short?.length) { // the link opens by itself
-          return void rememberSent(savedCheckout().store);
+          return void rememberSent(savedCheckout().store, true);
         }
         e.preventDefault();
         return await payCheck();

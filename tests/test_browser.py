@@ -682,15 +682,10 @@ def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monke
         page.add_init_script("localStorage.setItem('madplan.kode', 't')")
         page.goto(base)
         rows = page.locator(".dayrow")
-        playwright.expect(rows.nth(0)).to_contain_text("Dagen er gået")
-        playwright.expect(rows.nth(1)).to_contain_text("Dagen er gået")
-        assert plan["dinners"][0]["name"] not in rows.nth(0).inner_text()
-        assert rows.nth(0).locator("button").count() == 0
-        playwright.expect(rows.nth(2)).to_contain_text("Laves i dag")
+        playwright.expect(rows).to_have_count(5)  # the two that passed are not shown
+        playwright.expect(rows.nth(0)).to_contain_text("Laves i dag")
         assert page.locator(".day-check").count() == 5
         playwright.expect(page.locator(".week-head .sub")).to_contain_text("5 af 7 dage")
-        rows.nth(0).click()
-        assert page.is_hidden("#sheet")
         if shots := os.environ.get("SHOTS"):
             page.locator(".card.days").evaluate("e => scrollTo(0, e.offsetTop - 70)")
             page.screenshot(path=f"{shots}/gaaet.png")
@@ -708,8 +703,8 @@ def test_days_that_passed_before_the_purchase_are_empty(browser, tmp_path, monke
             "api(`/plans/${state.plan.id}/purchase`, { method: 'PUT', body: { all_days: true } })"
         )
         page.reload()
-        playwright.expect(rows.nth(0)).to_contain_text(plan["dinners"][0]["name"])
-        playwright.expect(rows.nth(2)).to_contain_text("Rester:")
+        playwright.expect(rows).to_have_count(5)
+        playwright.expect(rows.nth(0)).to_contain_text("Rester:")
         assert errors == []
         page.close()
 
@@ -1272,6 +1267,71 @@ def test_the_app_asks_whether_they_bought_only_after_the_store(browser, tmp_path
             expect(partner.locator("#main")).not_to_contain_text(question)
             assert c.get(f"/plans/{plan}").json()["purchase"]["store"] == "rema1000"
             assert mine.errors == partner.errors == []
+
+
+def test_back_from_paying_they_are_asked_and_see_a_week_without_prices(browser, tmp_path):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    expect = playwright.expect
+    with serving(app) as base:
+        with httpx.Client(base_url=base, headers={"Authorization": "Bearer t"}, timeout=60) as c:
+            c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
+        page = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(base)
+        page.wait_for_selector(".dayrow")
+
+        def pay():
+            page.evaluate("rememberSent('nemlig', true)")
+            wait_true(page, "() => sentTo().saved")
+            page.reload()
+
+        pay()
+        sheet = page.locator("#sheet-body")
+        expect(sheet).to_contain_text("Har I købt varerne?")
+        sheet.locator("[data-action=sent-no]").click()
+        expect(page.locator("#sheet")).to_be_hidden()
+        pay()  # also after "not yet", when they go to pay again
+        sheet.locator("[data-action=bought]").click()
+        expect(page.locator("#main")).to_contain_text("✓ Købt")
+        for gone in ("Lav planen om", "Tilføj ret"):
+            assert gone not in page.locator("#main").text_content()
+        page.locator(".dayrow:not(:has-text('Rester'))").first.click()
+        expect(sheet).to_contain_text("Portioner")
+        for gone in ("Skift retten", "Byt", "Skift opskrift", "Lav dobbelt til i morgen", "kr."):
+            assert gone not in sheet.text_content()
+        expect(sheet.locator(".price")).to_have_count(0)
+        # "Nulstil uge": the dishes can be chosen again, and the whole way can be gone once more.
+        page.click(".sheet-x")
+        page.locator("#main [data-action=not-bought]").click()
+        expect(page.locator("#main")).to_contain_text("Lav planen om")
+        expect(page.locator("#toast button")).to_have_text("Fortryd")
+        pay()
+        sheet.locator("[data-action=bought]").click()
+        expect(page.locator("#main")).to_contain_text("✓ Købt")
+        assert errors == []
+        page.close()
+
+
+def test_their_preferred_store_is_listed_first_and_says_so(browser, tmp_path):
+    app = create_app(Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway())
+    with serving(app) as base:
+        with httpx.Client(base_url=base, headers={"Authorization": "Bearer t"}, timeout=60) as c:
+            c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
+        page = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+        page.add_init_script("localStorage.setItem('madplan.kode', 't')")
+        page.goto(f"{base}/#indkob")
+        page.wait_for_selector(".dayrow, #main .hero, #main h3")
+        page.evaluate("() => compare()")
+        page.wait_for_selector(".card.store.sel")
+        page.evaluate("""() => { state.profile.home_store = 'bilkatogo';
+            state.profile.guide_step = null; renderShop(); }""")
+        first = page.locator(".card.store").first
+        playwright.expect(first).to_contain_text("BilkaToGo")
+        playwright.expect(first).to_contain_text("Foretrukken")
+        assert "Anbefalet" not in page.locator("#main").text_content()
+        page.close()
 
 
 WAKE_LOCK = """

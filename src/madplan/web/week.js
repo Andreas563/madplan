@@ -60,6 +60,7 @@ function renderWeek() {
   }
 
   const rows = plan.dinners.map((d, i) => {
+    if (d.date < today && !weekOver(plan)) return ""; // gone by: not shown. A finished week is still whole
     if (isGone(d)) {
       return `<div class="dayrow past gone ${canSkip ? "has-check" : ""}">
         <div class="wd"><b>${esc(d.weekday.slice(0, 3))}</b><span>${esc(new Date(d.date + "T12:00:00").getDate())}</span></div>
@@ -112,9 +113,7 @@ function renderWeek() {
     ${done || weekOver(plan) || state.offline ? "" : `<button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>`}
     ${(plan.warnings || []).map((w) => `<div class="note">${esc(w)}</div>`).join("")}
     ${nextWeekCard(plan)}
-    ${done ? `${purchaseNote(plan)}${weekOver(plan) || state.offline ? "" : `<details class="fold"><summary>Ret i planen</summary>
-      <button class="btn add-dish" data-action="find-dish">＋ Tilføj ret eller dessert</button>
-      <button class="btn ghost" data-action="new-plan">↻ Lav planen om</button></details>`}`
+    ${done ? purchaseNote(plan)
       : weekOver(plan) || state.offline ? "" : `<button class="btn ghost" data-action="new-plan">↻ Ikke tilfreds? Lav planen om</button>`}`;
   fillKcal(plan);
 }
@@ -293,7 +292,7 @@ function purchaseNote(plan) {
     return cartCard({
       store: plan.purchase.store, chip: `<span class="chip green">✓ Købt</span>`,
       text: plan.purchase.auto ? "Fundet i jeres ordrer" : "",
-      actions: weekOver(plan) ? [] : [cartAct("not-bought", plan.purchase.store, "Fortryd")],
+      actions: weekOver(plan) ? [] : [cartAct("not-bought", plan.purchase.store, "↺ Nulstil uge")],
     });
   }
   return weekOver(plan) ? "" : cartNote();

@@ -322,7 +322,7 @@ function remindLogin(e) {
   e.preventDefault();
   const kind = link.dataset.leave ? "data-leave" : "data-cart-link";
   openSheet(`<h2>Husk login</h2>${accountHtml("nemlig")}
-    <div class="stack"><a class="btn primary" ${kind}="nemlig" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">Fortsæt til ${esc(storeName("nemlig"))}</a></div>`);
+    <div class="stack"><a class="btn primary" ${kind}="nemlig" ${link.dataset.pay ? `data-pay="1"` : ""} href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">Fortsæt til ${esc(storeName("nemlig"))}</a></div>`);
   return true;
 }
 const ACCOUNT_KEY = "madplan.konto.";
@@ -412,9 +412,13 @@ function storeCart(store, button = false) {
     ${button ? `<button class="btn ghost small" data-action="empty-show" data-store="${esc(store)}">🗑️ Tøm kurven</button>` : ""}</div>`;
 }
 
+/** The store they chose as theirs, in the guide or under Indstillinger. It is always listed first. */
+const preferredStore = () => (guideUnfinished() ? null : state.profile?.home_store || null);
+const preferredFirst = (list, store = (x) => x) => [...list].sort((a, b) => (store(b) === preferredStore()) - (store(a) === preferredStore()));
+
 /** The stores before there are prices, so a cart can still be emptied. */
 function plainStores(button = false) {
-  const cards = (state.profile?.stores || []).filter((s) => canEmpty(s) && (button || cartHolds(s)?.count)).map((s) => `<div class="card store plain">
+  const cards = preferredFirst(state.profile?.stores || []).filter((s) => canEmpty(s) && (button || cartHolds(s)?.count)).map((s) => `<div class="card store plain">
     <b>${esc(storeName(s))}</b>${storeCart(s, button)}</div>`);
   return cards.length ? `<h3>Butik</h3>${cards.join("")}` : "";
 }
@@ -650,8 +654,16 @@ async function renderShop() {
     return;
   }
   const sel = selectedQuote();
-  const quotes = [...c.stores].sort((a, b) => (b.ok - a.ok) || Number(a.estimated_total) - Number(b.estimated_total));
-  const cheapestOther = quotes.filter((q) => q.ok && sel && q.store !== sel.store)[0];
+  const byPrice = [...c.stores].sort((a, b) => (b.ok - a.ok) || Number(a.estimated_total) - Number(b.estimated_total));
+  const quotes = preferredFirst(byPrice, (q) => q.store);
+  const cheapestOther = byPrice.find((q) => q.ok && sel && q.store !== sel.store);
+  const preferred = quotes.find((q) => q.store === preferredStore());
+  const storeChip = (q) => {
+    if (!preferred) return q.store === c.recommended ? `<span class="chip green">Anbefalet</span>` : "";
+    if (q === preferred) return `<span class="chip green">Foretrukken</span>`;
+    const saved = preferred.ok ? Number(preferred.total) - Number(q.total) : 0;
+    return saved > 0 ? `<span class="chip">${kr(saved)} billigere</span>` : "";
+  };
 
   const storeCards = quotes.map((q) => {
     if (!q.ok) {
@@ -661,7 +673,7 @@ async function renderShop() {
     const fees = Object.entries(q.fees || {}).map(([k, v]) => `${k} ${kr(v)}`).join(", ");
     return `<div class="card store ${q.store === sel?.store ? "sel" : ""}" data-action="pick-store" data-store="${esc(q.store)}">
       <div class="radio"></div>
-      <div><b>${esc(storeName(q.store))}</b> ${q.store === c.recommended ? `<span class="chip green">Anbefalet</span>` : ""}
+      <div><b>${esc(storeName(q.store))}</b> ${storeChip(q)}
         ${q.delivery_mode === "pickup" ? `<span class="chip">Hentes selv${q.pickup_store ? ": " + esc(q.pickup_store) : ""}</span>` : ""}
         <div class="facts"><span>${fees ? "inkl. " + esc(fees) : "ingen gebyrer"}</span>
           ${q.missing.length ? `<span style="color:var(--red)">${q.missing.length} udsolgt</span>` : `<span>alt på lager</span>`}
@@ -862,7 +874,7 @@ async function showNightPrices(look, current) {
 function nightPricesHtml(looking) {
   const night = state.nightPrices;
   if (!night || night.plan !== state.plan?.id) return "";
-  const stores = [...night.stores].sort((a, b) => Number(a.estimated_total) - Number(b.estimated_total));
+  const stores = preferredFirst([...night.stores].sort((a, b) => Number(a.estimated_total) - Number(b.estimated_total)), (q) => q.store);
   const from = when(stores.map((q) => q.prices_from).sort()[0]);
   return `<div class="card" id="night-prices"><h3 style="margin-top:0">Foreløbige priser</h3>
     <p class="muted small">Hentet ${esc(from)}, uden levering og daglivarer. ${looking ? "Appen tjekker pris og lager hos butikkerne nu." : "Butikkerne er ikke tjekket. Tryk på Find priser, før I handler."}</p>
