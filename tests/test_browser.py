@@ -285,14 +285,14 @@ def test_the_cart_can_be_emptied_from_its_card_after_a_question(site, page, gw):
     gw._set_cart_quantities = gw._clear_nemlig_cart = broken
     page.click("[data-action=empty-all]")
     page.wait_for_selector("text=Det kan ikke fortrydes")
-    page.click("[data-action=empty-all-yes]")
+    page.click("[data-what=both]")
     playwright.expect(page.locator("#toast")).to_contain_text("svarer ikke")
     assert not page.evaluate("state.plan.emptied")  # full at the store, so not empty here
     del gw._set_cart_quantities, gw._clear_nemlig_cart, gw._real
     page.click("[data-action=empty-all]")
     page.wait_for_selector("text=Det kan ikke fortrydes")
     assert gw.carts["nemlig"]  # nothing is removed before they say yes
-    page.click("[data-action=empty-all-yes]")
+    page.click("[data-what=both]")
     playwright.expect(page.locator("#emptied")).to_contain_text("Retterne står stadig")
     assert gw.carts["nemlig"] == {}
     playwright.expect(page.locator("#cta")).to_be_hidden()
@@ -1675,3 +1675,46 @@ def test_thumbs_teach_the_taste(site, page):
     down.click()  # and again undoes it
     playwright.expect(down).to_have_attribute("aria-pressed", "false")
     playwright.expect(page.locator("#toast")).to_contain_text("Fortrudt")
+
+
+def fill_again(site):
+    auth = {"Authorization": "Bearer t"}
+    with httpx.Client(base_url=site, headers=auth, timeout=60) as c:
+        plan = c.get("/plans").json()[0]["id"]
+        c.post(f"/plans/{plan}/cart/restore", json={})
+        c.post(f"/plans/{plan}/compare")
+        assert c.post(f"/plans/{plan}/checkout", json={"store": "nemlig", "confirm": True}).is_success
+
+
+def test_each_cart_can_be_emptied_alone(site, page, gw):
+    fill_again(site)
+    open_shop(site, page)
+    if not page.evaluate("goods.open.cart"):
+        page.click("[data-section=cart] summary")
+    page.click("[data-action=empty-all]")
+    page.click("[data-what=app]")
+    playwright.expect(page.locator("#emptied")).to_contain_text("Retterne står stadig")
+    assert gw.carts["nemlig"]  # the store's cart is left alone, and can still be seen
+    playwright.expect(page.locator(".cart-card")).to_contain_text("stadig i kurven")
+    page.click("#toast button")
+    wait_true(page, "() => !state.plan.emptied")
+    page.wait_for_selector("[data-section=cart]")
+    if not page.evaluate("goods.open.cart"):
+        page.click("[data-section=cart] summary")
+    page.click("[data-action=empty-all]")
+    page.click("[data-what=store]")
+    playwright.expect(page.locator("#toast")).to_contain_text("Butikkens kurv er tømt")
+    assert gw.carts["nemlig"] == {} and not page.evaluate("state.plan.emptied")
+    fill_again(site)
+
+
+def test_without_goods_at_the_store_only_the_plans_cart_goes_and_nothing_is_asked(site, page, gw):
+    gw.carts["nemlig"] = {}
+    open_shop(site, page)
+    if not page.evaluate("goods.open.cart"):
+        page.click("[data-section=cart] summary")
+    page.click("[data-action=empty-all]")
+    playwright.expect(page.locator("#emptied")).to_contain_text("Retterne står stadig")
+    playwright.expect(page.locator("[data-what]")).to_have_count(0)
+    page.click("#toast button")
+    wait_true(page, "() => !state.plan.emptied")

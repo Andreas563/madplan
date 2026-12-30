@@ -257,11 +257,11 @@ button.chip { border: 0; font-family: inherit; cursor: pointer; }
 
 /* Shop --------------------------------------------------------------------------------------- */
 
-.organic { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.organic button { display: grid; gap: 2px; min-height: 52px; padding: 8px; border: 2px solid transparent; border-radius: 14px; background: var(--bg); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
-.organic button b { font-size: 16px; color: var(--text); }
-.organic button.on { border-color: var(--green); }
-.total-card .big-total { font-size: 36px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.organic { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.organic button { min-height: 44px; border: 2px solid transparent; border-radius: 14px; background: var(--bg); color: var(--muted); font: inherit; cursor: pointer; }
+.organic button.on { border-color: var(--green); color: var(--text); }
+.organic-box > summary .organic-name { margin-right: auto; }
+.oeko { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 99px; background: #c8102e; color: #fff; font-weight: 800; }
 
 .store { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center; cursor: pointer; }
 .store.sel { box-shadow: 0 0 0 2px var(--green), var(--shadow); }
@@ -275,6 +275,10 @@ button.chip { border: 0; font-family: inherit; cursor: pointer; }
 .cart-head > * { min-width: 0; }
 .cart-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--green-soft); display: grid; place-items: center; font-size: 19px; }
 .cart-more { margin: 10px 0 0; }
+/* Indkøb: the store's cart and the plan's cart are one card. */
+.cart-card .searchable { margin-top: 12px; border-top: 1px solid var(--line); }
+.cart-card details.card { margin: 0; padding: 8px 0 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.cart-card .search-btn { top: 6px; right: 20px; }
 .cart-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .store.plain .store-cart { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .store.bad { opacity: .6; cursor: default; }

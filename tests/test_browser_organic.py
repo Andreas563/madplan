@@ -43,9 +43,13 @@ def test_one_tap_changes_the_cart_to_organic_and_back(browser, tmp_path):  # noq
         page.click("[data-action=pick-store][data-store=nemlig]")
         off, on = page.locator(".organic [data-on='']"), page.locator(".organic [data-on='1']")
         expect(off).to_have_class("on")
+        box = page.locator(".organic-box")
+        expect(box.locator("summary")).to_contain_text("+")
+        box.locator("summary").click()
+        expect(box.locator(".line").first).to_contain_text("→")
         off.scroll_into_view_if_needed()
         shot(page, "oeko-pris")
-        before = page.locator(".big-total").inner_text()
+        before = page.locator(".card.store.sel .total").inner_text()
         on.click()
         missing = page.locator("#organic-missing")
         expect(missing).to_contain_text("Ingen øko fundet")
@@ -55,7 +59,7 @@ def test_one_tap_changes_the_cart_to_organic_and_back(browser, tmp_path):  # noq
         page.keyboard.press("Escape")
         page.evaluate("closeSheet()")
         expect(on).to_have_class("on")
-        assert page.locator(".big-total").inner_text() != before
+        assert page.locator(".card.store.sel .total").inner_text() != before
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
         assert not errors
         context.close()

@@ -342,13 +342,6 @@ const goodsLines = (ticked, store) => goodsItems().map((g) => goodsLine(g, ticke
 
 const goodsText = (done) => (goodsHere() ? goodsItems().filter((g) => !done.has(`daglig:${g.id}`)).map((g) => `${capital(g.name)}${g.quantity > 1 ? ` ${g.quantity} stk` : ""}`) : []);
 
-/** "Heraf daglivarer 120 kr", as the total is for the whole shopping. */
-function goodsShare(quote) {
-  const sum = (quote?.lines || []).filter((l) => l.grocery && ["ok", "tjek"].includes(l.status))
-    .reduce((n, l) => n + Number(l.product?.line_total || 0), 0);
-  return sum ? `<div class="muted small">Heraf daglivarer ${kr(sum)}</div>` : "";
-}
-
 function doublesHtml() {
   const list = openDoubles();
   return list.length ? `<h3>Købes også til madplanen</h3>
@@ -383,13 +376,24 @@ async function loadOrganic(quote) {
 
 const organicNow = (quote) => (quote && organic.key === organicKey(quote) ? organic.answer : null);
 
-/** Two prices to tap. The one that is like the cart now is marked. */
+/** One folded line with what øko costs extra. Unfolded: the goods that change, and the switch. */
 function organicHtml(quote) {
   const o = organicNow(quote);
   if (!o || !o.lines.some((l) => l.other || l.organic)) return "";
   const left = (yes) => o.lines.some((l) => l.organic !== yes && l.other);
-  const button = (yes, text, price) => `<button data-good="organic" data-on="${yes ? 1 : ""}" class="${left(yes) ? "" : "on"}" aria-pressed="${!left(yes)}">${text}<b>ca. ${kr(price)}</b></button>`;
-  return `<div class="organic" role="group" aria-label="Kurvens pris med og uden øko">${button(false, "Uden øko", o.without)}${button(true, "Med øko", o.with_organic)}</div>`;
+  const button = (yes, text) => `<button data-good="organic" data-on="${yes ? 1 : ""}" class="${left(yes) ? "" : "on"}" aria-pressed="${!left(yes)}">${text}</button>`;
+  const more = (n) => `${n < 0 ? "−" : "+"}${kr(Math.abs(n))}`;
+  const rows = o.lines.filter((l) => l.other).map((l) => {
+    const now = quote.lines.find((x) => x.item === l.item)?.product;
+    if (!now) return "";
+    const [plain, eco] = l.organic ? [l.other, now] : [now, l.other];
+    return `<div class="line"><div><span class="muted small">${esc(calm(plain.name))}</span><br>→ ${esc(calm(eco.name))}</div>
+      <b class="price">${more(Number(eco.line_total) - Number(plain.line_total))}</b></div>`;
+  }).join("");
+  return `<details class="card organic-box" data-section="organic" ${goods.open.organic ? "open" : ""}>
+    <summary><span class="oeko" aria-hidden="true">Ø</span><span class="organic-name">Økologi</span><b>ca. ${more(Number(o.with_organic) - Number(o.without))}</b></summary>
+    <div class="organic" role="group" aria-label="Med eller uden øko">${button(false, "Uden øko")}${button(true, "Med øko")}</div>
+    ${rows}</details>`;
 }
 
 /** They want øko, but the ordinary one is on offer. */
