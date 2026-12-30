@@ -109,7 +109,7 @@ document.addEventListener("click", async (e) => {
         return await payCheck();
       case "empty-yes": return await emptyCart(el.dataset.store, !!el.dataset.reset);
       case "empty-all": return await emptyAllSheet();
-      case "empty-all-yes": return await emptyAll(el.dataset.stores);
+      case "empty-all-yes": return await emptyAll(el.dataset.what, el.dataset.stores);
       case "cart-back": return await cartBack();
       case "budget": return changeBudget(Number(el.dataset.d));
       case "push-on": return await pushOn();

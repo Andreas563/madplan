@@ -431,47 +431,64 @@ const emptyAllButton = () => (state.offline || !state.plan || state.plan.purchas
   : `<button class="btn ghost small empty-all" data-action="empty-all">🗑️ Tøm kurven</button>`);
 
 /** After "Tøm kurven": the dishes are still there, and one tap buys for them again. */
-const emptiedCard = () => (state.plan?.emptied && !state.plan.purchase ? `<div class="card" id="emptied"><b>Kurven er tømt</b>
+const emptiedCard = () => (state.plan?.emptied && !state.plan.purchase ? `<div class="card" id="emptied"><b>Madplanens kurv er tømt</b>
   <p class="muted small" style="margin:4px 0 10px">Retterne står stadig på madplanen.</p>
   <button class="btn small primary" data-action="cart-back">Læg madplanens varer i igen</button></div>` : "");
 
-/** Everything goes: in the store and in the app, for the whole household. Asked once, with what goes. */
+/** "Tøm kurven". Is there something in the store's cart, they choose which cart goes. Else it can
+    only be the app's, and that goes at once (it can be undone). */
 async function emptyAllSheet() {
   if (!(await unlockStores())) return;
   const wanted = [...new Set([savedCheckout()?.store, selectedStore()])].filter(Boolean);
-  const carts = [];
-  for (const s of wanted.filter(canEmpty)) carts.push(await busy(`Ser i kurven hos ${storeName(s)}…`, () => api(`/carts/${s}`, { unlocked: true })));
-  const full = carts.filter((c) => c.lines.length);
   const unseen = hasStoreLogin() ? wanted.filter((s) => !canEmpty(s)) : [];
-  openSheet(`<h2>Tøm kurven?</h2>
-    ${full.map((c) => `<div class="note red">${goesText(c)} bliver fjernet hos ${esc(storeName(c.store))}, også dem I selv har lagt i. Det kan ikke fortrydes.</div>${storeCartLines(c)}`).join("")}
+  const carts = [];
+  for (const s of wanted.filter(canEmpty)) {
+    try {
+      carts.push(await busy(`Ser i kurven hos ${storeName(s)}…`, () => api(`/carts/${s}`, { unlocked: true })));
+    } catch { unseen.push(s); } // not seen: the store's cart is left alone
+  }
+  const full = carts.filter((c) => c.lines.length);
+  if (!full.length) return emptyAll("app", "", unseen);
+  const stores = esc(full.map((c) => c.store).join(","));
+  const pick = (what, text, cls = "") => `<button class="btn ${cls}" data-action="empty-all-yes" data-what="${what}" data-stores="${stores}">${text}</button>`;
+  openSheet(`<h2>Hvilken kurv skal tømmes?</h2>
+    ${full.map((c) => `<div class="note">${goesText(c)} ligger hos ${esc(storeName(c.store))}, også dem I selv har lagt i.</div>
+      <details class="decl"><summary>Se varerne</summary>${storeCartLines(c)}</details>`).join("")}
     ${unseen.map((s) => `<div class="note">Appen kan ikke nå kurven hos ${esc(storeName(s))}. Tøm den selv dér.</div>`).join("")}
-    <p class="muted">Kurven i appen tømmes for hele husstanden. Retterne bliver på madplanen.</p>
-    <div class="stack"><button class="btn danger" data-action="empty-all-yes" data-stores="${esc(carts.map((c) => `${c.store}:${c.lines.length}`).join(","))}">Ja, tøm kurven</button>
-      <button class="btn" data-action="close-sheet">Behold kurven</button></div>`);
+    <div class="stack">${pick("app", "Madplanens kurv")}
+      ${pick("store", "Butikkens kurv", "danger")}
+      ${pick("both", "Begge", "danger")}
+      <button class="btn ghost" data-action="close-sheet">Annuller</button></div>
+    <p class="muted small">Butikkens kurv: det kan ikke fortrydes. Madplanens kurv tømmes for hele husstanden, og retterne bliver.</p>`);
 }
 
-/** The stores first. If one of them fails, the app's cart stays as it is and never looks empty. */
-async function emptyAll(stores) {
+/** ``what``: "app", "store" or "both". The stores first: if one of them fails, the app's cart stays
+    as it is and never looks empty. */
+async function emptyAll(what, stores, unseen = []) {
   if (!(await unlockStores())) return;
   const { id } = state.plan;
   closeSheet();
   let gone;
   try {
-    await busy("Tømmer kurven…", async () => {
-      for (const [store, count] of stores.split(",").filter(Boolean).map((x) => x.split(":"))) {
-        await api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true, only_if_empty: count === "0" } });
+    await busy("Tømmer…", async () => {
+      for (const store of what === "app" ? [] : stores.split(",").filter(Boolean)) {
+        await api(`/carts/${store}/empty`, { method: "POST", unlocked: true, body: { confirm: true } });
+        if (state.plan?.sent?.store === store) state.plan.sent = null; // as on the server
         state.carts[store] = { count: 0, own: [], at: Date.now() };
       }
-      gone = await api(`/plans/${id}/cart/empty`, { method: "POST" });
+      if (what !== "store") gone = await api(`/plans/${id}/cart/empty`, { method: "POST" });
     });
   } catch { // busy showed the error
     await loadOrder();
     return render();
   }
-  if (state.plan?.id === id) await planChanged(gone.plan);
+  if (gone && state.plan?.id === id) await planChanged(gone.plan);
+  else await loadOrder();
   render();
-  toast("Kurven er tømt", false, { text: "Fortryd i appen", run: () => cartBack(gone.goods, id) });
+  if (!gone) return toast("Butikkens kurv er tømt");
+  const undo = { text: what === "both" ? "Fortryd i appen" : "Fortryd", run: () => cartBack(gone.goods, id) };
+  if (unseen.length) return toast(`Kurven hos ${unseen.map(storeName).join(" og ")} kunne ikke tjekkes. Kun madplanens kurv er tømt.`, false, undo);
+  toast(what === "both" ? "Begge kurve er tømt" : "Madplanens kurv er tømt", false, undo);
 }
 
 async function cartBack(goodsIds = [], id = state.plan.id) {
@@ -637,7 +654,7 @@ async function renderShop() {
   const c = nothing ? null : state.comparison; // fees for an empty cart say nothing
   const looking = findingPrices();
   if (nothing) {
-    $("#main").innerHTML = `<div id="plain-cart">${plainCart(plan)}</div>
+    $("#main").innerHTML = `${savedCheckout() ? cartNote() : ""}<div id="plain-cart">${plainCart(plan)}</div>
       <div id="goods">${goodsHtml()}</div>
       ${plainStores()}`;
     return;
@@ -656,7 +673,6 @@ async function renderShop() {
   const sel = selectedQuote();
   const byPrice = [...c.stores].sort((a, b) => (b.ok - a.ok) || Number(a.estimated_total) - Number(b.estimated_total));
   const quotes = preferredFirst(byPrice, (q) => q.store);
-  const cheapestOther = byPrice.find((q) => q.ok && sel && q.store !== sel.store);
   const preferred = quotes.find((q) => q.store === preferredStore());
   const storeChip = (q) => {
     if (!preferred) return q.store === c.recommended ? `<span class="chip green">Anbefalet</span>` : "";
@@ -685,6 +701,7 @@ async function renderShop() {
   });
 
   let detail = "";
+  let cartList = "";
   if (sel) {
     const tjek = sel.lines.filter((l) => l.status === "tjek");
     const missing = sel.lines.filter((l) => l.status === "mangler");
@@ -704,30 +721,23 @@ async function renderShop() {
       ${notGf.length ? `<h3>${allergies().length ? "Passer ikke til jer" : "Ikke glutenfri"}</h3>
         <div class="card">${notGf.map((l) => `<div class="line"><div>${goodsIcon(lineName(l.item), "", "s")}${esc(lineName(l.item))}
           <div class="p">${esc(l.note || "Kun varer med gluten fundet. Kommer ikke i kurven.")}</div></div><span class="chip red">${esc(listed(l.gluten?.allergens || []) || "gluten")}</span></div>`).join("")}</div>` : ""}
-      <h3>Kurven</h3>
-      ${emptiedCard()}
-      ${withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(packs(ok))} · ${kr(linesPrice(ok))}<span class="chip" data-ticks></span></span></summary>
+      ${emptiedCard()}`;
+    cartList = withSearch(`<details class="card" data-section="cart" ${goods.open.cart ? "open" : ""}><summary><span>${plural(packs(ok))} i madplanen · ${kr(linesPrice(ok))}<span class="chip" data-ticks></span></span></summary>
         ${cartSearchField() || emptyAllButton()}
         ${dishFolds(ok.map((l) => cartRow(sel.store, l, ticked)))}
-      </details>`, "i kurven", cartSearchAttrs())}`;
+      </details>`, "i kurven", cartSearchAttrs());
   }
 
   setTimeout(() => { showTicks(); findInstead(sel); loadOrganic(sel); });
   keepSearchField(() => { $("#main").innerHTML = `
-    ${weekOver(plan) ? "" : plan.purchase ? purchaseNote(plan) : cartNote()}
+    ${askNote()}
     ${withdrawnHtml(sel)}
-    <div class="card total-card">
-      <div class="muted small">Ugens indkøb${sel ? " hos " + esc(storeName(sel.store)) : ""}</div>
-      <div class="big-total">${sel ? kr(sel.total) : "-"}</div>
-      ${goodsShare(sel)}
-      <div id="organic">${organicHtml(sel)}</div>
-      ${cheapestOther && sel && Number(cheapestOther.total) > Number(sel.total)
-        ? `<p class="muted small" style="margin:10px 0 0">Sparer ${kr(Number(cheapestOther.total) - Number(sel.total))} i forhold til ${esc(storeName(cheapestOther.store))}.</p>` : ""}
-    </div>
     <h3>Butik</h3>
     ${storeCards.join("")}
+    <div id="organic">${organicHtml(sel)}</div>
     <div id="goods">${goodsHtml()}</div>
     ${detail}
+    ${cartList ? purchaseNote(plan, cartList) : purchaseNote(plan)}
     <button class="btn ghost" data-action="compare" ${looking ? "disabled" : ""}>${looking ? "Opdaterer priser og lager…" : "↻ Opdater priser og lager"}</button>`; });
 }
 

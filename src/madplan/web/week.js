@@ -266,12 +266,12 @@ function nextWeekCard(plan) {
 
 /** The cart and the purchase, as one card in the same style wherever it is shown. ``actions``: the
     first is the one that matters most. */
-function cartCard({ store, title = storeName(store), chip = "", text = "", more = "", actions = [] }) {
+function cartCard({ store, title = storeName(store), chip = "", text = "", more = "", actions = [], body = "" }) {
   return `<div class="card cart-card">
     <div class="cart-head"><span class="cart-icon" aria-hidden="true">🛒</span>
       <div><b>${esc(title)}</b>${text ? `<div class="muted small">${text}</div>` : ""}</div>${chip}</div>
     ${more ? `<p class="muted small cart-more">${more}</p>` : ""}
-    ${actions.length ? `<div class="cart-actions">${actions.join("")}</div>` : ""}</div>`;
+    ${actions.length ? `<div class="cart-actions">${actions.join("")}</div>` : ""}${body}</div>`;
 }
 const cartAct = (action, store, text, cls = "") => `<button class="btn small ${cls}" data-action="${action}" data-store="${esc(store)}">${text}</button>`;
 
@@ -288,15 +288,16 @@ function offersFrom(plan) {
 /** Filled with ordinary goods before somebody here had to avoid gluten: that must be seen everywhere. */
 const cartMayHaveGluten = () => { const done = savedCheckout(); return !!done?.outdated && done.ordinary && !ordinary(); };
 
-function purchaseNote(plan) {
+function purchaseNote(plan, body = "") {
   if (plan.purchase) {
     return cartCard({
+      body,
       store: plan.purchase.store, chip: `<span class="chip green">✓ Købt</span>`,
       text: plan.purchase.auto ? "Fundet i jeres ordrer" : "",
       actions: weekOver(plan) ? [] : [cartAct("not-bought", plan.purchase.store, "↺ Nulstil uge")],
     });
   }
-  return weekOver(plan) ? "" : cartNote();
+  return weekOver(plan) ? body : cartNote(body);
 }
 
 // The real cart ------------------------------------------------------------------------------
@@ -396,17 +397,20 @@ const inCartText = (c) => `${plural(c.count)}${c.total ? ` · ${esc(kr(c.total))
 /** "Hindbær, Mælk (kun 1)": what the store's own cart says it cannot deliver. */
 const shortText = (lines) => lines.map((l) => calm(l.name) + (l.left ? ` (kun ${l.left})` : "")).join(", ");
 
-/** The cart the app has filled for this plan. */
-function cartNote() {
+/** The cart the app has filled for this plan. ``body``: the plan's own cart, shown in the same card
+    on Indkøb (the question about the purchase then stands at the top of the page, not here). */
+function cartNote(body = "") {
   const done = savedCheckout();
-  if (state.plan.purchase) return "";
-  if (!done) return askNote();
-  if (askState() === "ask" && seenCart()?.status === "empty") return askNote();
+  const ask = body ? "" : askNote();
+  const plain = () => (body ? `<h3>Kurven</h3>${body}` : ask);
+  if (state.plan.purchase) return body;
+  if (!done) return plain();
+  if (askState() === "ask" && seenCart()?.status === "empty") return plain();
   const { store } = done;
   const c = seenCart();
   const own = c?.count && c.status !== "empty" && c.own.length
     ? `${plural(c.own.length)} har I selv lagt i.${ordinary() ? "" : ` ${c.own.length === 1 ? "Den" : "De"} er ikke tjekket for gluten.`}` : "";
-  const card = (chip, text, ...actions) => cartCard({ store, title: `Kurven hos ${storeName(store)}`, chip, text, more: own, actions: actions.filter(Boolean) }) + askNote();
+  const card = (chip, text, ...actions) => cartCard({ store, title: `Kurven hos ${storeName(store)}`, chip, text, more: own, actions: actions.filter(Boolean), body }) + ask;
   const yellow = (t) => `<span class="chip yellow">${t}</span>`;
   if (state.offline) return card("", "Kurven kan ikke ses uden forbindelse.");
   // The big button at the bottom of Indkøb already does the main thing for the chosen store.
@@ -415,6 +419,10 @@ function cartNote() {
   if (!c) return card("", "Ser i kurven…");
   if (c.status === "empty" && c.count) { // they use the cart for something else now
     return card("", `${inCartText(c)} i kurven, men ikke madplanens. Appen lader varerne ligge.`);
+  }
+  // Only the app's cart was emptied: the store's goods must still be in sight, and can be removed.
+  if (state.plan.emptied && c.count && !(goodsHere() && goodsItems().length)) {
+    return card("", `${inCartText(c)} ligger stadig i kurven.`, cartAct("empty-show", store, "🗑️ Tøm butikkens kurv"));
   }
   if (cartMayHaveGluten()) return card(yellow("Kan have gluten"), `<b>Kurven er fyldt med almindelige varer.</b> Betal ikke, før I har fyldt den igen.`, refill("Fyld igen"));
   if (done.outdated) return card(yellow("Ændret"), `Noget er ændret, siden kurven blev fyldt.`, refill("Fyld igen"));
