@@ -1297,7 +1297,15 @@ def test_back_from_paying_they_are_asked_and_see_a_week_without_prices(browser, 
         expect(page.locator("#main")).to_contain_text("✓ Købt")
         for gone in ("Lav planen om", "Tilføj ret"):
             assert gone not in page.locator("#main").text_content()
-        page.locator(".dayrow:not(:has-text('Rester'))").first.click()
+        # Thumbs on the dish itself: a tap rates it and does not open it.
+        thumb = page.locator(".row-taste [data-list=favourite_recipes]").first
+        thumb.click()
+        expect(thumb).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#sheet")).to_be_hidden()
+        if shots := os.environ.get("SHOTS"):
+            page.locator("#toast").evaluate("e => e.hidden = true")
+            page.screenshot(path=f"{shots}/koebt-uge.png")
+        page.locator(".dayrow:not(:has-text('Rester')) .name").first.click()
         expect(sheet).to_contain_text("Portioner")
         for gone in ("Skift retten", "Byt", "Skift opskrift", "Lav dobbelt til i morgen", "kr."):
             assert gone not in sheet.text_content()

@@ -435,6 +435,9 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .pick small { color: var(--muted); }
 .sheet-actions { display: flex; gap: 8px; margin: 6px 0 4px; }
 .sheet-actions .btn { flex: 1; min-height: 46px; font-size: 15px; background: var(--bg); box-shadow: none; }
+.row-taste { display: flex; gap: 8px; margin-top: 7px; }
+.row-taste .btn { width: 56px; min-height: 44px; padding: 0; background: var(--bg); box-shadow: none; filter: grayscale(1); }
+.row-taste .btn.on { filter: none; box-shadow: inset 0 0 0 2px var(--green); }
 .sheet-actions.taste .btn.on { color: var(--text); box-shadow: inset 0 0 0 2px var(--green); }
 
 /* Busy and toast ----------------------------------------------------------------------------- */
