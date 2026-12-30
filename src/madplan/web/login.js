@@ -108,6 +108,13 @@ const defaultDeviceName = () => {
 
 // Login -------------------------------------------------------------------------------------
 
+// The loading bar from index.html, kept to show again while a login fetches the household.
+const loader = document.querySelector("#main .loader")?.outerHTML || "";
+const showLoader = () => {
+  $("#main").innerHTML = loader;
+  window.scrollTo(0, 0);
+};
+
 async function showLogin(message) {
   $("#toast").hidden = true;
   guide.kind = null;

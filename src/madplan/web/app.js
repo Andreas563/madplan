@@ -203,6 +203,7 @@ document.addEventListener("click", async (e) => {
         try {
           await busy("Logger ind…", loginWithPasskey);
         } catch { return; }
+        showLoader();
         return start();
       case "store-login": return storeLoginSheet(el.dataset.store);
       case "rema-pick": return remaPickSheet();
@@ -215,6 +216,7 @@ document.addEventListener("click", async (e) => {
       case "setup": {
         const name = ($("#setup-name")?.value || "").trim() || defaultDeviceName();
         const code = await busy("Opretter passkey…", () => createPasskey(name, { setup: true }));
+        showLoader();
         await start();
         if (code) showRecoveryCode(code, true);
         return;
