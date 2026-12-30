@@ -230,6 +230,8 @@ button.chip { border: 0; font-family: inherit; cursor: pointer; }
 .note { border-radius: 14px; padding: 11px 13px; margin-bottom: 10px; font-size: 14px; background: var(--yellow-soft); color: var(--yellow); }
 .note.green { background: var(--green-soft); color: var(--green); }
 .note.red { background: var(--red-soft); color: var(--red); }
+.no-remind { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -8px; cursor: pointer; }
+.no-remind input { width: 20px; height: 20px; margin: 0; accent-color: var(--green); }
 
 /* Buttons ------------------------------------------------------------------------------------ */
 
