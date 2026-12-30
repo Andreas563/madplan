@@ -444,6 +444,27 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .spinner { width: 38px; height: 38px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--green); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Loading bar while the app starts and logs in. CSS only, so it costs no time. */
+.loader { max-width: 340px; margin: 18vh auto 0; text-align: center; }
+.loader-track { position: relative; height: 14px; margin: 0 18px; border-radius: 99px; background: var(--line); }
+.loader-fill { height: 100%; width: 92%; border-radius: inherit; background: var(--green); animation: load 6s cubic-bezier(.1, .7, .3, 1) both; }
+.loader-runner, .loader-pot { position: absolute; top: 50%; font-size: 30px; line-height: 1; }
+.loader-runner { left: 92%; translate: -50% -50%; animation: run 6s cubic-bezier(.1, .7, .3, 1) both, hop .5s ease-in-out infinite alternate; }
+.loader-pot { left: 100%; translate: -20% -60%; }
+.loader-lines { display: grid; margin-top: 24px; }
+.loader-lines span { grid-area: 1 / 1; opacity: 0; animation: line 8s infinite; }
+.loader-lines span:nth-child(2) { animation-delay: 2s; }
+.loader-lines span:nth-child(3) { animation-delay: 4s; }
+.loader-lines span:nth-child(4) { animation-delay: 6s; }
+@keyframes load { from { width: 4%; } }
+@keyframes run { from { left: 4%; } }
+@keyframes hop { from { rotate: -14deg; margin-top: 0; } to { rotate: 14deg; margin-top: -6px; } }
+@keyframes line { 0%, 24% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .loader-fill, .loader-runner, .loader-lines span { animation: none; }
+  .loader-lines span:first-child { opacity: 1; }
+}
+
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;
   top: calc(env(safe-area-inset-top) + 14px);
