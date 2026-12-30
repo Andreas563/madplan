@@ -22,7 +22,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from . import own_recipes
@@ -120,6 +119,9 @@ class NotBilled(AiError):
 
 class Claude:
     def __init__(self, key: str, http_client: Any = None) -> None:
+        import anthropic  # here, because it takes seconds and most installs have no key
+
+        self._sdk = anthropic
         # No retries: each one could cost money that the budget has not set aside.
         self._client = anthropic.AsyncAnthropic(
             api_key=key, max_retries=0, timeout=TIMEOUT_SECONDS, http_client=http_client
@@ -137,21 +139,21 @@ class Claude:
                     "format": {"type": "json_schema", "schema": SCHEMA},
                 },
             )
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+        except (self._sdk.AuthenticationError, self._sdk.PermissionDeniedError) as exc:
             log.warning("AI: the key was refused (%s)", exc.status_code)
             raise NotBilled(
                 "AI-nøglen på serveren virker ikke. Lav en ny i Claude Console."
             ) from None
-        except anthropic.RateLimitError:
+        except self._sdk.RateLimitError:
             raise NotBilled("Der er travlt hos AI-tjenesten. Prøv igen om et minut.") from None
-        except anthropic.APIStatusError as exc:
+        except self._sdk.APIStatusError as exc:
             log.warning("AI: refused with %s", exc.status_code)
             if exc.status_code >= 500:
                 raise NotBilled("AI-tjenesten svarer ikke lige nu. Prøv igen om lidt.") from None
             raise NotBilled(
                 "AI-tjenesten afviste forespørgslen. Tjek, at der er penge på kontoen i Claude Console."
             ) from None
-        except anthropic.APIConnectionError as exc:  # also a timeout: it may have been billed
+        except self._sdk.APIConnectionError as exc:  # also a timeout: it may have been billed
             log.warning("AI: no answer (%s)", type(exc).__name__)
             raise AiError("AI-tjenesten svarede ikke i tide. Prøv igen om lidt.") from None
         text = "".join(b.text for b in answer.content if b.type == "text")

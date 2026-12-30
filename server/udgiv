@@ -76,10 +76,10 @@ got = [runs.get(name) for name in ("test", "browser")]
 print("ok" if got == ["success"] * 2 else "wait" if None in got else "failed")'
 }
 
-# The app answers and serves its front page, within a minute.
+# The app answers and serves its front page, within three minutes. A busy server has taken 81 s.
 healthy() {
-  local i
-  for i in $(seq 30); do
+  local end=$((SECONDS + 180))
+  while [ "$SECONDS" -lt "$end" ]; do
     docker compose exec -T madplan python -c '
 import urllib.request as u
 for path in ("/health", "/"):
