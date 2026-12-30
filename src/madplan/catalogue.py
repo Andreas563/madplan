@@ -119,6 +119,23 @@ _COLUMNS = ", ".join(f"p.{c}" for c in _SHOWN)
 _FORGET_LISTS = 60 * 24 * 3600  # of products no store sells any more
 
 
+def _forget_changed(db: sqlite3.Connection, store: str, rows: dict[str, Product]) -> None:
+    """A product with a new name, brand or size may have new ingredients: a list read before
+    tonight no longer clears it (it still counts if it names gluten), and it is read again."""
+    old = db.execute("SELECT id, name, brand, size FROM products WHERE store=?", (store,))
+    changed = [
+        pid for pid, *had in old if (p := rows.get(pid)) and had != [p.name, p.brand, p.size]
+    ]
+    began = db.execute(
+        "SELECT started FROM nights WHERE store=? AND what='products'", (store,)
+    ).fetchone()
+    before = began[0] if began else int(time.time())
+    db.executemany(
+        "UPDATE lists SET read=0 WHERE store=? AND id=? AND read<?",
+        [(store, pid, before) for pid in changed],
+    )
+
+
 def plain(text: str) -> str:
     return unicodedata.normalize("NFC", text).lower()
 
@@ -198,6 +215,7 @@ class Catalogue:
             had = db.execute("SELECT count(*) FROM products WHERE store=?", (store,)).fetchone()[0]
             if not rows or len(rows) < had // 2:
                 raise ValueError(f"{store}: only {len(rows)} products, had {had}")
+            _forget_changed(db, store, rows)
             db.execute("DELETE FROM products WHERE store=?", (store,))
             db.executemany(
                 f"INSERT INTO products VALUES ({', '.join('?' * 17)})",

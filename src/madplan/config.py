@@ -26,6 +26,8 @@ class Settings:
     store_proxy: str | None = None
     # Where the profile and plans are saved.
     data_dir: Path = field(default_factory=lambda: Path("data"))
+    # Where the nightly backups of what the households have saved are put. None: no backups.
+    backup_dir: Path | None = None
     # Token the app sends as "Authorization: Bearer ...". Empty: no check (only for local use).
     api_token: str | None = None
     cors_origins: list[str] = field(default_factory=list)
@@ -52,6 +54,7 @@ class Settings:
             guest_store_url=os.environ.get("GUEST_STORES_URL") or None,
             store_proxy=os.environ.get("STORE_PROXY") or None,
             data_dir=Path(os.environ.get("MADPLAN_DATA_DIR", "data")),
+            backup_dir=Path(d) if (d := os.environ.get("MADPLAN_BACKUP_DIR")) else None,
             api_token=os.environ.get("MADPLAN_API_TOKEN") or None,
             cors_origins=[o for o in origins if o],
             public_url=os.environ.get("MADPLAN_PUBLIC_URL") or None,

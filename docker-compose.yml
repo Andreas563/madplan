@@ -70,8 +70,10 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # optional AI suggestions; only this container has it
       MADPLAN_AI_MODEL: ${MADPLAN_AI_MODEL:-}
       MADPLAN_AI_MONTHLY_USD: ${MADPLAN_AI_MONTHLY_USD:-1}
+      MADPLAN_BACKUP_DIR: /backup # its own volume, at most 1 GB
     volumes:
       - madplan-data:/data
+      - madplan-backup:/backup
     networks: [internal, guest, web]
     depends_on:
       handle-mcp:
@@ -105,4 +107,5 @@ networks:
 volumes:
   handle-logins:
   madplan-data:
+  madplan-backup:
   dansk-ip:

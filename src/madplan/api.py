@@ -45,6 +45,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import (
     ai,
     allergy,
+    backup,
     basket,
     choices,
     easy,
@@ -550,7 +551,12 @@ def create_app(
         tidying = asyncio.create_task(keep_tidy(settings.data_dir))
         jobs = [tidying]
         if sender:
-            jobs.append(asyncio.create_task(push.remind_forever(sender, phones_of, goods)))
+            watch = (settings.backup_dir, settings.data_dir / "alarm-told.txt")
+            reminding = push.remind_forever(sender, phones_of, goods, watch=watch)
+            jobs.append(asyncio.create_task(reminding))
+        if settings.backup_dir:
+            saving = backup.back_up_forever(settings.data_dir, settings.backup_dir)
+            jobs.append(asyncio.create_task(saving))
         if settings.store_mode != "demo":
             jobs.append(asyncio.create_task(offers_mod.fetch_every_morning(offers_to_fetch)))
         if night_fetch and goods and photos:
