@@ -144,7 +144,7 @@ function dislikedNote() {
 function conflictNote() {
   const found = state.list?.plan_id === state.plan?.id ? state.list?.conflicts || [] : [];
   return (found.length ? `<div class="note red">⚠️ <b>Planen har retter, der ikke passer til jeres valg:</b>
-    ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. Byt dem, eller lav planen om. Varer med det kommer ikke i kurven.</div>` : "") + dislikedNote();
+    ${found.map((c) => `${esc(c.name)} (${esc(listed(c.allergens))})`).join(", ")}. ${state.plan.purchase ? "Lav dem ikke. Vil I bytte, så tryk Fortryd ved ✓ Købt." : "Byt dem, eller lav planen om. Varer med det kommer ikke i kurven."}</div>` : "") + dislikedNote();
 }
 
 /** Dishes with something they would rather avoid: said clearly, but theirs to decide. */

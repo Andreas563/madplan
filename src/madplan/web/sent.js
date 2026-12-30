@@ -15,14 +15,14 @@ function sentTo() {
 const forgetSent = () => localStorage.removeItem(SENT_KEY);
 const keepSent = (change) => localStorage.setItem(SENT_KEY, JSON.stringify({ ...sentTo(), ...change }));
 
-/** ``again``: a cart was filled just now, so an earlier "ikke endnu" no longer counts. */
-async function rememberSent(store, again = false) {
+/** ``pay``: they go to pay, so they are asked when they are back, also after an earlier "ikke endnu". */
+async function rememberSent(store, pay = false) {
   const { plan } = state;
   if (plan.purchase) return;
   const old = plan.sent;
   // From link to link while they shop at REMA: it is still the same trip.
-  const known = !again && old?.store === store && (!old.later || Date.now() - Date.parse(old.later) < ASK_AGAIN);
-  keepSent({ plan: plan.id, store, back: false, saved: known });
+  const known = !pay && old?.store === store && (!old.later || Date.now() - Date.parse(old.later) < ASK_AGAIN);
+  keepSent({ plan: plan.id, store, back: false, saved: known, pay });
   if (known) return;
   plan.sent = { store, at: new Date().toISOString(), later: null };
   try {
@@ -46,8 +46,8 @@ function askState() {
   if (!sent || plan.purchase || weekOver(plan) || state.offline) return "";
   const mine = sentTo();
   if (mine?.plan === plan.id ? !mine.back : Date.now() - Date.parse(sent.at) < ASK_OTHERS) return "";
-  // Still in the cart: not paid. Not looked yet: wait.
-  if (canSee(sent.store) && !["empty", "unknown"].includes(seenCart()?.status)) return "";
+  // Somebody else's trip, and it is still in the cart: not paid. Not looked yet: wait.
+  if (mine?.plan !== plan.id && canSee(sent.store) && !["empty", "unknown"].includes(seenCart()?.status)) return "";
   return sent.later && new Date(sent.later).toDateString() === new Date().toDateString() ? "later" : "ask";
 }
 
@@ -66,7 +66,7 @@ const CART_URLS = { nemlig: "https://www.nemlig.com/kurv", bilkatogo: "https://w
 /** Only to look: it chooses no store, puts nothing in the cart, and we do not ask if they bought (no data-leave). */
 const cartLink = (store) => `<a class="cart-link" data-cart-link="${esc(store)}" href="${CART_URLS[store]}" target="_blank" rel="noopener noreferrer"
   aria-label="Åbn ${store === "rema1000" ? "REMA 1000" : `kurven hos ${esc(storeName(store))}`} i et nyt vindue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>`;
-const storeLink = (store, url, text) => `<a class="btn primary" data-leave="${esc(store)}" href="${esc(storeUrl(store, url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+const storeLink = (store, url, text) => `<a class="btn primary" data-pay="1" data-leave="${esc(store)}" href="${esc(storeUrl(store, url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 
 let lookedBack = 0;
 async function backFromStore() {
@@ -76,17 +76,29 @@ async function backFromStore() {
   if (!plan) return state.periods.length ? forgetSent() : undefined;
   if (state.plan?.id !== plan.id || Date.now() - lookedBack < 3000) return;
   lookedBack = Date.now();
-  if (!sent.saved) await rememberSent(sent.store, true);
+  if (!sent.saved) await rememberSent(sent.store, sent.pay);
   keepSent({ back: true });
   await loadOrder();
   const seen = canSee(sent.store);
   if (seen) await checkCart();
   if (state.plan?.id !== plan.id) return;
-  if (state.plan.purchase) forgetSent();
+  const paid = sent.pay && !sent.back; // the first time back from paying
+  if (state.plan.purchase) {
+    forgetSent();
+    if (paid) { closeSheet(); return show("uge"); } // found in the orders: straight to the week
+  }
   if (seen && $("#sheet-body [data-leave]")) closeSheet(); // a list they shop from stays open
-  if (!["uge", "indkob"].includes(state.tab)) return;
-  render();
-  if (seen && !sent.back && askState() === "ask") window.scrollTo(0, 0);
+  if (["uge", "indkob"].includes(state.tab)) render();
+  if (paid && askState() === "ask") boughtSheet(sent.store);
+}
+
+/** Asked at once when they are back from paying. Closed unanswered, the note stays on the page. */
+function boughtSheet(store) {
+  const full = canSee(store) && !["empty", "unknown", undefined].includes(seenCart()?.status);
+  openSheet(`<h2>Har I købt varerne?</h2>
+    ${full ? `<div class="note">Der ligger stadig varer i kurven hos ${esc(storeName(store))}. Svar kun ja, hvis I har betalt.</div>` : ""}
+    <div class="stack"><button class="btn primary" data-action="bought" data-store="${esc(store)}">✓ Ja, vi har købt</button>
+      <button class="btn" data-action="sent-no">Ikke endnu</button></div>`);
 }
 document.addEventListener("visibilitychange", () => backFromStore().catch(() => {}));
 for (const type of ["pageshow", "focus"]) window.addEventListener(type, () => backFromStore().catch(() => {}));
@@ -98,7 +110,7 @@ function askNote() {
   const { store } = state.plan.sent;
   if (how === "later") return state.tab === "indkob" ? `<div class="cart-actions" style="margin-bottom:10px">${cartAct("bought", store, `✓ Bekræft køb hos ${esc(storeName(store))}`)}</div>` : "";
   return cartCard({
-    store, title: `Har I købt hos ${storeName(store)}?`, text: "Appen kan ikke selv se bestillingen.",
+    store, title: `Har I købt hos ${storeName(store)}?`, text: "Appen har ikke set bestillingen.",
     actions: [cartAct("bought", store, "✓ Bekræft køb", "primary"), cartAct("sent-no", store, "Ikke endnu")],
   });
 }
@@ -108,6 +120,7 @@ async function notBoughtYet() {
   const fresh = await busy("Gemmer…", () => api(`/plans/${plan.id}/sent`, { method: "PUT", body: { later: true } }));
   replacePlan(fresh);
   if (state.plan?.id === fresh.id) state.plan = fresh;
+  closeSheet();
   render();
 }
 
