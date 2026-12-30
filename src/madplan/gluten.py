@@ -537,6 +537,15 @@ _MUST_BE_LABELLED = re.compile(
 
 _READ_BY_THE_CHECK = ("name", "category", "aisle", "size", "brand", "declaration")
 
+# Another source (Open Food Facts, 2026-12-30) lists wheat or barley in these, while the store's
+# own list names none. It may be an old recipe there; until the package is read, we ask.
+# By the store's number and name, so a number given to another product does not follow along.
+_DISPUTED = {
+    ("123539", "lys jævner"),  # BilkaToGo
+    ("410148", "pålægsmix"),  # REMA 1000
+    ("42102", "kart.dippers m/peber"),  # REMA 1000
+}
+
 
 def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     """The gluten status of a product from a store's answer, with its ingredient list
@@ -546,8 +555,18 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
     another check. Whether a list is too old is decided before (``catalogue.FRESH``)."""
     texts = tuple(product.get(k) for k in _READ_BY_THE_CHECK)
     if not all(t is None or isinstance(t, str) for t in texts):
-        return _classify_product(product)
-    return _remembered(texts, labelled_gluten_free(product)).model_copy()
+        verdict = _classify_product(product)
+    else:
+        verdict = _remembered(texts, labelled_gluten_free(product)).model_copy()
+    which = (str(product.get("id")), str(product.get("name")).strip().lower())
+    if which in _DISPUTED and verdict.status == GlutenStatus.SAFE:
+        return verdict.model_copy(
+            update={
+                "status": GlutenStatus.UNCERTAIN,
+                "reason": "En anden kilde nævner hvede eller byg i varen: tjek pakken.",
+            }
+        )
+    return verdict
 
 
 @lru_cache(maxsize=12_000)

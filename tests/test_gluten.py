@@ -455,3 +455,15 @@ def test_beans_in_sauce_are_told_by_the_size_text():
 )
 def test_more_real_products_that_need_their_list(product):
     assert classify_product(product).status == GlutenStatus.UNCERTAIN
+
+
+@pytest.mark.parametrize(
+    ("pid", "name"),
+    [("123539", "Lys jævner"), ("410148", "PÅLÆGSMIX"), ("42102", "KART.DIPPERS M/PEBER")],
+)
+def test_products_another_source_disagrees_on_are_asked_about(pid, name):
+    product = {"id": pid, "name": name, "declaration": "Kartoffelstivelse, maltodextrin, LAKTOSE."}
+    assert classify_product(product).status == GlutenStatus.UNCERTAIN
+    # the same number on another product is not asked about for that reason
+    other = classify_product({**product, "name": "Kartoffelmel"})
+    assert "anden kilde" not in other.reason
