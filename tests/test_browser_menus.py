@@ -33,7 +33,7 @@ def page(tmp_path, browser):  # noqa: F811
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
         page.goto(f"{base}/#indkob")
-        page.click(".menu-stores [data-store=nemlig]")
+        page.click(".card.store[data-store=nemlig] .radio")
         yield page
         assert page.evaluate("document.documentElement.scrollWidth") <= 360
         assert not broken_by(page)
@@ -86,7 +86,8 @@ def test_a_heart_stands_first_the_next_time(page):
 
 def test_the_store_above_decides_what_they_all_show(page):
     menu = opened(page, "drikkevarer")
-    page.click(".menu-stores [data-store=bilkatogo]")
+    page.click(".card.store[data-store=bilkatogo] .radio")
+    expect(page.locator(".menu-stores")).to_have_count(0)  # the cards choose
     expect(menu.locator(".item")).to_have_count(1)
     expect(menu.locator(".item")).to_contain_text("Fanta")
 
@@ -160,7 +161,7 @@ def test_the_store_they_prefer_is_also_one_they_get_prices_from(page):
     expect(page.locator("[data-store-toggle=rema1000]")).to_be_checked()
     expect(page.locator("[name=home_store][value=rema1000]")).to_be_checked()
     page.click("[data-tab=indkob]")
-    expect(page.locator(".menu-stores .on")).to_have_text("REMA 1000")
+    expect(page.locator(".menu-stores .on")).to_have_text("REMA 1000")  # no prices yet
 
 
 def test_a_tap_on_the_mark_says_why_and_other_allergens_are_not_called_gluten(page):
@@ -200,7 +201,7 @@ def test_a_shopping_is_only_from_one_store(page):
     assert picked() == ["nemlig", "nemlig"]
     page.locator("[data-good=double-no]").click()  # the plan buys it already
     page.click("[data-tab=indkob]")
-    expect(page.locator(".menu-stores .on")).to_have_text("nemlig.com")
+    expect(page.locator(".card.store.sel b")).to_have_text("nemlig.com")
 
 
 def test_the_list_without_a_store_login_is_for_one_store(page):

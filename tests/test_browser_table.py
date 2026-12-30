@@ -45,3 +45,27 @@ def test_extras_and_breakfast_have_their_own_place(browser, tmp_path):  # noqa: 
         extras.scroll_into_view_if_needed()
         shot(page, "tilbehoer")
         assert not errors
+
+
+def test_three_offers_under_each_heading_until_they_ask(browser, tmp_path):  # noqa: F811
+    goods = Catalogue(tmp_path / "catalogue.sqlite")
+    deal = {"before_price": "30", "offer_text": "Tilbud", "category": "Kolonial"}
+    goods.replace("nemlig", [
+        Product("nemlig", f"k{n}", f"Ketchup {n}", "20", **deal) for n in range(5)
+    ])  # fmt: skip
+    app = create_app(
+        Settings(store_mode="demo", data_dir=tmp_path, api_token="t"), DemoGateway(), goods=goods
+    )
+    with serving(app) as base:
+        auth = {"Authorization": "Bearer t"}
+        with httpx.Client(base_url=base, headers=auth, timeout=60) as c:
+            c.post("/plans", json={"seed": 1, "week_start": date.today().isoformat()})
+        phone = {"width": 360, "height": 800}
+        context = browser.new_context(service_workers="block", viewport=phone)
+        context.add_init_script("if (location.port) localStorage.setItem('madplan.kode', 't')")
+        page = context.new_page()
+        page.goto(f"{base}/#tilbud")
+        first = page.locator("#offer-list .offers", has_text="Ketchup").first
+        expect(first.locator(".offer")).to_have_count(3, timeout=30000)
+        first.get_by_role("button", name="Vis flere").click()
+        expect(first.locator(".offer")).to_have_count(5)
