@@ -19,7 +19,7 @@ const GUIDE_STEPS = {
     { title: "Allergier", text: "Tryk på det, maden skal undgå. Det gælder alle, fordi køkken og gryder deles. Cøliaki ligger under gluten.", must: true,
       html: () => `${settingsPart.people({ about: false })}<div id="allergy-box">${allergyNote()}</div>${settingsPart.glutenFree()}` },
     { title: "Hvad kan I lide?", text: "Skriv gerne flere med komma imellem.",
-      html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag eller noget med laks", { note: "Kommer mindst hver 14. dag" })}` },
+      html: () => `${settingsPart.taste()}${chipEditor("wishes", "Ønsker 💡", "fx tacos fredag", { note: "Kommer mindst hver 14. dag" })}` },
     { title: "Noget, I aldrig vil købe?", text: "Til smag, ikke til allergi.",
       html: () => settingsPart.neverBuy() },
     { title: "Jeres uge", text: "Fisk, kød og grønt følger kostrådene, til I ændrer det.",
