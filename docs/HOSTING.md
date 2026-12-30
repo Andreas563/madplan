@@ -146,9 +146,12 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
 
 - **Tests**: `docker compose run --rm --build test`.
 
-- **Opdatering**: `git pull && docker compose up -d --build`. Gør det, når ingen har brugt appen i 5 minutter: den er
-  væk i cirka 20 sekunder. Er den åben imens, venter den og prøver selv igen, undtagen når noget skal i kurven. Butikkoden (handle-mcp
-  og mcp-proxy, med alt de bygger på) er låst og opdateres aldrig af sig selv.
+- **Opdatering**: `server/udgiv`. Den venter, til GitHubs test af den nyeste `main` er grønne, bygger,
+  genstarter og tjekker, at appen svarer. Svarer den ikke, kommer de gamle images tilbage (data rulles
+  ikke tilbage). Kun én udgivelse kan køre ad gangen, og testene køres ikke igen på serveren.
+  Appen er væk i cirka 20 sekunder. Er den åben imens, venter den og prøver selv igen, undtagen når
+  noget skal i kurven. Butikkoden (handle-mcp og mcp-proxy, med alt de bygger på) er låst og opdateres
+  aldrig af sig selv.
 - **Opdatering af butikkoden**: et månedligt tjek siger til, når der er nyt. Ret versionerne i
   `deploy/handle-mcp.lock` eller `deploy/mcp-proxy.lock`, hent nye hashes med
   `uv pip compile --universal --python-version 3.12 --generate-hashes` og kør testene. Et nyt
