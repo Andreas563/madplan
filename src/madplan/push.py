@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from pydantic import BaseModel, Field, TypeAdapter, field_validator
 
-from . import choices, groceries, menus
+from . import backup, choices, groceries, menus, night
 from .catalogue import Catalogue
 from .files import write_whole
 from .offers import DENMARK
@@ -306,15 +306,78 @@ async def remind(
             book.mark(phone.endpoint, today)
 
 
+ALARM_HOURS = range(8, 22)  # Danish time: nobody is woken
+BACKUP_LATE = 26 * 3600
+STUCK = 12 * 3600  # a night's work that has run this long is not coming back
+
+
+def troubles(catalogue: Catalogue | None, backups: Path | None, now: datetime) -> list[str]:
+    """What has gone wrong on the server, for its owner."""
+    found = []
+    if catalogue:
+        stuck = {
+            store for (store, _), run in catalogue.nights().items()
+            if run.ended is None and now.timestamp() - run.started > STUCK
+        }  # fmt: skip
+        bad = [n.store for n in night.report(catalogue) if n.state == "warn" or n.store in stuck]
+        if bad:
+            found.append(f"Nattens hentning fejlede: {_listed(bad)}.")
+    if backups:
+        checked = backups / backup.CHECKED
+        if not checked.exists() or now.timestamp() - checked.stat().st_mtime > BACKUP_LATE:
+            found.append("Sikkerhedskopien er ikke blevet lavet.")
+    return found
+
+
+async def alarm(
+    sender: Sender,
+    households: Households,
+    catalogue: Catalogue | None,
+    backups: Path | None,
+    told: Path,
+    now: datetime,
+) -> None:
+    """Tell the phones of the household that owns the server, once a day while something is wrong.
+    Only those that have turned reminders on. ``told``: remembers the day we last did."""
+    here = now.astimezone(DENMARK)
+    today = here.date().isoformat()
+    if here.hour not in ALARM_HOURS or (told.exists() and told.read_text() == today):
+        return
+    wrong = await asyncio.to_thread(troubles, catalogue, backups, now)
+    if not wrong:
+        return
+    for storage, passkeys, by_code in households():
+        if not by_code:  # not the owner's
+            continue
+        for phone in PhoneBook(storage).load():
+            if phone.passkey_id is not None and phone.passkey_id not in passkeys:
+                continue
+            try:
+                if await sender.send(phone, " ".join(wrong)):
+                    write_whole(told, today.encode())
+            except httpx.HTTPError as exc:  # tried again in a few minutes
+                log.warning("an alarm was not sent: %s", exc or type(exc).__name__)
+
+
 async def remind_forever(
     sender: Sender,
     households: Households,
     catalogue: Catalogue | None = None,
     sleep: Callable[[float], Awaitable] = asyncio.sleep,
+    watch: tuple[Path | None, Path] | None = None,
 ) -> None:
+    """``watch``: the backup folder and where ``alarm`` remembers; None: no alarms."""
+    started = True
     while True:
         try:
             await remind(sender, households, datetime.now(DENMARK), catalogue)
         except Exception:
             log.warning("the reminders failed", exc_info=True)
+        # Not at once: the night's work and the backup are given time to begin.
+        if watch and not started:
+            try:
+                await alarm(sender, households, catalogue, *watch, datetime.now(DENMARK))
+            except Exception:
+                log.warning("the alarm failed", exc_info=True)
+        started = False
         await sleep(LOOK_EVERY)

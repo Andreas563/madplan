@@ -170,11 +170,18 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
   volumen `madplan-data` og hentes hver morgen, dansk tid. De kan slettes uden tab: så hentes de igen.
 - **Logs**: `docker compose logs -f madplan handle-mcp`. Hver nat skriver appen antal varer og læste
   varedeklarationer pr. butik, og aldrig noget om husstandene. Administratorsiden viser det samme.
-- **Backup**: tag ikke volumen `handle-logins` med: den har butikkernes sessioner. Bliver serveren
-  hacket, så skift kodeord hos butikkerne. Profil og planer ligger i volumen `madplan-data`
-  (`docker run --rm -v madplan_madplan-data:/d -v $PWD:/b alpine tar czf /b/backup.tgz -C /d .`).
-  En husstand, du sletter, ligger stadig i ældre kopier, også i øjebliksbilleder hos udbyderen. Slet kopierne,
-  når de ikke bruges mere. Lægger du en gammel kopi tilbage, kommer husstanden og dens adgang med, så slet den igen.
+- **Backup**: appen kopierer selv husstandenes data til volumen `madplan-backup`, højst en gang i
+  timen og kun når noget er ændret. Varer, billeder, tilbud, priser og varedeklarationer er ikke med:
+  de hentes igen. Over 1 GB i alt slettes de ældste. Butikslogin (`handle-logins`) er ikke med.
+  Kopierne ligger på samme server, så de hjælper ikke, hvis serveren eller disken går tabt.
+  Se dem: `docker compose exec madplan ls -l /backup`. Læg en tilbage (vælg filen):
+  `docker compose stop madplan`, så
+  `docker run --rm -v madplan_madplan-data:/d -v madplan_madplan-backup:/b alpine tar xzf /b/FIL -C /d`,
+  og `docker compose up -d madplan`.
+  En husstand, du sletter, ligger stadig i ældre kopier, også i øjebliksbilleder hos udbyderen. Lægger du
+  en gammel kopi tilbage, kommer husstanden og dens adgang med, så slet den igen.
+- **Alarm**: fejler nattens hentning eller sikkerhedskopien, får telefonerne i serverejerens husstand en
+  besked (kl. 8-22, højst en om dagen). Slå **Påmindelser** til under Indstillinger på din telefon.
 - **Sikkerhed**: del aldrig `.env`. handle-mcp har ingen port ud mod internettet. Skulle I
   senere ville bruge handle-mcp direkte fra Claude, så åbn det kun bag HTTPS og med
   `HANDLE_MCP_TOKEN`.

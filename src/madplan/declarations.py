@@ -209,7 +209,8 @@ class Declarations:
     def _from_the_night(self, key: str, new: List) -> None:
         """The newest of the two counts. It is only kept here until the next look-up is saved."""
         kept = self._kept.get(key)
-        if kept is None or kept[0] < new.read:
+        # 0: the product has changed since the list was read (``catalogue``): ask the store again.
+        if kept is None or kept[0] < new.read or not new.read:
             self._kept[key] = [new.read, new.text, new.gluten_free]
 
     def _named_gluten(self, store: str, pid: str) -> Declaration | None:
