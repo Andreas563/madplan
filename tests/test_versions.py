@@ -49,3 +49,18 @@ def test_the_app_is_built_on_the_same_locked_images():
     assert [i for i in images("Dockerfile") if i not in ("base", "test")] == locked
     for line in read("Dockerfile").splitlines():
         assert "uv sync" not in line or "--frozen --no-build-isolation" in line, line
+
+
+def test_a_release_rebuilds_the_stores_when_any_of_their_files_change():
+    """server/udgiv leaves the store containers alone otherwise, so its list must be complete."""
+    root = Path(__file__).parent.parent
+    dockerfile = (root / "deploy/handle-mcp.Dockerfile").read_text()
+    copied = [
+        word
+        for line in re.findall(r"^COPY (deploy/.*)$", dockerfile, re.MULTILINE)
+        for word in line.split()
+        if word.startswith("deploy/")
+    ]
+    script = (root / "server/udgiv").read_text()
+    assert copied
+    assert [name for name in copied if name not in script] == []

@@ -17,7 +17,7 @@ COPY deploy ./deploy
 # tests/test_versions.py reads the locked version of handle-mcp in these.
 COPY docker-compose.yml Dockerfile ./
 COPY skills/madplan/README.md ./skills/madplan/
-COPY server/madplan-login server/madplan-kode ./server/
+COPY server/madplan-login server/madplan-kode server/udgiv ./server/
 CMD ["sh", "-c", "ruff check . && ruff format --check . && pytest -q -p no:cacheprovider -n 4"]
 
 # The tests in a real browser: `docker build --target browser -t madplan-browser . && docker run --rm madplan-browser`
