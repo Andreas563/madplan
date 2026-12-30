@@ -81,9 +81,10 @@ async function loadMenu(m, more = false) {
 
 function menusHtml() {
   if (state.offline || !state.profile || state.plan?.purchase && goodsHere()) return "";
-  // With prices, the cards above have the way to each cart. Once is enough.
+  // With prices, the cards above choose the store and have the way to each cart. Once is enough.
+  // After a purchase the cards no longer move the next shopping, so the row stays.
   const storeCards = state.plan && state.comparison && hasStoreLogin() && !(state.plan.emptied && !goodsItems().length);
-  return `${storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
+  return `${storeCards && !state.plan.purchase ? "" : storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
     ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => withSearch(menuHtml(m), `i ${m.name}`, `data-good="menu-search" data-id="${m.key}" aria-expanded="${m.search && !!goods.open[`menu-${m.key}`]}"`)).join("")}`;
 }
 
