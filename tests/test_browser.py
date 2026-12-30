@@ -409,7 +409,19 @@ def test_the_account_that_holds_the_cart_is_named_and_hidden(site, page, gw):
     note = page.locator("#sheet [data-account]")
     playwright.expect(note).to_contain_text("a•••@example.dk", timeout=30000)
     assert "anna.hansen" not in page.content()
-    assert page.evaluate("[knowsAccount('nemlig'), knowsAccount('bilkatogo')]") == [True, False]
+    # Every time: nemlig never opens by itself, so the reminder is read.
+    page.evaluate("closeSheet(); fillCart()")
+    playwright.expect(page.locator("#sheet [data-leave=nemlig]")).to_have_text(
+        "Fortsæt til nemlig.com", timeout=30000
+    )
+    playwright.expect(note).to_contain_text("Log ind på nemlig.com først")
+    assert page.url.startswith(site)
+    # A link to the cart elsewhere shows the reminder first, then the same link.
+    page.evaluate("closeSheet()")
+    page.click("[data-cart-link=nemlig] >> visible=true")
+    playwright.expect(note).to_contain_text("a•••@example.dk")
+    link = page.locator("#sheet [data-cart-link=nemlig]")
+    assert link.get_attribute("href") == "https://www.nemlig.com/kurv"
 
 
 def test_a_day_is_left_out_with_one_tap_and_taken_in_again(browser, tmp_path):

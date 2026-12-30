@@ -28,6 +28,7 @@ function installHint(always = false) {
 // Events ------------------------------------------------------------------------------------
 
 document.addEventListener("click", async (e) => {
+  if (remindLogin(e)) return;
   if (e.target.closest("[data-cart-link]")) return; // the link opens by itself, and the card under it is not chosen
   const leaving = e.target.closest("[data-leave]");
   if (leaving && state.plan) return void rememberSent(leaving.dataset.leave); // the link opens by itself

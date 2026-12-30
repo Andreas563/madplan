@@ -167,7 +167,7 @@ async function payCheck() {
   const c = seenCart();
   if (state.plan?.purchase || !c) return;
   if (savedCheckout()?.outdated) return toast("Noget er ændret, siden kurven blev fyldt. Fyld den igen.");
-  const link = storeLink(done.store, done.url, `Gå til betaling hos ${esc(storeName(done.store))}`);
+  const link = accountHtml(done.store) + storeLink(done.store, done.url, `Gå til betaling hos ${esc(storeName(done.store))}`);
   const refill = `<button class="btn" data-action="refill">Fyld kurven igen</button>`;
   const name = esc(storeName(done.store));
   if (c.status === "empty") {
@@ -184,7 +184,6 @@ async function payCheck() {
       <div class="stack">${link}<button class="btn" data-tab-link="indkob">Vælg en anden vare</button></div>`);
   } else {
     openSheet(`<h2>Kurven er klar</h2><p class="muted">Alle ${c.expected} varer ligger i kurven${c.total ? ` · <b>${esc(kr(c.total))}</b>` : ""}.</p>
-      ${accountHtml(done.store)}
       <div class="stack">${link}</div>`);
   }
 }
@@ -297,7 +296,21 @@ function storeAccount(store) {
 function accountHtml(store) {
   const name = esc(storeName(store));
   const account = storeAccount(store);
-  return `<div class="note" data-account><b>Ser kurven tom ud?</b> Varerne ligger på ${account ? `kontoen <b>${esc(account)}</b>` : `den ${name}-konto, I bruger i appen`}. Log ind på den hos ${name}.</div>`;
+  const where = account ? `kontoen <b>${esc(account)}</b>` : `den ${name}-konto, I bruger i appen`;
+  return store === "nemlig"
+    ? `<div class="note" data-account><b>Log ind på ${name} først.</b> Kurven ligger på ${where}. Uden login ser den tom ud.</div>`
+    : `<div class="note" data-account><b>Ser kurven tom ud?</b> Varerne ligger på ${where}. Log ind på den hos ${name}.</div>`;
+}
+/** nemlig's cart looks empty in a browser that is not logged in, and the app cannot see whether it
+    is. So a link there shows the reminder first, unless it is on screen already. */
+function remindLogin(e) {
+  const link = e.target.closest('[data-leave="nemlig"], [data-cart-link="nemlig"]');
+  if (!link || !hasStoreLogin() || link.closest("#sheet-body")?.querySelector("[data-account]")) return false;
+  e.preventDefault();
+  const kind = link.dataset.leave ? "data-leave" : "data-cart-link";
+  openSheet(`<h2>Husk login</h2>${accountHtml("nemlig")}
+    <div class="stack"><a class="btn primary" ${kind}="nemlig" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">Fortsæt til ${esc(storeName("nemlig"))}</a></div>`);
+  return true;
 }
 const ACCOUNT_KEY = "madplan.konto.";
 /** Has this phone been told which account it is? Then the store opens by itself from now on. */
@@ -315,7 +328,7 @@ function notFilledSheet(store, title, why) {
   openSheet(`<div role="alert"><h2>${esc(title)}</h2><div class="note red">${esc(why)}</div></div>
     <p class="muted">Prøver I igen, ser appen først i kurven og advarer, hvis noget ville blive købt dobbelt.</p>
     <div class="stack"><button class="btn primary" data-action="fill-again">Prøv igen</button>
-      <a class="btn" href="${CART_URLS[store]}" target="_blank" rel="noopener noreferrer">Se kurven hos ${name}</a></div>`);
+      <a class="btn" data-cart-link="${esc(store)}" href="${CART_URLS[store]}" target="_blank" rel="noopener noreferrer">Se kurven hos ${name}</a></div>`);
 }
 
 async function fillCart() {
@@ -354,7 +367,8 @@ async function fillCart() {
   if (state.tab === "indkob") renderShop();
   if (!n) return notFilledSheet(store, `Der kom ingen varer i kurven hos ${storeName(store)}`, `Butikken tog ikke imod nogen af varerne.${res.kept?.length ? ` Ligger der stadig fra sidst: ${res.kept.map(calm).join(", ")}.` : ""}`);
   const name = esc(storeName(res.store));
-  const wait = !knowsAccount(res.store) || stop; // the first time they read it, and go on themselves
+  // nemlig: always, so the login reminder is read. Elsewhere only the first time.
+  const wait = res.store === "nemlig" || !knowsAccount(res.store) || stop;
   openSheet(`
     <div class="done-hero"><div class="emo">${stop ? "🛒" : "✅"}</div><h2 style="padding:0">${stop ? "Se dette, før I går videre" : "Kurven er klar"}</h2>
     <p class="muted">${n} varer hos <b>${esc(storeName(res.store))}</b>${res.cart_total ? ` · <b>${kr(res.cart_total)}</b>` : ""}</p></div>
@@ -519,6 +533,7 @@ function listHtml(plan, store) {
     return l?.product ? l.status === "tjek" && !isApproved(quote.store, l.product) : i.gluten?.status === "uncertain";
   };
   return `
+    ${store === "nemlig" && hasStoreLogin() ? accountHtml(store) : ""}
     <div class="stack" style="margin-bottom:12px"><a class="btn" data-leave="${esc(store)}" href="${STORE_URLS[store]}" target="_blank" rel="noopener noreferrer">Åbn ${esc(storeName(store))}</a>
       <button class="btn" data-action="copy-list">Kopiér listen</button></div>
     ${pantryNote()}
