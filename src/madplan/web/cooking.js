@@ -580,12 +580,13 @@ const TASTE = [
   ["favourite_recipes", "👍 God", "👍 Gemt. Den kommer oftere."],
   ["excluded_recipes", "👎 Ikke igen", "👎 Gemt. Den foreslås ikke igen."],
 ];
-function tasteHtml(day) {
+/** ``row``: the two small ones on the dish itself, in a bought week. */
+function tasteHtml(day, row = false) {
   const d = state.plan.dinners[day];
   if (state.offline || !state.profile || isRye(d) || isReady(d)) return "";
-  return `<div class="sheet-actions taste" role="group" aria-label="Hvad synes I om retten?">${TASTE.map(([key, label]) => {
+  return `<div class="${row ? "row-taste" : "sheet-actions taste"}" role="group" aria-label="Hvad synes I om ${row ? esc(d.name) : "retten"}?">${TASTE.map(([key, label]) => {
     const on = (state.profile[key] || []).includes(d.recipe_id);
-    return `<button class="btn ${on ? "on" : ""}" data-action="taste" data-day="${day}" data-list="${key}" aria-pressed="${on}">${label}</button>`;
+    return `<button class="btn ${on ? "on" : ""}" data-action="taste" data-day="${day}" data-list="${key}" aria-pressed="${on}"${row ? ` aria-label="${label.slice(3)}"` : ""}>${row ? label.split(" ")[0] : label}</button>`;
   }).join("")}</div>`;
 }
 

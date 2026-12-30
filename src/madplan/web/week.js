@@ -82,6 +82,7 @@ function renderWeek() {
           ${!done && d.uses_leftovers?.length ? `<span class="chip green" title="${esc(d.uses_leftovers.join(", "))}">♻️ Genbrug</span>` : ""}
           ${d.freeze?.length ? `<span class="chip" title="${esc(d.freeze.join(", "))}">❄️ Frys</span>` : ""}`}</div>
         ${mp ? `<div class="mp">🥪 ${esc(mp.name)}</div>` : ""}
+        ${done && !off && !d.leftover ? tasteHtml(i, true) : ""}
         ${(plan.extras || []).filter((e) => e.date === d.date).map((e) => `<button class="extra" data-action="open-extra" data-id="${esc(e.id)}">${extraEmoji(e)} ${esc(e.name)} <span aria-hidden="true">›</span></button>`).join("")}</div>
       ${pill(d.protein)}${box}${note}
     </div>`;
