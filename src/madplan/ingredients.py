@@ -364,7 +364,7 @@ def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
 # These leave the list open: it may go on, or name only a group of things.
 _OPEN_ENDED = re.compile(
     r"\b(?:og|eller|kogt|stegt|røget|grillet|krydret|marineret|tilsat|lage|indeholder)\b|[:=]|"
-    r"blanding|krydderi(?!urt|eddike)|protein|aroma|farvestof|tilsætning|\.\.\.|…|"
+    r"blanding|krydderi(?!urt|eddike)|protein|aroma|farvestof|tilsætning|\.\.\.|…|\s-\s|"
     # These are made of several things, and a whole list says which. Beer and wine name too little.
     r"chokolade|nougat|marcipan|pasta|gluten|creme|fyld|glasur|overtræk|malt|humle"
 )
