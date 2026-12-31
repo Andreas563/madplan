@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import secrets
+from collections import Counter
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args
@@ -412,6 +413,17 @@ class Profile(BaseModel):
 
     def madpakke_members(self) -> list[Member]:
         return [m for m in self.members if m.madpakke]
+
+
+def health_facts(profile: Profile) -> Counter[str]:
+    """What the members have told about what they cannot or will not eat: data about health."""
+    told: Counter[str] = Counter()
+    for m in profile.members:
+        told.update(["cøliaki"] * m.celiac)
+        told.update(f"allergi {a}" for a in m.allergies)
+        told.update(f"undgår {a}" for a in m.avoids)
+        told.update(f"kost {d}" for d in [m.diet] if d)
+    return told
 
 
 def new_household() -> Profile:

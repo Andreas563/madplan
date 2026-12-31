@@ -405,6 +405,7 @@ class Me(BaseModel):
     admin: bool = Field(description="Kan åbne administratorsiden. Tjekkes igen ved hvert kald.")
     recovery: bool = Field(description="Husstanden har en genoprettelseskode.")
     ai: bool = Field(description="Kan få forslag fra en AI (kun ejeren, som betaler).")
+    consent: bool = Field(True, description="Har sagt ja til, at allergier og kost gemmes.")
     passkey_id: str | None = Field(None, description="Passkeyen, denne telefon er logget ind med.")
     guide: Literal["own", "done"] | None = Field(
         None, description="own: er kommet med i husstanden og mangler at fortælle om sig selv."

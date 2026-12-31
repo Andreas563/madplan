@@ -38,7 +38,7 @@ const GUIDE_STEPS = {
         <button class="btn" data-action="guide-me" data-i="new">＋ Jeg er ikke på listen</button></div>
         <div class="spacer"></div><button class="btn ghost" data-action="guide-skip">Det er bare min egen ekstra telefon</button>` },
     { title: "Om dig", text: "Tryk på det, du ikke tåler. De andres svar bliver ikke ændret.", must: true,
-      html: () => `<div class="card">${memberCard(state.profile.members[guide.person], guide.person, { remove: false })}</div>
+      html: () => `${consentCard()}<div class="card">${memberCard(state.profile.members[guide.person], guide.person, { remove: false })}</div>
         <div id="allergy-box">${allergyNote()}</div>` },
     { title: "Din smag", text: "Det, de andre har skrevet, bliver stående.",
       html: () => `${chipEditor(`members.${guide.person}.dislikes`, "Det kan jeg ikke lide 🙅", "fx rosenkål, lever", { bad: true, note: "Retter med det kommer ikke i madplanen." })}

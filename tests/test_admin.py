@@ -150,6 +150,7 @@ def test_the_overview_shows_access_and_nothing_private(world):
     profile = world.get("/profile", headers=world.guest).json()
     profile["household_name"], profile["wishes"] = "Hemmelig", ["Hemmelig"]
     profile["members"][0].update(name="Hemmelig", allergies=["mælk"])
+    world.post("/households/me/consent", headers=world.guest)
     assert world.put("/profile", json=profile, headers=world.guest).status_code == 200
     code = world.post("/auth/invites", headers=world.guest).json()["code"]
     res = world.get("/admin/overview", headers=world.admin)

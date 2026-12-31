@@ -315,6 +315,9 @@ def test_a_partner_joins_with_their_own_passkey(site, phone, guests):
         ours.click("[data-action=member-add]")
         ours.fill("[data-member='1'][data-field=name]", "Voksen 2")
         go(ours)
+        assert ours.locator("[data-a=gluten]").count() == 0  # not before they have said yes
+        ours.click("[data-action=consent]")
+        ours.wait_for_selector("#consent", state="detached")
         celiac(ours)
         go(ours)
         ours.click("[data-action=guide-skip]")

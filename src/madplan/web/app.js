@@ -260,6 +260,10 @@ document.addEventListener("click", async (e) => {
       case "guide-close": return await guideClose();
       case "guide-me": return guideMe(el.dataset.i);
       case "guide-plan": show("uge"); return newPlanSheet();
+      case "consent":
+        await busy("Gemmer…", () => api("/households/me/consent", { method: "POST" }));
+        state.me.consent = true;
+        return state.tab === "guide" ? renderGuide() : renderSettings();
       case "household-del": {
         if (!confirm("Slette jeres madplan, indstillinger og passkeys? Det kan ikke fortrydes.")) return;
         await busy("Sletter…", () => api("/households/me", { method: "DELETE" }));

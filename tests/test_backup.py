@@ -1,11 +1,14 @@
 """The server's own backups, and the alarm when the night's work or a backup fails."""
 
 import asyncio
+import os
 import tarfile
+import time
 from datetime import datetime
 
 from madplan import backup, push
 from madplan import catalogue as cat
+from madplan.backup import back_up
 from madplan.declarations import Declarations
 from madplan.offers import DENMARK
 from madplan.storage import Storage
@@ -99,3 +102,16 @@ def test_a_failed_night_is_told(tmp_path):
         goods.ended(store, "products", False)
     said = push.troubles(goods, None, datetime.now(DENMARK))
     assert said == ["Nattens hentning fejlede: nemlig, bilkatogo og rema1000."]
+
+
+def test_copies_older_than_a_month_go_but_never_the_newest(tmp_path):
+    data, folder = tmp_path / "data", tmp_path / "copies"
+    data.mkdir()
+    for n in range(3):
+        (data / "profile.json").write_text(str(n))
+        back_up(data, folder)
+    long_ago = time.time() - (backup.KEEP_DAYS + 1) * 24 * 3600
+    for path in folder.glob("*.gz"):
+        os.utime(path, (long_ago, long_ago))
+    back_up(data, folder)
+    assert len(list(folder.glob("*.gz"))) == 1
