@@ -15,7 +15,7 @@ from .test_browser import broken_by, browser, playwright, serving, shot  # noqa:
 
 expect = playwright.expect
 WHEAT = "Vand, HVEDEMEL, solsikkeolie, salt."
-UNCLEAR = "Vand, krydderiblanding, aroma, kiks."
+UNCLEAR = "Vand, krydderiblanding, aroma, korn."
 
 
 class Trap(DemoGateway):

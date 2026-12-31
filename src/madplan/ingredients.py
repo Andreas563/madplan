@@ -118,6 +118,18 @@ _VAGUE = re.compile(
     r"|\bworcester\w*(?:\s+sauce)?(?!\w|\s*[(\[]|\s+sauce)"
 )
 
+# The vague words that in a list mean wheat, unless it says of what ("rasp (majs)", "mel af ris")
+# or that it is gluten-free. These are not asked about. "Pasta" may be a paste, so it is not here.
+_MEANS_GLUTEN = re.compile(
+    r"(?<![a-zæøå])(?:mel|flour|rasp|panko|(?!majs|ris)\w*kiks|kikse\w*|brød|krutoner?|crouton\w*|"
+    r"(?:fuldkorns|sigte|damp|bage)mel|tipo ?00|surdejs?brød|makaroni|spaghetti|lasagneplader|"
+    r"crackers?|digestives?|grissini|naan|tvebakker?|kammerjunkere?|cookies?|brownies?|biscuits?|"
+    r"(?:\w*vaffel|\w*vafler)\w*|wafers?|croissants?|muffins?|bagværk|teriyaki\w*|hoisin\w*)"
+    r"(?![a-zæøå])(?!\s*(?:[(\[]|(?:af|fra|of)\b))"
+)
+_FREE_ONE = re.compile(r"gluten\s*-?\s*fri(?:t|e)?\s+\w+")
+
+
 # The stores type the lists by hand. One letter wrong in these is asked about.
 _OFTEN_MISTYPED = (
     "hvede", "hvedemel", "hvedegluten", "hvedestivelse", "hvedeklid", "hvedeprotein", "rugmel", "rugkerner",
@@ -264,6 +276,7 @@ def read(
     body = _MAY.sub(cut, _MAY_IN_BRACKETS.sub(cut, text))
     cleaned = _CLEANED.search(body)
     body = _CLEANED.sub(" renset ", body)
+    free_left_out = _FREE_ONE.sub(" ", body)
     body = _CLAIM.sub(" ", body)
     if labelled:
         body = _FINE_WHEN_LABELLED.sub(" ", body)
@@ -274,6 +287,8 @@ def read(
         return Reading(Finding.UNSURE, " ".join(cleaned[0].split()), trace)
     if odd_warning:
         return Reading(Finding.UNSURE, "en advarsel om spor", trace)
+    if not labelled and (sure := _MEANS_GLUTEN.search(_CLAIM.sub(" ", free_left_out))):
+        return Reading(Finding.GLUTEN, sure[0], trace)
     if vague := _VAGUE.search(body):
         return Reading(Finding.UNSURE, vague[0], trace)
     for word in re.findall(r"[a-zæøå]+", body):
@@ -310,6 +325,9 @@ def _long(lines: list[str]) -> bool:
     return any(len(_items(ln)) >= 3 and _LIST_SIGN.search(ln) for ln in listed)
 
 
+# What is in a bracket is said about one item.
+_ADDED = re.compile(r"[(\[][^()\[\]]*[)\]]")
+
 _SHARE = re.compile(r"(\d{1,3}(?:[.,]\d{1,2})?)\s*%")
 
 
@@ -330,9 +348,35 @@ def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
         return False
     if _long(lines):
         return True
-    return all(plain_food(re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", ln)) for ln in lines) or understood(
-        kept, plain_food
+    return (
+        all(plain_food(re.sub(r"[\d.,]+\s*%|[^\w\s]", " ", ln)) for ln in lines)
+        or understood(kept, plain_food)
+        or _short_items(kept)
     )
+
+
+# These leave the list open: it may go on, or name only a group of things.
+_OPEN_ENDED = re.compile(
+    r"\b(?:og|eller|kogt|stegt|røget|grillet|krydret|marineret|tilsat|lage|indeholder)\b|[:=]|"
+    r"blanding|krydderi(?!urt|eddike)|protein|aroma|farvestof|tilsætning"
+)
+# Words of a sentence about the product. A list has none.
+_SENTENCE = re.compile(
+    r"\b(?:er|den|det|de|vores|din|dit|du|vi|til|som|en|et|kan|har|giver|server\w*|nyd|brug|perfekt|"
+    r"lækker\w*|smag\w*|god|godt)\b|[.!?]\s+\w"
+)
+
+
+def _short_items(text: str) -> bool:
+    """Two or more short things with commas between is a whole list, also with words we do not
+    know: "Hummer (skaldyr), salt". Never a line that only names allergens."""
+    if only_allergens(text):
+        return False
+    flat = _ADDED.sub(" ", text.replace("\n", ", "))
+    items = [i for i in _items(flat) if i.strip()]
+    if len(items) < 2 or _SENTENCE.search(text) or _OPEN_ENDED.search(text):
+        return False
+    return all(len(re.findall(r"[^\W\d_]+", i)) <= 4 for i in items)
 
 
 def says_too_little(raw: object, name: str) -> bool:

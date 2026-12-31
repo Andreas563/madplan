@@ -93,7 +93,7 @@ def test_a_short_list_that_we_understand_is_believed(name, declaration):
     ],
 )
 def test_what_is_vague_or_missing_is_still_asked(name, declaration):
-    assert status(name, declaration) == "uncertain"
+    assert status(name, declaration) in ("uncertain", "contains")  # never cleared
 
 
 @pytest.mark.parametrize("grain", ["hvede", "rug", "byg", "malt", "spelt", "havre", "bygmalt"])

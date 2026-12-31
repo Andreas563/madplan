@@ -1,11 +1,13 @@
-"""Compare two versions of the gluten check on every real product in the night's catalogue.
+"""Compare two versions of the gluten, allergy and diet checks on every real product in the night's
+catalogue.
 
     python scripts/gluten_diff.py answers catalogue.sqlite before.json     # on main
     python scripts/gluten_diff.py answers catalogue.sqlite after.json      # on the branch
     python scripts/gluten_diff.py compare before.json after.json
 
 The catalogue is only read, and only facts about products are used. ``compare`` ends with 1 when a
-product became safe although its text has a word that can mean gluten: explain each, or fix the check.
+product became safe although its text has a word that can mean gluten, or an allergen or diet that
+was found before is not found now: explain each, or fix the check.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ _TRACE = re.compile(
 
 
 def answers(catalogue: Path, out: Path) -> None:
+    from madplan.allergens import RESTRICTIONS
+    from madplan.allergy import check
     from madplan.gluten import classify_product
     from madplan.night import is_food
 
@@ -49,7 +53,13 @@ def answers(catalogue: Path, out: Path) -> None:
         if text is not None:
             product["declaration"] = text
         verdict = classify_product(product)
-        found[f"{store}:{pid}"] = [verdict.status.value, name, verdict.reason, text or ""]
+        needs = {}
+        for need in RESTRICTIONS:
+            if need == "gluten":
+                continue
+            hit = check(product, [need])
+            needs[need] = "has" if hit.has else "ask" if hit.unsure else "ok"
+        found[f"{store}:{pid}"] = [verdict.status.value, name, verdict.reason, text or "", needs]
     out.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
 
 
@@ -65,13 +75,25 @@ def compare(before: Path, after: Path) -> int:
     print("changed", dict(Counter((k.split(":")[0], old[k][0], new[k][0]) for k in changed)))
     alarms = 0
     for key in sorted(changed):
-        _, name, reason, text = new[key]
+        _, name, reason, text = new[key][:4]
         step = f"{old[key][0]} -> {new[key][0]}"
         word = ALARM.search(_TRACE.sub(" ", f"{name}\n{text}".lower()))
         alarm = new[key][0] == "safe" and (word or old[key][0] == "contains" or not text.strip())
         alarms += bool(alarm)
         mark = f"ALARM {word[0] if word else 'no list'} " if alarm else ""
         print(f"{mark}{key} {step}: {name} | {' '.join(text.split())!r}")
+    looser: Counter[tuple[str, str]] = Counter()
+    for key in sorted(k for k in new if k in old):
+        for need, now in new[key][4].items():
+            was = old[key][4].get(need, now)
+            if (was, now) in (("has", "ok"), ("has", "ask"), ("ask", "ok")):
+                looser[need, f"{was} -> {now}"] += 1
+                alarms += was == "has"
+                mark = "ALARM " if was == "has" else ""
+                print(
+                    f"{mark}{key} {need} {was} -> {now}: {new[key][1]} | {' '.join(new[key][3].split())!r}"
+                )
+    print("looser", dict(looser))
     print("alarms", alarms)
     return 1 if alarms else 0
 
