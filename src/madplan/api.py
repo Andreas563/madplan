@@ -414,6 +414,27 @@ def make_readers(settings: Settings) -> tuple[st.StoreGateway, st.StoreGateway] 
     )
 
 
+CLOSE_WITHIN = 3.0  # seconds, for all the connections together
+
+
+async def close_all(closing: list[Any], within: float = CLOSE_WITHIN) -> None:
+    """Hang up on the stores and services. The site is away while this waits, and none of them holds
+    anything that must be saved, so one that does not answer is left. Slow ones are logged."""
+    say = logging.getLogger("uvicorn.error")  # shown in the server's log
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + within
+    for one in closing:
+        started = clock()
+        try:
+            async with asyncio.timeout_at(deadline):
+                await one.aclose()
+        except Exception as exc:  # noqa: BLE001 - the rest must still be closed
+            say.warning("closing %s failed: %s", type(one).__name__, type(exc).__name__)
+        if (took := clock() - started) > 0.5:
+            say.info("closing %s took %.1f s", type(one).__name__, took)
+    say.info("connections closed in %.1f s", clock() - deadline + within)
+
+
 async def keep_tidy(data_dir: Path) -> None:
     """Now and once a day. Never stops the app."""
     while True:
@@ -568,26 +589,11 @@ def create_app(
         for job in jobs:
             job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
-        await main_offers.aclose()
-        for gw in {main_gw, offers_gw, reads_gw}:
-            await gw.aclose()
+        closing: list[Any] = [main_offers, *{main_gw, offers_gw, reads_gw}]
         if guest_offers and guest_gw:
-            await guest_offers.aclose()
-            await guest_gw.aclose()
-        if own_declarations:
-            await own_declarations.aclose()
-        if night_fetch:
-            await night_fetch.aclose()
-        if photos:
-            await photos.aclose()
-        if asker:
-            await asker.aclose()
-        if sender:
-            await sender.aclose()
-        if store_login:
-            await store_login.aclose()
-        if guest_stores:
-            await guest_stores.aclose()
+            closing += [guest_offers, guest_gw]
+        closing += [own_declarations, night_fetch, photos, asker, sender, store_login, guest_stores]
+        await close_all([c for c in closing if c])
 
     app = FastAPI(
         title="Madplan API",

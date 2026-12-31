@@ -92,6 +92,8 @@ def main() -> None:
         logging.getLogger("madplan.night").setLevel(logging.INFO)
 
         uvicorn.run(create_app(), host=args.host, port=args.port)
+        # With the line before and the container's end, this shows where a slow stop goes.
+        logging.getLogger("uvicorn.error").info("server stopped, Python is closing")
     elif args.cmd == "admin":
         _admin(args.fjern)
     else:
