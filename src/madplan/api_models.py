@@ -455,3 +455,13 @@ class GlutenCheckRequest(BaseModel):
 class GlutenCheckAnswer(BaseModel):
     name: str
     verdict: GlutenVerdict
+
+
+class Tonight(BaseModel):
+    """Tonight's dinner, for Home Assistant. No names and nothing about health."""
+
+    date: date
+    dinner: str | None = None
+    minutes: int | None = None
+    leftover: bool = False
+    text: str = Field(description="Kort tekst til en skærm eller en sensor.")

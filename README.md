@@ -292,3 +292,8 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
 Varer, som butikkens ingrediensliste lader være i tvivl om, slås op på
 [Open Food Facts](https://world.openfoodfacts.org) med stregkoden. Data er under
 [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Svaret kan kun udelukke en vare, aldrig godkende den.
+
+## Home Assistant
+
+Indstillinger → Home Assistant laver en nøgle, der kun kan læse aftenens ret (`GET /read/tonight`),
+og viser opsætningen. Nøglen hører til én husstand og kan slettes samme sted.

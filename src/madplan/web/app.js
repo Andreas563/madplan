@@ -260,6 +260,14 @@ document.addEventListener("click", async (e) => {
       case "guide-close": return await guideClose();
       case "guide-me": return guideMe(el.dataset.i);
       case "guide-plan": show("uge"); return newPlanSheet();
+      case "read-key-new": {
+        const { key } = await busy("Laver nøgle…", () => api("/households/me/read-key", { method: "POST" }));
+        return renderReadKey(key);
+      }
+      case "read-key-del":
+        if (!confirm("Slette nøglen? Home Assistant holder op med at vise aftensmaden.")) return;
+        await api("/households/me/read-key", { method: "DELETE" });
+        return renderReadKey();
       case "consent":
         await busy("Gemmer…", () => api("/households/me/consent", { method: "POST" }));
         state.me.consent = true;

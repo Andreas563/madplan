@@ -755,3 +755,4 @@ ul.ing li.without { cursor: default; color: var(--muted); }
 #alarm .note span { flex: 1; }
 #alarm .btn { width: auto; flex: none; min-height: 44px; background: var(--card); }
 #alarm .sheet-x { position: static; flex: none; width: 44px; height: 44px; }
+pre.code { margin: 4px 0 12px; padding: 10px; overflow-x: auto; font-size: 13px; user-select: all; border: 1px solid; border-radius: 8px; }
