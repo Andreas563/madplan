@@ -1549,7 +1549,12 @@ def create_app(
         """Dishes for a free wish. Costs a little each time, so only for the household that owns
         the server. Saves nothing: the app saves a chosen recipe with ``POST /recipes/own``."""
         profile = home.load_profile()
-        known = [r for r in all_recipes() if r.id not in profile.excluded_recipes]
+        the_recipes = home.recipes()
+        known = [
+            r
+            for r in all_recipes([r for r in the_recipes if r.variant])  # never their own
+            if r.id not in profile.excluded_recipes and planner.may_suggest(r, profile)
+        ]
         try:
             return await the_suggester().suggest(request.wish, profile, known)
         except ai.BudgetSpent as exc:
@@ -1729,7 +1734,7 @@ def create_app(
                 leftover_dinners=req.leftover_dinners,
                 eaten_before=eaten_before, eaten=eaten,
                 rye_dinners=bread, rye_offers=cold, usual=usual_toppings(home) if bread else None,
-                served=served, away=off, ready_dinners=heat, meals=meals,
+                served=served, away=off, ready_dinners=heat, meals=meals, easy_food=req.easy,
             )  # fmt: skip
             recipes += [ready.recipe_of(m) for m in [*meals, *(old.ready.values() if old else [])]]
             plan = plan.model_copy(update={"easy": req.easy})

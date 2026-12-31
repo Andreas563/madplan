@@ -407,7 +407,7 @@ async function sourcePicker() {
   }
   if (!$("#source-pick")) return;
   const now = state.profile.recipe_source;
-  $("#source-pick").innerHTML = `${choices("recipe-source", "Foretrukken opskrift", list.map((s) => [s.key, s.name]), now, { attrs: state.offline ? "disabled" : "" })}
+  $("#source-pick").innerHTML = `${choices("recipe-source", "Foretrukken opskrift", list.filter((s) => s.key !== "madplan" || state.profile.rules.own_recipes).map((s) => [s.key, s.name]), now, { attrs: state.offline ? "disabled" : "" })}
     <p class="muted small" style="margin:6px 0 0">Bruges, når en ret har flere opskrifter. Passer den ikke til jeres allergier, tager appen den næste. Under hver ret kan I vælge en anden.</p>`;
   $("#source-pick .choices").addEventListener("change", async (e) => {
     state.profile.recipe_source = e.target.value;

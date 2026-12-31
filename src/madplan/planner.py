@@ -477,10 +477,14 @@ VEGAN_IDS = frozenset(d["id"] for d in VEGAN_DINNERS)
 
 
 def dinner_pool(
-    profile: Profile, own: list[Recipe] | None = None, whole_collection: bool = False
+    profile: Profile,
+    own: list[Recipe] | None = None,
+    whole_collection: bool = False,
+    by_hand: bool = False,
 ) -> list[Recipe]:
     """The dinners a plan is made from: our own, the household's, and the ones they chose from
-    the big collection. ``whole_collection``: also the ones they have not chosen."""
+    the big collection. ``whole_collection``: also the ones they have not chosen. ``by_hand``:
+    also those the app may not choose by itself (``may_suggest``)."""
     dislikes = profile.all_dislikes()
     world = [r for r in WORLD if whole_collection or r.id in profile.favourite_recipes]
     own = [r for r in own or [] if not r.ready]  # those are asked for by the day
@@ -489,7 +493,9 @@ def dinner_pool(
     if not profile.diet():  # the vegan dishes join on their own only for those who ask
         kept = set(profile.favourite_recipes)
         mine = [r for r in mine if whole_collection or r.id not in VEGAN_IDS or r.id in kept]
-    return [r for r in mine if _allowed(r, profile, dislikes)]
+    return [
+        r for r in mine if _allowed(r, profile, dislikes) and (by_hand or may_suggest(r, profile))
+    ]
 
 
 def is_disliked(recipe: Recipe, dislikes: list[str]) -> bool:
@@ -525,6 +531,28 @@ ON_OFFER = 8.0  # the main ingredient is on offer
 SAVING_CAP = 40.0  # kr. A store's odd "before" price must not decide the week.
 KR_PER_POINT = 5.0
 NO_SOURCE = 10.0  # the app's own recipe only: used when the others run out
+QUICK = 30  # minutes. Easy food: known dishes that take no longer than this.
+QUICK_POINTS = 6.0
+EVERYDAY_POINTS = 2.0  # easy food is also food they know
+OWN_OFF = 'Slå "Appens egne retter" til under Indstillinger for at få flere.'
+
+
+def may_suggest(recipe: Recipe, profile: Profile) -> bool:
+    """Whether the app may choose this recipe by itself. Its own recipes only when they ask."""
+    return bool(
+        profile.rules.own_recipes
+        or recipe.source
+        or recipe.own
+        or recipe.ready
+        or rye.is_rye(recipe.id)
+        or profile.recipe_choices.get(recipe.id) == (recipe.variant or "madplan")
+    )
+
+
+def _easy_points(recipe: Recipe) -> float:
+    if recipe.minutes > QUICK:
+        return 0.0
+    return QUICK_POINTS + (0.0 if recipe.world else EVERYDAY_POINTS)
 
 
 def _offer_points(recipe: Recipe, hits: list[OfferHit]) -> float:
@@ -640,6 +668,7 @@ def make_plan(
     away: set[date] | None = None,
     ready_dinners: int = 0,
     meals: list[ReadyMeal] | None = None,
+    easy_food: bool = False,
 ) -> WeekPlan:
     """``eaten_before``: {-1: recipe id of the dinner the day before the plan, -2: ...}.
     ``eaten``: {recipe id: when it was last eaten} for ``rules.repeat_after_days``.
@@ -663,8 +692,10 @@ def make_plan(
 
     pool = dinner_pool(profile, extra_recipes)
     # Wishes, and dishes kept from the last plan, may come from the whole collection.
-    everything = dinner_pool(profile, extra_recipes, whole_collection=True)
+    everything = dinner_pool(profile, extra_recipes, whole_collection=True, by_hand=True)
     if not pool:
+        if not rules.own_recipes and dinner_pool(profile, extra_recipes, by_hand=True):
+            raise ValueError(f"Ingen ret med en kendt opskrift passer til jer. {OWN_OFF}")
         if profile.allergies():
             raise ValueError(
                 "Ingen aftensretter passer til jeres allergier og fravalg. Tilvælg nogle, der "
@@ -759,6 +790,7 @@ def make_plan(
         s += 5 * liked[r.id]
         s += 4 if r.id in profile.favourite_recipes else 0
         s += _offer_points(r, hits[r.id]) + _source_points(r)
+        s += _easy_points(r) if easy_food else 0
         s += 1 if any(i.group == "fuldkorn" for i in r.ingredients) else 0  # kostråd
         s -= 8 if r.id in avoided else 0
         s += stock.score(r, current_day[0], scale(r))  # use what is left, fresh food first
@@ -794,7 +826,7 @@ def make_plan(
     wanted_rye = min(days, rules.rye_dinners if rye_dinners is None else rye_dinners)
     home_days = [d for d in range(days) if start + timedelta(days=d) not in (away or set())]
     due: list[_Due] = []
-    wishable = _without(everything, profile)
+    wishable = _without([r for r in everything if may_suggest(r, profile)], profile)
     for wish in profile.wishes:
         wd, words = _wish(wish)
         if not words:
@@ -1053,6 +1085,13 @@ def make_plan(
             f"{free_picks} er valgt uden tilbud."
         )
 
+    needed = days - len(leftover_days) - len(rye_days) - len(ready_days)
+    if not rules.own_recipes and len(pool) < needed:
+        warnings.append(
+            f"Kun {len(pool)} {'ret' if len(pool) == 1 else 'retter'} med en kendt opskrift "
+            f"passer til jer, så noget går igen. {OWN_OFF}"
+        )
+
     if repeats:
         n = len(repeats)
         warnings.append(
@@ -1254,6 +1293,7 @@ def _instead(
     def score(r: Recipe) -> float:
         s = stock.score(r, day, portions / r.servings) + rng.random()
         s += _offer_points(r, _offer_hits(r, found, omit)) + _source_points(r)
+        s += _easy_points(r) if plan.easy else 0
         return s + SEASON_SWAP * season.fit(r, old.date) if profile.rules.seasonal else s
 
     return fresh, score
@@ -1352,7 +1392,8 @@ def swap_dinner(
         )
         options = [r for r in options if r.protein == old.protein] or options
         if not options:
-            raise ValueError("Der er ikke flere retter at bytte til.")
+            hint = "" if profile.rules.own_recipes else f" {OWN_OFF}"
+            raise ValueError(f"Der er ikke flere retter at bytte til.{hint}")
         new = max(options, key=score)
     hits = _offer_hits(new, offers or [], profile.omitted())
     if hit := ready.offer_of(new):

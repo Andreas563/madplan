@@ -17,7 +17,7 @@ from .easy import READY
 from .nutrition import Nutrition
 from .omit import left_out, spoils
 from .ordinary import term
-from .planner import WeekPlan, is_disliked
+from .planner import QUICK, WeekPlan, is_disliked
 from .profile import Pin, Profile
 from .ready import recipe_of
 from .recipes import VARIANTS, ReadyMeal, Recipe, base_recipe, is_gluten_free
@@ -79,14 +79,16 @@ def recipes_of(dish: str) -> dict[str, Recipe]:
 
 def pick(profile: Profile, dish: str, ready: frozenset[str] | None = None) -> str:
     """The key of the recipe this household gets for a dish. ``ready``: they want easy food, and
-    these ready things can be bought."""
+    these ready things can be bought. Unless they allow the app's own recipes, only one from a
+    known site is chosen for them, and easy food means a quick one."""
     recipes = recipes_of(dish)
     if not recipes:
         return OURS
     allergies, avoids = profile.allergies(), profile.avoids()
     safe = [k for k, r in recipes.items() if not conflicts(r, allergies)]
+    ours_too = profile.rules.own_recipes
     easy = recipes.get(EASY)
-    if ready is not None and easy and EASY in safe:
+    if ours_too and ready is not None and easy and EASY in safe:
         bought = {i.shop_name for i in easy.ingredients} & READY
         unwanted = conflicts(easy, avoids) or spoils(easy, profile.omitted())
         if bought <= ready and not unwanted and not is_disliked(easy, profile.all_dislikes()):
@@ -95,10 +97,16 @@ def pick(profile: Profile, dish: str, ready: frozenset[str] | None = None) -> st
     if own_choice in safe:
         return own_choice
     # Python keeps the order of equals, so the sources stay in their own order after the first.
-    usual = [k for k in safe or recipes if k != EASY]  # the easy one only when asked for
+    usual = [
+        k for k in safe or recipes if k != EASY and (ours_too or recipes[k].source)
+    ]  # the easy one only when asked for
     if not usual:
         return OURS
-    order = sorted(usual, key=lambda k: source_of(k) != profile.recipe_source)
+    quick = ready is not None and not ours_too
+    order = sorted(
+        usual,
+        key=lambda k: (quick and recipes[k].minutes > QUICK, source_of(k) != profile.recipe_source),
+    )
     dislikes, limit = profile.all_dislikes(), profile.rules.max_cook_minutes
 
     def suits(recipe: Recipe) -> bool:
