@@ -342,6 +342,7 @@ function renderSettings() {
           <button class="btn small" data-action="blocked-del" data-i="${i}">Fjern</button></div>`).join("")}` : ""}
     </div>`)}
     ${pushSupported() || needsInstall() ? settingsRow("push", "🔔 Påmindelser", "På denne telefon", `<div class="card" id="push"></div>`) : ""}
+    ${settingsRow("ha", "🏠 Home Assistant", "Vis aftensmaden derhjemme", `<div class="card" id="read-key"></div>`)}
     ${settingsRow("login", "🔑 Login og deling", state.me?.recovery === false ? "⚠️ I mangler en genoprettelseskode" : "Passkeys, partner og genoprettelseskode", `
       <div class="card" id="passkeys"><p class="muted small">Henter…</p></div>`)}
     ${adminButton()}
@@ -352,6 +353,7 @@ function renderSettings() {
 
   bindSettingsInputs();
   renderPasskeys();
+  renderReadKey();
   renderPush();
   renderSpending();
   renderStoreLogins();
@@ -451,6 +453,28 @@ function remaPickSheet() {
     } catch { /* busy showed the error */ }
   });
 }
+
+async function renderReadKey(key = "") {
+  if (!$("#read-key")) return;
+  const { exists } = await api("/households/me/read-key");
+  const el = $("#read-key"); // the page may have been drawn again while we asked
+  if (!el) return;
+  el.innerHTML = `<p class="muted small" style="margin:0 0 8px">En nøgle, der kun kan læse, hvad der er til aftensmad. Ingen navne eller allergier.</p>
+    ${key ? `<div class="note">Kopiér nu. Nøglen vises kun denne ene gang.</div>
+      <p class="small">I <b>secrets.yaml</b>:</p><pre class="code">madplan_key: "Bearer ${esc(key)}"</pre>
+      <p class="small">I <b>configuration.yaml</b>:</p><pre class="code">${esc(haSetup())}</pre>` : ""}
+    <button class="btn" data-action="read-key-new">${exists ? "Lav ny nøgle (den gamle stopper)" : "Lav nøgle"}</button>
+    ${exists ? `<div class="spacer"></div><button class="btn small danger" data-action="read-key-del">Slet nøglen</button>` : ""}`;
+}
+
+const haSetup = () => `rest:
+  - resource: ${location.origin}/read/tonight
+    headers:
+      Authorization: !secret madplan_key
+    scan_interval: 900
+    sensor:
+      - name: Aftensmad
+        value_template: "{{ value_json.text }}"`;
 
 async function renderPasskeys() {
   let list = [];

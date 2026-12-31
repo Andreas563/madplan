@@ -134,6 +134,7 @@ from .api_models import (
     TasteWord,
     Ticks,
     TicksRequest,
+    Tonight,
     VaultInfo,
     WishRequest,
 )
@@ -1082,6 +1083,46 @@ def create_app(
             raise HTTPException(400, "Den første husstand kan ikke slettes her.")
         delete_everything(passkeys, settings.data_dir, home.id)
         return {"ok": True}
+
+    # A key that may only read tonight's dinner, for Home Assistant ------------------------------
+
+    @app.get("/households/me/read-key")
+    async def read_key_status(home: InHome) -> dict[str, bool]:
+        return {"exists": home.storage.has_read_key()}
+
+    @app.post("/households/me/read-key")
+    async def new_read_key(home: InHome) -> dict[str, str]:
+        """A new key. The old one stops working, and this one is shown only now."""
+        return {"key": f"mp_{home.id}.{home.storage.new_read_key()}"}
+
+    @app.delete("/households/me/read-key")
+    async def remove_read_key(home: InHome) -> dict[str, bool]:
+        home.storage.remove_read_key()
+        return {"ok": True}
+
+    def reader(authorization: str | None) -> Storage:
+        """The one household's files that a read key opens, and only for this."""
+        household, _, secret = bearer(authorization).removeprefix("mp_").partition(".")
+        if household == MAIN or household.isalnum() and passkeys.exists(household):
+            storage = Storage(household_dir(settings.data_dir, household))
+            if storage.read_key_fits(secret):
+                return storage
+        raise HTTPException(401, "Forkert nøgle.")
+
+    @app.get("/read/tonight")
+    async def tonight(authorization: Annotated[str | None, Header()] = None) -> Tonight:
+        storage, today = reader(authorization), planner.today()
+        plans = storage.list_plans(lambda i: i.week_start <= today <= i.last_day)
+        dinner = next((d for d in plans[0].dinners if d.date == today), None) if plans else None
+        if dinner is None:
+            return Tonight(date=today, text="Ingen madplan i dag")
+        if dinner.skipped:
+            return Tonight(date=today, text="Ingen madlavning i dag")
+        return Tonight(
+            date=today, dinner=dinner.name, leftover=dinner.leftover,
+            minutes=None if dinner.leftover else dinner.minutes,
+            text=(f"Rester: {dinner.name}" if dinner.leftover else dinner.name)[:250],
+        )  # fmt: skip
 
     app.include_router(
         make_router(

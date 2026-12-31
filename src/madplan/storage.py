@@ -13,6 +13,7 @@ and purchases are never deleted.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import logging
 import os
@@ -141,6 +142,26 @@ class Storage:
     def consent(self) -> None:
         if not self.consented():
             self._write(self.root / "consent.json", json.dumps({"date": date.today().isoformat()}))
+
+    def new_read_key(self) -> str:
+        """The secret part of a key that may only read tonight's dinner. Replaces the old one;
+        only its hash is kept, so it is shown only now."""
+        secret = secrets.token_urlsafe(32)
+        self._write(self.root / "read_key", hashlib.sha256(secret.encode()).hexdigest())
+        return secret
+
+    def has_read_key(self) -> bool:
+        return (self.root / "read_key").exists()
+
+    def read_key_fits(self, secret: str) -> bool:
+        try:
+            kept = (self.root / "read_key").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return False
+        return secrets.compare_digest(kept, hashlib.sha256(secret.encode()).hexdigest())
+
+    def remove_read_key(self) -> None:
+        (self.root / "read_key").unlink(missing_ok=True)
 
     def load_recipes(self) -> list[Recipe]:
         path = self.root / "recipes.json"
