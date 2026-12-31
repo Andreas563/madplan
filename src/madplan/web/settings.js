@@ -163,6 +163,19 @@ function babyCard() {
     <button class="btn small" data-action="baby-still" data-i="${i}">Ikke endnu</button></div></div>`;
 }
 
+const consented = () => state.me?.consent !== false;
+
+/** Shown instead of the pickers to another family, until they have said yes. */
+const consentCard = () => consented() ? "" : `<div class="card" id="consent"><b>🔒 Før I skriver allergier eller kost</b>
+  <ul class="muted small">
+    <li><b>Gemmes:</b> navne, aldersgruppe, allergier, kost, smag, madplaner, indkøb, passkeys og butikslogin (låst).</li>
+    <li><b>Hvor:</b> på en privat server hos den, der driver appen. Den person kan teknisk set læse det.</li>
+    <li><b>Deles:</b> butikkerne får varenumre og det, I selv lægger i kurven.</li>
+    <li><b>Slet:</b> Indstillinger → Slet alt. Sikkerhedskopier forsvinder inden 30 dage.</li>
+  </ul>
+  <button class="btn primary" data-action="consent">Ja, gem vores allergier og kost</button>
+  <p class="muted small" style="margin:8px 0 0">Uden ja kan appen ikke tage hensyn til allergier.</p></div>`;
+
 /** One person: who they are (``about``), and what they cannot or will not eat (``food``). */
 function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
   return `<div class="member">
@@ -172,7 +185,7 @@ function memberCard(m, i, { about = true, food = true, remove = true } = {}) {
     ${m.age_group === "baby" ? `<p class="muted small" style="margin:6px 0 0">Spiser med: en lille portion. ${BABY_FOOD} Vælg <b>Småbarn</b>, når barnet fylder 1 år.</p>` : ""}
     ${m.age_group !== "baby" ? `<label class="toggle"><span>Madpakke på hverdage</span><input type="checkbox" data-member="${i}" data-field="madpakke" ${m.madpakke ? "checked" : ""}></label>` : ""}`
     : `<b>${esc(m.name)}</b>`}
-    ${food ? dietPicker(m, i) + allergyPicker(m, i, !!guide.kind) : ""}
+    ${food && consented() ? dietPicker(m, i) + allergyPicker(m, i, !!guide.kind) : ""}
   </div>`;
 }
 
@@ -187,7 +200,7 @@ function showGlutenFree() {
 
 /** The parts of the settings. The guide (guide.js) shows the same ones, a few at a time. */
 const settingsPart = {
-  people: (show) => `<div class="card">
+  people: (show) => `${show?.food === false ? "" : consentCard()}<div class="card">
       ${state.profile.members.map((m, i) => memberCard(m, i, show)).join("")}
       ${show?.about === false ? "" : `<button class="btn" data-action="member-add">+ Tilføj person</button>`}
     </div>`,

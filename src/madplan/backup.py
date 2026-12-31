@@ -2,7 +2,7 @@
 again from the stores (all products, pictures, offers, prices, ingredient lists).
 
 A new one is made when something has changed. The oldest are deleted when all of them together take
-more than ``MOST`` bytes, but never the newest, and only after a new one has been written and read
+more than ``MOST`` bytes or are older than ``KEEP_DAYS``, but never the newest, and only after a new one has been written and read
 back. They hold allergies and logins: only the server's own user can read them.
 """
 
@@ -23,6 +23,7 @@ from .offers import DENMARK
 log = logging.getLogger(__name__)
 
 MOST = 1_000_000_000  # bytes, all backups together
+KEEP_DAYS = 30  # so that what a household deletes is gone from the copies too
 EVERY = 3600  # how often we look for changes
 CHECKED = "last-ok"  # touched each time the newest backup is known to hold what is saved
 _PATTERN = "madplan-*.tar.gz"
@@ -100,10 +101,10 @@ def back_up(data_dir: Path, folder: Path, most: int = MOST) -> Path | None:
 
 
 def _prune(folder: Path, most: int) -> None:
-    total = 0
+    total, oldest = 0, time.time() - KEEP_DAYS * 24 * 3600
     for n, path in enumerate(_newest_first(folder)):
         total += path.stat().st_size
-        if n and total > most:
+        if n and (total > most or path.stat().st_mtime < oldest):
             path.unlink(missing_ok=True)
 
 

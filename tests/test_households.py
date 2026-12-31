@@ -127,7 +127,7 @@ def test_invitations_join_or_start_a_household(world, monkeypatch):
     assert "/#ny=" in url and answer["recovery_code"]
     assert world.get("/me", headers=family).json() == {
         "main": False, "store_login": False, "sealed_login": False, "admin": False,
-        "recovery": True, "ai": False, "passkey_id": world.get("/auth/passkeys", headers=family).json()[0]["id"], "guide": None,
+        "recovery": True, "ai": False, "consent": False, "passkey_id": world.get("/auth/passkeys", headers=family).json()[0]["id"], "guide": None,
     }  # fmt: skip
 
     _, answer, partner = accept(family)  # their partner joins them, not us
@@ -235,3 +235,16 @@ def test_two_phones_tick_the_same_list_and_no_other_household_sees_it(world):
     assert world.get(path).status_code == 401
     too_long = {"changes": {"x" * 301: True}}
     assert world.put(path, json=too_long, headers=world.owner).status_code == 422
+
+
+def test_another_family_says_yes_before_allergies_are_stored(world):
+    profile = world.get("/profile", headers=world.guest).json()
+    assert world.get("/me", headers=world.guest).json()["consent"] is False
+    changed = {**profile, "members": [{"name": "Ida", "allergies": ["æg"]}]}
+    assert world.put("/profile", json=changed, headers=world.guest).status_code == 403
+    patch = {"before": profile, "after": changed}
+    assert world.patch("/profile", json=patch, headers=world.guest).status_code == 403
+    assert world.post("/households/me/consent", headers=world.guest).status_code == 200
+    assert world.get("/me", headers=world.guest).json()["consent"] is True
+    assert world.put("/profile", json=changed, headers=world.guest).status_code == 200
+    assert world.get("/me", headers=world.owner).json()["consent"] is True

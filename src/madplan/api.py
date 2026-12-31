@@ -145,7 +145,15 @@ from .declarations import Declarations, DeclarationSource, add_to
 from .demo import DemoGateway
 from .gluten import classify, list_mark
 from .ordinary import dish, find_dish
-from .profile import ApprovedProduct, Favourite, Pin, Profile, StoreName, merge_profile
+from .profile import (
+    ApprovedProduct,
+    Favourite,
+    Pin,
+    Profile,
+    StoreName,
+    health_facts,
+    merge_profile,
+)
 from .recipes import OwnDraft, ReadyMeal, Recipe, all_recipes, find
 from .stock import StockMemory
 from .storage import (
@@ -997,6 +1005,7 @@ def create_app(
             main=home.is_main, store_login=home.is_main,
             sealed_login=not home.is_main and guest_stores is not None,
             admin=bool(passkey and passkey.admin and home.is_main),
+            consent=home.is_main or home.storage.consented(),
             recovery=passkeys.has_recovery(home.id),
             ai=home.is_main and suggester is not None,
         )  # fmt: skip
@@ -1094,19 +1103,34 @@ def create_app(
         home.offers.warm(home.offer_profile())  # the app reads the profile first when it opens
         return profile
 
+    def consent_first(home: Home, profile: Profile, before: Profile) -> None:
+        """Another family says yes to what is stored before anything about health is."""
+        if home.is_main or home.storage.consented():
+            return
+        if health_facts(profile) - health_facts(before):
+            raise HTTPException(403, "Sig først ja til, at allergier og kost gemmes.")
+
+    @app.post("/households/me/consent")
+    async def give_consent(home: InHome) -> dict[str, bool]:
+        home.storage.consent()
+        return {"ok": True}
+
     @app.put("/profile")
     async def write_profile(home: InHome, profile: Profile) -> Profile:
         if not home.is_main:
             profile = home.allowed(profile)
+            consent_first(home, profile, home.load_profile())
         home.storage.save_profile(profile)
         return profile
 
     @app.patch("/profile")
     async def change_profile(home: InHome, change: ProfileChange) -> Profile:
         """Save only what changed, in the newest profile, so two phones can edit at once."""
-        profile = merge_profile(change.before, change.after, home.load_profile())
+        before = home.load_profile()
+        profile = merge_profile(change.before, change.after, before)
         if not home.is_main:
             profile = home.allowed(profile)
+            consent_first(home, profile, before)
         home.storage.save_profile(profile)
         return profile
 

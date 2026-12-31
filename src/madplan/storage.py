@@ -134,6 +134,14 @@ class Storage:
     def save_profile(self, profile: Profile) -> None:
         self._write(self.root / "profile.json", profile.model_dump_json())
 
+    def consented(self) -> bool:
+        """Whether they have said yes to having allergies and diet stored."""
+        return (self.root / "consent.json").exists()
+
+    def consent(self) -> None:
+        if not self.consented():
+            self._write(self.root / "consent.json", json.dumps({"date": date.today().isoformat()}))
+
     def load_recipes(self) -> list[Recipe]:
         path = self.root / "recipes.json"
         if not path.exists():
