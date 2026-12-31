@@ -214,8 +214,10 @@ const settingsPart = {
     return `<div class="card">
       ${time("max_cook_minutes", "Arbejde i køkkenet på hverdage, højst (uden ovntid)")}
       ${time("weekend_max_cook_minutes", "Arbejde i køkkenet i weekenden, højst (uden ovntid)")}
-      <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret.</small></span>
+      <label class="toggle"><span>Nem mad<small>${r.own_recipes ? "Mere købes færdigt eller skåret." : "Hurtige, kendte retter."}</small></span>
         <input type="checkbox" data-rule="easy" ${r.easy ? "checked" : ""}></label>
+      <label class="toggle"><span>Appens egne retter<small>Må foreslås. Ellers kun opskrifter fra kendte sider.</small></span>
+        <input type="checkbox" data-rule="own_recipes" ${r.own_recipes ? "checked" : ""}></label>
       <label class="toggle"><span>Aldrig suppe<small>Appen foreslår ikke supper.</small></span>
         <input type="checkbox" data-rule="no_soup" ${r.no_soup ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}

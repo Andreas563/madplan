@@ -129,7 +129,8 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Tilbud tæller højt i alle valg**, også i "Byt": mest når hovedvaren er på tilbud, og mere jo flere kroner
-  der spares. Retter med opskrift fra en kendt side går forud for appens egne opskrifter.
+  der spares. Appens egne opskrifter (uden kendt kilde) foreslås kun, når man slår "Appens egne retter" til.
+  Nem mad er ellers hurtige, kendte retter (højst 30 min).
 - **Kun tilbud** (standard, kan slås fra): ugens retter bygges op om varer på tilbud.
 - **Budget og forbrug**: 1000 kr. om ugen som standard. Under Indstillinger kan I ændre det og se måned for
   måned, hvad de købte madplaner har kostet.

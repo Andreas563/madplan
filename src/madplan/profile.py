@@ -232,6 +232,11 @@ class PlanRules(BaseModel):
         0, ge=0, le=14, description="Så mange aftener i planen er en færdigret fra butikken."
     )
     no_soup: bool = Field(False, description="Foreslå aldrig suppe. Den kan stadig vælges selv.")
+    own_recipes: bool = Field(
+        False,
+        description="Appens egne opskrifter (uden kendt kilde, også de nemme udgaver) må komme i "
+        "forslag. Uden dem kan de stadig vælges selv.",
+    )
     easy: bool | None = Field(
         None, description="Nem mad som fast valg i nye planer. Tom: ikke besvaret."
     )

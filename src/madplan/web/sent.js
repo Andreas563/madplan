@@ -186,7 +186,7 @@ function newPlanSheet(start = null, maxDays = null) {
       <input type="checkbox" id="np-madpakke" ${anyMadpakke ? "checked" : ""}></label>
     <label class="toggle"><span>Kun retter med tilbud<small>Kød, fisk eller bælgfrugter skal være på tilbud.</small></span>
       <input type="checkbox" id="np-offers" ${r.offers_only !== false ? "checked" : ""}></label>
-    <label class="toggle"><span>Nem mad<small>Mere købes færdigt eller skåret, hvor retten har en nem udgave.</small></span>
+    <label class="toggle"><span>Nem mad<small>${r.own_recipes ? "Mere købes færdigt eller skåret, hvor retten har en nem udgave." : "Hurtige, kendte retter."}</small></span>
       <input type="checkbox" id="np-easy" ${r.easy ?? state.plan?.easy ? "checked" : ""}></label>
     <label class="toggle"><span>Retter efter årstiden<small>F.eks. gryderetter om vinteren og salater om sommeren.</small></span>
       <input type="checkbox" id="np-season" ${r.seasonal !== false ? "checked" : ""}></label>
