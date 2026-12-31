@@ -499,7 +499,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .offers-empty { margin: 0 4px 10px; }
 .offers-updated { margin: 0 0 8px; }
 .offer {
-  display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; width: 100%;
+  display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; width: 100%;
   padding: 11px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer;
 }
 .offer:last-child { border-bottom: 0; }
@@ -563,7 +563,7 @@ ul.ing li.done { color: var(--muted); text-decoration: line-through; }
 .before { text-decoration: line-through; }
 #shelf-form { margin-bottom: 10px; }
 .goods-pic.s { display: inline-block; width: 28px; height: 28px; border-width: 2px; border-radius: 8px; margin-right: 8px; vertical-align: middle; }
-.offer .pct .goods-pic { margin-bottom: 2px; }
+.offer .pct { text-align: center; }
 .sheet h2 > .goods-pic { display: inline-block; vertical-align: middle; margin-right: 10px; }
 
 .good-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
