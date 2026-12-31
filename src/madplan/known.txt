@@ -1,0 +1,283 @@
+# Dinners that only come with a recipe from a known site. See known.py for the format.
+# Amounts are for 4. Only facts (what and how much) come from the page; the steps are our own
+# words. Vegan dishes are marked "v".
+
+Panang karry med butternut squash | 30 bv asiatisk gryderet/ris | https://madensverden.dk/panang-karry-vegansk-opskrift/
+270 jasminris, 30 olie, 1 løg, 1 hvidløg, 30 rød karrypasta, 400 kokosmælk, 15 ingefær, 1 squash, 200 majs, 150 bønnespirer, 15 sukker, 1 citron, 1 koriander
+Kog risen. / Steg løget i olie, og svits ingefær, hvidløg og karrypasta med. / Kom squash i tern, kokosmælk og 1½ dl vand i, og lad det simre 15 min. / Tilsæt majs, bønnespirer og sukker, og smag til med citron, salt og peber. Server med ris og koriander.
+Rød karrypasta bruges i stedet for panang, og squash i stedet for butternut.
+
+Grøn karry med grøntsager | 30 bv thai gryderet/ris | https://madensverden.dk/groen-karry-vegansk-aftensmad/
+300 jasminris, 15 olie, 2 løg, 1 hvidløg, 15 ingefær, 1 chili, 45 grøn karrypasta, 400 kokosmælk, 1 grøntsagsbouillon, 200 champignon, 100 majs, 100 sukkerærter, 100 bønnespirer, 15 brun farin, 1 lime, 1 koriander
+Kog risen. / Steg løg, hvidløg, ingefær og chili, og svits karrypastaen i det tykke fra kokosmælken. / Tilsæt champignon, resten af kokosmælken og 1 dl bouillon, og lad det simre. / Kom de sidste grøntsager i kort til sidst, smag til med farin, lime og salt, og server med ris og koriander.
+Grøntsagsbouillon og karrypasta er glutenfri.
+
+Linsegryde med mynte | 60 bv mellemøstlig gryderet/brød | https://madensverden.dk/linsegryde/
+2 rødløg, 2 hvidløg, 45 olivenolie, 15 ingefær, karry, chilipulver, spidskommen, 250 røde linser, 400 hakkede tomater, 2 grøntsagsbouillon, 1 citron, 1 mynte, 1 persille
+Skyl linserne. / Svits løg og hvidløg uden at brune dem, og kom ingefær og krydderier i. / Tilsæt linser, tomater, 7 dl vand, bouillon og citronsaft, og lad det simre under låg i 40 min. / Vend mynte og persille i, og smag til.
+Bouillonen er glutenfri.
+
+Bønneburrito med majs | 35 bv mexicansk tacos/tortilla | https://madensverden.dk/boenne-burrito/
+2 løg, 1 hvidløg, 15 olivenolie, 400 kidneybønner, 285 majs, 800 hakkede tomater, spidskommen, paprika, chilipulver, 8 majstortillas, 0.5 spidskål, 1 persille
+Svits løg og hvidløg. / Tilsæt bønner, majs, tomater og krydderier, og lad det koge ind i 15 min. / Varm tortillaerne, fyld dem med bønner og snittet kål, og fold dem.
+Tortillas er af majs og glutenfri, og tacokrydderiet er lavet af almindelige krydderier.
+
+Wok med risnudler og grøntsager | 30 bv asiatisk wok/nudler | https://madensverden.dk/nudler-med-groentsager-den-sunde-wokret/
+250 risnudler, 250 gulerødder, 4 forårsløg, 20 ingefær, 1 hvidløg, 1 peberfrugt, 1 spidskål, 60 tamari, 60 sød chilisauce, 1 lime, 15 olie
+Læg nudlerne i blød efter pakken, og skær grøntsagerne fint. / Steg grøntsagerne hårdt i en wok, og hæld tamari og chilisauce ved. / Vend nudlerne i, og smag til med lime og salt.
+Risnudler og tamari i stedet for hvedenudler og soja.
+
+Pastagryde med masser af grønt | 30 bv italiensk pastaret/pasta | https://madensverden.dk/pastagryde-alt-i-en-gryde-med-masser-af-groentsager/
+4 forårsløg, 2 hvidløg, 300 gulerødder, 0.5 bladselleri, 0.5 squash, 400 cherrytomater, 15 balsamico, 45 tomatpuré, 2 grøntsagsbouillon, 400 glutenfri spaghetti, 1 basilikum
+Skær grøntsagerne, og kom dem i en stor gryde. / Tilsæt tomater, balsamico, tomatpuré, 6 dl vand og bouillon. / Læg pastaen i, og lad det simre under låg til den er mør. Hold øje, glutenfri pasta kræver omrøring. Vend basilikum i.
+Spaghetti og bouillon er glutenfri.
+
+Peanutbuttergryde med søde kartofler | 30 bv asiatisk gryderet/kartofler | https://madensverden.dk/peanutbuttergryde/
+5 olie, 1 rødløg, 1 hvidløg, 25 ingefær, stødt koriander, spidskommen, chilipulver, 1 tomater, 5 brun farin, 0.5 grøntsagsbouillon, 200 kokosmælk, 200 hakkede tomater, 60 jordnøddesmør, 600 søde kartofler, 100 spinat, 1 lime
+Svits løg, hvidløg og ingefær, og rist krydderierne kort med. / Tilsæt tomat, farin, bouillon, 2 dl vand, kokosmælk, hakkede tomater, peanutbutter og kartofler i tern, og lad det simre 20 min under låg. / Vend spinaten i, og smag til med lime og salt.
+Bouillonen er glutenfri. Mængden af søde kartofler og spinat er øget efter vores skøn.
+
+Vegetarcurry med svampe og ærter | 20 bv indisk gryderet/ris | https://madensverden.dk/vegetar-curry/
+30 olie, spidskommen, nelliker, kanel, kardemomme, 1 chili, 1 rødløg, 1 hvidløg, 15 ingefær, 400 hakkede tomater, 200 ærter, 250 champignon, garam masala, gurkemeje, stødt koriander, 5 sukker, 1 koriander, 300 basmatiris
+Sæt risen over. / Steg svampene, og tag dem af. / Rist de hele krydderier, løg, hvidløg og ingefær, og tilsæt tomater. / Kom resten af krydderierne, ærter og svampe i, lad det simre kort, og server med ris og koriander.
+Ris er lagt til som tilbehør.
+
+Mexicansk risret med to slags bønner | 30 bv mexicansk risret/ris | https://madensverden.dk/mexicansk-risret-med-to-slags-boenner/
+200 ris, 1 grøntsagsbouillon, 15 olivenolie, 1 løg, 1 hvidløg, 1 peberfrugt, 1 tomater, 30 tomatpuré, 240 kidneybønner, 120 sorte bønner, 150 majs, spidskommen, røget paprika, chilipulver, oregano, 1 koriander
+Kog risen 15 min i vand med bouillon, og hæld overskydende vand fra. / Steg løg, hvidløg og peberfrugt, og svits tomat og krydderier med. / Vend det hele i risen med bønner, majs og tomatpuré, varm igennem, og drys med koriander.
+Bouillonen er glutenfri.
+
+Japansk karry med blomkål | 45 bv japansk gryderet/ris | https://madensverden.dk/vegetarisk-karry-fra-japan-med-groensager/
+1 løg, 1 hvidløg, 15 olie, 200 gulerødder, 10 ingefær, karry, garam masala, gurkemeje, 15 ahornsirup, 30 tamari, 15 tomatpuré, 1 grøntsagsbouillon, 0.5 blomkål, 300 søde kartofler, 300 jasminris
+Svits løg og hvidløg, og kom gulerødder, krydderier og tomatpuré i. / Tilsæt 5 dl vand, bouillon, sirup og tamari, og kog til gulerødderne er møre. Blend saucen glat. / Damp blomkål og søde kartofler, vend dem i saucen, og server med ris.
+Tamari og bouillon er glutenfri. Ris er lagt til som tilbehør.
+
+Vegetarisk wok med hoisin | 25 bv asiatisk wok/ris | https://madensverden.dk/vegetarisk-wok/
+300 gulerødder, 200 broccolibuketter, 15 olie, 0.5 spidskål, 1 peberfrugt, 4 forårsløg, 20 ingefær, 30 tamari, 30 hoisinsauce, 15 rød karrypasta, 400 kokosmælk, 1 lime, 50 cashewnødder, 300 jasminris
+Sæt risen over. / Steg gulerødder og broccoli, og kom spidskål og peberfrugt i. / Svits forårsløg og ingefær, rør tamari, hoisin, karrypasta og kokosmælk i, og lad det simre kort. / Smag til med lime, og drys med cashewnødder.
+Tamari, hoisin og karrypasta er glutenfri. Ris er lagt til som tilbehør.
+
+Vegansk pasta med grønkål | 30 bv italiensk pastaret/pasta | https://madensverden.dk/vegansk-pastaret/
+400 glutenfri pasta, 30 olivenolie, 1 rødløg, 2 hvidløg, 125 bladselleri, 125 gulerødder, 100 grønkål, 60 soltørrede tomater, oregano, 1 basilikum, 1 citron
+Kog pastaen, og gem lidt af vandet. / Svits løg og hvidløg, og steg selleri, revne gulerødder, grønkål, oregano og tomater med i 5 min. / Vend pasta og lidt vand i, og smag til med citron, salt, peber og basilikum.
+Pastaen er glutenfri. Bladselleri i gram i stedet for bladselleriblade.
+
+Bønneragout i tomat | 30 bv italiensk gryderet/ris | https://madensverden.dk/boenneragout/
+1 løg, 2 hvidløg, 15 olie, 200 gulerødder, karry, paprika, 400 hakkede tomater, 1 grøntsagsbouillon, 250 sorte bønner, 250 hvide bønner, 1 citron, 1 persille, 300 ris
+Sæt risen over. / Svits løg og hvidløg, og steg gulerødder og krydderier kort med. / Tilsæt tomater, 2 dl vand, bouillon og bønner, og lad det simre 15 min. / Smag til med citron, og vend persillen i.
+Bouillonen er glutenfri. Ris er lagt til som tilbehør.
+
+Kartofler og kikærter i fad | 45 bv middelhav ovnret/kartofler | https://madensverden.dk/kartofler-med-kikaerter-i-fad/
+400 kartofler, 250 kikærter, 1 rødløg, 2 hvidløg, 1 peberfrugt, 200 broccolibuketter, karry, paprika, oregano, 30 olie, 1 citron, 1 persille
+Tænd ovnen på 200 grader varmluft. / Skær det hele ud, og vend det i fadet med olie, citron og krydderier. / Bag 30 min, og vend halvvejs. Drys med persille.
+
+Bolognese med belugalinser | 35 bv italiensk pastaret/pasta | https://madensverden.dk/beluga-bolognese/
+30 olivenolie, 1 rosmarin, 1 timian, oregano, 1 chili, laurbærblade, 1 rødløg, 1 hvidløg, 300 gulerødder, 0.5 bladselleri, 200 champignon, 400 hakkede tomater, 140 tomatpuré, 100 belugalinser, 60 hvidvin, 400 glutenfri spaghetti
+Svits urter, krydderier og løg, og kom hvidløg og grøntsager i. / Rør tomatpuré, tomater og 4 dl vand i, og lad linserne simre under låg i 25 min. / Tilsæt vinen, lad den koge ind, og smag til. Server med pasta.
+Pastaen er glutenfri.
+
+Curry med squash, grønkål og cashewnødder | 45 bv indisk gryderet/ris | https://madensverden.dk/curry-med-butternut-squash/
+2 squash, 2 løg, 2 hvidløg, 1 chili, 20 ingefær, garam masala, stødt koriander, gurkemeje, 60 tomatpuré, 800 hakkede tomater, 400 kokosmælk, 100 grønkål, 40 cashewnødder, 1 koriander, 30 olie, 300 basmatiris
+Bag squash i tern ved 200 grader. / Svits løg, hvidløg, chili og ingefær, og kom krydderier, tomater og kokosmælk i, og lad det simre. / Vend grønkål og squash i, og server med ris, cashewnødder og koriander.
+Squash i stedet for butternut. Ris er lagt til som tilbehør.
+
+Chiligryde med kartofler og bønner | 35 bv mexicansk gryderet/ris | https://mummum.dk/vegetarisk-chiligryde-med-kartofler/
+2 løg, 1 hvidløg, 2 peberfrugt, 125 søde kartofler, 150 kartofler, paprika, spidskommen, chilipulver, 45 tomatpuré, 1 grøntsagsbouillon, 400 hakkede tomater, 230 hvide bønner, 300 ris, 1 persille, 15 olie
+Sæt risen over. / Svits løg og hvidløg, og kom krydderier, tomatpuré, peberfrugt og kartofler i tern i. / Tilsæt 3½ dl vand, bouillon og tomater, og kog ind. / Vend bønnerne i, lad det simre 10 min, og server med ris og persille.
+Bouillonen er glutenfri.
+
+Sri Lanka-gryde med søde kartofler | 40 bv indisk gryderet/ris | https://mummum.dk/sri-lanka-gryde/
+2 løg, 1 hvidløg, 2 peberfrugt, 100 spinat, 1000 søde kartofler, 800 kokosmælk, 2 grøntsagsbouillon, 15 sukker, karry, spidskommen, chilipulver, 320 ris, 30 olie
+Bag søde kartofler i tern med olie og salt ved 200 grader i 20 min. / Svits løg og hvidløg med krydderierne, og kog kokosmælk, sukker og bouillon op. / Vend kartofler, peberfrugt og spinat i, lad det tykne, og server med ris.
+Kilden er til 2: vi har gange med 2. Bouillonen er glutenfri.
+
+Vegetarfrikadeller med quinoa og søde kartofler | 70 bv dansk panderet/kartofler | https://mummum.dk/vegetarfrikadeller-med-quinoa/
+600 søde kartofler, 1 hvidløg, 2 løg, 170 quinoa, 65 glutenfri havregryn, 10 majsstivelse, paprika, spidskommen, 100 olie
+Kog de søde kartofler møre og quinoaen efter pakken. / Hak løg og hvidløg fint, og steg dem kort. Mos kartoflerne, og rør det hele sammen med malede havregryn. / Steg små klatter i olie 2-3 min på hver side, og lad dem dryppe af.
+Havregrynene skal være glutenfri.
+
+Auberginecurry med kokos og cashewnødder | 40 bv indisk gryderet/ris | https://mummum.dk/auberginecurry/
+2 aubergine, 2 squash, 2 rødløg, 60 olie, 2 hvidløg, 6 tomater, paprika, karry, garam masala, stødt koriander, spidskommen, 30 tomatpuré, 30 tamari, 800 kokosmælk, 2 grøntsagsbouillon, 360 ris, 50 cashewnødder, 2 lime
+Bag aubergine, squash og rødløg med olie ved 190 grader i 20-25 min. / Svits hvidløg og tomater med krydderierne, rør tomatpuré, tamari, kokosmælk og bouillon i, og lad det simre. / Vend grøntsagerne i, og server med ris, ristede cashewnødder og lime.
+Kilden er til 2: vi har gange med 2. Tamari og bouillon er glutenfri.
+
+Vegetarisk shepherds pie med linser | 50 bv dansk ovnret/kartofler | https://mummum.dk/vegetarisk-shepherds-pie/
+1 løg, 1 hvidløg, 100 gulerødder, 100 champignon, 50 ærter, 70 tomatpuré, tørret timian, paprika, 230 grønne linser, 1 grøntsagsbouillon, 15 majsstivelse, 600 kartofler, 100 plantedrik, 30 plantemargarine
+Kog kartoflerne, og mos dem med plantedrik og margarine. / Svits grøntsagerne, og kom tomatpuré, krydderier, linser, 2½ dl vand og bouillon i. Jævn med majsstivelse, og vend ærterne i. / Læg fyldet i et fad med mosen ovenpå, og bag ved 200 grader varmluft i 20 min.
+Bouillonen er glutenfri. Linserne er købt kogte.
+
+Marokkansk linsegryde med abrikoser | 45 bv mellemøstlig gryderet/ris | https://www.valdemarsro.dk/marokkansk-linsegryde/
+2 løg, 1 hvidløg, 10 majsstivelse, safran, stødt koriander, kanel, nelliker, spidskommen, 40 tørrede abrikoser, 30 dadler, 250 grønne linser, 400 hakkede tomater, 1 grøntsagsbouillon, 0.5 citron, 250 kikærter, 50 cashewnødder, 30 olivenolie, 300 basmatiris, 1 koriander, 1 mynte
+Svits løg og hvidløg. / Rør krydderierne i, og tilsæt linser, tomater, 4 dl bouillon, dadler og abrikoser. Lad det simre under låg i 25-30 min. / Vend kikærter og halvdelen af nødderne i, jævn med majsstivelse, og smag til med citron. Server med ris og urter.
+Majsstivelse i stedet for hvedemel, grønne linser i stedet for Puy-linser, og bouillonen er glutenfri.
+
+Rød thaicurry med grøntsager | 30 bv thai gryderet/ris | https://www.valdemarsro.dk/red-thai-curry/
+2 løg, 1 hvidløg, 15 ingefær, karry, 30 rød karrypasta, 800 kokosmælk, 30 tamari, 15 brun farin, 200 gulerødder, 300 kartofler, 1 broccoli, 1 squash, 100 blomkål, 1 lime, 30 sesamolie, 300 basmatiris, 100 jordnødder, 1 koriander
+Sæt risen over, og svits løg og hvidløg. / Rør ingefær, karry og karrypasta i, og tilsæt kokosmælk, tamari, farin, gulerødder og kartofler. Lad det simre 15 min. / Kom broccoli, squash og blomkål i 5 min, smag til med lime, og server med ris, peanuts og koriander.
+Tamari i stedet for fiskesauce, og karrypastaen er glutenfri.
+
+Buddha bowl med ristede kikærter | 40 bv middelhav salat/ris | https://www.valdemarsro.dk/buddha-bowl/
+200 ris, 300 søde kartofler, 1 squash, 200 cherrytomater, 1 rødløg, 50 edamamebønner, 230 sorte bønner, 1 avocado, 125 rucola, 10 sesamfrø, 1 mynte, 200 hummus, 45 olivenolie, 15 tahin, 1 hvidløg, 0.5 citron, spidskommen, 250 kikærter, røget paprika
+Kog risen. Vend kikærterne i olie og paprika, og bag dem ved 175 grader varmluft i 20-25 min. / Bag søde kartofler, squash, tomater og rødløg samtidig. / Rør en dressing af tahin, hvidløg, citron, spidskommen og vand. / Anret det hele i skåle med hummus, sesam og mynte.
+
+Nudler med lime, ingefær og edamame | 20 bv asiatisk wok/nudler | https://www.valdemarsro.dk/nudler-med-edamameboenner/
+200 risnudler, 200 edamamebønner, 2 lime, 1 hvidløg, 20 ingefær, 10 sukker, 15 tamarindpasta, 15 sesamolie, 1 chili, 4 forårsløg, 1 koriander, 1 mynte, 50 cashewnødder
+Kog nudlerne efter pakken, kom bønnerne i til sidst, og si det fra. / Rør en dressing af lime, hvidløg, ingefær, sukker, tamarind, olie og chili. / Vend nudler og forårsløg i dressingen, og top med urter og nødder.
+Risnudler er glutenfri.
+
+Røget bønnesuppe | 45 bv spansk suppe/brød | https://www.valdemarsro.dk/roeget-boennesuppe/
+1 løg, 1 hvidløg, 50 soltørrede tomater, 400 hakkede tomater, 1 peberfrugt, 0.5 bladselleri, 3 gulerødder, 2 grøntsagsbouillon, røget paprika, paprika, safran, fennikelfrø, tørret timian, 240 sorte bønner, 240 hvide bønner, 30 olivenolie, 1 persille, 200 glutenfrit brød
+Steg løg, hvidløg og soltørrede tomater, og tilsæt tomater, grøntsager, 7 dl vand, bouillon og krydderier. / Lad suppen simre under låg i 15-20 min. / Varm bønnerne med, smag til, og server med persille og ristet brød.
+Brød og bouillon er glutenfri.
+
+Wraps med kikærter og blomkål | 45 bv mellemøstlig tacos/tortilla | https://www.valdemarsro.dk/wraps-med-kikaerter-og-blomkaal/
+250 kikærter, 1 blomkål, 1 løg, 1 hvidløg, 1 citron, 1 persille, 10 kapers, sumak, 15 olivenolie, 8 majstortillas, 80 rucola, 0.5 agurk, 3 tomater, 30 græskarkerner
+Bag kikærter, blomkål og løg med hvidløg, citron og olie ved 175 grader i 20-25 min. / Drys sumak, kapers og persille over. / Varm tortillaerne, og fyld dem med det hele, grønt og ristede kerner.
+Tortillas er af majs og glutenfri.
+
+Vegansk pasta med champignon | 25 bv italiensk pastaret/pasta | https://madensverden.dk/vegansk-aftensmad-med-pasta/
+500 glutenfri pasta, 200 champignon, 30 olivenolie, 1 løg, 1 hvidløg, 60 soltørrede tomater, 15 balsamico, 0.5 spidskål, 1 timian, 0.5 citron
+Kog pastaen. / Steg svampene hårdt, og kom løg, hvidløg og tomater med lidt olie fra glasset i. Tilsæt balsamico og spidskål, og steg et minut. / Vend timian og pasta i, og smag til.
+Pastaen er glutenfri.
+
+Kung pao tofu | 35 bv kinesisk wok/ris | https://madensverden.dk/kung-pao-tofu/
+340 tofu, 60 majsstivelse, 45 tamari, 45 hoisinsauce, 30 ahornsirup, 5 sesamolie, 15 eddike, 1 peberfrugt, 1 hvidløg, 10 ingefær, 1 chili, 4 forårsløg, 60 jordnødder, 15 olie, 300 jasminris
+Pres tofuen, skær den i tern, vend den i majsstivelse, og steg den sprød. / Rør saucen af tamari, hoisin, vand, sirup, stivelse, sesamolie og eddike. / Steg peberfrugt, hvidløg, ingefær og chili, hæld saucen ved til den tykner, og vend tofuen i. / Top med forårsløg og jordnødder, og server med ris.
+Tamari og hoisin er glutenfri, og ahornsirup i stedet for honning.
+
+Vegansk lasagne med linser | 55 bv italiensk ovnret/pasta | https://madensverden.dk/vegansk-lasagne-verdens-bedste/
+45 olivenolie, 2 løg, 1 hvidløg, 70 gulerødder, 35 bladselleri, 0.5 aubergine, 1 tomater, 1 basilikum, oregano, tørret timian, laurbærblade, 30 tomatpuré, 100 grønne linser, 1 grøntsagsbouillon, 30 tamari, 20 majsstivelse, 300 plantedrik, muskatnød, 15 gærflager, 150 glutenfri lasagneplader
+Svits grøntsagerne, og kom krydderier, tomatpuré, linser, 4 dl vand, bouillon og tamari i. Lad det simre under låg i 15 min. / Kog plantedrikken med olie, jævn med majsstivelse, og smag til med muskat og gærflager. / Læg sovs, hvid sovs og plader i lag, og bag ved 200 grader i 35 min.
+Kilden er til 6: omregnet til 4. Glutenfri plader, majsstivelse i stedet for hvedemel og tamari i stedet for soja.
+
+Millionbønner med kartoffelmos | 40 b dansk gryderet/kartofler | https://madensverden.dk/millionboenner/
+250 champignon, 1 rødløg, 1 hvidløg, 150 knoldselleri, 150 gulerødder, 480 sorte bønner, 1 grøntsagsbouillon, 30 tomatpuré, oregano, 0.5 citron, 1000 kartofler, 100 letmælk
+Steg svampe, løg og hvidløg, og kom rodfrugter og bønner i. / Tilsæt 5 dl vand, bouillon, tomatpuré og oregano, og lad det simre 15-20 min. / Kog og mos kartoflerne med mælk, og smag retten til med citron.
+Bouillonen er glutenfri.
+
+Millionlinser med kartoffelmos | 60 b dansk gryderet/kartofler | https://www.valdemarsro.dk/millionlinser/
+2 løg, tørret timian, paprika, 30 tomatpuré, 1 grøntsagsbouillon, laurbærblade, 30 balsamico, 200 belugalinser, 250 champignon, 150 piskefløde, 15 majsstivelse, 30 olivenolie, 95 smør, 1000 kartofler, 500 blomkål, 150 letmælk, 150 rødbeder, 1 persille
+Svits løg, krydderier og tomatpuré, og kom 3 dl vand med bouillon, linser, svampe og halvdelen af fløden i. Lad det simre under låg i 30 min. / Kog kartofler og blomkål, og pisk dem til mos med smør og lun mælk. / Jævn linserne med majsstivelse i resten af fløden. Server med mos, rødbeder og persille.
+Bouillonen er glutenfri. Kulør er udeladt.
+
+Paprikagryde med linser | 45 b ungarsk gryderet/ris | https://www.valdemarsro.dk/vegetarisk-paprikagryde-med-linser/
+250 champignon, 3 løg, 200 gulerødder, 2 peberfrugt, 50 soltørrede tomater, paprika, røget paprika, 1 grøntsagsbouillon, 400 hakkede tomater, 25 tomatpuré, 150 belugalinser, 50 røde linser, 250 piskefløde, 30 olivenolie, 300 basmatiris, 1 persille
+Steg svampene gyldne, og kom løg og gulerødder i. / Tilsæt resten undtagen ris og persille, og lad det simre under låg i 30 min. / Server med ris og persille.
+Bouillonen er glutenfri.
+
+Linsekarry med yoghurtdressing | 45 b indisk gryderet/ris | https://www.valdemarsro.dk/linsekarry-med-ris/
+karry, 2 hvidløg, 1 løg, 30 ingefær, 150 grønne linser, 1 squash, 400 hakkede tomater, 400 kokosmælk, 30 olivenolie, 300 basmatiris, 100 græsk yoghurt, 1 koriander, 0.5 citron, chilipulver
+Rist karryen, og svits løg, hvidløg og ingefær med i olie. Tilsæt linser, squash, tomater og kokosmælk, og lad det simre under låg i 30-40 min. / Kog risen med lidt ingefær og hvidløg. / Rør yoghurt med koriander og citron, og server til.
+
+Vegetarburritos med hvidløgsris | 45 b mexicansk tacos/tortilla | https://www.valdemarsro.dk/vegetar-burritos/
+1 løg, spidskommen, røget paprika, stødt koriander, oregano, 2 hvidløg, 400 hakkede tomater, 480 kidneybønner, 150 flødeost naturel, 1 peberfrugt, 150 majs, 2 avocado, 8 majstortillas, 200 cheddar, 30 olivenolie, 300 basmatiris, 1 koriander, 100 creme fraiche, 1 lime
+Kog en tyk bønnesovs af løg, krydderier, hvidløg, bønner og tomater, og rør flødeosten i. / Smør tortillaerne med olie, fyld dem med bønner, majs, peber, avocado og ost, og bag dem ved 200 grader i 15 min. / Kog ris med hvidløg, og server med limecreme.
+Tortillas er af majs og glutenfri.
+
+Marry me beans | 30 b italiensk gryderet/brød | https://www.arla.dk/opskrifter/marry-me-bonner/
+200 champignon, 2 løg, 1 hvidløg, 150 soltørrede tomater, 30 tomatpuré, tørret timian, chilipulver, 250 madlavningsfløde, 1 grøntsagsbouillon, 50 cheddar, 480 hvide bønner, 100 spinat, 1 basilikum, 200 glutenfrit brød
+Steg svampene hårdt i 5 min. / Kom løg, hvidløg, tomater, tomatpuré og krydderier i, og steg 5 min. Rør fløde, 2 dl bouillon og ost i. / Varm bønnerne med i 5 min, og vend spinaten i. Server med brød.
+Bouillonen er glutenfri. Brød er lagt til som tilbehør.
+
+Italiensk bønnegryde med mozzarella | 30 b italiensk gryderet/brød | https://www.arla.dk/opskrifter/italiensk-bonnegryde/
+30 olie, 150 champignon, 2 peberfrugt, 2 løg, 1 hvidløg, 30 tomatpuré, 400 hakkede tomater, 200 madlavningsfløde, 240 hvide bønner, 50 revet ost, paprika, 75 spinat, 50 rucola, 0.5 citron, 125 mozzarella, 200 glutenfrit brød
+Steg svampe, peberfrugt, løg, hvidløg og tomatpuré i 5 min. / Tilsæt tomater, fløde, bønner, ost og paprika, varm igennem, og vend spinaten i. / Top med rucola, citronskal, olie og mozzarella, og server med brød.
+Mozzarella i stedet for burrata, og brødet er glutenfrit.
+
+Kikærtebøffer i burgerbolle | 30 b mellemøstlig burger/brød | https://www.arla.dk/opskrifter/kikaerteboffer/
+480 kikærter, 2 æg, 25 majsstivelse, 1 hvidløg, spidskommen, chilipulver, 30 sesamfrø, 20 smør, 100 feta, 6 glutenfri burgerboller, 75 salatblanding, 4 tomater, 0.5 agurk, 1 rødløg
+Blend halvdelen af kikærterne med æg, stivelse og krydderier, og hak resten groft i. / Form 6 bøffer, vend dem i sesam, og steg dem i smør 4 min på hver side. / Rør fetaen cremet, og saml burgerne.
+Majsstivelse i stedet for hvedemel, glutenfri boller og friske hvidløg i stedet for pulver.
+
+Linsefrikadeller | 30 b dansk panderet/kartofler | https://www.valdemarsro.dk/linsefrikadeller/
+175 røde linser, 1 grøntsagsbouillon, 1 løg, 1 hvidløg, 1 persille, 1 æg, spidskommen, stødt koriander, paprika, røget paprika, 20 majsstivelse, 30 smør, 15 olie, 800 kartofler, 300 gulerødder
+Kog linserne 20 min i 4 dl bouillon, og dræn dem. / Rør dem med løg, hvidløg, persille, æg, stivelse og krydderier. / Form små frikadeller, og steg dem i smør og olie. Server med kartofler og gulerødder.
+Majsstivelse i stedet for hvedemel. Kartofler og gulerødder er vores tilbehør.
+
+Græske grøntsagsdeller med halloumi | 40 m græsk ovnret/kartofler | https://www.valdemarsro.dk/graeske-groentsagsdeller/
+3 æg, 30 majsstivelse, 0.25 spidskål, tørret timian, 20 soltørrede tomater, 1 hvidløg, 250 kikærter, 125 halloumi, 60 olivenolie, 800 kartofler, 200 græsk yoghurt, 1 agurk
+Rør æg, stivelse, snittet kål, timian, tomater og hvidløg, og lad farsen hvile 15 min. / Hak kikærterne, og rør dem i med smuldret halloumi. / Form deller med oliede hænder, og bag dem ved 175 grader varmluft i 15 min. Vend efter 10.
+Majsstivelse i stedet for hvedemel. Kartofler, yoghurt og agurk er vores tilbehør.
+
+Quinoabøffer med citrongræs-hytteost | 45 m dansk panderet/quinoa | https://www.arla.dk/opskrifter/quinoaboffer-med-citrongrashytteost/
+175 quinoa, 3 æg, 50 glutenfri havregryn, 75 mozzarella, 1 hvidløg, 600 rødbeder, 1 lime, 450 hytteost, 1 citrongræs, 20 smør
+Kog quinoaen 15 min, køl den lidt, og rør den med æg, gryn, ost og hvidløg. Stil den koldt. / Skær beder i tynde skiver, og vend dem med lime og salt. Rør hytteosten med citrongræs og limeskal. / Form 8 bøffer, og steg dem i smør 3 min på hver side.
+Glutenfri havregryn i stedet for hirseflager, og rødbeder i stedet for bolsjebeder.
+
+Halloumi curry | 45 m indisk gryderet/ris | https://www.valdemarsro.dk/halloumi-curry/
+200 halloumi, 1 løg, 1 hvidløg, 30 ingefær, nelliker, kardemomme, chilipulver, karry, 400 hakkede tomater, 100 piskefløde, 80 spinat, 1 lime, 300 basmatiris, 25 smør, 10 sesamfrø, 1 koriander
+Steg halloumien gylden, og tag den af. / Svits løg, hvidløg, ingefær og krydderier, tilsæt tomaterne, og lad det simre 10 min. Kog risen imens. / Rør fløde og spinat i, smag til med lime, og varm halloumien i.
+Naanbrødet er udeladt.
+
+Grønkålsrisotto med hasselnødder | 30 m italiensk risotto/ris | https://www.arla.dk/opskrifter/gronkalsrisotto/
+240 risottoris, 1 løg, 1 hvidløg, 2 grøntsagsbouillon, 200 grønkål, 2 porrer, 150 revet ost, 40 hasselnødder
+Kog ris og løg med 2 dl bouillon i 2 min, og tilsæt resten af 1 liter. Lad det simre 20 min. / Kom grønkål og porrer i de sidste 5 min. / Rør osten i, smag til, og drys med ristede nødder.
+Bouillonen er glutenfri, og revet ost bruges i stedet for pastaost.
+
+Bagt tomatsuppe | 60 m middelhav suppe/brød | https://www.valdemarsro.dk/bagt-tomatsuppe/
+10 tomater, 1 peberfrugt, 2 løg, 2 hvidløg, 1 rosmarin, fennikelfrø, tørret timian, 1 grøntsagsbouillon, 0.5 citron, 45 olivenolie, 100 creme fraiche, 1 basilikum, 200 glutenfrit brød
+Læg grøntsager og hvidløg i et smurt fad med olie og krydderier, og bag ved 175 grader varmluft i 30-40 min. / Blend med 4 dl bouillon, og smag til med citron. / Server med creme fraiche, basilikum og ristet brød.
+Brød og bouillon er glutenfri.
+
+Italiensk gullasch | 75 r italiensk gryderet/pasta | https://madensverden.dk/italiensk-gullasch/
+500 oksekød i tern, 1 rødløg, 1 hvidløg, oregano, 400 hakkede tomater, 30 tomatpuré, 1 bouillon, 0.5 bladselleri, 350 gulerødder, 100 piskefløde, 1 basilikum, 0.5 citron, 5 sukker, 30 smør, 400 glutenfri pasta
+Brun kødet i smør, og svits løg og hvidløg kort med. / Tilsæt oregano, tomater, tomatpuré og 2 dl bouillon, og lad det simre en time. Kom selleri og gulerødder i de sidste 7 min. / Rør fløde, urter, citron og sukker i, og server med pasta.
+Bouillon og pasta er glutenfri.
+
+Cowboygryde | 40 r dansk gryderet/kartofler | https://madensverden.dk/cowboygryde/
+250 kartofler, 15 olie, 1 løg, 1 porrer, 150 bacon, 300 glutenfri pølser, paprika, 800 hakkede tomater, 400 baked beans, 30 worcestershiresauce
+Steg kartoffeltern i olie i 4 min. / Kom løg, porre og bacon i, og steg til baconen er brun. Tilsæt pølser i skiver. / Rør paprika, tomater, bønner og sauce i, og lad det simre uden låg i 20 min.
+Pølserne og worcestershiresaucen er glutenfri.
+
+Gullaschsuppe | 80 r ungarsk suppe/kartofler | https://madensverden.dk/gullaschsuppe/
+500 oksekød i tern, 2 løg, 30 olivenolie, 2 peberfrugt, paprika, 1 hvidløg, spidskommen, 400 hakkede tomater, 1 bouillon, 450 kartofler, 2 gulerødder, 1 persille
+Steg kød, løg og peberfrugt, og kom hvidløg og spidskommen i. / Hæld 1 liter vand, tomater, bouillon og paprika ved, og simr under låg i 45 min. / Kog kartofler og gulerødder med i 20 min, smag til, og vend persillen i.
+Bouillonen er glutenfri. Gulerødder er 2 stk.
+
+Skovridergryde | 165 r dansk gryderet/kartofler | https://madensverden.dk/skovridergryde/
+250 champignon, 600 oksekød i tern, 2 løg, 30 soltørrede tomater, 10 dijonsennep, 30 eddike, laurbærblade, 1 bouillon, 4 gulerødder, 150 madlavningsfløde, 1 persille, 1 timian, 1000 kartofler
+Brun svampe og kød, og tag svampene fra. Steg løgene, og tilsæt tomater, 2½ dl vand, sennep, eddike, laurbær, bouillon og svampe. / Lad det simre under låg i 2 timer. Kom gulerødderne i, og simr 25 min mere. / Rør fløde og urter i, og smag til. Server med kartofler.
+Bouillonen er glutenfri. Kartofler er vores tilbehør.
+
+Karolines søndagsgryde | 90 r dansk gryderet/ris | https://www.arla.dk/opskrifter/karolines-sondagsgryde/
+600 svinemørbrad, 1 løg, 40 smør, 1 basilikum, 400 hakkede tomater, 250 champignon, 150 madlavningsfløde, 1 persille, 300 ris
+Brun kød og løg i smør, krydr, og kom tomaterne i. Lad det simre 45 min. / Tilsæt champignon, og kog til kødet er mørt. / Rør fløden i, smag til, og drys med persille. Server med ris.
+
+Amagergryde | 60 r dansk gryderet/kartofler | https://madensverden.dk/amagergryde/
+500 svinekød i tern, 15 smør, 1 løg, 200 kartofler, 200 gulerødder, 1 bouillon, 30 worcestershiresauce, 0.25 blomkål, 10 majsstivelse, 0.5 citron, 1 dild
+Brun kødet, og kom løg, kartofler og gulerødder i. Hæld 5 dl bouillon og sauce ved. / Simr under låg i 40 min, kom blomkålen i 5 min, og jævn med majsstivelse. / Smag til med citron, pynt med dild, og lad gryden hvile lidt.
+Bouillon og worcestershiresauce er glutenfri.
+
+Gulerodsgryde med kylling | 35 p dansk gryderet/ris | https://madensverden.dk/gulerodsgryde/
+400 kyllingebryst, 15 smør, 1 rødløg, 1 peberfrugt, 5 gulerødder, karry, paprika, 400 hakkede tomater, 1 bouillon, 200 piskefløde, 200 spinat, 300 ris
+Steg kyllingen med løg, peberfrugt og gulerødder. / Rist karry og paprika kort, og kom tomater, 2 dl vand, bouillon og fløde i. Kog 10-12 min. / Vend spinaten i, smag til, og server med ris.
+Bouillonen er glutenfri. Gulerødder er 5 stk., og ris er vores tilbehør.
+
+Hvidkålsgryde | 60 r dansk gryderet/ris | https://madensverden.dk/hvidkaalsgryde/
+1 hvidkål, 2 løg, 500 hakket svinekød, karry, 400 hakkede tomater, 1 bouillon, tørret timian, 30 worcestershiresauce, 15 smør, 300 ris
+Svits karryen i smør, og brun kød og løg. / Vend den snittede kål i, til den falder lidt sammen. / Tilsæt tomater, 2 dl bouillon, timian og sauce, simr under låg i 45 min, og smag til. Server med ris.
+Bouillon og worcestershiresauce er glutenfri. Ris er vores tilbehør.
+
+Sorte gryde | 65 r dansk gryderet/kartofler | https://www.arla.dk/opskrifter/sorte-gryde/
+1000 oksekød i strimler, 50 smør, 20 kaffe, 400 piskefløde, 200 hakkede tomater, 50 snaps, 1 persille, 1500 kartofler
+Brun kødet i smørret ad to gange. / Kom kødet tilbage med 2 dl stærk kaffe, fløde, tomater, snaps, salt og peber. / Simr under låg en time, smag til, og server med kartoffelmos og persille.
+
+Tacosuppe med kylling | 30 p mexicansk suppe/bønner | https://www.valdemarsro.dk/tacosuppe/
+2 løg, 1 hvidløg, 250 kyllingebryst, røget paprika, oregano, spidskommen, stødt koriander, 1 chili, 0.5 bladselleri, 1 squash, 100 cherrytomater, 400 hakkede tomater, 2 grøntsagsbouillon, 250 kikærter, 250 kidneybønner, 1 peberfrugt, 15 olivenolie, 1 lime, 2 avocado, 100 creme fraiche, 100 glutenfri tortillachips, 100 cheddar, 1 koriander
+Svits løg og hvidløg, brun kyllingen med krydderier, og kom selleri, squash, tomater og 5 dl bouillon i. Simr under låg i 10 min. / Tilsæt bønner, kikærter og peberfrugt, og kog 5 min. / Smag til med lime, og server med avocado, creme, ost, chips og koriander.
+Bouillon og chips er glutenfri.
+
+Bagt pasta bolognese | 75 r italiensk ovnret/pasta | https://www.valdemarsro.dk/bagt-pasta-bolognese/
+50 bacon, 2 løg, 1 hvidløg, oregano, tørret timian, 400 hakket oksekød, 800 hakkede tomater, 0.5 bladselleri, 1 squash, 45 tomatpuré, 60 balsamico, 2 grøntsagsbouillon, 400 glutenfri pasta, 250 mozzarella, 75 parmesan, 30 olivenolie
+Steg baconen sprød, svits løg, hvidløg og krydderier, og brun kødet. / Tilsæt tomater, grøntsager, puré, balsamico, 6 dl bouillon, bacon og pasta, og simr 5 min under låg. / Lag halvdelen i et fad med ost, resten ovenpå og mere ost, og bag ved 175 grader i 30 min.
+Pasta og bouillon er glutenfri.
+
+Karrygryde med kylling | 30 p dansk gryderet/ris | https://madensverden.dk/karrygryde/
+450 kyllingebryst, 1 løg, 1 hvidløg, 200 gulerødder, 0.25 spidskål, 200 ærter, 10 ingefær, 10 rød karrypasta, 30 tomatpuré, 40 fiskesauce, 10 sukker, 250 piskefløde, 1 bouillon, 1 persille, 15 smør, 300 ris
+Steg kyllingen, og kom løg og hvidløg i. / Tilsæt grøntsager, ingefær, karrypasta og tomatpuré, og hæld sukker, fløde, 2½ dl vand og bouillon ved. Simr 12 min. / Smag til, vend persillen i, og server med ris.
+Karrypasta og bouillon er glutenfri. Ris er vores tilbehør.
+
+Vegetarisk massaman curry | 30 b thai gryderet/ris | https://www.valdemarsro.dk/massaman-curry/
+1 rødløg, 200 gulerødder, 30 gul karrypasta, 400 kokosmælk, 500 kartofler, 500 søde kartofler, 1 grøntsagsbouillon, 30 tamari, 5 sukker, 15 sesamolie, 100 jordnødder, 1 koriander, 270 ris
+Sæt risen over, og steg løg, gulerødder og karrypasta til det dufter. / Tilsæt kokosmælk, begge slags kartofler og 1 dl bouillon, og simr under låg i 15 min. / Smag til, kog til kartoflerne er møre, og server med peanuts, koriander og ris.
+Tamari i stedet for fiskesauce, og karrypasta og bouillon er glutenfri.

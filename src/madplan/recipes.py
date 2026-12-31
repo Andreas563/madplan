@@ -23,6 +23,7 @@ from . import oven
 from .desserts import DESSERTS_DATA
 from .gluten import GlutenStatus, classify
 from .guides import GUIDES, LEFTOVERS, LEFTOVERS_DEFAULT
+from .known import KNOWN_DATA
 from .more_dinners import MORE_DINNERS
 from .variants import ALREADY_EASY, EASY, EASY_DATA, VARIANTS_DATA
 from .variants.shortcuts import swaps_for
@@ -821,7 +822,22 @@ def _from_world(d: dict[str, Any]) -> Recipe:
 
 # The big collection for the recipes tab. Some of these hold gluten and can only be seen.
 WORLD: list[Recipe] = [_from_world(d) for d in WORLD_DATA]
-_BUILT_IN = {r.id: r for r in [*DINNERS, *MADPAKKER, *DESSERTS, *WORLD]}
+
+
+def _from_known(d: dict[str, Any]) -> Recipe:
+    ingredients = [_i(*i) for i in d["ingredients"]]
+    source = RecipeSource(**d["source"])
+    recipe = Recipe(
+        **{**d, "ingredients": ingredients, "source": source}, leftovers_guide=LEFTOVERS_DEFAULT
+    )
+    if not is_gluten_free(recipe):
+        raise ValueError(f"{recipe.id} har gluten")
+    return recipe
+
+
+# Dinners from known sites that the app has no recipe of its own for. All gluten-free.
+KNOWN: list[Recipe] = [_from_known(d) for d in KNOWN_DATA]
+_BUILT_IN = {r.id: r for r in [*DINNERS, *MADPAKKER, *DESSERTS, *WORLD, *KNOWN]}
 
 
 def _from_variant(dish: str, key: str, d: dict[str, Any]) -> Recipe:
@@ -868,7 +884,7 @@ def _shortcut(recipe: Recipe) -> Recipe | None:
 
 
 # Every other dinner gets a shortcut where one fits, so "nem mad" helps there too.
-for _r in [*DINNERS, *WORLD]:
+for _r in [*DINNERS, *WORLD]:  # KNOWN keeps its source's own goods
     if _r.kind != "aftensmad" or _r.id in EASY_DATA or _r.id in ALREADY_EASY:
         continue
     if is_gluten_free(_r) and (_easy := _shortcut(_r)):

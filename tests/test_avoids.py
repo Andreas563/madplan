@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from madplan import ai, allergens, basket, planner, shopping
 from madplan.profile import Member, PlanRules, Profile
-from madplan.recipes import all_recipes, find
+from madplan.recipes import KNOWN, all_recipes, find
 
 START = date(2027, 1, 4)
 
@@ -58,7 +58,7 @@ def test_nothing_changes_for_those_who_do_not_use_it():
 
 def test_too_few_dishes_uses_one_and_says_so():
     few = [a for a in allergens.ALLERGENS if a not in ("gluten", "lupin")]
-    profile = family(few)
+    profile = family(few, excluded_recipes=[r.id for r in KNOWN])  # leaves too few
     plan = planner.make_plan(profile, week_start=START, seed=1, days=14)
     used = [d for d in plan.dinners if holds(d.recipe_id, *few)]
     assert len(plan.dinners) == 14 and used

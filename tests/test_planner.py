@@ -8,7 +8,7 @@ from madplan.demo import DemoGateway
 from madplan.gluten import GlutenStatus
 from madplan.offers import parse_offers
 from madplan.profile import Member, PlanRules, Profile
-from madplan.recipes import DINNERS, VARIANTS, find
+from madplan.recipes import DINNERS, KNOWN, VARIANTS, find
 
 MONDAY = date(2026, 12, 28)
 
@@ -390,7 +390,7 @@ def test_wishes_and_the_setting_go_before_the_month():
 def test_swap_does_not_suggest_what_was_eaten_lately():
     plan = planner.make_plan(Profile(), week_start=MONDAY, seed=1)
     keep = "gullasch-kartofler"
-    eaten = {r.id: MONDAY - timedelta(days=5) for r in DINNERS if r.id != keep}
+    eaten = {r.id: MONDAY - timedelta(days=5) for r in [*DINNERS, *KNOWN] if r.id != keep}
     day = next(n for n, d in enumerate(plan.dinners) if d.recipe_id != keep)
     if keep not in {d.recipe_id for d in plan.dinners}:
         assert planner.swap_dinner(plan, day, Profile(), eaten=eaten).dinners[day].recipe_id == keep
