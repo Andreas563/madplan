@@ -18,14 +18,16 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Any, NamedTuple, Protocol
+from typing import Any, NamedTuple, Protocol, get_args
 
 import httpx
 
+from . import allergy, openfoodfacts
 from .catalogue import FRESH, Catalogue, List
 from .files import write_whole
-from .gluten import list_finding, plain_list
+from .gluten import list_finding, list_mark, plain_list
 from .ingredients import Finding, adds_up, clean_text
+from .profile import Allergen, Diet
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +55,8 @@ BILKA_BATCH = 50
 _ID = re.compile(r"\d{1,12}")
 _MARK = re.compile(r"\*\*Mærkninger:\*\*([^\n]*)")
 _GLUTEN_FREE = re.compile(r"gluten\s*-?\s*fri", re.IGNORECASE)
+_GTIN = re.compile(r'gtin\\?"\s*:\s*\\?"(\d{8,14})')
+_NEEDS = [*get_args(Allergen), *get_args(Diet)]
 
 
 class Declaration(NamedTuple):
@@ -141,6 +145,21 @@ class Declarations:
         self._token_lock = asyncio.Lock()
         self._slots = asyncio.Semaphore(AT_ONCE)
         self._resting: dict[str, float] = {}
+        self._off = openfoodfacts.OpenFoodFacts(
+            path.with_name(openfoodfacts.FILE), self._barcodes, self._off_json
+        )
+
+    async def _off_json(self, url: str, params: dict[str, str], headers: dict[str, str]) -> Any:
+        return await self._json(self._direct, "GET", url, params=params, headers=headers)
+
+    async def doubts(self, store: str, products: list[dict[str, Any]]) -> dict[str, list[str]]:
+        """What Open Food Facts says the doubtful ones hold, by product number."""
+        marks = {
+            str(p.get("id")): list_mark(p.get("declaration")) or ""
+            for p in products
+            if _ID.fullmatch(str(p.get("id"))) and _in_doubt(p)
+        }
+        return await self._off.look_up(store, marks)
 
     def _load(self) -> dict[str, list[Any]]:
         try:
@@ -243,6 +262,11 @@ class Declarations:
         return json.loads(body)
 
     async def _nemlig(self, pid: str, new: dict[str, Declaration]) -> None:
+        found: dict[str, Any] = {}
+        await self._nemlig_product(pid, found)
+        new[pid] = from_nemlig(found[pid]) if found[pid] else Declaration()
+
+    async def _nemlig_product(self, pid: str, found: dict[str, Any]) -> None:
         for last in (False, True):
             async with self._token_lock:
                 if self._token is None:
@@ -261,8 +285,34 @@ class Declarations:
                 if self._token == token:
                     self._token = None
                 continue
-            new[pid] = from_nemlig(data) if data else Declaration()
+            found[pid] = data
             return
+
+    async def _barcodes(self, store: str, pid: str) -> list[str]:
+        if store == "rema1000":
+            data = await self._json(
+                self._danish, "GET", REMA.format(id=pid), params={"include": "barcodes"}
+            )
+            return [str(c) for c in data["data"].get("barcodes") or []] if data else []
+        if store == "bilkatogo":
+            params = httpx.QueryParams({
+                "query": "", "filters": f"objectID:{pid}",
+                "attributesToRetrieve": json.dumps(["alternativeSearchWords"]),
+                "attributesToHighlight": "[]",
+            })  # fmt: skip
+            body = {"requests": [{"indexName": BILKA_INDEX, "params": str(params)}]}
+            data = await self._json(self._danish, "POST", BILKA, headers=BILKA_HEADERS, json=body)
+            return [
+                w.removeprefix("EAN")
+                for hit in data["results"][0]["hits"]
+                for w in hit.get("alternativeSearchWords") or []
+                if str(w).startswith("EAN")
+            ]
+        if store == "nemlig":
+            found: dict[str, Any] = {}
+            await self._nemlig_product(pid, found)
+            return _GTIN.findall(json.dumps(found.get(pid)))
+        return []
 
     async def _rema(self, pid: str, new: dict[str, Declaration]) -> None:
         data = await self._json(
@@ -287,6 +337,13 @@ class Declarations:
             await self._danish.aclose()
 
 
+def _in_doubt(p: dict[str, Any]) -> bool:
+    """Whether the store's own list leaves a question open, for any household."""
+    labelled = any(_GLUTEN_FREE.fullmatch(str(x)) for x in p.get("labels") or [])
+    finding = list_finding(p.get("declaration") or "", labelled)
+    return finding in (Finding.UNSURE, Finding.UNREADABLE) or bool(allergy.check(p, _NEEDS).unsure)
+
+
 async def add_to(
     source: DeclarationSource | None, store: str, products: list[dict[str, Any]]
 ) -> None:
@@ -301,3 +358,8 @@ async def add_to(
         p["declaration"] = got.text
         if got.gluten_free:
             p["labels"] = [*(p.get("labels") or []), "Glutenfri"]
+    if isinstance(source, Declarations):
+        said = await source.doubts(store, products)
+        for p in products:
+            if found_in_it := said.get(str(p.get("id"))):
+                p["off"] = found_in_it

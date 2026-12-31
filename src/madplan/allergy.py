@@ -145,6 +145,15 @@ def rate(
         rate_product(store, product, profile.approvals())
     )  # fmt: skip
     allergies = profile.allergies()
+    needs = set(allergies) | (set() if profile.ordinary else {"gluten"})
+    # Open Food Facts may only rule a product out, never approve it.
+    said = [a for a in product.get("off") or [] if a in needs]
+    if said and verdict.status != GlutenStatus.CONTAINS:
+        return verdict.model_copy(update={
+            "status": GlutenStatus.CONTAINS, "allergens": [a for a in said if a != "gluten"],
+            "names": None, "declared": False,
+            "reason": f"Indeholder {words(said)} ifølge Open Food Facts.",
+        })  # fmt: skip
     if not allergies or verdict.status == GlutenStatus.CONTAINS:
         return verdict
     key = product_key(store, str(product.get("id")))
