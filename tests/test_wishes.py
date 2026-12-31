@@ -11,7 +11,7 @@ from madplan.api import create_app
 from madplan.config import Settings
 from madplan.demo import DemoGateway
 from madplan.profile import Member, PlanRules, Profile
-from madplan.recipes import find, is_gluten_free
+from madplan.recipes import KNOWN, find, is_gluten_free
 
 MONDAY = date(2027, 1, 4)
 WISHES = ["tacos fredag", "noget med laks", "kyllingesuppe", "lasagne", "frikadeller"]
@@ -75,6 +75,7 @@ def test_a_wish_had_last_week_waits_and_then_goes_before_the_month():
 
 def test_more_wishes_for_a_day_than_there_are_take_turns():
     who = profile("tacos fredag", "suppe fredag")
+    who.excluded_recipes = [r.id for r in KNOWN]  # one of them fits both wishes
     first, second = weeks(who, 2, seed=2)  # no other soup by chance the first week
     names = [find(p.dinners[4].recipe_id) for p in (first, second)]
     assert {fits("tacos", r) for r in names} == {True, False}

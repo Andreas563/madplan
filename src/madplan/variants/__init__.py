@@ -49,6 +49,8 @@ SOURCES: dict[str, tuple[str, str]] = {
     "arla": ("Arla", "www.arla.dk"),
     "rema": ("REMA 1000", "madogdrikke.rema1000.dk"),
     "meny": ("MENY", "meny.dk"),
+    "madensverden": ("Madens Verden", "madensverden.dk"),
+    "mummum": ("Mummum", "mummum.dk"),
 }
 
 

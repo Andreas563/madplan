@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from .allergens import Allergens, of
 from .ordinary import dish
 from .profile import Profile
-from .recipes import DESSERTS, DINNERS, VARIANTS, WORLD, Recipe, is_gluten_free
+from .recipes import DESSERTS, DINNERS, KNOWN, VARIANTS, WORLD, Recipe, is_gluten_free
 from .world import COUNTRIES, Country
 
 # Food that normally is wheat, barley or rye. Stock and curry paste are bought gluten-free too, but
@@ -86,7 +86,7 @@ def _by_name(country: Country) -> tuple[int, bool, str]:
 @lru_cache(maxsize=2)
 def _built_in(ordinary: bool) -> Catalog:
     profile = Profile(members=[], ordinary_goods=ordinary)
-    recipes = [*DINNERS, *DESSERTS, *WORLD]
+    recipes = [*DINNERS, *KNOWN, *DESSERTS, *WORLD]
     placed = {rid for c in COUNTRIES for rid in c.ids}
     left = [r for r in recipes if r.id not in placed]
     countries = []

@@ -112,9 +112,9 @@ def test_own_recipes_count():
 def test_too_few_dishes_is_said_and_never_solved_with_the_allergen():
     many = family(*[a for a in ALLERGENS if a not in ("gluten", "lupin")])
     pool = planner.dinner_pool(many)
-    assert len(pool) < 14
+    assert len(pool) < 28
     if pool:
-        plan = planner.make_plan(many, week_start=START, seed=1)
+        plan = planner.make_plan(many, week_start=START, seed=1, days=14)
         assert any("passer til jeres allergier" in w for w in plan.warnings)
         assert {d.recipe_id for d in plan.dinners} <= {r.id for r in pool}
     nothing = family("mælk", dislikes=["løg", "olie", "ris", "salat", "kartofler"])

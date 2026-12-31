@@ -7,11 +7,11 @@ import pytest
 from madplan import planner
 from madplan.allergens import conflicts
 from madplan.profile import Member, PlanRules, Profile
-from madplan.recipes import DINNERS, Ingredient, Recipe, is_gluten_free
+from madplan.recipes import DINNERS, KNOWN, Ingredient, Recipe, is_gluten_free
 from madplan.season import fit
 
 JANUARY, JULY = date(2027, 1, 4), date(2027, 7, 5)  # both Mondays
-BY_ID = {r.id: r for r in DINNERS}
+BY_ID = {r.id: r for r in [*DINNERS, *KNOWN]}
 
 
 def profile(seasonal=True, **more):
@@ -84,7 +84,8 @@ def test_every_dish_is_within_the_bounds():
 def average(day, seasonal):
     total = []
     for seed in range(25):
-        plan = planner.make_plan(profile(seasonal), [], week_start=day, seed=seed, madpakke=False)
+        who = profile(seasonal, excluded_recipes=[r.id for r in KNOWN])  # the app's own year round
+        plan = planner.make_plan(who, [], week_start=day, seed=seed, madpakke=False)
         total += [fit(BY_ID[d.recipe_id], d.date) for d in plan.dinners]
     return sum(total) / len(total)
 

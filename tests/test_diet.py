@@ -94,7 +94,7 @@ def test_a_vegan_with_coeliac_disease_has_two_weeks_without_soup():
     assert len([r for r in pool if r.dish != "suppe"]) >= 20
     sourced = [r for r in pool if r.source]
     assert len(sourced) >= 11
-    assert all(r.source.url.startswith("https://www.valdemarsro.dk/") for r in sourced)
+    assert all(r.source.url.startswith("https://") for r in sourced)
 
 
 def test_dried_food_is_not_trout():

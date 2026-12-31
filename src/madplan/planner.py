@@ -63,6 +63,7 @@ from .ordinary import dish, find_dish
 from .profile import Pin, Profile, StoreName
 from .recipes import (
     DINNERS,
+    KNOWN,
     MADPAKKER,
     VARIANTS,
     WORLD,
@@ -488,7 +489,7 @@ def dinner_pool(
     dislikes = profile.all_dislikes()
     world = [r for r in WORLD if whole_collection or r.id in profile.favourite_recipes]
     own = [r for r in own or [] if not r.ready]  # those are asked for by the day
-    dishes = with_variants([*DINNERS, *not_variants(own), *world], own)
+    dishes = with_variants([*DINNERS, *KNOWN, *not_variants(own), *world], own)
     mine = [dish(r, profile) for r in dishes]
     if not profile.diet():  # the vegan dishes join on their own only for those who ask
         kept = set(profile.favourite_recipes)
@@ -751,7 +752,7 @@ def make_plan(
         gap = abs((start + timedelta(days=day) - last).days)
         return gap if gap < rules.repeat_after_days else None
 
-    library = {r.id: r for r in [*DINNERS, *WORLD, *(extra_recipes or [])]}
+    library = {r.id: r for r in [*DINNERS, *KNOWN, *WORLD, *(extra_recipes or [])]}
     before = {d: library[rid] for d, rid in (eaten_before or {}).items() if rid in library}
 
     def variety(r: Recipe, day: int) -> float:

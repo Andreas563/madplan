@@ -108,7 +108,7 @@ def test_links_are_not_used_twice():
 def test_the_steps_never_ask_for_gluten_that_is_not_swapped():
     needs = {r"mel(?:et)?|hvedemel": "melblanding", r"brød(?:et)?": "brød", r"rasp(?:en)?": "rasp",
              r"pasta(?:en)?|spaghetti(?:en)?": "pasta", r"soja\w*": "tamari",
-             r"bouillon\w*": "glutenfri bouillon", r"tortillachips": "tortillachips",
+             r"bouillon\w*": r"glutenfri (grøntsags)?bouillon", r"tortillachips": "tortillachips",
              r"pølser(?:ne)?": "glutenfri pølser", r"plader(?:ne)?": "lasagneplader"}  # fmt: skip
     # Shortcuts made by rule keep the steps of the app's own recipe.
     every = [
@@ -122,7 +122,7 @@ def test_the_steps_never_ask_for_gluten_that_is_not_swapped():
         text = " ".join(r.steps).lower()
         for word, swap in needs.items():
             if re.search(rf"\b(?:{word})\b", text):
-                assert swap in goods, (dish, key, word)
+                assert re.search(swap, goods), (dish, key, word)
 
 
 def test_what_the_steps_name_is_on_the_shopping_list():
