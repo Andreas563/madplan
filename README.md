@@ -286,3 +286,9 @@ Alle kald kræver `Authorization: Bearer <MADPLAN_API_TOKEN>`, når tokenet er s
   er varen fin ifølge Sundhedsstyrelsen, også brød og bagværk.
 - handle-mcp er uofficielt og bruger butikkernes egne hjemmeside-API'er, så det kan gå i stykker,
   når butikkerne ændrer noget. Det kan aldrig bestille eller betale: det gør I selv.
+
+## Data fra andre
+
+Varer, som butikkens ingrediensliste lader være i tvivl om, slås op på
+[Open Food Facts](https://world.openfoodfacts.org) med stregkoden. Data er under
+[ODbL](https://opendatacommons.org/licenses/odbl/1-0/). Svaret kan kun udelukke en vare, aldrig godkende den.

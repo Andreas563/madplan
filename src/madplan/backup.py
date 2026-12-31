@@ -36,7 +36,9 @@ def _can_be_fetched_again(path: Path) -> bool:
     return (
         top == "pictures"
         or top.startswith("deleted-")
-        or name.startswith(("catalogue.sqlite", "offers", "prices", "declarations.json"))
+        or name.startswith(
+            ("catalogue.sqlite", "offers", "prices", "declarations.json", "openfoodfacts.json")
+        )
         or name.endswith((".tmp", ".lock"))
         # Prices looked at. Those that something was bought from are the household's.
         or (path.parent.name == "comparisons" and not name.startswith("bought-"))

@@ -170,7 +170,7 @@ const consentCard = () => consented() ? "" : `<div class="card" id="consent"><b>
   <ul class="muted small">
     <li><b>Gemmes:</b> navne, aldersgruppe, allergier, kost, smag, madplaner, indkøb, passkeys og butikslogin (låst).</li>
     <li><b>Hvor:</b> på en privat server hos den, der driver appen. Den person kan teknisk set læse det.</li>
-    <li><b>Deles:</b> butikkerne får varenumre og det, I selv lægger i kurven.</li>
+    <li><b>Deles:</b> butikkerne får varenumre og det, I selv lægger i kurven. Open Food Facts får kun stregkoder.</li>
     <li><b>Slet:</b> Indstillinger → Slet alt. Sikkerhedskopier forsvinder inden 30 dage.</li>
   </ul>
   <button class="btn primary" data-action="consent">Ja, gem vores allergier og kost</button>
