@@ -87,7 +87,17 @@ def test_a_vague_word_that_means_wheat_is_not_asked_about(text):
     assert read(text).finding == Finding.GLUTEN
 
 
-@pytest.mark.parametrize("text", ["rasp (majs), salt, olie", "glutenfri rasp, salt, olie"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "rasp (majs), salt, olie",
+        "glutenfri rasp, salt, olie",
+        "mel* 64% (majs*, fuldkornsboghvede*), salt, vand",
+        "mel från sorte bønner 70 %, rismel, salt",
+        "ris mel, hvidløg, salt",
+        "calcium 90 mg, flour 0,5 mg, natrium 36 mg",
+    ],
+)
 def test_a_vague_word_that_says_of_what_is_not_wheat(text):
     assert read(text).finding != Finding.GLUTEN
 

@@ -121,11 +121,13 @@ _VAGUE = re.compile(
 # The vague words that in a list mean wheat, unless it says of what ("rasp (majs)", "mel af ris")
 # or that it is gluten-free. These are not asked about. "Pasta" may be a paste, so it is not here.
 _MEANS_GLUTEN = re.compile(
-    r"(?<![a-zæøå])(?:mel|flour|rasp|panko|(?!majs|ris)\w*kiks|kikse\w*|brød|krutoner?|crouton\w*|"
+    r"(?<![a-zæøå])(?<!ris )(?<!majs )(?<!mandel )(?<!kokos )(?<!kartoffel )(?<!tapioka )"
+    r"(?<!boghvede )(?<!linse )(?<!ærte )(?<!kikærte )(?<!bønne )(?:mel|rasp|panko|(?!majs|ris)\w*kiks|kikse\w*|brød|krutoner?|crouton\w*|"
     r"(?:fuldkorns|sigte|damp|bage)mel|tipo ?00|surdejs?brød|makaroni|spaghetti|lasagneplader|"
     r"crackers?|digestives?|grissini|naan|tvebakker?|kammerjunkere?|cookies?|brownies?|biscuits?|"
     r"(?:\w*vaffel|\w*vafler)\w*|wafers?|croissants?|muffins?|bagværk|teriyaki\w*|hoisin\w*)"
-    r"(?![a-zæøå])(?!\s*(?:[(\[]|(?:af|fra|of)\b))"
+    # "Mel* 64 % (majs*)" and "mel från bönor" say of what, too
+    r"(?![a-zæøå])(?![*\s]*(?:\d[\d.,]*\s*%\s*)?(?:[(\[]|(?:af|fra|från|of)\b))"
 )
 _FREE_ONE = re.compile(r"gluten\s*-?\s*fri(?:t|e)?\s+\w+")
 
