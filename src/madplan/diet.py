@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import re
 
-DIETS = ("vegetar", "vegansk")
+# From the mildest to the strictest.
+DIETS = ("pescetar", "vegetar", "vegansk")
+NO_FISH = ("vegetar", "vegansk")
 # What the app says is in the food.
-CALLED = {"vegetar": "kød eller fisk", "vegansk": "noget fra dyr"}
+CALLED = {"pescetar": "kød", "vegetar": "kød eller fisk", "vegansk": "noget fra dyr"}
 
 # "Plantefars", "sojapølse" and "grøntsagsbouillon" are not from animals. Only the word itself is
 # taken out, so "grøntsagssuppe med kylling" still names the chicken.
@@ -37,6 +39,11 @@ _MEAT = re.compile(
     r"lardon|bresaola|nduja|foie gras|magret|escargot|blodpudding|\btalg\b|svinefedt|fedtegrever|\blard\b|animalsk|gelatin|husblas|isinglass|karmin|carmin|"
     r"\be\s?(?:120|441|542|904)\b|shellac|osteløbe|parmesan|parmigiano|grana padano|pecorino|sardel"
 )
+# Fish cakes and tuna steak are no meat. "Lakseskinke" is pork, so only these endings count.
+_FISH_FOOD = re.compile(
+    r"\b(?:fiske?|lakse?|torske?|tun|reje|sej|ørred|krabbe|muslinge|hummer)\w*?"
+    r"(?:frikadelle|fars|bøf|steak|pølse|kød)\w*|\bsardel\w*"
+)
 _ANIMAL = re.compile(
     r"honning(?!melon)|\bhoney|bivoks|bipollen|royal jelly|lanolin|\be\s?(?:90[14]|966|1105)\b"
 )
@@ -58,14 +65,16 @@ def claimed(text: str) -> set[str]:
     low = text.lower()
     if re.search(r"\bvegan(?:sk|ske)?\b", low):
         return set(DIETS)
-    return {"vegetar"} if re.search(r"\bvegetar(?:isk|iske)?\b", low) else set()
+    return {"vegetar", "pescetar"} if re.search(r"\bvegetar(?:isk|iske)?\b", low) else set()
 
 
 def broken(text: str, dairy_or_egg: bool) -> set[str]:
     """The diets a text surely breaks. ``dairy_or_egg``: it names milk or egg."""
     low = _plain(text)
-    if _MEAT.search(low):
+    if _MEAT.search(_FISH_FOOD.sub(" ", low)):
         return set(DIETS)
+    if _MEAT.search(low):  # only fish
+        return set(NO_FISH)
     return {"vegansk"} if dairy_or_egg or _ANIMAL.search(low) else set()
 
 

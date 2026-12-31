@@ -126,7 +126,8 @@ linker til siden. Serveren henter aldrig siderne selv. Formatet og reglerne stå
 - **Helst undgå**: et valgt allergen er en allergi, til I sætter det til "Helst undgå". Så vælger planen
   retter uden det først, men må bruge en, når der er for få andre, eller I selv har valgt den, og siger det
   tydeligt. Er det en allergi for en anden i familien, gælder allergien. Gluten kan ikke sættes til "Helst undgå".
-- **Kostrådene**: mindst 2 fiskeaftener, 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
+- **Fiskedage**: I vælger antallet (standard 2, 0 = ingen); planen rammer det. Kost kan også være pescetar.
+- **Kostrådene**: 2 kødfri aftener, højst 2 med rødt kød, masser af grønt
   og glutenfri fuldkorn. Planen får en lille rapport med de 7 kostråd.
 - **Tilbud tæller højt i alle valg**, også i "Byt": mest når hovedvaren er på tilbud, og mere jo flere kroner
   der spares. Appens egne opskrifter (uden kendt kilde) foreslås kun, når man slår "Appens egne retter" til.

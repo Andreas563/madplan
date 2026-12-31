@@ -683,7 +683,7 @@ def make_plan(
     rules = profile.rules
     days = max(1, min(14, days or rules.plan_days))
     per_week = days / 7  # the kostråd targets are per week
-    fish_n = 0 if profile.diet() else round(rules.fish_dinners * per_week)
+    fish_n = round(profile.fish_days() * per_week)
     veg_n = round(rules.vegetarian_dinners * per_week)
     max_red = math.ceil(rules.max_red_meat_dinners * per_week)
     start = week_start or next_monday()
@@ -857,8 +857,8 @@ def make_plan(
         ]  # fmt: skip
         last = max((s.date for s in fits if s.had), default=None)
         latest = None if last is None else (last - start).days + WISH_DAYS
-        if latest is not None and latest >= days:
-            continue  # had lately: the next plan is soon enough
+        if latest is not None and latest >= days + 2:
+            continue  # had lately, and the next plan has room for it: its first day may be taken
         planned = max((s.date for s in fits), default=date.min)
         due.append(_Due(wish, wd, candidates, latest, planned))
 
@@ -981,6 +981,12 @@ def make_plan(
 
     reused: dict[int, list[str]] = {}
     to_freeze: dict[int, list[str]] = {}
+    fixed = sum(r.protein == "fisk" for r in chosen.values())
+    free_days = [d for d in range(days) if d not in chosen]
+    kinds_left = _slots(max(0, fish_n - fixed), veg_n, len(free_days))
+    slots = ["fri"] * days
+    for d, kind in zip(free_days, kinds_left, strict=True):
+        slots[d] = kind
     want_leftovers = max(0, min(days // 2, rules.leftover_dinners if leftover_dinners is None
                                 else leftover_dinners))  # fmt: skip
     spacing = max(2, days // want_leftovers) if want_leftovers else days
@@ -994,6 +1000,7 @@ def make_plan(
             and day not in chosen
             and prev is not None
             and prev.leftovers_ok
+            and prev.protein != "fisk"  # the fish days are counted
             and not conflicts(prev, avoids)
             and not _alike(prev, chosen.get(day + 1))
             and day - 1 not in leftover_days
@@ -1014,8 +1021,8 @@ def make_plan(
         ) -> bool:  # fmt: skip
             if r.id in used or not allowed_time(r, day):
                 return False
-            if slot == "fisk" and r.protein != "fisk":
-                return False
+            if (slot == "fisk") != (r.protein == "fisk"):
+                return False  # as many fish days as they asked for, no more
             if slot == "vegetar" and not r.vegetarian:
                 return False
             if slot == "fri" and r.protein == "rødt kød" and red_meat >= max_red:
@@ -1069,6 +1076,7 @@ def make_plan(
         if pick is None:  # relax everything but gluten, allergies, dislikes and repeats
             options = [r for r in pool if r.id not in used] or pool
             options = _without(options, profile) or options
+            options = [r for r in options if (r.protein == "fisk") == (slot == "fisk")] or options
             options = [r for r in options if not any(_alike(r, o) for o in beside)] or options
             pick = max(options, key=lambda r, day=day: (days_apart(r, day) or 999, score(r)))
         if days_apart(pick, day) is not None:
@@ -1742,7 +1750,7 @@ def _refresh(
     ]
     days = len(plan.dinners)
     home = len(eaten) or 1
-    fish_n = 0 if profile.diet() else round(profile.rules.fish_dinners * home / 7)
+    fish_n = round(profile.fish_days() * home / 7)
     report = check_week(
         [r for r in recipes if r],
         [r for r in mp if r],
