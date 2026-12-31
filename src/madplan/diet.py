@@ -50,7 +50,7 @@ _ANIMAL = re.compile(
 # May come from an animal, and a text seldom says which.
 _MAYBE_MEAT = re.compile(
     r"\bost\b|\w+ost\b|\bost[ei]|mozzarella|cheddar|emmentaler|gruy|gouda|havarti|cheese|bouillon|\bfond\b|"
-    r"\be\s?(?:47\d|48\d|49[0-5]|570|572|920|627|631|635)\b|mono-? og di-?glycerid|fedtsyre|kimchi|karrypasta|pesto|vingummi|skumfidus|marshmallow"
+    r"\be\s?(?:47\d|48\d|49[0-5]|570|572|920|627|631|635)\b|mono-? (?:og|och) di-?gl[yi]cerid|f[ea]dtsyr|fettsyr|kimchi|karrypasta|pesto|vingummi|skumfidus|marshmallow"
 )
 _MAYBE_ANIMAL = re.compile(r"vitamin d|d-?vitamin|\bd3\b|\b(?:vin|øl|cider)\b|\w+vin\b|margarine")
 _RENNET_FREE = re.compile(r"(?:mikrobiel|vegetabilsk)\w*\s+(?:oste)?løbe")

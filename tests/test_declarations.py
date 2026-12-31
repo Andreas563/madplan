@@ -102,6 +102,14 @@ def test_a_vague_word_that_says_of_what_is_not_wheat(text):
     assert read(text).finding != Finding.GLUTEN
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["zzzmasse, nougat", "bygmalt, hvedemalt", "csw - sødestoffer, aspartam..."],
+)
+def test_a_short_list_that_leaves_things_out_is_not_whole(text):
+    assert read(text).finding != Finding.CLEAN
+
+
 @pytest.mark.parametrize("text", ["Hummer (SKALDYR), salt", "xylitol, zzzsaft"])
 def test_a_short_list_with_unknown_words_is_whole(text):
     assert read(text).finding == Finding.CLEAN

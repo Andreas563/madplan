@@ -69,10 +69,18 @@ def check(product: dict[str, Any], allergies: list[str]) -> Found:
     if not whole:
         maybe |= often_in(label) if is_plain_food(product) else asked
     maybe -= diet.claimed(label)
+    # Wine nearly always has sulfites, also when a short list leaves them out.
+    shelf = f"{product.get('category') or ''} {product.get('aisle') or ''} {label}"
+    if _WINE.search(shelf) and "sulfitter" in asked:
+        maybe.add("sulfitter")
     if wanted := asked & set(diet.DIETS):
         maybe |= _diet_doubt(product, label, body, wanted, whole)
     return Found(_in_order(has), _in_order((asked & maybe) - has), bool(has & in_list) or whole)
 
+
+_WINE = re.compile(
+    r"> vin\b|\b(?:rød|hvid|rosé)?vin\b(?! og spiritus)|champagne|mousserende", re.IGNORECASE
+)
 
 # Shelves where a plain name says too little: "Culotte", "Rullet".
 _MEAT_SHELF = re.compile(r"\bkød|fisk|fjerkræ|slagter|pålæg|delikatess|skaldyr", re.IGNORECASE)

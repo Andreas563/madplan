@@ -289,7 +289,11 @@ def read(
         return Reading(Finding.UNSURE, " ".join(cleaned[0].split()), trace)
     if odd_warning:
         return Reading(Finding.UNSURE, "en advarsel om spor", trace)
-    if not labelled and (sure := _MEANS_GLUTEN.search(_CLAIM.sub(" ", free_left_out))):
+    if (
+        not labelled
+        and not _CLAIM.search(free_left_out)
+        and (sure := _MEANS_GLUTEN.search(_CLAIM.sub(" ", free_left_out)))
+    ):
         return Reading(Finding.GLUTEN, sure[0], trace)
     if vague := _VAGUE.search(body):
         return Reading(Finding.UNSURE, vague[0], trace)
@@ -360,7 +364,9 @@ def _reads_as_whole(body: str, plain_food: Callable[[str], bool]) -> bool:
 # These leave the list open: it may go on, or name only a group of things.
 _OPEN_ENDED = re.compile(
     r"\b(?:og|eller|kogt|stegt|røget|grillet|krydret|marineret|tilsat|lage|indeholder)\b|[:=]|"
-    r"blanding|krydderi(?!urt|eddike)|protein|aroma|farvestof|tilsætning"
+    r"blanding|krydderi(?!urt|eddike)|protein|aroma|farvestof|tilsætning|\.\.\.|…|"
+    # These are made of several things, and a whole list says which. Beer and wine name too little.
+    r"chokolade|nougat|marcipan|pasta|gluten|creme|fyld|glasur|overtræk|malt|humle"
 )
 # Words of a sentence about the product. A list has none.
 _SENTENCE = re.compile(
