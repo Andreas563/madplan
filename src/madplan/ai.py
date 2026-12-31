@@ -346,7 +346,8 @@ class Suggester:
         )
         # A preference, not health: without it few of the ideas would get past the check.
         if diet := profile.diet():
-            user += f"\nAlle retter skal være {'veganske' if diet == 'vegansk' else 'vegetariske'}."
+            kinds = {"vegansk": "veganske", "vegetar": "vegetariske"}
+            user += f"\nAlle retter skal være {kinds.get(diet, 'uden kød (fisk må gerne)')}."
         # A token is at least one byte, so this is never too low.
         most_in = len((SYSTEM + user + json.dumps(SCHEMA)).encode()) + 1000
         reserved = self._cost(most_in, MAX_TOKENS)

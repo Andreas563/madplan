@@ -23,7 +23,7 @@ def test_the_strictest_diet_counts_for_all():
     "laks", "rejer", "svinefedt", "farvestof (karmin)", "spegepølse", "leverpostej", "and e120",
 ])  # fmt: skip
 def test_meat_and_fish_break_both(text):
-    assert set(diet.DIETS) <= named(text)
+    assert set(diet.NO_FISH) <= named(text)
 
 
 @pytest.mark.parametrize("text", [
@@ -101,3 +101,29 @@ def test_dried_food_is_not_trout():
     assert not named("soltørrede tomater") and "fisk" not in named("tørrede abrikoser")
     for trout in ["ørred", "røgede ørreder", "regnbueørredfilet", "vend ørreden"]:
         assert "fisk" in named(trout), trout
+
+
+@pytest.mark.parametrize(
+    "text, broken_for",
+    [
+        ("Hakket oksekød", {"pescetar", "vegetar", "vegansk"}),
+        ("Lakseskinke", {"pescetar", "vegetar", "vegansk"}),
+        ("Fiskefrikadeller (torsk, svinespæk)", {"pescetar", "vegetar", "vegansk"}),
+        ("Fiskefrikadeller af torsk", {"vegetar", "vegansk"}),
+        ("Laksefilet", {"vegetar", "vegansk"}),
+    ],
+)
+def test_pescetarians_eat_fish_and_no_meat(text, broken_for):
+    assert named(text) & {"pescetar", "vegetar", "vegansk"} == broken_for
+
+
+@pytest.mark.parametrize("diet, fish", [("pescetar", 3), (None, 3), (None, 0), ("vegetar", 3)])
+def test_the_fish_days_are_met_exactly(diet, fish):
+    profile = Profile(
+        members=[Member(name="A", diet=diet)],
+        rules={"fish_dinners": fish, "offers_only": False, "own_recipes": True},
+    )
+    for seed in range(5):
+        plan = make_plan(profile, seed=seed)
+        wanted = 0 if diet == "vegetar" else fish
+        assert sum(d.protein == "fisk" for d in plan.dinners) == wanted

@@ -76,6 +76,7 @@ def check(product: dict[str, Any], allergies: list[str]) -> Found:
 
 # Shelves where a plain name says too little: "Culotte", "Rullet".
 _MEAT_SHELF = re.compile(r"\bkød|fisk|fjerkræ|slagter|pålæg|delikatess|skaldyr", re.IGNORECASE)
+_LAND_SHELF = re.compile(r"\bkød|fjerkræ|slagter|pålæg|delikatess", re.IGNORECASE)
 
 
 def _diet_doubt(
@@ -88,7 +89,7 @@ def _diet_doubt(
     doubt = diet.doubtful(f"{label} {body}") & wanted
     shelf = f"{product.get('category') or ''} {product.get('aisle') or ''}"
     if not whole and _MEAT_SHELF.search(shelf):
-        doubt |= wanted
+        doubt |= wanted if _LAND_SHELF.search(shelf) else wanted - {"pescetar"}
     return doubt - clear
 
 

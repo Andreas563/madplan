@@ -162,7 +162,7 @@ def test_chosen_dishes_come_before_the_offers():
     offer = OfferProduct(
         store="nemlig", id="1", name="Laksefilet", price="50", category="fisk", gluten=classify("laksefilet"),
     )  # fmt: skip
-    p = Profile(favourite_recipes=["gr-souvlaki", "th-pad-thai", "in-palak-paneer"])
+    p = Profile(favourite_recipes=["gr-souvlaki", "in-butter-chicken", "in-palak-paneer"])
     plan = planner.make_plan(p, [offer], week_start=START, seed=1, madpakke=False)
     chosen = [d for d in plan.dinners if d.recipe_id in p.favourite_recipes]
     assert len(chosen) == 3

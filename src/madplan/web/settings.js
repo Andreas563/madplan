@@ -222,8 +222,8 @@ const settingsPart = {
         <input type="checkbox" data-rule="no_soup" ${r.no_soup ? "checked" : ""}></label>
       ${stepper("plan_days", "📅 Dage i madplanen", 14)}
       ${stepper("ready_dinners", "🍕 Dage med færdigret")}
-      ${diet() ? "" : `<details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🐟 ${r.fish_dinners} · 🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
-        ${stepper("fish_dinners", "🐟 Fiskeaftener, mindst")}
+      ${diet() && diet() !== "pescetar" ? "" : stepper("fish_dinners", "🐟 Fiskeaftener om ugen")}
+      ${diet() ? "" : `<details class="allergies" data-row="advice" ${openRows.has("advice") ? "open" : ""}><summary><span>Kostråd</span><small>🫘 ${r.vegetarian_dinners} · 🥩 højst ${r.max_red_meat_dinners}</small></summary>
         ${stepper("vegetarian_dinners", "🫘 Kødfri aftener, mindst")}
         ${stepper("max_red_meat_dinners", "🥩 Rødt kød, højst")}
       </details>`}

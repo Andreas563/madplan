@@ -15,13 +15,13 @@ const retList = (key) => state.profile?.[key] || [];
 const isChosen = (id) => retList("favourite_recipes").includes(id);
 // The household's allergies, for everyone together. The server decides; this only shows it.
 // A diet is checked like an allergy (see diet.py). This is what the app says is in the food.
-const DIET_CALLED = { vegetar: "kød eller fisk", vegansk: "noget fra dyr" };
+const DIET_CALLED = { pescetar: "kød", vegetar: "kød eller fisk", vegansk: "noget fra dyr" };
 const listed = (words) => {
   const said = words.map((w) => DIET_CALLED[w] || w);
   return said.length > 1 ? `${said.slice(0, -1).join(", ")} og ${said.at(-1)}` : said[0] || "";
 };
 /** The strictest diet in the household counts for everyone, as gluten does. */
-const diet = () => ["vegansk", "vegetar"].find((d) => (state.profile?.members || []).some((m) => m.diet === d)) || null;
+const diet = () => ["vegansk", "vegetar", "pescetar"].find((d) => (state.profile?.members || []).some((m) => m.diet === d)) || null;
 const allergensOnly = (list) => list.filter((a) => a in ALLERGEN_ICONS);
 const allergies = () => [...Object.keys(ALLERGEN_ICONS).filter((a) => (state.profile?.members || []).some((m) => (m.allergies || []).includes(a))), ...(diet() ? [diet()] : [])];
 // Nobody avoids gluten, and they said so. Anything else, also what is missing, is gluten-free.
@@ -33,7 +33,7 @@ const unwanted = (r) => avoids().filter((a) => r.allergens?.has.includes(a));
 const unwantedChip = (r) => (unwanted(r).length ? `<span class="chip yellow">Har ${esc(listed(unwanted(r)))}</span>` : "");
 
 function dietPicker(m, i) {
-  return `${choices(`diet-${i}`, "Kost", [[null, "Alt"], ["vegetar", "🥕 Vegetar"], ["vegansk", "🌱 Vegansk"]], m.diet || null, { attrs: `data-member="${i}" data-field="diet"` })}`;
+  return `${choices(`diet-${i}`, "Kost", [[null, "Alt"], ["pescetar", "🐟 Pescetar"], ["vegetar", "🥕 Vegetar"], ["vegansk", "🌱 Vegansk"]], m.diet || null, { attrs: `data-member="${i}" data-field="diet"` })}`;
 }
 
 /** ``open``: in the guide, where it is what the step is about. */

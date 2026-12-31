@@ -97,7 +97,7 @@ def named(text: str) -> set[str]:
     own = {a for a, p in _HAS_RE.items() if p.search(_plain(diet._plain(text)))}
     animal = diet.broken(text, bool(own & {"mælk", "æg"}))
     if own & {"fisk", "krebsdyr", "bløddyr"}:
-        animal = set(diet.DIETS)
+        animal |= set(diet.NO_FISH)
     return found | animal
 
 
