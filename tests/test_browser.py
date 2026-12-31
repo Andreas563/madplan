@@ -1088,6 +1088,13 @@ def test_every_product_can_be_searched_and_added(tmp_path, browser):
         page.click("[data-shelf=close]")
         good = page.locator("#goods .good", has_text="Bagekartofler")
         expect(good.locator(".pic img")).to_have_js_property("naturalWidth", 240)
+        # An offer shows the same picture, in the list and when opened
+        page.evaluate("""() => { state.offers = [{ store: "nemlig", id: "1", name: "Bagekartofler",
+            title: "Bagekartofler", price: "18.00", dishes: [], section: "other", available: true }];
+            document.body.insertAdjacentHTML("beforeend", `<div id="t">${offerRow(state.offers[0])}</div>`);
+            openOffer("nemlig", "1"); }""")
+        for spot in ("#t .offer", "#sheet-body"):
+            expect(page.locator(f"{spot} .pic img")).to_have_js_property("naturalWidth", 240)
         assert errors == []
         context.close()
 
