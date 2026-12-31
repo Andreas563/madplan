@@ -51,8 +51,6 @@ CLEAN = [
 UNSURE = [
     "85 % grisekød, vand, glutenfri hvedefibre, salt",
     "vand, glukosesirup (hvede), salt, sukker",
-    "vand, mel, salt, sukker",
-    "torsk 60 %, rasp, olie, salt",
     "vand, sojasauce, sukker, salt",
     # no full stop: the warning and the list may have run together
     "Kan indeholde spor af nødder, hvedemel, salt, sukker",
@@ -81,6 +79,39 @@ def test_a_gluten_grain_is_found(text):
 
 @pytest.mark.parametrize("text", CLEAN)
 def test_a_whole_list_without_gluten(text):
+    assert read(text).finding == Finding.CLEAN
+
+
+@pytest.mark.parametrize("text", ["vand, mel, salt, sukker", "torsk 60 %, rasp, olie, salt"])
+def test_a_vague_word_that_means_wheat_is_not_asked_about(text):
+    assert read(text).finding == Finding.GLUTEN
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "rasp (majs), salt, olie",
+        "glutenfri rasp, salt, olie",
+        "mel* 64% (majs*, fuldkornsboghvede*), salt, vand",
+        "mel från sorte bønner 70 %, rismel, salt",
+        "ris mel, hvidløg, salt",
+        "calcium 90 mg, flour 0,5 mg, natrium 36 mg",
+    ],
+)
+def test_a_vague_word_that_says_of_what_is_not_wheat(text):
+    assert read(text).finding != Finding.GLUTEN
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["zzzmasse, nougat", "bygmalt, hvedemalt", "csw - sødestoffer e951\ncsp - phenylalanin"],
+)
+def test_a_short_list_that_leaves_things_out_is_not_whole(text):
+    assert read(text).finding != Finding.CLEAN
+
+
+@pytest.mark.parametrize("text", ["Hummer (SKALDYR), salt", "xylitol, zzzsaft"])
+def test_a_short_list_with_unknown_words_is_whole(text):
     assert read(text).finding == Finding.CLEAN
 
 
@@ -138,9 +169,9 @@ def test_flour_and_groats_must_still_be_labelled():
     ["krutoner", "paneringsmel", "øllebrød", "matzo", "surdejspulver", "udonnudler", "filodej",
      "fuldkornsmel", "tvebakker", "crackers", "penne", "lagkagebunde", "småkager", "hvidtøl"],
 )  # fmt: skip
-def test_a_food_mostly_made_of_wheat_in_the_list_is_asked_about(word):
+def test_a_food_mostly_made_of_wheat_in_the_list_is_never_bought_unasked(word):
     text = f"Vand, svinekød 40%, {word}, løg, salt, peber, rapsolie."
-    assert stock(text, name="Gryde").status == "uncertain"
+    assert stock(text, name="Gryde").status in ("uncertain", "contains")
     assert stock(text.replace(word, "tritikale"), name="Gryde").status == "contains"
 
 

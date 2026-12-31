@@ -857,8 +857,8 @@ def make_plan(
         ]  # fmt: skip
         last = max((s.date for s in fits if s.had), default=None)
         latest = None if last is None else (last - start).days + WISH_DAYS
-        if latest is not None and latest >= days + 2:
-            continue  # had lately, and the next plan has room for it: its first day may be taken
+        if latest is not None and latest >= days:
+            continue  # had lately: the next plan is soon enough
         planned = max((s.date for s in fits), default=date.min)
         due.append(_Due(wish, wd, candidates, latest, planned))
 

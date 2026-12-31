@@ -127,3 +127,12 @@ def test_the_fish_days_are_met_exactly(diet, fish):
         plan = make_plan(profile, seed=seed)
         wanted = 0 if diet == "vegetar" else fish
         assert sum(d.protein == "fisk" for d in plan.dinners) == wanted
+
+
+def test_swedish_fatty_acids_are_doubted_by_the_diets():
+    assert diet.doubtful("mono- och diglycerider av fettsyror") >= {"vegetar", "vegansk"}
+
+
+def test_wine_is_asked_about_sulfites():
+    wine = {"name": "Gamay", "category": "Drikkevarer > Vin", "declaration": "druer, gær"}
+    assert "sulfitter" in allergy.check(wine, ["sulfitter"]).unsure
