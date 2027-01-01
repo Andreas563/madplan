@@ -228,11 +228,12 @@ def test_the_icon_at_a_store_only_opens_its_cart(page):
         link = page.locator(f"{place} [data-cart-link=bilkatogo]")
         link.wait_for()
         expect(page.locator("[data-cart-link=bilkatogo]")).to_have_count(1)
-        # evaluate, not bounding_box: it takes the link again if the page is drawn again.
-        width, height = link.evaluate(
-            "(e) => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]"
+        # Asked in one step until it holds: the page may be drawn again between two looks.
+        page.wait_for_function(
+            """(sel) => { const r = document.querySelector(sel)?.getBoundingClientRect();
+                          return r && r.width >= 44 && r.height >= 44; }""",
+            arg=f"{place} [data-cart-link=bilkatogo]",
         )
-        assert width >= 44 and height >= 44
         assert "BilkaToGo" in link.get_attribute("aria-label")
         with page.context.expect_page() as opened_page:
             link.click()
