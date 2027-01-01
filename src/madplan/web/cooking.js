@@ -246,8 +246,12 @@ function cookingHtml(recipe, { amount, rest, freeze }) {
       <span class="qty">${out ? "udelades" : esc(amount(i))}${again ? `<small>i alt · også trin ${firstIn.get(name) + 1}</small>` : ""}</span></li>`;
   };
   const loose = recipe.ingredients.filter((i) => !firstIn.has(i.name));
+  const others = loose.length ? `<h3>${steps.length ? "Øvrige ingredienser" : "Ingredienser"}</h3><ul class="cook-ing">${loose.map((i) => row(i.name, -1)).join("")}</ul>` : "";
+  // The others stand under the steps, so a warning on one of them is also said up here.
+  const check = steps.length ? loose.filter((i) => info(i).warning && !/chip green/.test(info(i).warning)).map((i) => i.name) : [];
   return `
-    ${loose.length ? `<h3>${steps.length ? "Øvrige ingredienser" : "Ingredienser"}</h3><ul class="cook-ing">${loose.map((i) => row(i.name, -1)).join("")}</ul>` : ""}
+    ${steps.length ? "" : others}
+    ${check.length ? `<div class="note">⚠️ Tjek <b>${esc(listed(check))}</b> under Øvrige ingredienser nedenfor.</div>` : ""}
     <h3>Sådan gør du</h3>
     <ol class="steps cook">${recipe.steps.map((text, n) => {
       const names = steps[n] || [];
@@ -263,7 +267,8 @@ function cookingHtml(recipe, { amount, rest, freeze }) {
         <button type="button" class="step-head" data-action="cook-step" data-n="${n}" aria-expanded="${open}">${esc(text)}
           <span class="step-more">${names.length ? `${names.length} ${names.length === 1 ? "ingrediens" : "ingredienser"}` : "Vis"} ${open ? "▴" : "▾"}${warn ? ` <span class="chip yellow">⚠️ tjek</span>` : ""}</span></button>
         <div class="step-body" ${open ? "" : "hidden"}>${body}</div></li>`;
-    }).join("")}</ol>`;
+    }).join("")}</ol>
+    ${steps.length ? others : ""}`;
 }
 
 function cookTap(el) {
