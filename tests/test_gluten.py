@@ -483,6 +483,8 @@ def test_products_another_source_disagrees_on_are_asked_about(pid, name):
         ("Libero svømmebleer", "Baby, børn og legetøj > Bleer"),
         ("Kaffefiltre 100 stk", None),
         ("Vingummi vitaminer børn", "Pleje"),
+        ("Caramel mascara", "Personlig pleje > Makeup"),
+        ("Håndsprit gel", "Pleje"),
     ],
 )
 def test_what_is_not_food_is_never_asked_about(name, category):
@@ -501,6 +503,8 @@ def test_what_is_not_food_is_never_asked_about(name, category):
         ("Kikærtemel", "Personlig pleje > Kosttilskud"),
         ("Gojibær", "Personlig pleje > Kosttilskud"),
         ("Karamelbar", "Pleje"),
+        ("Proteinvafler", "Personlig pleje > Kosttilskud"),
+        ("Hybenpulver m. C-vitamin", "Personlig pleje > Kosttilskud"),
     ],
 )
 def test_food_is_still_judged(name, category):

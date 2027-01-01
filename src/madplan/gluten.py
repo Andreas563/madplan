@@ -489,7 +489,8 @@ _NOT_FOOD_NAME = re.compile(
     r"tandpasta|tandbørste|tandtråd|mundskyl|toiletpapir|køkkenrulle|vaskemiddel|vaskepulver|"
     r"skyllemiddel|opvaskemiddel|opvasketabs|opvaskebørste|rengøringsmiddel|universalrengøring|"
     r"affaldsposer|kaffefilt|drikkedunk|drikkeflaske|sutteflaske|flaskesut|hundeskål|hundekiks|"
-    r"kattegodbid|cigaret|tobak|skrabelod|multivitamin|vitaminpiller|"
+    r"kattegodbid|cigaret|tobak|skrabelod|multivitamin|vitaminpiller|håndsprit|voltaren|"
+    r"^sut\b|suttekæde|vaskeserviet|bomuldspads|vatpinde|tefilt|børnesikring|"
     r"vitamin.*(?:tabletter|tabl\b|kapsler)|(?:tabletter|kapsler).*vitamin"
 )
 # Shelves with nothing to eat on them.
@@ -498,12 +499,14 @@ _NOT_FOOD_SHELF = re.compile(
     r"\b(?:bleer|rengøring|toiletpapir|hårpleje|tandpleje|hudpleje|babypleje|babyservice|"
     r"børnesikring)\b"
 )
-# Shelves with care, vitamins and supplements, but also food sold as health.
-_HEALTH_SHELF = re.compile(r"^\s*(?:personlig|pleje|helse)|\b(?:vitaminer|kosttilskud)\b")
+# Shelves of vitamins and supplements, where food is sold as health too. nemlig calls it "Pleje".
+_SUPPLEMENT_SHELF = re.compile(r"^\s*(?:pleje|helse)|helse|\b(?:vitaminer|kosttilskud)\b")
+_CARE_SHELF = re.compile(r"^\s*personlig")  # make-up, soap and the like
 _FOOD_THERE = re.compile(
     r"pulver|mel\b|bær\b|frø|skaller|pollen|eddike|bar\b|\bgel\b|topping|whey|protein(?:drik|shake)|"
-    r"\bzero\b|elektro|\bhusk\b|spirulina|chlorella|moringa|matcha|tigernødder|collagen|creatine|"
-    r"pastil|tyggegummi|bolsje|lakrids|drik|shake|müsli|knækbrød|kiks|chokolade"
+    r"vaf|shot\b|natulax|smoothie|\bzero\b|elektro|\bhusk\b|spirulina|chlorella|moringa|matcha|"
+    r"tigernødder|collagen|creatine|pastil|tyggegummi|bolsje|lakrids|drik|shake|müsli|knækbrød|"
+    r"kiks|chokolade"
 )
 _BARLEY = re.compile(r"ølgær|brewer|\bbyg\b|bygg?malt|maltekstrakt")
 NOT_FOOD = "Ikke en madvare eller et vitamintilskud, så vi beder ikke om et glutentjek."
@@ -513,9 +516,11 @@ def _not_food(name: str, shelf: str, declaration: str) -> bool:
     name, shelf = name.lower(), shelf.lower()
     if _NOT_FOOD_NAME.search(name) or _NOT_FOOD_SHELF.search(shelf):
         return True
-    if not _HEALTH_SHELF.search(shelf) or _BARLEY.search(f"{name} {declaration.lower()}"):
+    if _BARLEY.search(f"{name} {declaration.lower()}"):
         return False
-    return "vitamin" in name or not _FOOD_THERE.search(name)
+    if _SUPPLEMENT_SHELF.search(shelf):
+        return not _FOOD_THERE.search(name)
+    return bool(_CARE_SHELF.search(shelf))
 
 
 def _no_check_of_non_food(
