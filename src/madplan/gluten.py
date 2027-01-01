@@ -480,6 +480,42 @@ def _strip_trace(text: str) -> tuple[str, bool]:
 _FAT = re.compile(r"[\d.,-]+\s*%\s*fedt\b")
 
 
+# Things that are not food: we never ask to have their label checked for gluten. Gluten that the
+# product's own name or list states is still told. When in doubt whether it is eaten, we ask.
+_NOT_FOOD_NAME = re.compile(
+    r"\bbleer?\b|bleposer|blebukser|vådservietter|vaskeklude|karklude|ammeindlæg|tamponer|"
+    r"trusseindlæg|shampoo|hårbalsam|deodorant|bodylotion|body lotion|shower ?gel|badeskum|"
+    r"håndsæbe|flydende sæbe|håndcreme|zinksalve|solcreme|barberskum|barberskraber|"
+    r"tandpasta|tandbørste|tandtråd|mundskyl|toiletpapir|køkkenrulle|vaskemiddel|vaskepulver|"
+    r"skyllemiddel|opvaskemiddel|opvasketabs|opvaskebørste|rengøringsmiddel|universalrengøring|"
+    r"affaldsposer|kosttilskud|multivitamin|vitaminpiller|"
+    r"vitamin.*(?:tabletter|tabl\b|kapsler)|(?:tabletter|kapsler).*vitamin"
+)
+# The outermost shelf of a store, or an inner one that holds nothing to eat.
+_NOT_FOOD_SHELF = re.compile(
+    r"^\s*(?:husholdning|personlig|pleje|helse|kæledyr|dyremad)|"
+    r"\b(?:bleer|vitaminer|kosttilskud|rengøring|toiletpapir|hårpleje|tandpleje|hudpleje|babypleje)\b"
+)
+_FOOD_THERE = re.compile(
+    r"protein|\bbar\b|drik|shake|müsli|knækbrød|kiks|chokolade|slik|pastil|tyggegummi|bolsje|"
+    r"lakrids"
+)
+NOT_FOOD = "Ikke en madvare, så der er ikke noget at tjekke for gluten."
+
+
+def _not_food(name: str, shelf: str) -> bool:
+    name, shelf = name.lower(), shelf.lower()
+    if "vitamin" not in f"{name} {shelf}" and _FOOD_THERE.search(f"{name} {shelf}"):
+        return False
+    return bool(_NOT_FOOD_NAME.search(name) or _NOT_FOOD_SHELF.search(shelf))
+
+
+def _no_check_of_non_food(verdict: GlutenVerdict, name: str, shelf: str) -> GlutenVerdict:
+    if verdict.status == GlutenStatus.UNCERTAIN and _not_food(name, shelf):
+        return GlutenVerdict(status=GlutenStatus.SAFE, reason=NOT_FOOD)
+    return verdict
+
+
 def classify(name: str, category: str | None = None, details: str | None = None) -> GlutenVerdict:
     """The gluten status of a product or ingredient.
 
@@ -496,7 +532,7 @@ def classify(name: str, category: str | None = None, details: str | None = None)
         note = "Kan indeholde spor af gluten: det er i orden ifølge Sundhedsstyrelsen."
         reason = note if verdict.status == GlutenStatus.SAFE else f"{verdict.reason} {note}"
         return GlutenVerdict(status=verdict.status, reason=reason, trace=True)
-    return verdict
+    return _no_check_of_non_food(verdict, name, category or "")
 
 
 def labelled_gluten_free(product: dict[str, Any]) -> bool:
@@ -566,7 +602,8 @@ def classify_product(product: dict[str, Any]) -> GlutenVerdict:
                 "reason": "En anden kilde nævner hvede eller byg i varen: tjek pakken.",
             }
         )
-    return verdict
+    shelf = str(product.get("category") or product.get("aisle") or "")
+    return _no_check_of_non_food(verdict, str(product.get("name") or ""), shelf)
 
 
 @lru_cache(maxsize=12_000)
@@ -780,6 +817,7 @@ def _beer(text: str) -> GlutenVerdict:
 
 
 def _classify(lowered: str, category: str | None, details: str) -> GlutenVerdict:
+    lowered = lowered.replace("tandpasta", "tandcreme")  # no pasta in it
     text, extra = _normalise(lowered), _normalise(details)
     for part in (text, extra):
         for pattern, why in _CONTAINS:
