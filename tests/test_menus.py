@@ -1,4 +1,4 @@
-"""Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt from the night's catalogue. Never a real store."""
+"""Drikkevarer, Dagligvarer, Færdigretter, Sødt og salt and Baby og barn from the night's catalogue. Never a real store."""
 
 import sqlite3
 
@@ -197,7 +197,7 @@ def test_only_known_menus_stores_and_fields(client):
     odd = ok(client.get("/menus/drikkevarer", params={"store": "nemlig", "on": "x,' OR 1=1"}))
     assert [p["name"] for p in odd["products"]] == ["Coca-Cola Zero"]  # as with none turned on
     shown = ok(client.get("/menus"))
-    assert list(shown) == ["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"]
+    assert list(shown) == ["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt", "boern"]
     assert [k["name"] for k in shown["drikkevarer"][0]["kinds"]][:3] == [
         "Glutenfri øl",
         "Pilsner",
@@ -371,3 +371,48 @@ def test_disliked_food_is_not_shown_until_they_search_for_it(goods):
     searched = menus.show(goods, profile, fields.DRINKS, "nemlig", [], 0, "cola")
     assert not [p for p in seen.products if "Cola" in p.name]
     assert [p for p in searched.products if "Cola" in p.name]
+
+
+# Baby og barn -------------------------------------------------------------------------------
+
+BABY = "Baby, børn og legetøj"
+CHILD_GOODS = [
+    product("40", "Libero bleer str. 4", size="36 stk.", category=BABY,
+            place=f"{BABY} > Bleer-og-tilbehoer > Aabne-bleer", before_price="60.00", offer_text="Tilbud"),
+    product("41", "Grød m. hvede", size="200 g", category=BABY,
+            place=f"{BABY} > Baby-og-boernemad > Babygroed-og-vaelling-pulver"),
+    product("42", "Majsvælling", size="200 g", category=BABY,
+            place=f"{BABY} > Baby-og-boernemad > Babygroed-og-vaelling-pulver"),
+    product("43", "Yoghurt m. jordbær", size="1 kg", category="Mejeri og æg",
+            place="Mejeri og æg > Yoghurt-og-syrnet > Drikke-og-boerneyoghurt"),
+    product("44", "Jumbotusser", size="20 stk.", category=BABY,
+            place=f"{BABY} > Legetoej-og-kreativitet > Kreativitet"),
+]  # fmt: skip
+
+
+def home(*ages):
+    return Profile(members=[Member(name=f"{i}", age_group=a, celiac=i == 0)
+                            for i, a in enumerate(("voksen", *ages))])  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "ages,expected",
+    [
+        ((), []),
+        (("teenager",), []),
+        (("baby",), ["Libero bleer str. 4", "Majsvælling"]),
+        (("barn",), ["Yoghurt m. jordbær"]),
+        (("baby", "barn"), ["Libero bleer str. 4", "Majsvælling", "Yoghurt m. jordbær"]),
+    ],
+)
+def test_baby_and_child_goods_follow_the_ages(tmp_path, ages, expected):
+    goods = Catalogue(tmp_path / "c.sqlite")
+    goods.replace("nemlig", CHILD_GOODS)
+    goods.put_lists("nemlig", {
+        "41": ("HVEDEMEL, mælkepulver", False), "42": ("Majsmel, vitaminer", False),
+        "43": ("Mælk, jordbær", False),
+    })  # fmt: skip
+    every = [f.key for f in fields.MENUS[fields.CHILD]]
+    found = show(goods, fields.CHILD, *every, profile=home(*ages))
+    assert sorted(names(found.products)) == sorted(expected)
+    assert found.hidden == (1 if "baby" in ages else 0)  # the porridge with wheat

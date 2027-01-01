@@ -1,4 +1,4 @@
-"""The menus under Indkøb: Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt, in one store.
+"""The menus under Indkøb: Drikkevarer, Dagligvarer, Færdigretter, Sødt og salt and Baby og barn, in one store.
 
 They read the night's catalogue and ask no store. ``fields.py`` says which field a product stands
 under. With no field turned on, a menu shows what is on offer, and the household's favourites.
@@ -50,6 +50,7 @@ class Kind(BaseModel):
 class MenuField(Kind):
     icon: str = Field(description="En vare, hvis ikon passer til feltet.")
     kinds: list[Kind] = Field(default_factory=list)
+    ages: list[str] = Field(default_factory=list, description="Kun under boern: aldersgrupperne.")
 
 
 class MenuProduct(Found):
@@ -79,7 +80,7 @@ class Menu(BaseModel):
 def menus() -> dict[str, list[MenuField]]:
     return {
         key: [
-            MenuField(key=f.key, name=f.name, icon=f.icon,
+            MenuField(key=f.key, name=f.name, icon=f.icon, ages=list(f.ages),
                       kinds=[Kind(key=k.key, name=k.name) for k in f.kinds])
             for f in shown
         ]
@@ -146,8 +147,12 @@ def show(
     Slow enough to run in a thread."""
     at = catalogue.fetched().get(store)
     answer = Menu(store=store, updated=datetime.fromtimestamp(at, UTC) if at else None)
-    on = known(menu, wanted)
-    everything = [f.key for f in fields.MENUS[menu]]
+    ages = {m.age_group for m in profile.members}
+    mine = [f for f in fields.MENUS[menu] if menu != fields.CHILD or ages & set(f.ages)]
+    everything = [f.key for f in mine]
+    if not everything:
+        return answer  # no baby or child in the household
+    on = [k for k in known(menu, wanted) if menu != fields.CHILD or k in everything]
     under = on or everything
     words = words_of(catalogue, [store], query)
     if not offset and (fields.STAPLES in on or (words and not on and menu == fields.DAILY)):

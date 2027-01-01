@@ -330,7 +330,7 @@ class GroceryView(groceries.Grocery):
     in_plan: PlanLine | None = Field(None, description="Madplanen køber den også.")
 
 
-MenuKey = Literal["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt"]
+MenuKey = Literal["drikkevarer", "dagligvarer", "faerdigretter", "soedtogsalt", "boern"]
 
 
 class GroceriesAnswer(BaseModel):
