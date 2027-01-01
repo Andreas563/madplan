@@ -1,0 +1,17 @@
+name: Ny funktion
+description: Forslag til noget nyt i Madplan
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**Alle kan læse dette.** Skriv ikke navne, adresser, helbredsoplysninger eller adgangskoder."
+  - type: textarea
+    id: oenske
+    attributes:
+      label: Hvad skal appen kunne?
+    validations:
+      required: true
+  - type: textarea
+    id: hvorfor
+    attributes:
+      label: Hvorfor? (valgfrit)
