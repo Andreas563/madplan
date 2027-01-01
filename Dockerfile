@@ -27,7 +27,8 @@ ENV BROWSER_REQUIRED=1
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
     && uv sync --frozen --no-build-isolation --inexact --no-cache --group browser \
     && playwright install --with-deps --only-shell chromium
-CMD ["sh", "-c", "pytest -q -p no:cacheprovider -n 4 --durations=5 tests/test_browser*.py"]
+# loadfile: each file runs in one worker, in order, so the shared demo data is the same every time.
+CMD ["sh", "-c", "pytest -q -p no:cacheprovider -n 4 --dist loadfile --durations=5 tests/test_browser*.py"]
 
 FROM base AS app
 RUN uv sync --frozen --no-build-isolation --inexact --no-dev --no-cache

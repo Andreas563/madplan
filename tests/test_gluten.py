@@ -485,6 +485,10 @@ def test_products_another_source_disagrees_on_are_asked_about(pid, name):
         ("Vingummi vitaminer børn", "Pleje"),
         ("Caramel mascara", "Personlig pleje > Makeup"),
         ("Håndsprit gel", "Pleje"),
+        ("Sutter 6-18 mdr. (blå)", "Baby, børn og legetøj"),
+        ("UNO kortspil", "Baby, børn og legetøj"),
+        ("PRINCE RØD 100S", "Kiosk"),
+        ("Billed-Bladet", "Kiosk"),
     ],
 )
 def test_what_is_not_food_is_never_asked_about(name, category):
@@ -505,6 +509,11 @@ def test_what_is_not_food_is_never_asked_about(name, category):
         ("Karamelbar", "Pleje"),
         ("Proteinvafler", "Personlig pleje > Kosttilskud"),
         ("Hybenpulver m. C-vitamin", "Personlig pleje > Kosttilskud"),
+        ("NAN Pro 1", "Baby, børn og legetøj"),
+        ("Smoothie m. sveske øko.", "Baby, børn og legetøj"),
+        ("Tyggegummi Classic", "Kiosk"),
+        ("LIKØR 16%", "Kiosk"),
+        ("Sutter med cola", "Slik"),
     ],
 )
 def test_food_is_still_judged(name, category):
