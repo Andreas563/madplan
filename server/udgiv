@@ -82,7 +82,7 @@ die() {
   exit 1
 }
 
-# "ok" when GitHub's "test" workflow (both jobs) passed, "wait" while it runs, else "failed".
+# "ok" when GitHub's "test" workflow passed, "wait" while it runs, else "failed".
 # The repo is private: the token is read from a file and never put on a command line.
 checks() {
   curl -fsS -H "Accept: application/vnd.github+json" \
