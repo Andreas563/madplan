@@ -1757,3 +1757,25 @@ def test_without_goods_at_the_store_only_the_plans_cart_goes_and_nothing_is_aske
     playwright.expect(page.locator("[data-what]")).to_have_count(0)
     page.click("#toast button")
     wait_true(page, "() => !state.plan.emptied")
+
+
+def test_the_other_ingredients_stand_under_the_steps(phone):
+    page, _ = phone
+    page.click("[data-tab=uge]")
+    page.evaluate(
+        "api(`/plans/${state.plan.id}/purchase`, { method: 'PUT', body: { all_days: true } })"
+        ".then((p) => { state.plan = p; })"
+    )
+    # The first dinner with steps and something no step names.
+    day = page.evaluate("""async () => { for (const [n, d] of state.plan.dinners.entries()) {
+        if (d.leftover || !d.recipe_id) continue;
+        const r = await api(`/plans/${state.plan.id}/cooking/${encodeURIComponent(d.recipe_id)}`);
+        const used = new Set(r.steps.flat());
+        if (!used.size) continue;
+        openDinner(n);
+        await new Promise((done) => setTimeout(done, 500));
+        if ([...document.querySelectorAll("#recipe-body h3")].some((h) =>
+            h.textContent === "Øvrige ingredienser")) return n; } return null; }""")
+    assert day is not None
+    titles = page.locator("#recipe-body h3").all_text_contents()
+    assert titles.index("Sådan gør du") < titles.index("Øvrige ingredienser")
