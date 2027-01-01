@@ -4,7 +4,7 @@ labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: "Skriv ikke navne, adresser, helbredsoplysninger eller adgangskoder."
+      value: "**Alle kan læse dette.** Skriv ikke navne, adresser, helbredsoplysninger eller adgangskoder."
   - type: textarea
     id: oenske
     attributes:
