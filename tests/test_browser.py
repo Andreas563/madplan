@@ -1725,6 +1725,8 @@ def fill_again(site):
 def test_each_cart_can_be_emptied_alone(site, page, gw):
     fill_again(site)
     open_shop(site, page)
+    # Not before the app has read what is in the store's cart: else there is no card to follow.
+    playwright.expect(page.locator(".cart-card")).to_contain_text("Klar")
     if not page.evaluate("goods.open.cart"):
         page.click("[data-section=cart] summary")
     page.click("[data-action=empty-all]")
@@ -1735,6 +1737,7 @@ def test_each_cart_can_be_emptied_alone(site, page, gw):
     page.click("#toast button")
     wait_true(page, "() => !state.plan.emptied")
     page.wait_for_selector("[data-section=cart]")
+    playwright.expect(page.locator(".cart-card")).to_contain_text("Klar")
     if not page.evaluate("goods.open.cart"):
         page.click("[data-section=cart] summary")
     page.click("[data-action=empty-all]")

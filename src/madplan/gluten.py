@@ -483,7 +483,7 @@ _FAT = re.compile(r"[\d.,-]+\s*%\s*fedt\b")
 # Things that are not food: we never ask to have their label checked for gluten. Gluten that the
 # product's own name or list states is still told. When in doubt whether it is food, we ask.
 _NOT_FOOD_NAME = re.compile(
-    r"bleer\b|\bble\b|bleposer|blebukser|\blibero\b|vådservietter|vaskeklude|karklude|ammeindlæg|"
+    r"bleer\b|\bble\b|blepose|blebukser|\blibero\b|vådservietter|vaskeklude|karklude|ammeindlæg|"
     r"tamponer|trusseindlæg|shampoo|hårbalsam|deodorant|bodylotion|body lotion|shower ?gel|"
     r"badeskum|håndsæbe|flydende sæbe|håndcreme|zinksalve|solcreme|barberskum|barberskraber|"
     r"tandpasta|tandbørste|tandtråd|mundskyl|toiletpapir|køkkenrulle|vaskemiddel|vaskepulver|"
@@ -509,12 +509,38 @@ _FOOD_THERE = re.compile(
     r"kiks|chokolade"
 )
 _BARLEY = re.compile(r"ølgær|brewer|\bbyg\b|bygg?malt|maltekstrakt")
+# Two shelves hold food and drink beside other things. There only these names count as not food.
+_KIOSK_SHELF = re.compile(r"^\s*kiosk")
+_KIOSK_THING = re.compile(  # tobacco, magazines, scratch cards and medicine
+    r"^(?:(?:blå|grå|grøn|gul|rød|orange) )?(?:kings?\b|king's|la\b|pall mall|skjold|winston|camel|"
+    r"prince|marlboro|escort|cecil|bugler|viking|l&m\b|bali shag|home roll)|"
+    r"^(?:terea|vuse|velo no|lyft no|epok no|scroll|orlik|manitou|smoking|bellman|special dublin|"
+    r"extra gas|piberens|rolle red)|cerutter|"
+    r"blade?t\b|journalen|^hjemmet|^se (?:og|&) hør|^her (?:og|&) nu|^alt for damerne|^anders and|"
+    r"^søndag|^ude (?:og|&) hjemme|tv.dage|kryds og|^hendes verden|skrab$|"
+    r"tabletter|næsespray|^(?:panodil|pamol|ipren|imodium|ibumetin|kodimagnyl|balancid|benadryl|"
+    r"nicorette|klorhexidin|magnesia|treo|strepsils)\b"
+)
+_CHILD_SHELF = re.compile(r"baby|børn|legetøj")
+_CHILD_THING = re.compile(  # toys, dummies, tableware, nappies and care
+    r"^(?:nat )?sut(?:ter)? \d|legetøj|ansigtsmaling|bestiksæt|bordtennisbold|børnesaks|gadekridt|"
+    r"tusser\b|voksfarver|blyanter|vandfarve|puslespil|malebog|modellervoks|lufttørrende ler|"
+    r"^sorteper|^spillekort|^yatzy|^uno kortspil|^fiskespil|^vendespil|^vandspil|tegnesæt|perlesæt|"
+    r"forklædesæt|hoppebold|klæbehænder|pruttepude|sjippetov|^gå-fjeder|^stickers|støbeform|"
+    r"hårkridt|glow (?:pynt|dancing)|skeer\b|starter cup|sengelagen|drynites|huggies swimmers|"
+    r"\bpants\b|^sov trygt|badeolie|badesæbe|\blotion\b|\bsalve\b|zinkcreme|^bad \(baby\)|"
+    r"^all-over vask|balsamspray|skifteunderlag|vatrondeller"
+)
 NOT_FOOD = "Ikke en madvare eller et vitamintilskud, så vi beder ikke om et glutentjek."
 
 
 def _not_food(name: str, shelf: str, declaration: str) -> bool:
     name, shelf = name.lower(), shelf.lower()
     if _NOT_FOOD_NAME.search(name) or _NOT_FOOD_SHELF.search(shelf):
+        return True
+    if _KIOSK_SHELF.search(shelf):
+        return "%" not in name and bool(_KIOSK_THING.search(name))  # "%": spirits
+    if _CHILD_SHELF.search(shelf) and _CHILD_THING.search(name):
         return True
     if _BARLEY.search(f"{name} {declaration.lower()}"):
         return False
