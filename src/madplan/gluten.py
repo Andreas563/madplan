@@ -71,7 +71,22 @@ class GlutenVerdict(BaseModel):
 
 
 # "Glutenfri" on the label: under 20 mg/kg by EU law.
-_GLUTEN_FREE = re.compile(r"gluten\s*-?\s*fri|uden gluten|fri for gluten|glutenfree|gluten free")
+class _Claim:
+    """A gluten-free claim in a name or size. "Ikke glutenfri" is none."""
+
+    _says = re.compile(r"gluten\s*-?\s*fri|uden gluten|fri for gluten|glutenfree|gluten free")
+    _not = re.compile(
+        r"\b(?:ikke|not)\s+(?:\w+\s+){0,2}?(?:gluten\s*-?\s*fr(?:i\w*|ee)|uden gluten)"
+    )
+
+    def search(self, text: str) -> re.Match[str] | None:
+        return self._says.search(self._not.sub(" ", text))
+
+    def sub(self, new: str, text: str) -> str:
+        return self._says.sub(new, text)
+
+
+_GLUTEN_FREE = _Claim()
 
 # Safe compounds that hold a gluten word inside them: removed before the gluten check.
 _SAFE_COMPOUNDS = [

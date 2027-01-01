@@ -83,7 +83,7 @@ _GRAIN = [
     (r"(?<![a-zæøå])byg(?!ge|ni|d)|byg(?=mel|malt|gryn|kerne|flage)|(?:perle|fuldkorns|malt)byg", "byg"),
     (r"\bbarley|\bgerste?\b|\bgersten|\borge\b|\borzo\b|\bcebada", "byg"),
     # maltodextrin, maltose and maltitol are sugars, and not a sign of gluten
-    (r"(?<!s)(?<!sch)malt(?!o[ds]|i|a\b|es)", "malt"),
+    (r"(?<!iso)(?<!s)(?<!sch)malt(?!o[ds]|i|a\b|es)", "malt"),
     (r"havre|\boats?\b|\boatmeal|\bhafer|\bavoine|\bavena\b|\bhaver(?:mout|vlok)", "havre"),
     (r"gluten", "gluten"),
 ]  # fmt: skip
@@ -93,7 +93,7 @@ _GRAIN_RE = [(re.compile(pattern), word) for pattern, word in _GRAIN]
 # decides, so we ask.
 _GRAIN_WORD = r"(?:hvede|byg)"
 _CLEANED = re.compile(
-    rf"gluten\s*-?\s*fri(?:t|e)?\s+(?:\w+\s+)?(?:{_GRAIN_WORD}|havre)\w*"
+    rf"gluten\s*-?\s*fri(?:t|e)?\s+(?:(?!(?:og|eller|samt|med)\b)\w+\s+)?(?:{_GRAIN_WORD}|havre)\w*"
     r"|(?:glu[ck]osesirup|glu[ck]ose|dextrose|druesukker|maltode[xk]s?trin)\s*"
     rf"(?:\(\s*(?:af |fra )?{_GRAIN_WORD}\s*\)|(?:af|fra)\s+{_GRAIN_WORD}\b)"
 )
@@ -251,9 +251,27 @@ def _only_additives(text: str) -> bool:
     return all(_ADDITIVE.fullmatch(w) for w in words)
 
 
-# A product sold as gluten-free may use these: cleaned wheat starch and gluten-free oats.
-_FINE_WHEN_LABELLED = re.compile(r"hvede(?:stivelse|fibre?)\w*|havre\w*")
 _NOT_GLUTEN_FREE = re.compile(r"\bikke\s+(?:\w+\s+)?gluten\s*-?\s*fri")
+
+
+# "Hvedefri" says what is not in it, and Swedish and Norwegian "bovete" is buckwheat.
+_WHEAT_FREE = re.compile(r"\b(?:hvede|hvete|vete)\s*-?\s*fri\w*")
+_BUCKWHEAT = re.compile(r"\bbo[kg]?vete")
+# What a product sold as gluten-free may name: starch, fibre, glucose syrup, malt and oats, and
+# whatever the list itself calls gluten-free. Every other wheat, rye, barley or spelt is told.
+_CEREAL = r"(?:hvede|hvete|vete|wheat|rug|byg|spelt)"
+# A word between "glutenfri" and its grain. "Glutenfri og hvede" is wheat.
+_BETWEEN = r"(?:(?!(?:og|eller|samt|med)\b)\w+\s+)?"
+# The inside of a bracket that names no grain.
+_NO_CEREAL = rf"(?:(?!{_CEREAL})[^()])*"
+_FINE_WHEN_LABELLED = re.compile(
+    rf"gluten\s*-?\s*fri(?:tt|t|e|a)?\s+{_BETWEEN}(?:{_CEREAL}|havre)\w*(?:\s*\({_NO_CEREAL}\))?"
+    rf"|\b(?:(?!{_CEREAL})\w)+\s*\(\s*gluten\s*-?\s*fri{_NO_CEREAL}\)"
+    rf"|\b{_CEREAL}\s*(?:strå)?(?:stivelse|fib(?:er|re)|malt|glu[ck]ose)\w*(?:\s*\(\s*gluten\s*-?\s*fri{_NO_CEREAL}\))?"
+    r"|(?:stivelse|glu[ck]osesirup|glu[ck]ose|dextrose|druesukker|maltode[xk]s?trin|malt\s*ekstrakt|malt\w*)\s*"
+    rf"(?:\(\s*(?:(?:baseret på|af|fra)\s+)?{_CEREAL}\s*\)|(?:baseret på|af|fra)\s+{_CEREAL}\b)"
+    r"|havre\w*"
+)
 
 
 def read(
@@ -264,6 +282,7 @@ def read(
     text = clean_text(raw).lower()
     if not text or len(text) > MAX_LENGTH:
         return Reading(Finding.UNREADABLE)
+    text = _BUCKWHEAT.sub("boghvede", _WHEAT_FREE.sub(" ", text))
     if _NOT_GLUTEN_FREE.search(text):
         return Reading(Finding.GLUTEN, "gluten")
 
@@ -276,12 +295,12 @@ def read(
         return " "
 
     body = _MAY.sub(cut, _MAY_IN_BRACKETS.sub(cut, text))
+    if labelled:
+        body = _FINE_WHEN_LABELLED.sub(" ", body)
     cleaned = _CLEANED.search(body)
     body = _CLEANED.sub(" renset ", body)
     free_left_out = _FREE_ONE.sub(" ", body)
     body = _CLAIM.sub(" ", body)
-    if labelled:
-        body = _FINE_WHEN_LABELLED.sub(" ", body)
     for pattern, word in _GRAIN_RE:
         if pattern.search(body):
             return Reading(Finding.GLUTEN, word, trace)

@@ -529,3 +529,53 @@ def test_gluten_stated_for_a_vitamin_is_still_told():
 def test_a_supplement_with_brewers_yeast_is_still_asked_about():
     product = {"id": "1", "name": "B-vitamin", "category": "Helse", "declaration": "Ølgær."}
     assert classify_product(product).status != GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name,text",
+    [
+        ("Rugbrød glutenfri", "Vand, glutenfri hvedestivelse, glutenfri malt (BYG), salt."),
+        ("Fiberbrødmix glutenfri", "HVEDESTIVELSE (glutenfri, maks. 2 mg GLUTEN/100 g), fibre."),
+        ("Hotdogbrød glutenfri", "Vand, rismel, boghvedemel/bokvetemel/bovetemjöl, salt."),
+        ("Kiks glutenfri", "Majsmel, sukker, olie. VETEFRI. Hvedefri."),
+        ("Müslibar glutenfri", "Havre, bygmaltekstrakt, sukker."),
+    ],
+)
+def test_a_product_named_gluten_free_is_not_asked_about(name, text):
+    product = {"id": "1", "name": name, "declaration": text}
+    assert classify_product(product).status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name,text",
+    [
+        ("Brød glutenfri", "Hvedemel, vand, gær, salt."),
+        ("Brød glutenfri", "Vand, fuldkornsrugmel, salt."),
+        ("Brød ikke glutenfri", "Hvedemel, vand, gær, salt."),
+        ("Brød glutenfri", "Vand, HVEDE, salt."),
+        ("Brød glutenfri", "Mel (HVEDE), vand, salt."),
+        ("Brød glutenfri", "Mel af HVEDE, vand, salt."),
+        ("Brød glutenfri", "Vand, rugsurdej, salt."),
+        ("Brød glutenfri", "Vand, rasp (HVEDE), salt."),
+        ("Brød glutenfri", "Vand, HVEDEklid, salt."),
+        ("Brød glutenfri", "Bulgur, vand, salt."),
+        ("Brød glutenfri", "Couscous, vand, salt."),
+        ("Brød glutenfri", "Vetemel, vand, salt."),
+        ("Øl glutenfri", "Vand, BYG, humle."),
+        ("Brød glutenfri", "Vand, stivelse (hvedemel), salt."),
+        ("Brød glutenfri", "Vand, dextrose (HVEDEMEL), salt."),
+        ("Brød glutenfri", "Vand, malt (rugmel), salt."),
+        ("Brød glutenfri", "Vand, glutenfri havregryn (HVEDE), salt."),
+        ("Brød glutenfri", "Vand, blanding (glutenfri majs, HVEDE), salt."),
+        ("Brød glutenfri", "Vand, glutenfri og HVEDE, salt."),
+    ],
+)
+def test_plain_flour_is_still_told(name, text):
+    product = {"id": "1", "name": name, "declaration": text}
+    assert classify_product(product).status != GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize("text", ["HVEDEMEL (glutenfri majs)", "fuldkornsrugmel (glutenfri)"])
+def test_a_grain_before_a_gluten_free_bracket_is_told(text):
+    product = {"id": "1", "name": "Brød glutenfri", "declaration": f"Vand, {text}, salt."}
+    assert classify_product(product).status != GlutenStatus.SAFE
