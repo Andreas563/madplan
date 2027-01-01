@@ -251,9 +251,18 @@ def _only_additives(text: str) -> bool:
     return all(_ADDITIVE.fullmatch(w) for w in words)
 
 
-# A product sold as gluten-free may use these: cleaned wheat starch and gluten-free oats.
-_FINE_WHEN_LABELLED = re.compile(r"hvede(?:stivelse|fibre?)\w*|havre\w*")
 _NOT_GLUTEN_FREE = re.compile(r"\bikke\s+(?:\w+\s+)?gluten\s*-?\s*fri")
+
+
+# "Hvedefri" says what is not in it, and Swedish and Norwegian "bovete" is buckwheat.
+_WHEAT_FREE = re.compile(r"\b(?:hvede|hvete|vete)\s*-?\s*fri\w*")
+_BUCKWHEAT = re.compile(r"\bbo[kg]?vete")
+# What a product sold as gluten-free must not name without saying more: flour or grain of wheat,
+# rye, barley or spelt. Starch, fibre and malt in such a product are made to keep under the limit.
+_PLAIN_GRAIN = re.compile(
+    r"\b(?:fuldkorns-?|sigte)?(?:hvede|rug|byg|spelt)(?:mel|kerner|gryn|flager|gluten|protein)\b|"
+    r"\b(?:durum\w*|semulje|seitan|vetemjöl|hvetemel|weizenmehl|wheat flour)\b"
+)
 
 
 def read(
@@ -264,6 +273,7 @@ def read(
     text = clean_text(raw).lower()
     if not text or len(text) > MAX_LENGTH:
         return Reading(Finding.UNREADABLE)
+    text = _BUCKWHEAT.sub("boghvede", _WHEAT_FREE.sub(" ", text))
     if _NOT_GLUTEN_FREE.search(text):
         return Reading(Finding.GLUTEN, "gluten")
 
@@ -280,9 +290,10 @@ def read(
     body = _CLEANED.sub(" renset ", body)
     free_left_out = _FREE_ONE.sub(" ", body)
     body = _CLAIM.sub(" ", body)
-    if labelled:
-        body = _FINE_WHEN_LABELLED.sub(" ", body)
-    for pattern, word in _GRAIN_RE:
+    if labelled and (sure := _PLAIN_GRAIN.search(_CLAIM.sub(" ", free_left_out))):
+        named = next((w for p, w in _GRAIN_RE if p.search(sure[0])), sure[0])
+        return Reading(Finding.GLUTEN, named, trace)
+    for pattern, word in () if labelled else _GRAIN_RE:
         if pattern.search(body):
             return Reading(Finding.GLUTEN, word, trace)
     if cleaned:

@@ -529,3 +529,31 @@ def test_gluten_stated_for_a_vitamin_is_still_told():
 def test_a_supplement_with_brewers_yeast_is_still_asked_about():
     product = {"id": "1", "name": "B-vitamin", "category": "Helse", "declaration": "Ølgær."}
     assert classify_product(product).status != GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name,text",
+    [
+        ("Rugbrød glutenfri", "Vand, glutenfri hvedestivelse, glutenfri malt (BYG), salt."),
+        ("Fiberbrødmix glutenfri", "HVEDESTIVELSE (glutenfri, maks. 2 mg GLUTEN/100 g), fibre."),
+        ("Hotdogbrød glutenfri", "Vand, rismel, boghvedemel/bokvetemel/bovetemjöl, salt."),
+        ("Kiks glutenfri", "Majsmel, sukker, olie. VETEFRI. Hvedefri."),
+        ("Müslibar glutenfri", "Havre, bygmaltekstrakt, sukker."),
+    ],
+)
+def test_a_product_named_gluten_free_is_not_asked_about(name, text):
+    product = {"id": "1", "name": name, "declaration": text}
+    assert classify_product(product).status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name,text",
+    [
+        ("Brød glutenfri", "Hvedemel, vand, gær, salt."),
+        ("Brød glutenfri", "Vand, fuldkornsrugmel, salt."),
+        ("Brød ikke glutenfri", "Hvedemel, vand, gær, salt."),
+    ],
+)
+def test_plain_flour_is_still_told(name, text):
+    product = {"id": "1", "name": name, "declaration": text}
+    assert classify_product(product).status != GlutenStatus.SAFE
