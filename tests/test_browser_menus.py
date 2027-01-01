@@ -244,7 +244,7 @@ def test_the_icon_at_a_store_only_opens_its_cart(page):
 
 def test_sweets_are_last_and_can_be_hidden(page):
     menus = page.locator("[data-section^=menu-]")
-    expect(menus).to_have_count(4)
+    expect(menus).to_have_count(5)  # the demo household has a baby or a child
     expect(menus.last.locator("summary")).to_have_text("Sødt og salt")
     expect(opened(page, "soedtogsalt").locator(".item")).to_have_count(1)  # the offer
     page.click("[data-tab=os]")
@@ -252,21 +252,22 @@ def test_sweets_are_last_and_can_be_hidden(page):
     page.locator("label", has=page.locator("#show-treats")).click()
     expect(page.locator(".toast", has_text="Gemt")).to_be_visible()
     page.click("[data-tab=indkob]")
-    expect(menus).to_have_count(3)
+    expect(menus).to_have_count(4)
 
 
 def test_the_cart_and_every_menu_have_a_search(page):
     icons = page.locator(".search-btn")
-    expect(icons).to_have_count(5)
+    expect(icons).to_have_count(6)
+    baby = "Søg i " + page.locator("[data-section=menu-boern] summary").first.inner_text().strip()
     assert {i.get_attribute("aria-label") for i in icons.all()} == {
-        "Søg i kurven", "Søg i Drikkevarer", "Søg i Dagligvarer", "Søg i Færdigretter",
+        "Søg i kurven", "Søg i Drikkevarer", "Søg i Dagligvarer", baby, "Søg i Færdigretter",
         "Søg i Sødt og salt",
     }  # fmt: skip
     # All sizes in one look: the page is drawn again when prices arrive.
     sizes = icons.evaluate_all(
         "(all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.height])"
     )
-    assert len(sizes) == 5 and all(w >= 44 and h >= 44 for w, h in sizes)
+    assert len(sizes) == 6 and all(w >= 44 and h >= 44 for w, h in sizes)
     page.click("[data-cart-search]")
     page.keyboard.type("glutenfri")
     page.click("[data-shelf=page]")  # everything the store has, with the same word
@@ -304,3 +305,29 @@ def test_a_menu_searches_only_its_own_goods(page):
     icon.click()
     expect(field).to_have_count(0)
     expect(menu).to_contain_text("På tilbud")
+
+
+def test_baby_and_child_has_a_menu_only_with_one_at_home(page):
+    menu = page.locator("[data-section=menu-boern]")
+    for ages, name in (
+        ([], None),
+        (["baby"], "Baby"),
+        (["barn"], "Barn"),
+        (["baby", "småbarn"], "Baby og barn"),
+    ):
+        page.evaluate(
+            """(ages) => {
+            state.profile.members = ["voksen", ...ages].map((a, i) => ({ ...state.profile.members[0], name: `${i}`, age_group: a }));
+            redrawGoods();
+        }""",
+            ages,
+        )
+        if not name:
+            expect(menu).to_have_count(0)
+            continue
+        expect(menu.locator("summary").first).to_have_text(name)
+    opened(page, "boern")
+    expect(menu.locator("[data-key=barn-bleer]")).to_be_visible()
+    expect(menu.locator("[data-key=barn-yoghurt]")).to_be_visible()
+    menu.locator("[data-key=barn-bleer]").click()
+    expect(menu.locator("[data-found=boern]")).to_contain_text("Ingen varer her")

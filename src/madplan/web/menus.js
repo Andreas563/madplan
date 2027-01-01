@@ -1,5 +1,5 @@
-// The menus on the shopping page: Drikkevarer, Dagligvarer, Færdigretter and Sødt og salt, which
-// can be hidden. They look and work the same: turn on a field, tap a product to add it, and tap
+// The menus on the shopping page: Drikkevarer, Dagligvarer, Færdigretter, Sødt og salt, which can
+// be hidden, and Baby og barn, which is there when the household has one. They look and work the same: turn on a field, tap a product to add it, and tap
 // again for one more. The magnifier searches in that menu only. Everything is from the store chosen
 // above them, from the night's catalogue. Loaded before app.js.
 "use strict";
@@ -7,6 +7,7 @@
 const MENUS = [
   { key: "drikkevarer", name: "Drikkevarer", icon: "Sodavand" },
   { key: "dagligvarer", name: "Dagligvarer", icon: "Mælk" },
+  { key: "boern", name: "Baby og barn", icon: "Bleer" },
   { key: "faerdigretter", name: "Færdigretter", icon: "Pizza" },
   { key: "soedtogsalt", name: "Sødt og salt", icon: "Vingummi" },
 ].map((m) => ({ ...m, on: new Set(), asked: null, answer: null, error: "", more: false, search: false, text: "" }));
@@ -35,7 +36,17 @@ const storeTabs = (attrs, links = false) => {
     `${links ? `<span class="store-tab">` : ""}<button ${attrs(esc(s))} aria-pressed="${s === shopStore()}" class="${s === shopStore() ? "on" : ""}">${esc(storeName(s))}</button>${links ? `${cartLink(s)}</span>` : ""}`).join("")}</div>`;
 };
 
-const menuFields = (m) => menu.fields?.[m.key] || [];
+/** The ages under Baby og barn that the household has: "baby" is under 1 year. */
+const childAges = () => [...new Set((state.profile?.members || []).map((p) => p.age_group))].filter((a) => ["baby", "småbarn", "barn"].includes(a)).sort();
+/** "Baby", "Barn" or both, by the ages. Empty: no such menu. */
+function childName() {
+  const ages = childAges();
+  const child = ages.some((a) => a !== "baby");
+  return ages.includes("baby") ? (child ? "Baby og barn" : "Baby") : child ? "Barn" : "";
+}
+const shownMenu = (m) => m.key === "boern" ? !!childName() : !(m.key === "soedtogsalt" && state.profile.hide_treats);
+
+const menuFields = (m) => (menu.fields?.[m.key] || []).filter((f) => m.key !== "boern" || f.ages.some((a) => childAges().includes(a)));
 
 /** The keys to ask for: a field, or only the kinds of it that are chosen. */
 const menuAsk = (m) => menuFields(m).filter((f) => m.on.has(f.key)).flatMap((f) => {
@@ -61,7 +72,7 @@ async function loadMenu(m, more = false) {
   }
   const on = menuAsk(m);
   const q = menuWords(m);
-  const key = `${shopStore()}|${on}|${q}|${offersProfile()}`;
+  const key = `${shopStore()}|${on}|${q}|${m.key === "boern" ? childAges() : ""}|${offersProfile()}`;
   if (more ? m.more || m.asked !== key : m.asked === key) return;
   Object.assign(m, more ? { more: true } : { asked: key, answer: q ? m.answer : null, error: "", more: false }); // no flicker while they type
   const asked = new URLSearchParams({ store: shopStore(), on: on.join(","), offset: more ? m.answer.next : 0 });
@@ -85,10 +96,11 @@ function menusHtml() {
   // After a purchase the cards no longer move the next shopping, so the row stays.
   const storeCards = state.plan && state.comparison && hasStoreLogin() && !(state.plan.emptied && !goodsItems().length);
   return `${storeCards && !state.plan.purchase ? "" : storeTabs((s) => `data-good="menu-store" data-store="${s}"`, !storeCards)}
-    ${MENUS.filter((m) => !(m.key === "soedtogsalt" && state.profile.hide_treats)).map((m) => withSearch(menuHtml(m), `i ${m.name}`, `data-good="menu-search" data-id="${m.key}" aria-expanded="${m.search && !!goods.open[`menu-${m.key}`]}"`)).join("")}`;
+    ${MENUS.filter(shownMenu).map((m) => withSearch(menuHtml(m), `i ${m.name}`, `data-good="menu-search" data-id="${m.key}" aria-expanded="${m.search && !!goods.open[`menu-${m.key}`]}"`)).join("")}`;
 }
 
 function menuHtml(m) {
+  if (m.key === "boern") m.name = childName();
   const open = !!goods.open[`menu-${m.key}`];
   const head = `<summary><span class="menu-name">${goodsIcon(m.icon, "", "", null)}${m.name}</span></summary>`;
   if (!open) return `<details class="card goods" data-section="menu-${m.key}">${head}</details>`;

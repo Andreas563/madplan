@@ -17,10 +17,11 @@ from typing import NamedTuple
 
 from . import drink_words
 
-VERSION = 2  # raise it when a rule here changes: the products are then sorted again at the start
+VERSION = 3  # raise it when a rule here changes: the products are then sorted again at the start
 
 DRINKS, DAILY, READY = "drikkevarer", "dagligvarer", "faerdigretter"
 SWEETS = "soedtogsalt"
+CHILD = "boern"  # only for a household with a baby or a child
 STAPLES = "basisvarer"  # by name, from the recipes (menus.py): no product carries it
 
 
@@ -29,6 +30,7 @@ class Field(NamedTuple):
     name: str
     icon: str  # a good whose icon the app shows (web/icons.js)
     kinds: tuple[Field, ...] = ()  # to narrow it down with
+    ages: tuple[str, ...] = ()  # under CHILD: the age groups of the household it is shown for
 
 
 MENUS: dict[str, tuple[Field, ...]] = {
@@ -86,6 +88,18 @@ MENUS: dict[str, tuple[Field, ...]] = {
         Field("guf-is", "Is", "Vaniljeis"),
         Field("guf-kager", "Kager og kiks", "Glutenfri kiks"),
         Field("guf-dessert", "Dessert", "Budding"),
+    ),
+    CHILD: (  # "baby" is under 1 year, "småbarn" from 1 year, "barn" older
+        Field("barn-bleer", "Bleer", "Bleer", ages=("baby", "småbarn")),
+        Field("barn-erstatning", "Modermælkserstatning", "Mælk", ages=("baby",)),
+        Field("barn-groed", "Grød og vælling", "Havregryn", ages=("baby", "småbarn")),
+        Field("barn-mos", "Mos og smoothie", "Æbler", ages=("baby", "småbarn")),
+        Field("barn-snacks", "Snacks til børn", "Riskiks", ages=("baby", "småbarn", "barn")),
+        Field("barn-yoghurt", "Yoghurt og børneost", "Yoghurt", ages=("småbarn", "barn")),
+        Field("barn-pleje", "Pleje og vask", "Shampoo", ages=("baby", "småbarn", "barn")),
+        Field("barn-tand", "Tandpleje", "Tandpasta", ages=("baby", "småbarn", "barn")),
+        Field("barn-vitaminer", "Vitaminer", "Vitaminer", ages=("baby", "småbarn", "barn")),
+        Field("barn-udstyr", "Sutter og spiseting", "Sutter", ages=("baby", "småbarn")),
     ),
 }  # fmt: skip
 
@@ -255,7 +269,50 @@ def fields_of(name: str, details: str, category: str | None, place: str | None) 
     if re.search(r"^vin |^kiosk|> spiritus", shelf):
         return []  # spirits, tobacco and magazines: found under "Søg i alle varer"
     found = _ready(shelf, plain(name), text) or _sweet(shelf, plain(name))
-    return found or _daily(shelf, text)
+    found = found or _daily(shelf, text)
+    return [*found, *_child(shelf, plain(name))]
+
+
+# Baby and child goods. The store's shelf first, then the name (REMA 1000 tells no shelf).
+_CHILD_SHELF = _rx(r"^baby|boerneyoghurt|boerneost|baby(?: og)? ?boerne ?mad|til boern")
+_CHILD_SHELVES = (  # the first that fits, by the innermost shelves
+    ("barn-tand", _rx(r"tand")),
+    ("barn-vitaminer", _rx(r"vitamin")),
+    ("barn-yoghurt", _rx(r"boerneyoghurt|boerneost")),
+    ("barn-erstatning", _rx(r"modermaelk|tilskudsbland")),
+    ("barn-groed", _rx(r"babygroed")),
+    ("barn-snacks", _rx(r"> snacks")),
+    ("barn-mos", _rx(r"boerne ?mad")),
+    ("barn-udstyr", _rx(r"sut|andet babypleje|andet tilbehoer|udstyr")),
+    ("barn-bleer", _rx(r"ble")),
+    ("barn-pleje", _rx(r"pleje|shampoo|creme|serviet")),
+)  # fmt: skip
+_CHILD_NAMES = (  # the first that fits
+    ("barn-udstyr", _rx(r"\bsut\b|sutte|flaskesut|\bskeer\b|\bkop\b|tallerken")),
+    ("barn-erstatning", _rx(r"\bnan\b|babysemp|modermaelk|tilskudsbland|\bsupreme [123]\b")),
+    ("barn-bleer", _rx(r"bleer|\bbleposer|\bpants\b|sov trygt")),
+    ("barn-pleje", _rx(r"shampoo|saebe|lotion|olie\b|salve|klude|serviet|pads|ammeindlaeg|vatpind")),
+    ("barn-mos", _rx(r"smoothie|puree|\bmos\b|pasta|lasagne|ragout|risotto|\bris\b|tex mex")),
+    ("barn-groed", _rx(r"groed")),
+    ("barn-snacks", _rx(r"linser|majs|kiks|snack|puffs|\bbar\b")),
+)  # fmt: skip
+
+
+def _child(shelf: str, name: str) -> list[str]:
+    """The field under Baby og barn, beside where the product otherwise stands. Toys are none."""
+    shelf = " ".join(shelf.split())
+    if not _CHILD_SHELF.search(shelf) or "legetoej" in shelf.split(">", 1)[-1]:
+        return []
+    if ">" in shelf:
+        # Not the outermost shelf: "Baby, børn og legetøj" and "Baby & børn" say nothing more.
+        inner = shelf if shelf.startswith(("mejeri", "pleje", "person")) else shelf.split(">", 1)[1]
+        inner = f"> {inner.strip()}"
+        if "groedsmoothie" in name:
+            return ["barn-mos"]
+        if "proteindrik" in name:
+            return []  # on the shelf with the children's yoghurt, but not for them
+        return next(([key] for key, rx in _CHILD_SHELVES if rx.search(inner)), ["barn-udstyr"])
+    return next(([key] for key, rx in _CHILD_NAMES if rx.search(name)), ["barn-udstyr"])
 
 
 def _drink(
