@@ -552,6 +552,16 @@ def test_a_product_named_gluten_free_is_not_asked_about(name, text):
         ("Brød glutenfri", "Hvedemel, vand, gær, salt."),
         ("Brød glutenfri", "Vand, fuldkornsrugmel, salt."),
         ("Brød ikke glutenfri", "Hvedemel, vand, gær, salt."),
+        ("Brød glutenfri", "Vand, HVEDE, salt."),
+        ("Brød glutenfri", "Mel (HVEDE), vand, salt."),
+        ("Brød glutenfri", "Mel af HVEDE, vand, salt."),
+        ("Brød glutenfri", "Vand, rugsurdej, salt."),
+        ("Brød glutenfri", "Vand, rasp (HVEDE), salt."),
+        ("Brød glutenfri", "Vand, HVEDEklid, salt."),
+        ("Brød glutenfri", "Bulgur, vand, salt."),
+        ("Brød glutenfri", "Couscous, vand, salt."),
+        ("Brød glutenfri", "Vetemel, vand, salt."),
+        ("Øl glutenfri", "Vand, BYG, humle."),
     ],
 )
 def test_plain_flour_is_still_told(name, text):

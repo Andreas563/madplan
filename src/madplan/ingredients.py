@@ -257,11 +257,16 @@ _NOT_GLUTEN_FREE = re.compile(r"\bikke\s+(?:\w+\s+)?gluten\s*-?\s*fri")
 # "Hvedefri" says what is not in it, and Swedish and Norwegian "bovete" is buckwheat.
 _WHEAT_FREE = re.compile(r"\b(?:hvede|hvete|vete)\s*-?\s*fri\w*")
 _BUCKWHEAT = re.compile(r"\bbo[kg]?vete")
-# What a product sold as gluten-free must not name without saying more: flour or grain of wheat,
-# rye, barley or spelt. Starch, fibre and malt in such a product are made to keep under the limit.
-_PLAIN_GRAIN = re.compile(
-    r"\b(?:fuldkorns-?|sigte)?(?:hvede|rug|byg|spelt)(?:mel|kerner|gryn|flager|gluten|protein)\b|"
-    r"\b(?:durum\w*|semulje|seitan|vetemjöl|hvetemel|weizenmehl|wheat flour)\b"
+# What a product sold as gluten-free may name: starch, fibre, glucose syrup, malt and oats, and
+# whatever the list itself calls gluten-free. Every other wheat, rye, barley or spelt is told.
+_CEREAL = r"(?:hvede|hvete|vete|wheat|rug|byg|spelt)"
+_FINE_WHEN_LABELLED = re.compile(
+    rf"gluten\s*-?\s*fri(?:tt|t|e)?\s+(?:\w+\s+)?(?:{_CEREAL}|havre)\w*(?:\s*\([^()]*\))?"
+    r"|\w+\s*\(\s*gluten\s*-?\s*fri[^()]*\)"
+    rf"|\b{_CEREAL}\s*(?:strå)?(?:stivelse|fib(?:er|re)|malt|glu[ck]ose)\w*"
+    r"|(?:stivelse|glu[ck]osesirup|glu[ck]ose|dextrose|druesukker|maltode[xk]s?trin|malt\w*)\s*"
+    rf"(?:\(\s*(?:(?:baseret på|af|fra)\s+)?{_CEREAL}\w*\s*\)|(?:baseret på|af|fra)\s+{_CEREAL}\b)"
+    r"|havre\w*"
 )
 
 
@@ -286,14 +291,13 @@ def read(
         return " "
 
     body = _MAY.sub(cut, _MAY_IN_BRACKETS.sub(cut, text))
+    if labelled:
+        body = _FINE_WHEN_LABELLED.sub(" ", body)
     cleaned = _CLEANED.search(body)
     body = _CLEANED.sub(" renset ", body)
     free_left_out = _FREE_ONE.sub(" ", body)
     body = _CLAIM.sub(" ", body)
-    if labelled and (sure := _PLAIN_GRAIN.search(_CLAIM.sub(" ", free_left_out))):
-        named = next((w for p, w in _GRAIN_RE if p.search(sure[0])), sure[0])
-        return Reading(Finding.GLUTEN, named, trace)
-    for pattern, word in () if labelled else _GRAIN_RE:
+    for pattern, word in _GRAIN_RE:
         if pattern.search(body):
             return Reading(Finding.GLUTEN, word, trace)
     if cleaned:
