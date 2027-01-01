@@ -267,7 +267,7 @@ _NO_CEREAL = rf"(?:(?!{_CEREAL})[^()])*"
 _FINE_WHEN_LABELLED = re.compile(
     rf"gluten\s*-?\s*fri(?:tt|t|e|a)?\s+{_BETWEEN}(?:{_CEREAL}|havre)\w*(?:\s*\({_NO_CEREAL}\))?"
     rf"|\b(?:(?!{_CEREAL})\w)+\s*\(\s*gluten\s*-?\s*fri{_NO_CEREAL}\)"
-    rf"|\b{_CEREAL}\s*(?:strå)?(?:stivelse|fib(?:er|re)|malt|glu[ck]ose)\w*"
+    rf"|\b{_CEREAL}\s*(?:strå)?(?:stivelse|fib(?:er|re)|malt|glu[ck]ose)\w*(?:\s*\(\s*gluten\s*-?\s*fri{_NO_CEREAL}\))?"
     r"|(?:stivelse|glu[ck]osesirup|glu[ck]ose|dextrose|druesukker|maltode[xk]s?trin|malt\s*ekstrakt|malt\w*)\s*"
     rf"(?:\(\s*(?:(?:baseret på|af|fra)\s+)?{_CEREAL}\s*\)|(?:baseret på|af|fra)\s+{_CEREAL}\b)"
     r"|havre\w*"

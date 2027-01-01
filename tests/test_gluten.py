@@ -573,3 +573,9 @@ def test_a_product_named_gluten_free_is_not_asked_about(name, text):
 def test_plain_flour_is_still_told(name, text):
     product = {"id": "1", "name": name, "declaration": text}
     assert classify_product(product).status != GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize("text", ["HVEDEMEL (glutenfri majs)", "fuldkornsrugmel (glutenfri)"])
+def test_a_grain_before_a_gluten_free_bracket_is_told(text):
+    product = {"id": "1", "name": "Brød glutenfri", "declaration": f"Vand, {text}, salt."}
+    assert classify_product(product).status != GlutenStatus.SAFE
