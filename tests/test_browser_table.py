@@ -42,7 +42,10 @@ def test_extras_and_breakfast_have_their_own_place(browser, tmp_path):  # noqa: 
         expect(page.locator("h3:text-is('Morgenmad') + .offers")).to_contain_text(
             "Hindbærmarmelade"
         )
-        extras.scroll_into_view_if_needed()
+        # One step: the page may be drawn again between finding the heading and scrolling to it.
+        page.evaluate(
+            "[...document.querySelectorAll('h3')].find((h) => h.textContent.includes('Tilbehør'))?.scrollIntoView()"
+        )
         shot(page, "tilbehoer")
         assert not errors
 
