@@ -480,6 +480,9 @@ def test_products_another_source_disagrees_on_are_asked_about(pid, name):
         ("D-vitamin 90 stk", "Personlig pleje > Helse"),
         ("Multivitamin tyggetabletter", None),
         ("Kattegrus", "Kæledyr"),
+        ("Libero svømmebleer", "Baby, børn og legetøj > Bleer"),
+        ("Kaffefiltre 100 stk", None),
+        ("Vingummi vitaminer børn", "Pleje"),
     ],
 )
 def test_what_is_not_food_is_never_asked_about(name, category):
@@ -495,6 +498,9 @@ def test_what_is_not_food_is_never_asked_about(name, category):
         ("Vælling 8 mdr", "Baby"),
         ("Müsli med vitaminer", "Morgenmad"),
         ("Balsam eddike sauce", None),
+        ("Kikærtemel", "Personlig pleje > Kosttilskud"),
+        ("Gojibær", "Personlig pleje > Kosttilskud"),
+        ("Karamelbar", "Pleje"),
     ],
 )
 def test_food_is_still_judged(name, category):
@@ -505,3 +511,8 @@ def test_food_is_still_judged(name, category):
 def test_gluten_stated_for_a_vitamin_is_still_told():
     product = {"id": "1", "name": "Vitaminer med hvedekim", "category": "Helse"}
     assert classify_product(product).status == GlutenStatus.CONTAINS
+
+
+def test_a_supplement_with_brewers_yeast_is_still_asked_about():
+    product = {"id": "1", "name": "B-vitamin", "category": "Helse", "declaration": "Ølgær."}
+    assert classify_product(product).status != GlutenStatus.SAFE
