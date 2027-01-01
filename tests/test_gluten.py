@@ -1,6 +1,6 @@
 import pytest
 
-from madplan.gluten import GlutenStatus, classify, classify_product
+from madplan.gluten import NOT_FOOD, GlutenStatus, classify, classify_product
 from madplan.recipes import all_recipes
 
 CONTAINS = [
@@ -467,3 +467,56 @@ def test_products_another_source_disagrees_on_are_asked_about(pid, name):
     # the same number on another product is not asked about for that reason
     other = classify_product({**product, "name": "Kartoffelmel"})
     assert "anden kilde" not in other.reason
+
+
+@pytest.mark.parametrize(
+    "name,category",
+    [
+        ("Pampers str. 4", "Baby & børn > Bleer"),
+        ("Bleer str 5", None),
+        ("Babyshampoo", "Personlig pleje"),
+        ("Tandpasta til børn", None),
+        ("Toiletpapir 8 rl.", "Husholdning"),
+        ("D-vitamin 90 stk", "Personlig pleje > Helse"),
+        ("Multivitamin tyggetabletter", None),
+        ("Kattegrus", "Kæledyr"),
+        ("Libero svømmebleer", "Baby, børn og legetøj > Bleer"),
+        ("Kaffefiltre 100 stk", None),
+        ("Vingummi vitaminer børn", "Pleje"),
+        ("Caramel mascara", "Personlig pleje > Makeup"),
+        ("Håndsprit gel", "Pleje"),
+    ],
+)
+def test_what_is_not_food_is_never_asked_about(name, category):
+    product = {"id": "1", "name": name, "category": category}
+    assert classify_product(product).status == GlutenStatus.SAFE
+
+
+@pytest.mark.parametrize(
+    "name,category",
+    [
+        ("Vitamindrik citrus", "Drikkevarer"),
+        ("Proteinbar", "Helse"),
+        ("Vælling 8 mdr", "Baby"),
+        ("Müsli med vitaminer", "Morgenmad"),
+        ("Balsam eddike sauce", None),
+        ("Kikærtemel", "Personlig pleje > Kosttilskud"),
+        ("Gojibær", "Personlig pleje > Kosttilskud"),
+        ("Karamelbar", "Pleje"),
+        ("Proteinvafler", "Personlig pleje > Kosttilskud"),
+        ("Hybenpulver m. C-vitamin", "Personlig pleje > Kosttilskud"),
+    ],
+)
+def test_food_is_still_judged(name, category):
+    product = {"id": "1", "name": name, "category": category}
+    assert classify_product(product).reason != NOT_FOOD
+
+
+def test_gluten_stated_for_a_vitamin_is_still_told():
+    product = {"id": "1", "name": "Vitaminer med hvedekim", "category": "Helse"}
+    assert classify_product(product).status == GlutenStatus.CONTAINS
+
+
+def test_a_supplement_with_brewers_yeast_is_still_asked_about():
+    product = {"id": "1", "name": "B-vitamin", "category": "Helse", "declaration": "Ølgær."}
+    assert classify_product(product).status != GlutenStatus.SAFE
