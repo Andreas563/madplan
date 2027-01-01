@@ -83,6 +83,9 @@ STORES = ("nemlig", "bilkatogo", "rema1000")
 Lists = dict[str, tuple[str, bool]]
 
 
+TRIES = 3
+
+
 class Stop(Exception):
     """The store asked us to stop, or it answers in a way we do not know."""
 
@@ -117,6 +120,17 @@ class NightFetch:
             await self._danish.aclose()
 
     async def _json(self, client: httpx.AsyncClient, method: str, url: str, **more: Any) -> Any:
+        """Only reads, so a connection that drops is tried again: one must not end the night."""
+        for attempt in range(1, TRIES + 1):
+            try:
+                return await self._once(client, method, url, **more)
+            except httpx.TransportError:
+                if attempt == TRIES:
+                    raise
+                await self._pause(5 * attempt * self._page_pause)
+        raise AssertionError("unreachable")
+
+    async def _once(self, client: httpx.AsyncClient, method: str, url: str, **more: Any) -> Any:
         async with client.stream(method, url, **more) as resp:
             if resp.status_code in (403, 429, 503):
                 raise Stop(f"{resp.status_code} from {resp.url.host}")

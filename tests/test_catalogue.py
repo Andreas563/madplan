@@ -537,3 +537,17 @@ def test_a_compound_no_product_has_is_searched_as_two_words(goods):
     assert names(shelves.browse(goods, ALL, "kyllingepålæg", "rema1000")) == [
         "KYLLINGEFILET SKIVER"
     ]
+
+
+async def test_a_dropped_connection_is_tried_again(goods):
+    calls = []
+
+    def web(request):
+        calls.append(request)
+        if len(calls) < night.TRIES:
+            raise httpx.ReadError("dropped", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    fetch = fetcher(goods, web)
+    got = await fetch._json(fetch._direct, "GET", "https://www.nemlig.com/x")
+    assert got == {"ok": True} and len(calls) == night.TRIES
