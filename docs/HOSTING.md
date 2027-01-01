@@ -146,6 +146,10 @@ Så er der en knap, **✨ Få forslag med AI**, under Indstillinger og når I v�
 
 - **Tests**: `docker compose run --rm --build test`.
 
+- **Token til udgivelse** (én gang): lav et "fine-grained" token kun til `madplan` med **Actions: Read-only**,
+  og gem det på serveren (indsæt det, tryk Enter og Ctrl-D):
+  `mkdir -p ~/.config/madplan && (umask 077; cat > ~/.config/madplan/github-token)`.
+  Forny det, når det udløber.
 - **Opdatering**: `server/udgiv`. Den venter, til GitHubs test af den nyeste `main` er grønne, bygger,
   genstarter og tjekker, at appen svarer. Svarer den ikke, kommer de gamle images tilbage (data rulles
   ikke tilbage). Kun én udgivelse kan køre ad gangen, og testene køres ikke igen på serveren. Butikscontainerne genstartes kun, når noget i dem er ændret.

@@ -4,10 +4,14 @@
 # restarts, checks that the app answers, and goes back to the old images if it does not.
 set -euo pipefail
 
+TOKEN_FILE=${MADPLAN_GITHUB_TOKEN_FILE:-$HOME/.config/madplan/github-token}
+
 # Everything is inside main(), so bash has read the whole file before git replaces it.
 main() {
   cd "$(dirname "$(readlink -f "$0")")/.."
   local repo=Andreas563/madplan images="madplan handle-mcp handle-mcp-guest" live old new verdict i name id
+
+  [ -r "$TOKEN_FILE" ] || die "Mangler GitHub-token i $TOKEN_FILE (se docs/HOSTING.md)."
 
   mkdir -p .git/udgiv
   exec 9>.git/udgiv/lock
@@ -78,16 +82,17 @@ die() {
   exit 1
 }
 
-# "ok" when GitHub's own "test" and "browser" both passed, "wait" while they run, else "failed".
+# "ok" when GitHub's "test" workflow (both jobs) passed, "wait" while it runs, else "failed".
+# The repo is private: the token is read from a file and never put on a command line.
 checks() {
   curl -fsS -H "Accept: application/vnd.github+json" \
-    "https://api.github.com/repos/$1/commits/$2/check-runs?filter=latest&per_page=100" |
+    -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")") \
+    "https://api.github.com/repos/$1/actions/runs?head_sha=$2&event=push&per_page=20" |
     python3 -I -c '
 import json, sys
-runs = {r["name"]: r["conclusion"] for r in json.load(sys.stdin)["check_runs"]
-        if r["app"]["slug"] == "github-actions"}
-got = [runs.get(name) for name in ("test", "browser")]
-print("ok" if got == ["success"] * 2 else "wait" if None in got else "failed")'
+runs = [r for r in json.load(sys.stdin)["workflow_runs"] if r["path"] == ".github/workflows/test.yml"]
+got = runs[0]["conclusion"] if runs else None  # the newest run comes first
+print("ok" if got == "success" else "wait" if got is None else "failed")'
 }
 
 # The app answers and serves its front page, within three minutes. A busy server has taken 81 s.
